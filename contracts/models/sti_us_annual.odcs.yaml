@@ -3,20 +3,13 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: sti_us_annual
-name: Data product view - STI national cases by year, rates by sex and syphilis cases by stage and sex from CDC STI Surveillance
-version: 0.3.1
+name: Data product view - STI national cases by year from CDC STI Surveillance
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: 'An output port of the STI data product (contracts/products/sti.odps.yaml), for the question ''Syphilis, gonorrhea,
-    chlamydia: US, Michigan, Detroit?'': every row of fct_cdc_sti_annual, the reported cases of chlamydia, gonorrhea and total
-    syphilis, CDC''s rates of chlamydia, gonorrhea and primary and secondary syphilis for men, women and in total, and syphilis
-    cases by stage among women and among men, in the United States by year, with the spreadsheet each row came from, whether
-    the year is provisional and the row''s source and snapshot.'
-  usage: 'Read one figure from one spreadsheet (data_file) for one infection, sex or stage and one year. Never add infections,
-    sexes, stages or spreadsheets together, never add Men and Women to make the Total, and never add these counts to
-    NNDSS''s (sti_nndss_weekly): the two are different counts of different case groupings, shown side by side. Built by transform/models/marts/sti_us_annual.sql,
-    generated from this contract''s view of fct_cdc_sti_annual.'
+  purpose: "An output port of the STI data product (contracts/products/sti.odps.yaml), for the question 'Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?': reported cases of chlamydia, gonorrhea and total syphilis in the United States by year, one row per infection and year, with whether the year is provisional and the row's source and snapshot. Rates by sex and syphilis stages are their own ports."
+  usage: "Read one infection and year. Never add infections together, and never add these counts to NNDSS's (sti_nndss_weekly): the two are different counts of different case groupings, shown side by side. Built by transform/models/marts/sti_us_annual.sql, generated from this contract's view of fct_cdc_sti_annual."
   limitations: 'The same limits as the source contract: national only (50 states and DC), 2024 provisional. No
     territories; 2015 to 2024; no states, counties or cities.'
   authoritativeDefinitions:
@@ -31,15 +24,18 @@ schema:
   physicalName: sti_us_annual
   physicalType: table
   logicalType: object
-  description: 'One row per spreadsheet, infection, year, sex and stage: every row of fct_cdc_sti_annual, none removed, changed
-    or added.'
+  description: "One row per infection and year: the rows of fct_cdc_sti_annual read from CDC's cases-by-year spreadsheet, none changed or added. The sex, syphilis_stage and rate columns are empty on every row."
   customProperties:
   - property: layer
     value: marts
   - property: view
-    description: 'The mart this data product view reads: all of its rows, since every one is an STI.'
+    description: "The mart this data product view reads and the rows it keeps: those of CDC's cases-by-year spreadsheet, one per infection and year."
     value:
       model: fct_cdc_sti_annual
+      where:
+        column: data_file
+        in:
+        - 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx'
   - property: conformedDimensions
     description: 'How this view is keyed to the conformed dimensions (ADR 0020): the same columns as fct_cdc_sti_annual.'
     value:
@@ -73,8 +69,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The spreadsheet in CDC''s zip the row was read from (added by the adapter): cases by infection, rates
-      by sex for one infection, or syphilis cases by stage for one sex.'
+    description: 'Added by the adapter: the spreadsheet in CDC''s zip the row was read from. Always the cases-by-year spreadsheet
+      in this port.'
     customProperties:
     - property: role
       value: dimension
@@ -215,5 +211,5 @@ customProperties:
     description: None stated (see the source contract).
 - property: openQuestions
   value:
-  - 'Every open question of contracts/models/fct_cdc_sti_annual.odcs.yaml applies here: this view passes every row and column
-    through.'
+  - 'Every open question of contracts/models/fct_cdc_sti_annual.odcs.yaml applies here: this view keeps only the rows of the spreadsheets its description names, and passes
+    every column through.'

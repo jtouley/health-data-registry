@@ -2,16 +2,18 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_place
 name: Places - the one list of conformed place keys
-version: 0.4.0
+version: 0.6.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Every place a source's coverage or rows can name, under one conformed key: the United States (USA: the nation as each publisher reports it; what a source's national row includes is in its own contract, coverage.nationalScope), each state and DC (US-<state FIPS>), Puerto Rico and the other territories (US-<FIPS>, each its own place), each county (US-<state FIPS><county FIPS>), the cities a catalogued source reports apart from their states (<bigger place's key>/<name>), every other country (its ISO 3166-1 alpha-3 code) and the six WHO regions (WHO-<GHO region code>)."
   usage: "Join a coverage declaration or a source's place to this table on place_key. Every existing key is kept. The fixed places (nation, states, cities, countries, WHO regions) stay listed in the places property below so geo.py and coverage checks still have every key when a load is sparse. State names and ISO 3166-2 come from the Census ANSI state list when that load is present. Counties come from the Census county population file, plus any ANSI county that file does not list. WHO region on a country comes from WHO's COUNTRY dimension when live-only models run. Built by the generated dbt model transform/models/marts/dim_place.sql from staging, with no seed and no data file."
-  limitations: "The territories other than Puerto Rico have keys but can't yet be named in a question. WHO is never mirrored, so a hub build without the live COUNTRY list keeps country keys and leaves WHO region empty. A county key exists for a county the latest Census population load lists, or the 2020 ANSI county list. The Census Gazetteer files are not a separate list here: dim_place keys from FIPS, postal abbreviation, place name and WHO/ISO codes, which the ANSI lists and WHO COUNTRY already carry. The 2026 national Gazetteer files add land area and an internal point, which this table does not use, and they leave out Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (www2.census.gov Gazetteer files read 2026-12-23)."
+  limitations: "A question finds a territory other than Puerto Rico only in a source that prints rows for it, under any name declared here; in a source that reports by HHS region, its name is also read to say which region holds it. Its GBD location name isn't confirmed. WHO is never mirrored, so a hub build without the live COUNTRY list keeps country keys and leaves WHO region empty. A county key exists for a county the latest Census population load lists, or the 2020 ANSI county list. The Census Gazetteer files are not a separate list here: dim_place keys from FIPS, postal abbreviation, place name and WHO/ISO codes, which the ANSI lists and WHO COUNTRY already carry. The 2026 national Gazetteer files add land area and an internal point, which this table does not use, and they leave out Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (www2.census.gov Gazetteer files read 2026-12-23)."
   authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.cdc.gov/orr/budget-funding/regional-centers.html", description: "CDC, Regional Centers for Public Health Preparedness and Response: prints each of the ten HHS regions with its states and territories, e.g. 'HHS Region 5 ... States: Illinois, Indiana, Michigan, Minnesota, Ohio, Wisconsin' (read 2026-12-25). The hhsRegions lists in the places property."}
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau, ANSI/FIPS codes for states and counties (the state FIPS codes below)"}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt", description: "2020 Census ANSI state list: postal abbreviation, FIPS and name (fetched 2026-12-23)"}
+    - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/reference/state.txt", description: "Census Bureau, ANSI state codes: 78 is printed U.S. Virgin Islands and 69 Northern Mariana Islands, where the 2020 list above prints United States Virgin Islands and Commonwealth of the Northern Mariana Islands (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_state_national.zip", description: "2026 Census Gazetteer national state file: USPS, GEOID and name, plus land area and internal point; 52 rows (50 states, DC, Puerto Rico), no Island Areas (read 2026-12-23). Not used to key dim_place."}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_counties_national.zip", description: "2026 Census Gazetteer national county file: USPS, GEOID, ANSICODE and name, plus land area and internal point; no Puerto Rico or Island Areas (read 2026-12-23). Not used to key dim_place."}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_place_national.zip", description: "2026 Census Gazetteer national place file: USPS, GEOID, ANSICODE and name, plus land area and internal point; no Puerto Rico or Island Areas (read 2026-12-23). Not used to key dim_place."}
@@ -103,7 +105,7 @@ customProperties:
       counties: census_ansi_county
       countries: who_gho_country
   - property: places
-    description: "The one definition of the fixed place keys. geo.py reads this list (it is no longer written in Python), the registry checks every declared coverage key against it, and make contracts writes it into the dim_place model. States and territories are [name, postal, FIPS]; countries are [ISO 3166-1 alpha-3, ISO short name], without the United States, which is the nation row."
+    description: "The one definition of the fixed place keys. geo.py reads this list (it is no longer written in Python), the registry checks every declared coverage key against it, and make contracts writes it into the dim_place model. States and territories are [name, postal, FIPS]; countries are [ISO 3166-1 alpha-3, ISO short name], without the United States, which is the nation row. hhsRegions lists the states and territories of each of the ten HHS regions, with other names for a territory; it is read only to say which region to ask for, and nothing is summed or keyed by it."
     value:
       nation: {key: USA, name: United States, postal: US, fips: "00"}
       # Census state codes for places this list keys another way: no second row, and their county rows sit under it.
@@ -170,6 +172,31 @@ customProperties:
         - ["Guam", "GU", "66"]
         - ["Northern Mariana Islands", "MP", "69"]
         - ["United States Virgin Islands", "VI", "78"]
+      # The ten HHS regions, each with its states and territories, as CDC prints them under "States:" for each region
+      # (https://www.cdc.gov/orr/budget-funding/regional-centers.html, read 2026-12-25);
+      # "Virgin Islands" there is written here by the territory's name above. CDC's FluView overview
+      # (https://www.cdc.gov/fluview/overview/index.html) prints the same states, without American Samoa and Guam.
+      # Used only to say which region to ask for (a source declares `region_scheme: hhs` in the catalog);
+      # nothing is summed or keyed by it. otherNames: how a question may also name a territory.
+      hhsRegions:
+        regions:
+          - {region: 1, members: [Connecticut, Maine, Massachusetts, New Hampshire, Rhode Island, Vermont]}
+          - {region: 2, members: [New Jersey, New York, Puerto Rico, United States Virgin Islands]}
+          - {region: 3, members: [Delaware, District of Columbia, Maryland, Pennsylvania, Virginia, West Virginia]}
+          - {region: 4, members: [Alabama, Florida, Georgia, Kentucky, Mississippi, North Carolina, South Carolina, Tennessee]}
+          - {region: 5, members: [Illinois, Indiana, Michigan, Minnesota, Ohio, Wisconsin]}
+          - {region: 6, members: [Arkansas, Louisiana, New Mexico, Oklahoma, Texas]}
+          - {region: 7, members: [Iowa, Kansas, Missouri, Nebraska]}
+          - {region: 8, members: [Colorado, Montana, North Dakota, South Dakota, Utah, Wyoming]}
+          - {region: 9, members: [Arizona, California, Hawaii, Nevada, American Samoa, Guam, Northern Mariana Islands]}
+          - {region: 10, members: [Alaska, Idaho, Oregon, Washington]}
+        otherNames:
+          virgin islands: United States Virgin Islands
+          us virgin islands: United States Virgin Islands
+          u.s. virgin islands: United States Virgin Islands
+          commonwealth of the northern mariana islands: Northern Mariana Islands
+        # Read in a publisher's labels, never in a question: the name alone may mean the British Virgin Islands.
+        labelOnly: [virgin islands]
       # Only the cities a catalogued source reports apart from its state. Detroit's key names its county (Wayne,
       # 26163); New York City's says only that it is part of New York State, which is all a coverage check needs.
       cities:
@@ -178,6 +205,8 @@ customProperties:
       # Other names for a place: in a publisher's labels ("US RESIDENTS"), in a clinician's question ("New York
       # State", "Washington DC"), or both. No "total": a publisher's TOTAL row (NNDSS) also counts territories and
       # non-US residents, so it isn't the United States.
+      # A territory's names are labels only. A place asked for is compared with a source's own labels through them
+      # (geo.territory_name), but they are never picked out of a question's words.
       aliases:
         - {alias: usa, key: USA, readIn: [labels, questions]}
         - {alias: us, key: USA, readIn: [labels]}
@@ -188,6 +217,12 @@ customProperties:
         - {alias: national, key: USA, readIn: [labels]}
         - {alias: nation, key: USA, readIn: [labels]}
         - {alias: new york state, key: US-36, readIn: [labels, questions]}
+        # The Census Bureau's own other names for codes 78 (state.txt) and 69 (the 2020 ANSI list). CDC's
+        # NNDSS tables write the second without "the" (contracts/cdc_nndss_weekly.odcs.yaml, renamedLabels: the
+        # same jurisdiction).
+        - {alias: u.s. virgin islands, key: US-78, readIn: [labels]}
+        - {alias: commonwealth of the northern mariana islands, key: US-69, readIn: [labels]}
+        - {alias: commonwealth of northern mariana islands, key: US-69, readIn: [labels]}
         - {alias: washington dc, key: US-11, readIn: [questions]}
         - {alias: "washington, dc", key: US-11, readIn: [questions]}
         - {alias: washington d.c., key: US-11, readIn: [questions]}

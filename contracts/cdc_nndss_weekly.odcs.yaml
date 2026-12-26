@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.8.0
+version: 0.9.0
 status: draft
 domain: infectious_disease
 description:
@@ -118,7 +118,7 @@ schema:
         implementation: {check: row_count_matches, model: intermediate, compare: staging}
         dimension: consistency
         severity: error
-        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which joins each area's usual heading to the tables printedUnder lists as outOfOrder, one heading an area, and filters nothing, so it checks our code (that the join repeats no row), not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
       - id: load_within_refresh
         type: custom
         engine: dbt-expectations
@@ -140,8 +140,8 @@ schema:
             value: {"New York": "New York State excluding New York City, which NNDSS reports as its own area; not the whole state GBD models"}
             description: "The one declaration of areas that cover only part of the place of the same name: get_rate and get_trend work out a rate against the whole place's population only with the note 'catchment area only: the population overstates the denominator' (ADR 0018), and answers carry the note. From the dataset footnote that New York City is reported separately, and the structural check under totalRows (the 51 state/DC rows plus New York City add up to US RESIDENTS), so New York excludes New York City. Matched ignoring case and dots, so it covers 'NEW YORK' through 2024 and 'New York' from 2025."
           - property: printedUnder
-            value: {heading: location2, orderBy: sort_order, within: [year, week, label]}
-            description: "CDC prints each week's table for a condition as heading rows (location2: US RESIDENTS, each census division, US TERRITORIES, NON-US RESIDENTS, TOTAL) with the single jurisdictions (location1) listed under them in the publisher's row order (sort_order): each state and DC under its census division, New York City under Middle Atlantic, and each territory under US TERRITORIES. An exact structural fact of the published table, checked live 2026-12-11 for Legionellosis 2024 week 52 and 2025 week 10: every sort_order is 11 digits (year, week and row position), so its text order is the printed order. The heading a row is printed under is what tells a state from a territory; it changes no value."
+            value: {heading: location2, orderBy: sort_order, within: [year, week, label], outOfOrder: [{year: 2023, week: 12}]}
+            description: "CDC prints each week's table for a condition as heading rows (location2: US RESIDENTS, each census division, US TERRITORIES, NON-US RESIDENTS, TOTAL) with the single jurisdictions (location1) listed under them in the publisher's row order (sort_order): each state and DC under its census division, New York City under Middle Atlantic, and each territory under US TERRITORIES. An exact structural fact of the published table, checked live 2026-12-11 for Legionellosis 2024 week 52 and 2025 week 10: every sort_order is 11 digits (year, week and row position), so its text order is the printed order. The heading a row is printed under is what tells a state from a territory; it changes no value. CDC printed the tables of MMWR 2023 week 12 in alphabetical order for every condition (checked 2026-12-25 over 2022 to 2026: each area has one heading in all other weeks), so there an area is read under the heading it has in the others."
           - property: renamedLabels
             value: {"Commonwealth of Northern Mariana Islands": "Northern Mariana Islands"}
             description: "The 2025 tables name the territory by its official title, Commonwealth of the Northern Mariana Islands; 2022-2024 tables call it Northern Mariana Islands. Same jurisdiction, one row per table each year (live data, 2026-11-24)."
@@ -246,7 +246,7 @@ schema:
             implementation: {check: total_matches, model: intermediate, compare: staging}
             dimension: consistency
             severity: error
-            description: "The total of this week's reported cases (m1), summed over every row, the publisher's total-area rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
+            description: "The total of this week's reported cases (m1), summed over every row, the publisher's total-area rows included, is the same in staging and the intermediate model: a checksum between layers, not an answer (it adds any total rows to their parts). It guards the generated intermediate model, which joins each area's usual heading to the tables printedUnder lists as outOfOrder, one heading an area, and filters nothing, so it checks our code (that the join repeats no row), not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
           - id: m1_empty_only_where_flagged
             dimension: consistency
             severity: warn

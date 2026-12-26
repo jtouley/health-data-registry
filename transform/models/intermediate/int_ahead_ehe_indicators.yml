@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
-    contract_version: 0.3.3
+    contract_version: 0.4.0
   data_tests:
   - odcs_check:
       name: ahead_ehe_indicators_has_rows
@@ -46,8 +46,8 @@ models:
   - odcs_check:
       name: ahead_ehe_indicators_every_indicator_year_has_every_place
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT year, indicator FROM {object} GROUP BY year, indicator HAVING
-          COUNT(*) <> (SELECT COUNT(DISTINCT state) FROM {object}))
+        measure_sql: SELECT COUNT(*) FROM (SELECT year, indicator FROM (SELECT DISTINCT year, indicator, state FROM
+          {object}) GROUP BY year, indicator HAVING COUNT(*) <> (SELECT COUNT(DISTINCT state) FROM {object}))
         condition: measured = 0
       config:
         severity: error
@@ -55,8 +55,9 @@ models:
           dimension: completeness
           rule: every_indicator_year_has_every_place
           contract: contracts/ahead_ehe_indicators.odcs.yaml
-          checks: Every indicator AHEAD publishes for a year has a row for every place on the sheet (52 rows for
-            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a).
+          checks: Every indicator AHEAD publishes for a year has a row for every place on the sheet (52 places for
+            each of the 47 indicator-years on 2026-12-11; an empty cell is still a row, note IX.a). The rule counts
+            distinct places per indicator-year, not rows, so a repeated state can't hide a missing one.
   - odcs_check:
       name: ahead_ehe_indicators_indicator_is_one_of_the_six
       arguments:
@@ -186,7 +187,8 @@ models:
   - odcs_check:
       name: ahead_ehe_indicators_percentage_in_range
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE percentage < 0 OR percentage > 100
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE percentage < 0 OR (percentage > 100 AND indicator <> 'PrEP
+          coverage')
         condition: measured = 0
       config:
         severity: error
@@ -194,8 +196,13 @@ models:
           dimension: conformity
           rule: percentage_in_range
           contract: contracts/ahead_ehe_indicators.odcs.yaml
-          checks: 'A share of a denominator lies from 0 to 100 (an exact structural fact of a percentage). The published
-            interval bounds are not checked here: some county bounds exceed 100 on AHEAD''s other sheet.'
+          checks: 'A share of people counted inside its own denominator lies from 0 to 100: knowledge of status,
+            linkage to care and viral suppression count people who are part of the denominator. PrEP coverage is
+            not checked against 100: its numerator (people prescribed PrEP, an IQVIA estimate) and denominator (people
+            with PrEP indications, the 2018 estimate for 2018-2023, note XIV.c) are separate estimates, so it can
+            pass 100% (New York County''s did for 2021-2023 on AHEAD''s Jurisdiction totals sheet, 2026-12-11).
+            A negative share is never right. The published interval bounds are not checked here: some county bounds
+            exceed 100 on AHEAD''s other sheet.'
   - odcs_check:
       name: ahead_ehe_indicators_incidence_interval_holds_the_rate
       arguments:
@@ -332,8 +339,7 @@ models:
           dimension: completeness
           rule: fill_rate_percentage_upper_95
           contract: contracts/ahead_ehe_indicators.odcs.yaml
-          checks: 'No row has a value for upper bound of the published 95% interval: of the percentage on knowledge
-            of status rows, of the incidence rate per 100,000 on incidence rows (see openQuestions).'
+          checks: No row has a value for upper bound of the published 95% interval.
   - odcs_check:
       name: ahead_ehe_indicators_fill_rate_relative_standard_error
       arguments:
@@ -487,8 +493,9 @@ models:
       missing_codes: []
   - name: percentage_lower_95
     data_type: double
-    description: Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
-      On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions).
+    description: 'Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
+      On incidence rows, where no percentage is published, AHEAD doesn''t say what it bounds: it is read as the
+      incidence rate per 100,000''s, which isn''t confirmed.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -498,8 +505,9 @@ models:
       missing_codes: []
   - name: percentage_upper_95
     data_type: double
-    description: 'Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the
-      incidence rate per 100,000 on incidence rows (see openQuestions).'
+    description: 'Upper bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
+      On incidence rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which
+      isn''t confirmed.'
     meta:
       logical_type: number
       physical_type: DOUBLE

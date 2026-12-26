@@ -203,9 +203,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is a share of
-      1 (0.5 is 50%) in the topics CDC''s reports print as percents; every other row''s unit is as CDC labels it. It qualifies
-      the row and changes no value (#692).'
+    description: 'What to know about the row''s unit, on every row: a figure labelled Percent is a share of 1 (0.5 is 50%)
+      in the topics CDC''s reports print as percents; every other row''s unit is as CDC labels it. It qualifies the row
+      and changes no value (#692).'
     customProperties:
     - property: role
       value: attribute
@@ -251,8 +251,9 @@ schema:
       areas or the United States (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state.
       A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population):
       the ABCs surveillance areas, selected counties in some states pooled, not by state, as CDC''s 2020 to 2024 reports
-      give them; for earlier years, where no report was read, that is not confirmed. Any other row (none in the source contract''s
-      full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705).'
+      give them; for earlier years CDC''s table doesn''t say which areas they are for. Any other row (none in the source
+      contract''s full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows
+      (#705).'
     customProperties:
     - property: role
       value: attribute

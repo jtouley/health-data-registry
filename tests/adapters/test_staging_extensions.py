@@ -556,14 +556,6 @@ def test_a_contract_key_without_the_unpivots_key_field_is_refused(tmp_path: Path
         load_registry(write_registry(tmp_path / "nokey", catalog=WIDE_CATALOG))
 
 
-def test_reshape_and_a_staging_extension_together_are_refused() -> None:
-    from tests.adapters.helpers import entry
-
-    with pytest.raises(ValidationError, match="reshapes its file once"):
-        entry("https_csv", None, reshape={"wide_to_long": {"keep": ["STATE"], "stubs": ["POP"], "key_field": "YEAR"}},
-              extensions=[{"name": "wide_to_long", "hook": "staging", "args": ARGS}])  # fmt: skip
-
-
 def test_an_html_table_row_field_the_contract_does_not_read_is_refused(tmp_path: Path) -> None:
     from health_data_registry.registry import RegistryError
 
@@ -720,7 +712,7 @@ def test_the_generated_docs_say_what_staging_extensions_do(wide: Dataset) -> Non
     table = yaml.safe_load(raw_sources(cast(Registry, [wide])))["sources"][0]["tables"][0]
     docs = {c["name"]: c["description"] for c in table["columns"]}
     assert "the value of m1 for year = 2023" in docs["m12023"] and "into cases" in docs["m12023"]
-    assert "staging reshapes it (wide_to_long)" in table["description"]
+    assert "as the publisher laid them out; staging reshapes them (wide_to_long)" in table["description"]
     model = yaml.safe_load(staging_yml(wide))["models"][0]
     assert model["meta"]["staging_extensions"] == [
         {"name": "wide_to_long", "hook": "staging", "rows_per_row": 2, "adds_to_grain": ["year"]}
@@ -741,6 +733,12 @@ def test_the_drift_check_reads_the_columns_a_pivot_reads(tmp_path: Path, monkeyp
     monkeypatch.setattr(cli, "_fetcher", lambda registry, log=None: None)
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served)
     assert cli.check_contracts(reg) == 0
+    said = capsys.readouterr().out
+    assert (
+        f"ok   toy_cases: all {len(served)} fields it reads are served; not checked, because a staging "
+        in said
+    )
+    assert "step makes them: m1, year\n" in said
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served - {"m12024"})
     assert cli.check_contracts(reg) == 1
     assert "DRIFT toy_cases: publisher no longer serves m12024" in capsys.readouterr().err
@@ -791,3 +789,34 @@ def test_person_level_fields_a_step_makes_are_flagged_on_a_stored_load(
     (manifest,) = [Manifest.read(p) for p in lake.rglob("manifest.json")]
     assert "one row per person" in manifest.person_level and manifest.row_count == 6
     assert latest_snapshot(lake, wide.id) is None
+
+
+@pytest.mark.parametrize(("extra", "flagged"), [("patient_id", True), ("site_group", False)])
+def test_a_load_through_a_staging_step_carries_the_row_guards_finding(
+    tmp_path: Path, extra: str, flagged: bool
+) -> None:
+    from health_data_registry.quality import PersonLevelFlagged
+    from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, write_ndjson
+    from tests.conftest import raw_fetch
+
+    catalog = WIDE_CATALOG.replace("keep: [states, label]", f"keep: [states, label, {extra}]")
+    ds = load_registry(write_registry(tmp_path / "reg", catalog=catalog, contract=WIDE_CONTRACT)).get(
+        "toy_cases"
+    )
+    rows = [{**r, extra: "made-up"} for r in WIDE]
+    page, lake = tmp_path / "wide.ndjson", tmp_path / "lake"
+    write_ndjson(page, rows)
+    lake.mkdir()
+    fetch = raw_fetch("https://data.cdc.gov/resource/toy0-toy0.csv", rows)
+    if flagged:
+        with pytest.raises(PersonLevelFlagged):
+            build_snapshot(lake, ds, [fetch], [page])
+        (kept,) = lake.glob("datasets/toy_cases/*/*/manifest.json")
+        assert extra in Manifest.read(kept).person_level and latest_snapshot(lake, "toy_cases") is None
+        con = duckdb.connect()
+        con.execute("CREATE TABLE raw AS SELECT * FROM read_json(?)", [str(page)])
+        with pytest.raises(RowLevelRefused):  # asked for by a read, not a load: refused, never only noted
+            stage_entry(con, ds.entry, ds.contract, "raw", table="t")
+    else:
+        assert build_snapshot(lake, ds, [fetch], [page]).person_level == ""
+        assert latest_snapshot(lake, "toy_cases") is not None

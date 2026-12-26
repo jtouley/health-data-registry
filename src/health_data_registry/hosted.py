@@ -4,7 +4,7 @@
 The same tools as the stdio server (server.build_server), with these rules on top:
 
 - Serves every dataset the hub release holds. One that hasn't passed the go-live checks (golive.py, hard rule
-  17) is answered all the same, with a short note saying so (ADR 0024), and so is a restricted source, read live or
+  17) is answered all the same (ADR 0024), and so is a restricted source, read live or
   from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
   newest release-<date> tag it can read and kept for the life of the process) and restricted sources read live per their
@@ -27,11 +27,12 @@ The same tools as the stdio server (server.build_server), with these rules on to
   cause and since when, and after HDR_POISONED_EXIT_S (900 s) the server exits so it can be started afresh.
 - Long answers come in pages (paging.py, in the tools layer, so stdio and the CLI page the same way): each page
   stays under HDR_PAGE_CHARS (default 120,000, both copies counted), carries real rows, its provenance and the
-  exact call for the next page; a row too long for any page comes whole on a page of its own. Every answer is
-  served whole, whatever its length, never refused for it (the maintainer's decision on #780), and there is no rate
+  exact call for the next page; a row too long for any page comes whole on a page of its own. No answer is cut or
+  refused for its length (the maintainer's decision on #780); only a query whose reply is more than the server can
+  hold (HDR_QUERY_REPLY_MB, isolation.py) is declined, with how to narrow it. There is no rate
   limit (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give an
   answer versus all these hard limits"). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per
-  result: HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses no answer.
+  result: HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses none.
 - Fails closed under an egress proxy: with HDR_HTTPS_PROXY set, fetch.py's check against private or loopback
   addresses is advisory (the proxy does its own DNS lookup), so the server refuses to start unless
   HDR_PROXY_ENFORCES_ALLOWLIST=<host:port>, naming that same proxy, declares that the proxy itself allows only
@@ -70,7 +71,7 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from health_data_registry import __version__, private, tools
+from health_data_registry import __version__, built_files, private, tools
 from health_data_registry.adapters.pdf_table import reports
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import (
@@ -642,6 +643,9 @@ class CallGuard:
     BUSY at once. It is refused while the engine is poisoned, like every call. One that outlives its deadline is
     answered as out of time and keeps its slot until it ends; it poisons nothing, since it holds no engine.
 
+    A call declined before any tool body (decline: an unknown tool or bad arguments) takes no engine, lock, slot or
+    thread, so it is answered at once however long the engine is busy.
+
     The engine lock is never held past a call's deadline. A query runs in a child process that isolation.py kills
     at its own timer, at the deadline; that kill, not this guard, stops a query. When a body ignores its deadline
     anyway (stuck inside a library call outside a query), the guard interrupts the engine connections (which
@@ -776,6 +780,35 @@ class CallGuard:
             self._owner = None
         self._lock.release()
 
+    def in_background(self, work: Callable[[], object]) -> None:
+        """Run the server's own engine work under the engine lock and one call's deadline, with a tool call's
+        watch on it: work that ignores the deadline is interrupted and poisons the engine until it ends. Not run at
+        all when the lock isn't free within that time or the engine is poisoned. Raises what the work raised."""
+        owner = object()
+        if self.poisoned() or not self._acquire(owner, self.cfg.tool_timeout_s):
+            return
+        failed: list[BaseException] = []
+
+        def run() -> None:
+            try:
+                with call_deadline(self.cfg.tool_timeout_s):
+                    work()
+            except built_files.LOAD_FAILURES as e:  # handed back to the caller
+                failed.append(e)
+
+        try:
+            worker = threading.Thread(target=copy_context().run, args=(run,), daemon=True, name="store-load")
+            worker.start()
+            worker.join(self.cfg.tool_timeout_s + GRACE_S)
+            if worker.is_alive():
+                self._interrupt()
+                with self._state:
+                    self._stuck.append(worker)
+        finally:
+            self._release(owner)
+        if failed:
+            raise failed[0]
+
     def _acquire_free(self, owner: object) -> bool:
         """One of cfg.engine_free_calls slots for an engine-free call, without waiting; False when all are taken."""
         with self._state:
@@ -858,6 +891,17 @@ class CallGuard:
         self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
         self.metrics.record(tool, "refused", kind, time.monotonic() - start)
         return refused
+
+    def decline(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
+        """Count and return a refusal built before any tool body ran (server._Server): `fn` only words it."""
+        start = time.monotonic()
+        if self.poisoned():
+            return self._refuse_unstarted(tool, POISONED, "poisoned", start, fmt)
+        out = fn()
+        outcome, kind = outcome_of(out)
+        self.metrics.record_shape(tool, [], wire_size(out), self.cfg.max_result_chars)
+        self.metrics.record(tool, outcome, kind, time.monotonic() - start)
+        return out
 
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         arrived = arrived_at()  # the budget runs from the request's arrival, not from this thread's turn
@@ -1167,6 +1211,12 @@ class Hosted:
                     isolation.measure()
             self.warm["done"] = True
         self.check_private_stores()  # after "done": a slow hub delays only this line, never the warm start
+        self.load_search_stores()
+
+    def load_search_stores(self) -> None:
+        """Build each private store find_prior_work searches before anyone asks, one at a time under the engine
+        lock like any call (built_files.load_search_stores)."""
+        built_files.load_search_stores(self.engine, lambda work: self.guard.in_background(work))
 
     def check_private_stores(self) -> None:
         """Say once, at start-up, whether the read token sees each served private store's hub dataset (#812).

@@ -1,0 +1,3 @@
+# Contract texts are named by the sha256 of their bytes (releases, decisions, live_models.yml), so a checkout
+# must hold them as committed whatever core.autocrlf says (#1087).
+contracts/** text eol=lf

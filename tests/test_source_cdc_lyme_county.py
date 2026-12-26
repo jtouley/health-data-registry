@@ -209,10 +209,10 @@ def test_a_trend_names_the_case_definitions_cdc_has_not_dated(ds: str, titles: s
     reg = load_registry(ROOT)
     note = analysis._case_definition_note(reg.get(ds), [], [])
     assert note.startswith(f"{ds}: CDC lists Lyme disease case definitions {titles}")
-    assert "may mix definitions" in note and "assumes the definition stayed the same" not in note
+    assert "may mix definitions" in note and "assumes the case definition stayed the same" not in note
     # A dated change still splits the fit, and a source with neither keeps the plain assumption.
     assert "split there" in analysis._case_definition_note(reg.get(ds), [(2011, "CSTE 2011")], [2010, 2011])
-    assert "assumes the definition stayed the same" in analysis._case_definition_note(
+    assert "assumes the case definition stayed the same" in analysis._case_definition_note(
         reg.get("cdc_haicviz_isa"), [], []
     )
 

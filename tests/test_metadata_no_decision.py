@@ -285,20 +285,26 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 # releases are no longer served without a rebuild: REBUILD below checks that instead.
 # #1019 names the mortality conditions in the NNDSS count columns' descriptions, metadata too, but moving the flag
 # codes to enum (#1152) is a schema-class change, so no NNDSS release built before it is read any more. The county
-# populations' server type (#301) is metadata, so a release built before it is.
+# code list's server type (#301) and context (#1152) are metadata, so a release built before them is.
 METADATA = {
-    "census_county_pop": (
-        "0.3.0",
-        "0.3.2",
-        "d2d1e2430c053f2b0df8fd2868d342ae964b1592406bee9c2235c4890cfd6f51",
+    "census_ansi_county": (
+        "0.1.0",
+        "0.1.2",
+        "547d70ca068fae63c2f7f279f56d3c9ebfc6445bcb436c0a34b99e098e1e5137",
     ),
 }
 # Release texts no longer read without a rebuilt release: #471's countsDeaths, and #1116's place declarations (both
 # schema-class changes; arln, nssp ed trajectories and the annual tables were read with no decision until #1116).
 REBUILD = {
+    # #162: the raw layer is the file as laid out, pivoted in staging.
+    "census_county_pop": (
+        "0.3.0",
+        "0.4.0",
+        "d2d1e2430c053f2b0df8fd2868d342ae964b1592406bee9c2235c4890cfd6f51",
+    ),
     "cdc_nndss_weekly": (
         "0.7.0",
-        "0.8.0",
+        "0.9.0",
         "8f7215ff30a6a27bd60de1e23fc30f8c797b1ce5ee6da431a934e9c92face087",
     ),
     "cdc_nndss_annual_tables": (
@@ -426,6 +432,33 @@ def test_a_config_change_may_not_widen_what_is_read_without_a_decision(tmp_path:
     )
     found, _ = contract_check.check(root, base)
     assert any("may never widen what is served without a decision" in f for f in found)
+
+
+def test_a_config_change_that_stops_an_earlier_text_being_read_is_noted_not_failed(tmp_path: Path) -> None:
+    root, _ = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    old, _new = _bump(root, DS, _reword, "patch")
+    _keep(root, DS, before)
+    # The same pair as a model contract: kept and no longer read, but no server data hangs on it.
+    model = root / "contracts" / "models" / "fct_toy.odcs.yaml"
+    model.parent.mkdir(parents=True)
+    model.write_text(_contract(root, DS).read_text(encoding="utf-8").replace(DS, "fct_toy"), encoding="utf-8")
+    _keep(root, "fct_toy", before.replace(DS.encode(), b"fct_toy"))
+    base = _commit(root, "a metadata bump, its earlier text kept")
+    assert load_registry(root).get(DS).metadata_from
+    config = root / "contracts" / "_change_classes.yaml"
+    # The reworded purpose's rule leaves metadata, so main's config reads the kept text and this change's doesn't.
+    text = config.read_text(encoding="utf-8")
+    assert '      - "description.**"\n' in text
+    config.write_text(text.replace('      - "description.**"\n', ""), encoding="utf-8")
+    found, notes = contract_check.check(root, base)
+    said = f"will stop reading data built with {old} "
+    assert any(n.startswith(f"{DS}: ") and said in n for n in notes)
+    assert not any(said in f for f in found)
+    assert not any("fct_toy" in n for n in notes)
+    assert contract_history.readable_without_decision(  # main's config does read the model's kept text
+        root, "fct_toy", _new, yaml.safe_load(model.read_bytes()), load_config(ROOT)
+    )
 
 
 def test_the_check_notes_an_earlier_text_the_new_version_no_longer_reads(tmp_path: Path) -> None:

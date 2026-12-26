@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import isolation, live, private, quality, tools
+from health_data_registry import built_files, isolation, live, private, quality, tools
 from health_data_registry.deadline import DeadlineExceeded, call_deadline
 from health_data_registry.isolation import (
     POISONED,
@@ -332,8 +332,7 @@ def test_memory_over_the_limit_is_refused_not_an_out_of_memory_of_the_server(lak
 
 
 def test_a_large_reply_is_read_whole(lake: Path) -> None:
-    """No reply cap (the maintainer's decision of 12 Dec 2026): a reply far over the old 64 MiB default's 1 MiB
-    test setting comes back whole."""
+    """An answer is never cut: a large reply under HDR_QUERY_REPLY_MB comes back whole."""
     iso = Isolation()
     cols, rows = iso.run(Job(sources(lake), sql="SELECT repeat('x', 2000000) AS big"))
     assert cols == ["big"] and len(rows[0][0]) == 2_000_000
@@ -346,10 +345,10 @@ def test_a_large_reply_is_read_whole(lake: Path) -> None:
             return self.ready
 
         def recv_bytes(self, maxlength: int) -> bytes:
-            assert maxlength == iso.memory_mb * isolation.MIB  # read at most the child's own memory limit
+            assert maxlength == iso.reply_mb * isolation.MIB  # read at most the reply limit
             raise OSError(self.error)
 
-    cap = iso.memory_mb * isolation.MIB
+    cap = iso.reply_mb * isolation.MIB
     # Killed part-way through a reply, or died mid-reply: no reply; _why says which it was.
     killed = isolation.threading.Event()
     assert iso._read(Pipe("got end of file during message"), 1.0, killed, cap) is None
@@ -722,7 +721,7 @@ def test_env_mb_rejects_non_ascii_digits_cleanly(monkeypatch: pytest.MonkeyPatch
         isolation._env_mb("HDR_TEST_MB", 512, 64)
 
 
-def test_parent_reply_read_cap_matches_child_memory_limit() -> None:
+def test_parent_reply_read_cap_matches_the_reply_limit() -> None:
     assert not hasattr(isolation, "MAX_REPLY_BYTES")
     seen: list[int] = []
 
@@ -732,8 +731,26 @@ def test_parent_reply_read_cap_matches_child_memory_limit() -> None:
             seen.append(max_bytes)
             return Isolation._read(reader, wait, killed, max_bytes)
 
-    Capturing(memory_mb=4096).run(Job((), sql="SELECT 1"))
-    assert seen == [4096 * isolation.MIB]
+    Capturing(reply_mb=256).run(Job((), sql="SELECT 1"))
+    assert seen == [256 * isolation.MIB]
+
+
+def test_a_reply_over_the_limit_is_refused_in_plain_words_never_cut(lake: Path) -> None:
+    iso = Isolation(reply_mb=1)
+    with pytest.raises(IsolationRefused) as e:
+        iso.run(Job(sources(lake), sql="SELECT repeat('x', 2000000) AS big"))
+    assert (e.value.code, e.value.message) == ("reply_too_large", isolation.REPLY_TOO_LARGE)
+    cols, rows = iso.run(Job(sources(lake), sql="SELECT repeat('x', 500000) AS big"))
+    assert cols == ["big"] and len(rows[0][0]) == 500_000  # under it, whole
+
+
+def test_the_reply_limit_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Isolation().reply_mb == isolation.DEFAULT_REPLY_MB
+    monkeypatch.setenv("HDR_QUERY_REPLY_MB", "64")
+    assert Isolation().reply_mb == 64
+    monkeypatch.setenv("HDR_QUERY_REPLY_MB", "0")
+    with pytest.raises(ValueError, match="HDR_QUERY_REPLY_MB"):
+        Isolation()
 
 
 def test_running_as_root_warning_passes_through_privacy_filter(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -824,11 +841,14 @@ def test_the_child_holds_the_parents_table_and_reruns_nothing(
 ) -> None:
     eng, dataset = handed_over(tmp_path, kind)
     source = job_source(eng, dataset)
-    assert source.kind == "table" and source.table is not None
+    if kind == "private":  # a store of rows is handed as its file
+        assert source.kind == "parquet" and source.path is not None
+    else:
+        assert source.kind == "table" and source.table is not None
     ran: list[str] = []
     for module, name in (
         (live, "load_live"), (live, "run_models"), (live, "run_rules"), (live, "check_rules"),
-        (live, "stage_entry"), (live, "stage_checked"), (quality, "run_rules"),
+        (live, "stage_compiled"), (live, "stage_checked"), (quality, "run_rules"),
     ):  # fmt: skip
         monkeypatch.setattr(module, name, lambda *a, _name=name, **k: ran.append(_name))
     child = isolation.build_connection((source,))
@@ -846,7 +866,8 @@ def test_every_private_or_live_table_the_server_holds_is_one_the_child_is_handed
     for kind in ("private", "private_models", "live"):
         eng, dataset = handed_over(tmp_path / kind, kind)
         held = {i for i, m in eng.manifests.items() if m.origin in ("private", "publisher")}
-        assert dataset in held and held == {s.dataset_id for s in eng._sources if s.kind == "table"}
+        handed = {s.dataset_id for s in eng._sources if s.kind in ("table", "parquet")}
+        assert dataset in held and held == handed
 
 
 def test_a_column_with_one_value_is_sent_and_held_once(tmp_path: Path) -> None:
@@ -914,7 +935,11 @@ def found(eng: Engine, words: str) -> tuple[list[str], str]:
         "SELECT * FROM idweek_abstracts WHERE doi IN (SELECT doi FROM _rows_idweek_abstracts)",
     ],
 )
-def test_query_sql_never_reads_the_table_behind_a_handed_over_one(tmp_path: Path, sql: str) -> None:
+def test_query_sql_never_reads_the_table_behind_a_handed_over_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sql: str
+) -> None:
+    # A store kept as a table (its file couldn't be written) holds a repeated column behind a view.
+    monkeypatch.setattr(built_files, "replace_table", lambda *a: None)
     eng = abstract_store(tmp_path)
     eng.isolation = Isolation()
     eng.manifest("idweek_abstracts")

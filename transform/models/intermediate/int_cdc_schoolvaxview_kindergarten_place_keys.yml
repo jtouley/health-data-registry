@@ -9,7 +9,7 @@ models:
     - intermediate
   meta:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   data_tests:
   - one_row_per_key:
       name: int_cdc_schoolvaxview_kindergarten_place_keys_one_row_per_label
@@ -22,11 +22,11 @@ models:
     description: 'The place: a state or DC; a city or part of a state that reports separately (''NY-City of New
       York'', ''NY-Rest of state'', ''TX-City of Houston''), published beside its state''s own row and never added
       to it (for 2023-24 the MMWR says Houston''s and New York City''s data ''were also included in data submitted
-      by their state''; other years are open question ''Places''); ''United States'' (for the 2023-24 school year
-      the MMWR: ''National estimates measure coverage and exemptions among all kindergartners'', from 49 states
-      and DC); or ''U.S. Median'', a median as CDC labels it, never a national estimate (for 2023-24 the MMWR: medians
-      ''indicate the midpoint of state-level estimates'', from 49 states and DC). Other school years are open question
-      ''National row''. No territory was published on 2026-11-25.'
+      by their state''; other years aren''t established); ''United States'' (for the 2023-24 school year the MMWR:
+      ''National estimates measure coverage and exemptions among all kindergartners'', from 49 states and DC); or
+      ''U.S. Median'', a median as CDC labels it, never a national estimate (for 2023-24 the MMWR: medians ''indicate
+      the midpoint of state-level estimates'', from 49 states and DC). Other school years aren''t established. No
+      territory was published on 2026-11-25.'
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

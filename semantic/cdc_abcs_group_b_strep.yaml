@@ -53,9 +53,9 @@ dimensions:
     description: "Per 100,000 population, Percent (published from 0 to 1), or Counts, as CDC labels them."
 measures:
   - {name: gbs_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive group B Streptococcus disease cases or deaths per 100,000 population in the ABCs surveillance areas, as CDC labels the unit."}
-  - {name: gbs_onset_rate, column: value, kind: rate, unit: "per 1,000 live births in 2020 to 2024 (1997 to 2019 not confirmed)", description: "Infant early-onset or late-onset group B Streptococcus disease in the ABCs surveillance areas. CDC's 2020 to 2024 reports print these rates per 1,000 live births; the table labels every year Per 100,000 population, and the unit of 1997 to 2019 is not confirmed."}
+  - {name: gbs_onset_rate, column: value, kind: rate, unit: "per 1,000 live births in 2020 to 2024 (CDC doesn't say the unit of 1997 to 2019)", description: "Infant early-onset or late-onset group B Streptococcus disease in the ABCs surveillance areas. CDC's 2020 to 2024 reports print these rates per 1,000 live births; the table labels every year Per 100,000 population, and CDC doesn't say which unit 1997 to 2019 are in."}
   - {name: gbs_count, column: value, kind: count, unit: "cases, deaths, survivals or isolates", description: "Number of invasive group B Streptococcus disease cases, deaths, survivals or isolates, as published (the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States)."}
-  - {name: gbs_share, column: value, kind: estimate, unit: "share labelled Percent by CDC, published from 0 to 1 (scale not yet confirmed)", description: "Share of cases with a syndrome, of isolates with a serotype or alpha-like protein group, or of isolates not susceptible to an antibiotic as CDC reports it, as published (0 to 1) and never rescaled."}
+  - {name: gbs_share, column: value, kind: estimate, unit: "share labelled Percent by CDC, published from 0 to 1 (CDC doesn't say the scale)", description: "Share of cases with a syndrome, of isolates with a serotype or alpha-like protein group, or of isolates not susceptible to an antibiotic as CDC reports it, as published (0 to 1) and never rescaled."}
 metrics:
   - name: gbs_case_rate
     description: "Invasive group B Streptococcus disease cases per 100,000 population in the ABCs surveillance areas, all ages and races, from the published Overall row; never added."
@@ -116,7 +116,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: gbs_death_rate_to_2018
-    description: "Deaths from invasive group B Streptococcus disease per 100,000 population in the ABCs surveillance areas, all ages, from the published Overall row of topic Death Rates (1997 to 2018); never added. From 2019 CDC labels the topic Death rates (gbs_death_rate_from_2019); whether the two are one series is not yet confirmed."
+    description: "Deaths from invasive group B Streptococcus disease per 100,000 population in the ABCs surveillance areas, all ages, from the published Overall row of topic Death Rates (1997 to 2018); never added. From 2019 CDC labels the topic Death rates (gbs_death_rate_from_2019); CDC doesn't say whether the two are one series."
     measure: gbs_rate
     aggregation: none
     exclude_total_rows: false
@@ -124,7 +124,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: gbs_death_rate_from_2019
-    description: "Deaths from invasive group B Streptococcus disease per 100,000 population in the ABCs surveillance areas, all ages, from the published Overall row of topic Death rates (2019 onward); never added. To 2018 CDC labels the topic Death Rates (gbs_death_rate_to_2018); whether the two are one series is not yet confirmed."
+    description: "Deaths from invasive group B Streptococcus disease per 100,000 population in the ABCs surveillance areas, all ages, from the published Overall row of topic Death rates (2019 onward); never added. To 2018 CDC labels the topic Death Rates (gbs_death_rate_to_2018); CDC doesn't say whether the two are one series."
     measure: gbs_rate
     aggregation: none
     exclude_total_rows: false
@@ -174,7 +174,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these shares."
   - name: antibiotic_resistance_share
-    description: "Share of group B Streptococcus isolates not susceptible to one antibiotic, as CDC reports it and labels it (whether resistant or nonsusceptible, and the footnote meanings, are not yet confirmed), overall or for one infant or adult group; as published (0 to 1, labelled Percent), never added."
+    description: "Share of group B Streptococcus isolates not susceptible to one antibiotic, as CDC reports it and labels it (CDC doesn't say whether resistant or nonsusceptible, or what the footnotes mean), overall or for one infant or adult group; as published (0 to 1, labelled Percent), never added."
     measure: gbs_share
     aggregation: none
     exclude_total_rows: false
@@ -190,7 +190,7 @@ series:
     time_dimension: year
     case_definition: "ABCs invasive group B Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "group B Streptococcus early-onset"
-    label: "Infant early-onset group B Streptococcus disease rate (ABCs surveillance areas; per 1,000 live births for the years CDC's reports print, not confirmed for others)"
+    label: "Infant early-onset group B Streptococcus disease rate (ABCs surveillance areas; per 1,000 live births for the years CDC's reports print)"
     metric: gbs_early_onset_rate
     measure: rate
     filters: {stratum: "Early-onset"}
@@ -203,7 +203,7 @@ series:
     covers_ages: {groups: [childhood], said: "newborns under 7 days old"}
     case_definition: "ABCs invasive group B Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "group B Streptococcus late-onset"
-    label: "Infant late-onset group B Streptococcus disease rate (ABCs surveillance areas; per 1,000 live births for the years CDC's reports print, not confirmed for others)"
+    label: "Infant late-onset group B Streptococcus disease rate (ABCs surveillance areas; per 1,000 live births for the years CDC's reports print)"
     metric: gbs_late_onset_rate
     measure: rate
     filters: {stratum: "Late-onset"}

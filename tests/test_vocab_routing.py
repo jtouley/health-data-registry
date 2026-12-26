@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 
 from health_data_registry import cli, geo, tools
 from health_data_registry.query import DEFAULT_NEXT_STEP, Engine, QueryRefused, compile_metric, next_step_for
-from health_data_registry.registry import Registry, RegistryError, load_registry, norm_label
+from health_data_registry.registry import Dataset, Registry, RegistryError, load_registry, norm_label
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CATALOG, RECORDS, SEMANTIC, raw_fetch, write_registry
 
@@ -145,12 +145,17 @@ def test_real_catalogs_list_every_named_series_condition() -> None:
                 assert any(set(norm_label(w).split()) <= words for w in s.asked_with), (ds.id, s.condition)
 
 
+def _with_series(reg: Registry) -> list[Dataset]:
+    """Every dataset but one read with query_sql only (tools.table_only_sources names it): no metric to compile."""
+    return [ds for ds in reg if ds.semantic.series or ds.semantic.generic_series]
+
+
 def test_every_real_catalogued_label_compiles_with_its_aggregation_rule() -> None:
     """Regression: any catalogued label reads through get_series' series lookup and compiles; a running total is
     read at the last week of each year (never weeks added), a rate or percent is never summed."""
     reg = load_registry(ROOT)
     checked = 0
-    for ds in reg:
+    for ds in _with_series(reg):
         gated = [s for s in ds.semantic.series if s.asked_with]
         for label in ds.condition_labels:
             found = tools.series_for(reg, label, source_id=ds.id)
@@ -392,7 +397,7 @@ def test_describe_returns_dimension_values_rules_and_provenance(vocab: tuple[Reg
     assert d["presentation_rules"] == tools.PRESENTATION_RULES
     assert d["condition_labels_from"] == "toy codebook (synthetic)"
     assert d["condition_synonyms"][0]["synonym"] == "rabbit fever"
-    assert d["retrieved_at"] == "2026-11-24T12:00:00" and d["contract_status"] == "draft"
+    assert d["retrieved_at"] == "2026-11-24T12:00:00" and "contract_status" not in d
     assert d["source_url"] == "https://data.cdc.gov/d/toy0-toy0" and d["audit_snapshot_id"].startswith("2026")
     assert d["audit_contract_version"] == "0.1.0"  # the snapshot id is never called the version
     assert len(d["audit_raw_sha256"]) == 64 and d["citation"].startswith(
@@ -457,7 +462,7 @@ def test_discovery_carries_provenance(vocab: tuple[Registry, Engine]) -> None:
     reg, eng = vocab
     s = _json(tools.search_datasets(reg, topic="tularemia", engine=eng, fmt="json"))
     row = dict(zip(s["columns"], s["rows"][0], strict=True))
-    assert row["retrieved_at"] == "2026-11-24T12:00:00" and row["contract_status"] == "draft"
+    assert row["retrieved_at"] == "2026-11-24T12:00:00" and "contract_status" not in row
     sug = _json(tools.suggest_datasets(reg, "Q fever in Ohio 2022", engine=eng, fmt="json"))
     srow = dict(zip(sug["columns"], sug["rows"][0], strict=True))
     assert srow["can_answer"] == "unknown" and srow["what_it_supports"].startswith(

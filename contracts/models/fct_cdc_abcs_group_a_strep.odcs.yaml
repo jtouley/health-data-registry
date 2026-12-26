@@ -52,7 +52,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The first breakdown, exactly as CDC labels it (viewby in the source), which depends on the topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ALL for counts; the syndrome (such as Necrotizing fasciitis); the antibiotic as CDC writes it (such as Clindamycin**, whose mark's meaning is not in the data) or Number of isolates; or, beside an emm type or Other, a whole number that reads as the number of typed isolates of that type but is not confirmed as one."
+        description: "The first breakdown, exactly as CDC labels it (viewby in the source), which depends on the topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ALL for counts; the syndrome (such as Necrotizing fasciitis); the antibiotic as CDC writes it (such as Clindamycin**, whose mark's meaning is not in the data) or Number of isolates; or, beside an emm type or Other, a whole number that reads as the number of typed isolates of that type, though CDC doesn't say what it is."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: viewby}]
       - name: stratum
         physicalType: VARCHAR
@@ -80,7 +80,7 @@ schema:
           - property: measureMeaning
             value:
               is: "A figure CDC published from Active Bacterial Core surveillance for invasive group A Streptococcus disease: a rate per 100,000 or a share for the ABCs surveillance areas pooled, or a rounded count, as the row's unit says."
-              isNot: "Not a figure for any one state. Not a percent where CDC's Percent label sits on a value between 0 and 1 (0.25 is not 0.25%; whether it means 25% is not confirmed). Not the surveillance areas' own count of cases or deaths where CDC's report calls it a national estimate; for years before 2020 not stated. Not strep throat or other non-invasive group A strep infection. No confidence interval is published."
+              isNot: "Not a figure for any one state. Not a percent where CDC's Percent label sits on a value between 0 and 1 (0.25 is not 0.25%; CDC doesn't say whether it means 25%). Not the surveillance areas' own count of cases or deaths where CDC's report calls it a national estimate; for years before 2020 not stated. Not strep throat or other non-invasive group A strep infection. No confidence interval is published."
       - name: value_status
         physicalType: VARCHAR
         logicalType: string
@@ -102,14 +102,14 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What is not yet confirmed about the row's unit, on every row: a figure labelled Percent is published from 0 to 1, so its scale is open; every other row's unit is as CDC labels it. It qualifies the row and changes no value (#692)."
+        description: "What to know about the row's unit, on every row: a figure labelled Percent is published from 0 to 1, and CDC doesn't say its scale; every other row's unit is as CDC labels it. It qualifies the row and changes no value (#692)."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
             description: "An exact structural fact: every figure labelled Percent is between 0 and 0.451 on the full table (737 rows, read 2026-12-11), so the label and the values disagree on the scale; the source contract's open question."
             value:
               cases:
-                - {when: {column: units, equals: Percent}, then: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means 25% is not yet confirmed"}
+                - {when: {column: units, equals: Percent}, then: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; CDC doesn't say whether 0.25 means 25%"}
               otherwise: "as CDC labels it"
       - name: place
         physicalType: VARCHAR
@@ -153,7 +153,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of cases and deaths): the 2021 to 2024 case counts and the 2020 to 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state, as CDC's 2020 to 2024 reports give them; for earlier years, where no report was read, that is not confirmed. Any other row (none in the source contract's full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705)."
+        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of cases and deaths): the 2021 to 2024 case counts and the 2020 to 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state, as CDC's 2020 to 2024 reports give them; for earlier years CDC's table doesn't say which areas they are for. Any other row (none in the source contract's full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705)."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -166,7 +166,7 @@ schema:
                 - {when: {column: units, equals: Percent}, then: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
                 - {when: {all: [{column: units, equals: Counts}, {column: viewby, equals: "Number of isolates"}]}, then: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
                 - {when: {all: [{column: units, equals: "Per 100,000 population"}, {column: year, oneOf: ["2020", "2021", "2022", "2023", "2024"]}]}, then: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; CDC's report for this year gives its rates for ABCs areas"}
-                - {when: {column: units, equals: "Per 100,000 population"}, then: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; no CDC report was read for this year, so whether it is for these areas alone is not confirmed"}
+                - {when: {column: units, equals: "Per 100,000 population"}, then: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; CDC's table doesn't say whether this year's figure is for these areas alone"}
               otherwise: "a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by state; read its topic, view and unit as CDC labels them"
               otherwiseWarns: true
       - name: period_grain

@@ -43,7 +43,7 @@ dimensions:
 measures:
   - {name: ipd_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive pneumococcal disease cases or deaths per 100,000 population in the ABCs surveillance areas."}
   - {name: ipd_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive pneumococcal disease cases, deaths or survivals as CDC published it from ABCs, rounded to tens; the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (#683)."}
-  - {name: ipd_percent, column: value, kind: estimate, unit: "proportion (0 to 1) as published, so 0.5 is 50%; labelled Percent, not rescaled", description: "The share of cases with a syndrome, or of isolates not susceptible to an antibiotic as CDC reports it (resistant or nonsusceptible not yet confirmed), as CDC sends it: a share of 1 that CDC labels Percent (0.735 is 73.5%), as CDC's annual reports print the same figures."}
+  - {name: ipd_percent, column: value, kind: estimate, unit: "proportion (0 to 1) as published, so 0.5 is 50%; labelled Percent, not rescaled", description: "The share of cases with a syndrome, or of isolates not susceptible to an antibiotic as CDC reports it (CDC doesn't say whether that means resistant or nonsusceptible), as CDC sends it: a share of 1 that CDC labels Percent (0.735 is 73.5%), as CDC's annual reports print the same figures."}
 metrics:
   - name: ipd_case_rate
     description: "Invasive pneumococcal disease cases per 100,000 population in the ABCs surveillance areas, all ages and races, from the published Overall row; never added."
@@ -116,7 +116,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these shares."
   - name: antibiotic_resistance_percent
-    description: "Share of Streptococcus pneumoniae isolates not susceptible to one antibiotic, as CDC sends it (a share of 1 that CDC labels Percent (0.735 is 73.5%), as CDC's surveillance reports print the same figures) and as CDC reports it (whether resistant or nonsusceptible, and the footnote meanings, are not yet confirmed); one row per antibiotic, never added."
+    description: "Share of Streptococcus pneumoniae isolates not susceptible to one antibiotic, as CDC sends it (a share of 1 that CDC labels Percent (0.735 is 73.5%), as CDC's surveillance reports print the same figures) and as CDC reports it (CDC doesn't say whether resistant or nonsusceptible, or what the footnotes mean); one row per antibiotic, never added."
     measure: ipd_percent
     aggregation: none
     exclude_total_rows: false

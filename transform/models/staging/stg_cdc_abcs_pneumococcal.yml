@@ -49,8 +49,8 @@ models:
     data_type: varchar
     description: 'What the figure measures: Case Rates, Death Rates or Serotypes (rates per 100,000), Number of
       Cases and Deaths (counts), Syndromes (percent of cases), or Antibiotic resistance (percent of isolates not
-      susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not yet confirmed; or the number
-      of isolates).'
+      susceptible to an antibiotic as CDC reports it, CDC doesn''t say whether that means resistant or nonsusceptible;
+      or the number of isolates).'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: apic_abstracts
 name: APIC Annual Conference abstracts (AJIC supplement)
-version: 0.3.2
+version: 0.4.1
 status: draft
 domain: research_landscape
 description:
@@ -14,6 +14,7 @@ description:
     are not in the APIs. Some text reaches us with no formatting (OpenAlex's), so a raised figure can run into
     the number before it (10 to the 5th power can read as 105); check numbers against the DOI link. The title, journal and text
     are stored as sent, markup included, and staging reads them as plain text. Text read before this version shows a raised figure after a space (10 5) until its year is read again.
+    It includes abstracts that a later listing of the journal supplement left out (last_listed_at is filled), some of which the publisher may have withdrawn.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
@@ -24,6 +25,8 @@ description:
   - type: canonicalUrl
     url: https://dev.europepmc.org/RestfulWebService
     description: Europe PMC RESTful web service (read 24 Nov 2026)
+context:
+  instructions: "An index of APIC Annual Conference abstracts: what has been presented, with each abstract's link. An abstract is a conference report, not a full paper."
 servers:
 - id: crossref
   server: api.crossref.org
@@ -48,6 +51,29 @@ schema:
   logicalType: object
   description: One row per abstract DOI.
   dataGranularityDescription: abstract DOI (within one conference year)
+  context:
+    instructions: "Read one row as one abstract of one conference year, cited with its authors, title, conference, year and link. Text is present only where a bibliographic service returned it."
+    constraints:
+      - id: abstract-is-not-a-paper
+        constraint: "Do not present an abstract as a peer-reviewed or published full paper. Many are never published in full."
+      - id: counts-are-not-cases
+        constraint: "Do not read a count of abstracts as a count of cases, or as how common a disease is."
+      - id: tags-are-word-rules
+        constraint: "Do not take a missing tag to mean the abstract does not cover a topic, place, design or data source. Tags come from fixed word rules."
+      - id: study-places
+        constraint: "Do not say the index covers a place. Each study names its own."
+      - id: text-by-licence
+        constraint: "Do not share an abstract's text publicly unless its abstract_tier is public (CC BY or CC0), and then only with its authors, title, journal, DOI link and licence."
+      - id: no-text-is-no-finding
+        constraint: "Do not describe findings for a row with no abstract text from its title alone. Give its DOI link."
+      - id: supplement-only
+        constraint: "Do not treat the index as everything presented. A year holds what the journal supplement published by DOI."
+      - id: conference-year-inferred
+        constraint: "Do not state which APIC conference a supplement holds as confirmed. It is inferred."
+    verifiedStatements:
+      - question: "What has been presented at APIC on catheter-associated urinary tract infection?"
+      - question: "Which APIC abstracts since 2022 used NHSN data?"
+      - question: "Has anyone presented on Candida auris screening at APIC?"
   customProperties:
   - property: totalRows
     value: none
@@ -416,6 +442,28 @@ schema:
       description: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00
         (doi_harvest, isoformat with timespec seconds); any other form is a data failure.
       query: "SELECT COUNT(*) FROM {object} WHERE europepmc_retrieved_at IS NOT NULL AND NOT regexp_full_match(europepmc_retrieved_at, '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')"
+      mustBe: 0
+  - name: last_listed_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of the
+      journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+    quality:
+    - id: last_listed_at_is_retrieved_at
+      dimension: consistency
+      severity: error
+      type: sql
+      description: A kept row is one the listing last held when its stored record was read, so a filled value
+        is that row's own retrieved_at (doi_harvest.left_out); anything else is a data failure.
+      query: "SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND last_listed_at IS DISTINCT FROM retrieved_at"
       mustBe: 0
 customProperties:
 - property: coverage

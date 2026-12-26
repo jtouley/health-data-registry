@@ -102,7 +102,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What is not yet confirmed about the row's unit, on every row: a figure labelled Percent is a share of 1 (0.5 is 50%) in the topics CDC's reports print as percents; every other row's unit is as CDC labels it. It qualifies the row and changes no value (#692)."
+        description: "What to know about the row's unit, on every row: a figure labelled Percent is a share of 1 (0.5 is 50%) in the topics CDC's reports print as percents; every other row's unit is as CDC labels it. It qualifies the row and changes no value (#692)."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -110,7 +110,7 @@ schema:
             value:
               cases:
                 - {when: {all: [{column: units, equals: "Percent"}, {column: topic, oneOf: ["Syndromes", "Antibiotic resistance"]}]}, then: "a share of 1 that CDC labels Percent: 0.735 is 73.5%; shown as sent, never rescaled"}
-                - {when: {column: units, equals: Percent}, then: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means 25% is not yet confirmed"}
+                - {when: {column: units, equals: Percent}, then: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; CDC doesn't say whether 0.25 means 25%"}
               otherwise: "as CDC labels it"
       - name: place
         physicalType: VARCHAR
@@ -152,7 +152,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of Cases and Deaths): the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state, as CDC's 2020 to 2024 reports give them; for earlier years, where no report was read, that is not confirmed. Any other row (none in the source contract's full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705)."
+        description: "Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals (topic Number of Cases and Deaths): the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state, as CDC's 2020 to 2024 reports give them; for earlier years CDC's table doesn't say which areas they are for. Any other row (none in the source contract's full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705)."
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
@@ -164,7 +164,7 @@ schema:
                 - {when: {column: units, equals: Percent}, then: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
                 - {when: {all: [{column: units, equals: Counts}, {column: viewby, equals: "Number of isolates"}]}, then: "a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state"}
                 - {when: {all: [{column: units, equals: "Per 100,000 population"}, {column: year, oneOf: ["2020", "2021", "2022", "2023", "2024"]}]}, then: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; CDC's report for this year gives its rates for ABCs areas"}
-                - {when: {column: units, equals: "Per 100,000 population"}, then: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; no CDC report was read for this year, so whether it is for these areas alone is not confirmed"}
+                - {when: {column: units, equals: "Per 100,000 population"}, then: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; CDC's table doesn't say whether this year's figure is for these areas alone"}
               otherwise: "a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by state; read its topic, view and unit as CDC labels them"
               otherwiseWarns: true
       - name: period_grain

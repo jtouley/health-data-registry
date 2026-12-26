@@ -38,7 +38,7 @@ schema:
       instructions: "Pick one topic, year and stratum. The overall case or death rate is viewby 'Overall' with an empty viewby2. A serogroup rate has the serogroup in viewby. Read a count by viewby2, since viewby is written 'All' or 'ALL'. Figures labelled Percent are shares of 1: 0.38 is 38%."
       constraints:
         - id: catchment-not-nation
-          constraint: "Do not present a rate as a United States or state figure: ABCs collects cases only in its surveillance areas in 10 states, and CDC's 2020 to 2024 reports give their rates for those areas (without Oregon in 2020 and 2021). No report before 2020 was read."
+          constraint: "Do not present a rate as a United States or state figure: ABCs collects cases only in its surveillance areas in 10 states, and CDC's 2020 to 2024 reports give their rates for those areas (without Oregon in 2020 and 2021). CDC's table doesn't say which areas earlier years' rates are for."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html"}
         - id: count-area-not-stated
@@ -293,7 +293,7 @@ customProperties:
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
   - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location, for the rates (as CDC's 2020 to 2024 reports give them, without Oregon in 2020 and 2021); which counties, and when they changed, is not in the data. For the counts, the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States; NNDSS Total cases is, in 2020 to 2024, the confirmed and probable cases reported to NNDSS (see openQuestions)"}
-  - {property: rateDenominator, value: "per 100,000 population of the ABCs surveillance areas (without Oregon in 2020 and 2021) in 2020 to 2024 (CDC's reports name the bridged-race Vintage 2020 estimates for 2020 and the Census Bureau's Vintage of the year from 2021); no report before 2020 was read, so the population of earlier years is not confirmed (see openQuestions)"}
+  - {property: rateDenominator, value: "per 100,000 population of the ABCs surveillance areas (without Oregon in 2020 and 2021) in 2020 to 2024 (CDC's reports name the bridged-race Vintage 2020 estimates for 2020 and the Census Bureau's Vintage of the year from 2021); CDC's table doesn't say which population earlier years' rates are per"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:

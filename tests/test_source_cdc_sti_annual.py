@@ -67,9 +67,9 @@ RECORDS = [
     _stage(MEN_FILE, "2023", "Male", "Primary and secondary", "390"),
     _stage(MEN_FILE, "2023", "Male", "Unknown duration or late", "600"),
 ]  # fmt: skip
-# A synthetic Census denominator: one state row a year, so the nation's population is that row.
+# A synthetic Census denominator: one state row, every year the same, so the nation's population is that row.
 POP = [{"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
-        "CTYNAME": "Michigan", "YEAR": str(y), "POPESTIMATE": "1000000"} for y in range(2021, 2025)]  # fmt: skip
+        "CTYNAME": "Michigan"} | dict.fromkeys((f"POPESTIMATE{y}" for y in range(2020, 2026)), str(10**6))]  # fmt: skip
 
 
 @pytest.fixture
@@ -277,7 +277,8 @@ def test_the_marts_provisional_label_is_the_contracts_footnote() -> None:
     column, so the two can never quote different footnotes."""
     import yaml
 
-    from health_data_registry.query import _q, period_mark_sql
+    from health_data_registry.query import period_mark_sql
+    from health_data_registry.sql_quoting import quote_ident as _q
     from health_data_registry.transform_gen import derived_columns
 
     contract = load_registry(ROOT).get(DS).contract
@@ -360,10 +361,7 @@ def test_a_repeated_infection_and_year_fails() -> None:
     "row",
     [
         {**_GOOD, "rate": 1.0},  # a rate on the cases file's row
-        {**_GOOD, "cases": None},  # a cases row with no count
         {**_GOOD_RATE, "cases": 5},  # a count on a rate row
-        {**_GOOD_RATE, "sex": None},  # a rate with no sex
-        {**_GOOD_STAGE, "syphilis_stage": None},  # a stage row with no stage
         {**_GOOD_STAGE, "sti": "Total syphilis"},  # an STI on a stage file's row
         {
             **_GOOD,
@@ -374,6 +372,45 @@ def test_a_repeated_infection_and_year_fails() -> None:
 def test_a_row_outside_its_files_layout_fails(row: dict[str, Any]) -> None:
     assert _status([_GOOD, _GOOD_RATE, _GOOD_STAGE], "each_file_fills_its_own_fields") == "pass"
     assert _status([row], "each_file_fills_its_own_fields") == "fail"
+    assert _status([row], "each_file_has_the_values_it_always_fills") == "pass"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {**_GOOD, "cases": None},  # a cases row with no count
+        {**_GOOD, "sti": None},  # a count with no infection
+        {**_GOOD_RATE, "sex": None},  # a rate with no sex
+        {**_GOOD_RATE, "rate": None},
+        {**_GOOD_STAGE, "syphilis_stage": None},  # a stage row with no stage
+        {**_GOOD_STAGE, "sex": None},
+    ],
+)
+def test_a_blank_published_cell_only_warns(row: dict[str, Any]) -> None:
+    """A gap is shown and reported, never a failed build: no error-severity rule of the contract fails on it."""
+    rules = quality.rules_for(load_registry(ROOT).get(DS).contract)
+    errors = {r.id for r in rules if r.severity == "error" and r.kind == "sql"}
+    assert _status([_GOOD, _GOOD_RATE, _GOOD_STAGE], "each_file_has_the_values_it_always_fills") == "pass"
+    # Beside a filled row of each file, and twice: two blanks are two gaps, never one key repeated.
+    blank = row | {"year": "2019"}
+    sent = [_GOOD, _GOOD_RATE, _GOOD_STAGE, blank, *([blank] if _blank_label(row) else [])]
+    assert _status(sent, "each_file_has_the_values_it_always_fills") == "warn"
+    assert {i: _status(sent, i) for i in errors} == dict.fromkeys(errors, "pass")
+
+
+def _blank_label(row: dict[str, Any]) -> bool:
+    """Whether the row lacks a label its own file always has (a stage file has no infection, a cases file no sex)."""
+    good = next(g for g in (_GOOD, _GOOD_RATE, _GOOD_STAGE) if g["data_file"] == row["data_file"])
+    return any(good[c] is not None and row[c] is None for c in ("sti", "sex", "syphilis_stage"))
+
+
+def test_a_file_whose_figures_are_all_blank_fails_as_a_changed_layout() -> None:
+    assert _status([_GOOD, _GOOD_RATE], "no_file_loses_a_whole_column") == "pass"
+    assert _status([_GOOD, {**_GOOD_RATE, "rate": None}], "no_file_loses_a_whole_column") == "fail"
+
+
+def test_a_repeated_key_still_fails() -> None:
+    assert _status([_GOOD, _GOOD], "one_row_per_file_sti_year_sex_and_stage") == "fail"
 
 
 @pytest.mark.parametrize(

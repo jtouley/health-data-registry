@@ -59,7 +59,7 @@ models:
     data_type: varchar
     description: The state, DC or territory, by its two-letter postal code as CMS writes it (PR, GU, VI, AS and
       MP are territories). The figure pools that place's reporting hospitals; whose state a hospital is counted
-      in is an open question.
+      in isn't established.
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -35,15 +35,18 @@ source:
 codebook_url: https://www.cdc.gov/abcs/methodology/index.html
 caveats:
   - "Rates are for the ABCs surveillance areas, a catchment of selected counties in some states. They are not figures for any one state and are not keyed to any GBD location."
-  - "The counts of cases, deaths and survivals are far larger than the surveillance areas' own rates would give (about 28,000 cases in 2024 beside a rate of 8.3 per 100,000). The 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+  - "The counts of cases, deaths and survivals are far larger than the surveillance areas' own rates would give (about 28,000 cases in 2024 beside a rate of 8.3 per 100,000). The 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures). For other years, and for survivals, CDC doesn't say whether these counts are national estimates or the surveillance areas' own counts, so don't quote them as either."
   - "The surveillance areas, the laboratory isolate collection areas and the methods have changed over time, and the handling of missing data changed in 2010 (to multiple imputation), so CDC says trends should be read with caution."
-  - "Every figure CDC labels Percent in this table lies between 0 and 1 (for example 0.245 for bacteremia without focus in 2024), so it reads as a share of 1 rather than out of 100. It is shown as sent, never rescaled, and whether 0.245 means 24.5% is not yet confirmed."
-  - "The infant early-onset and late-onset case rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; the unit of 1997 to 2019 is not confirmed. They are never compared with the per 100,000 population rates."
+  - "Every figure CDC labels Percent in this table lies between 0 and 1 (for example 0.245 for bacteremia without focus in 2024), so it reads as a share of 1 rather than out of 100. It is shown as sent, never rescaled, and CDC doesn't say whether 0.245 means 24.5%."
+  - "The infant early-onset and late-onset case rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; CDC doesn't say which unit the 1997 to 2019 infant rates are in. They are never compared with the per 100,000 population rates."
   - "Each topic is its own measure and is never added to another. Rates are never added; the age, race and onset groups sit beside Overall and are never added; serotype, alpha-like protein and antibiotic figures are each their own share."
   - "CDC revised the 2020 group B Streptococcus figures: the first release (23 Nov 2022 to 20 Sep 2023) was replaced by revised final case counts and rates on 20 Sep 2023 (dataset footnote)."
   - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."
   - "Figures here may differ from other ABCs publications, which can use different datasets or methods (dataset footnote)."
-  - "CDC writes some labels two ways across years (topic Death Rates to 2018 and Death rates from 2019; group B Streptococcus and Group B Streptococcus; Number of survivals and Number of Survivals; Adults, ≥ 65 years old and Adults, ≥65 years old). Each is kept as sent, and whether each pair means one thing is not yet confirmed."
+  - "CDC writes some labels two ways across years (topic Death Rates to 2018 and Death rates from 2019; group B Streptococcus and Group B Streptococcus; Number of survivals and Number of Survivals; Adults, ≥ 65 years old and Adults, ≥65 years old). Each is kept as sent, and CDC doesn't say whether each pair means one thing."
+  - "CDC's data doesn't define the topic ALPH or its groups (ALP1, ALP23, ALPHA, RIB, neg)."
+  - "The rarer serotypes are grouped differently by view (VI, VII, VIII or IX; VI, VIII; VI only), and CDC doesn't say whether they cover the same serotypes, so don't compare them across views. The footnote marks on the Clindamycin labels aren't explained in the data."
+  - "Antibiotic resistance percents are zero in 1997 and many early years; CDC doesn't say whether the antibiotics weren't yet tested or no isolate was nonsusceptible."
 gbd:
   # No GBD cause yet (hard rules 1 and 3). Invasive group B Streptococcus disease spans GBD causes (neonatal
   # sepsis, meningitis, lower respiratory infections) and bacteremia in adults, so no one cause covers a figure

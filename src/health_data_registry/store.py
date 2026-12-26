@@ -259,6 +259,11 @@ def read_fetch_log(lake: Path, source: str) -> list[dict[str, Any]]:
     return rows
 
 
+# The folders a load writes its pages into while it is read (crawl._refresh): inside the lake, so large files land on
+# the lake's disk, removed when the load ends, and never counted among the lake's files.
+PAGES_SCRATCH = ".pages-"
+
+
 def default_lake() -> Path:
     """The per-user data folder the lake lives in when HDR_LAKE is not set (platformdirs' user_data_dir layout).
 
@@ -297,10 +302,6 @@ def sha256_file(path: Path) -> str:
     # hashlib.file_digest reads in chunks itself; a hand-written read loop gave mutmut a mutant that never ends.
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:
@@ -603,7 +604,10 @@ def _rejected_note(unread: int) -> list[str]:
 
 def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None) -> list[str]:
     """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
-    or a field the publisher didn't send then."""
+    or a field the publisher didn't send then. Fields are compared only between copies read the same way: when our own
+    way of reading the source changed, a field new to the copy isn't new from the publisher."""
+    from health_data_registry.adapters import method_digest
+
     before = latest_snapshot(lake, ds.id)
     if before is None or present is None:
         return []
@@ -611,7 +615,8 @@ def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] |
     notes = []
     if note := row_drop_note(ds, report.row_count, old.row_count):
         notes.append(note)
-    fields = old.silver.get("fields")
+    same_way = old.method.get("digest") == method_digest(ds.entry)
+    fields = old.silver.get("fields") if same_way else None
     if fields and (new := sorted(present - set(fields))):
         notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
     return notes

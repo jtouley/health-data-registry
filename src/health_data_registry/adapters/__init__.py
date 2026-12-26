@@ -450,7 +450,7 @@ def method_digest(entry: CatalogEntry) -> str:
         "type": t.name,
         "type_version": t.version,
         "config": src.config().model_dump(mode="json"),
-        # The settings older types still keep on the shared block (https_csv's encoding and reshape, tableau's
+        # The settings older types still keep on the shared block (https_csv's encoding, tableau's
         # views, a doi source's years), so a change to them is a new snapshot too.
         "legacy": {
             name: src.model_dump(mode="json", include={name}).get(name)

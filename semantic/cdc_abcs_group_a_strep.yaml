@@ -35,7 +35,7 @@ dimensions:
     type: categorical
     non_additive: true
     non_additive_reason: "Overall sits beside the age, race and sex breakdowns of the same patients, and each syndrome or antibiotic is its own figure"
-    description: "The first breakdown: Overall, Age, Race or Sex; ALL for counts; a syndrome; an antibiotic or the number of isolates; or, beside an emm type, a whole number whose meaning is not yet confirmed."
+    description: "The first breakdown: Overall, Age, Race or Sex; ALL for counts; a syndrome; an antibiotic or the number of isolates; or, beside an emm type, a whole number whose meaning CDC doesn't say."
   - name: stratum
     column: viewby2
     type: categorical
@@ -51,7 +51,7 @@ dimensions:
 measures:
   - {name: igas_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive group A streptococcal disease cases or deaths, or cases with one syndrome, per 100,000 population in the ABCs surveillance areas."}
   - {name: igas_count, column: value, kind: count, unit: "cases, deaths, survivals or isolates", description: "Number of invasive group A streptococcal disease cases, deaths or survivals, or of isolates tested, as CDC publishes it (the case and death numbers are rounded; the 2021 to 2024 case counts and the 2020 to 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States)."}
-  - {name: igas_share, column: value, kind: estimate, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of typed isolates that are one emm type, or of isolates not susceptible to one antibiotic as CDC reports it, as CDC sends it: a value between 0 and 1 that CDC labels Percent (whether 0.25 means 25% is not yet confirmed)."}
+  - {name: igas_share, column: value, kind: estimate, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of typed isolates that are one emm type, or of isolates not susceptible to one antibiotic as CDC reports it, as CDC sends it: a value between 0 and 1 that CDC labels Percent (CDC doesn't say whether 0.25 means 25%)."}
 metrics:
   - name: igas_case_rate
     description: "Invasive group A streptococcal disease cases per 100,000 population in the ABCs surveillance areas, all ages, races and sexes, from the published Overall row; never added."
@@ -124,7 +124,7 @@ metrics:
     exclude_total_rows: false
     filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Number of deaths'", "units = 'Counts'"]
   - name: emm_type_share
-    description: "The share of typed group A Streptococcus isolates that are one emm type (or Other), as CDC sends it: a value between 0 and 1 labelled Percent, not rescaled; one row per emm type, never added. The number beside each type (view) is not yet confirmed as an isolate count."
+    description: "The share of typed group A Streptococcus isolates that are one emm type (or Other), as CDC sends it: a value between 0 and 1 labelled Percent, not rescaled; one row per emm type, never added. CDC doesn't say whether the number beside each type (view) is an isolate count."
     measure: igas_share
     aggregation: none
     exclude_total_rows: false
@@ -132,7 +132,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these shares."
   - name: antibiotic_resistance_share
-    description: "The share of group A Streptococcus isolates not susceptible to one antibiotic, as CDC reports it and sends it: a value between 0 and 1 labelled Percent, not rescaled (whether resistant or nonsusceptible, and what the Clindamycin** mark means, are not yet confirmed); one row per antibiotic, never added."
+    description: "The share of group A Streptococcus isolates not susceptible to one antibiotic, as CDC reports it and sends it: a value between 0 and 1 labelled Percent, not rescaled (CDC doesn't say whether resistant or nonsusceptible, or what the Clindamycin** mark means); one row per antibiotic, never added."
     measure: igas_share
     aggregation: none
     exclude_total_rows: false

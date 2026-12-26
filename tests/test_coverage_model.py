@@ -270,7 +270,7 @@ def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
         assert declared[k].kind == "catchment" and not declared[k].places
     assert declared["cdc_respnet"].denominator == "catchment_population"
     # #798: ABCs collects in areas of 10 states, and CDC doesn't say which area each of its figures is for.
-    abcs = {ds.id for ds in catalogue if ds.id.startswith("cdc_abcs_")}
+    abcs = {ds.id for ds in catalogue if ds.id.startswith("cdc_abcs_") and ds.entry.shape == "rate_table"}
     assert len(abcs) == 5
     for k in abcs:
         assert declared[k].kind == "catchment" and not declared[k].places
@@ -348,8 +348,7 @@ def _render(sql: str) -> str:
         sql,
         flags=re.S,
     )
-    sql = re.sub(r"\{\{\s*ref\('([a-z0-9_]+)'\)\s*\}\}", r"\1", sql)
-    return re.sub(r"\{\{\s*var\('coverage_through_year'\)\s*\}\}", "2026", sql)
+    return re.sub(r"\{\{\s*ref\('([a-z0-9_]+)'\)\s*\}\}", r"\1", sql)
 
 
 def _ansi_place_inputs(con: duckdb.DuckDBPyConnection) -> None:
@@ -366,7 +365,7 @@ def _ansi_place_inputs(con: duckdb.DuckDBPyConnection) -> None:
     )
 
 
-def _fct(catalogue: Registry) -> dict[tuple[str, str, int], str]:
+def _fct(catalogue: Registry, newest_year: int = 2026) -> dict[tuple[str, str, int], str]:
     """The dbt coverage models run in DuckDB on the real contracts and a few synthetic Census counties."""
     con = duckdb.connect()
     con.execute(
@@ -376,6 +375,7 @@ def _fct(catalogue: Registry) -> dict[tuple[str, str, int], str]:
         ") as t(sumlev, state_fips, county_fips, county_name, year)"
     )
     _ansi_place_inputs(con)
+    con.execute("create table int_observed_places as select cast(? as bigint) as year", [newest_year])
     dim_place = next(c for _p, c in tg.model_contracts(REPO) if c.id == "dim_place")
     for name, sql in (
         ("dim_place", tg.dim_place_sql(dim_place)),
@@ -391,6 +391,12 @@ def _fct(catalogue: Registry) -> dict[tuple[str, str, int], str]:
 
 KEYS = ["USA", "US-26", "US-36", "US-36001", "US-36005", "US-36/nyc", "US-26163", "US-26163/detroit",
         "US-72", "US-66", "US-06037", "US-39"]  # fmt: skip
+
+
+def test_a_source_still_published_is_covered_to_the_newest_observed_year(catalogue: Registry) -> None:
+    """No year is written in the model: int_observed_places rows of a new year extend the coverage."""
+    years = {y for d, _p, y in _fct(catalogue, newest_year=2031) if d == "cdc_nndss_weekly"}
+    assert max(years) == 2031
 
 
 @pytest.mark.parametrize("source", ["cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county"])

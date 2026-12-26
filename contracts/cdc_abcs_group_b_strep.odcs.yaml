@@ -35,10 +35,10 @@ schema:
     description: "Long table: one published figure for invasive group B Streptococcus disease from ABCs (the table has no place column) per year x topic x view x stratum, with its unit."
     dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from topic and viewby2 (inside Serotypes and ALPH, Number of isolates is Counts and every other stratum is Percent; inside Antibiotic resistance, the view Number of isolates is Counts), so it is not part of the key."
     context:
-      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case rate is topic 'Case rates', viewby 'Overall', empty viewby2. Death rates are topic 'Death Rates' to 2018 and 'Death rates' from 2019. In Syndromes, Serotypes, ALPH and Antibiotic resistance, viewby 'Overall' means all patients and viewby2 names the syndrome, serotype, protein group or drug. Figures labelled Percent run from 0 to 1 as published. The infant onset rates (viewby 'Infants, early and late-onset' and the two onset-by-race views) are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; the unit of 1997 to 2019 is not confirmed."
+      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case rate is topic 'Case rates', viewby 'Overall', empty viewby2. Death rates are topic 'Death Rates' to 2018 and 'Death rates' from 2019. In Syndromes, Serotypes, ALPH and Antibiotic resistance, viewby 'Overall' means all patients and viewby2 names the syndrome, serotype, protein group or drug. Figures labelled Percent run from 0 to 1 as published. The infant onset rates (viewby 'Infants, early and late-onset' and the two onset-by-race views) are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; CDC doesn't say which unit 1997 to 2019 are in."
       constraints:
         - id: catchment-not-nation
-          constraint: "Do not present a rate as a United States or state figure: ABCs collects cases only in its surveillance areas in 10 states, and CDC's 2020 to 2024 reports give their rates for those areas. No report before 2020 was read."
+          constraint: "Do not present a rate as a United States or state figure: ABCs collects cases only in its surveillance areas in 10 states, and CDC's 2020 to 2024 reports give their rates for those areas. CDC's table doesn't say which areas earlier years' rates are for."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html"}
         - id: count-area-not-stated
@@ -50,7 +50,7 @@ schema:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2023.pdf"}
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf"}
         - id: infant-onset-rate-unit
-          constraint: "Do not give an infant early-onset or late-onset rate of 2020 to 2024 as per 100,000 population: CDC's reports for those years print these rates per 1,000 live births. Do not state a unit for 1997 to 2019 without saying that the table labels it Per 100,000 population and that this is not confirmed."
+          constraint: "Do not give an infant early-onset or late-onset rate of 2020 to 2024 as per 100,000 population: CDC's reports for those years print these rates per 1,000 live births. Do not state a unit for 1997 to 2019 without saying that the table labels it Per 100,000 population and that CDC's data don't say the unit."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2020.pdf"}
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2021.pdf"}
@@ -179,7 +179,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions). The infant early-onset and late-onset rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; the unit of 1997 to 2019 is not confirmed."
+        description: "The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions). The infant early-onset and late-onset rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; CDC doesn't say which unit 1997 to 2019 are in."
         enum: [{value: "Per 100,000 population"}, {value: Percent}, {value: Counts}]
         customProperties:
           - {property: role, value: attribute}
@@ -197,15 +197,15 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The published figure, in the row's unit as CDC labels it, never rescaled: a rate per 100,000 population (the infant early-onset and late-onset rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; the unit of 1997 to 2019 is not confirmed), a figure labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be kept empty, never read as zero."
+        description: "The published figure, in the row's unit as CDC labels it, never rescaled: a rate per 100,000 population (the infant early-onset and late-onset rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; CDC doesn't say which unit 1997 to 2019 are in), a figure labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be kept empty, never read as zero."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: value}
-          - {property: unit, value: "see units: /100000, labelled Percent (0 to 1 as published) or count; infant early-onset and late-onset rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; the unit of 1997 to 2019 is not confirmed"}
+          - {property: unit, value: "see units: /100000, labelled Percent (0 to 1 as published) or count; infant early-onset and late-onset rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; CDC doesn't say which unit 1997 to 2019 are in"}
           - property: measureMeaning
             value:
               is: "An invasive group B Streptococcus figure CDC published from ABCs for its surveillance areas: a rate per 100,000 population; an infant early-onset (under 7 days old) or late-onset (7 to 89 days) disease rate, per 1,000 live births in CDC's 2020 to 2024 reports; a count; or a share, as the row's topic and unit say."
-              isNot: "A rate is not a figure for the United States or for any one state: CDC's 2020 to 2024 reports give the rates for the ABCs surveillance areas, and no report before 2020 was read. An infant onset rate is not per 100,000 population in 2020 to 2024, though the table labels every year so; its unit in 1997 to 2019 is not confirmed. No confidence interval is published."
+              isNot: "A rate is not a figure for the United States or for any one state: CDC's 2020 to 2024 reports give the rates for the ABCs surveillance areas, and CDC's table doesn't say which areas earlier years' rates are for. An infant onset rate is not per 100,000 population in 2020 to 2024, though the table labels every year so; CDC doesn't say which unit it is in for 1997 to 2019. No confidence interval is published."
         quality:
           - id: percents_between_0_and_100
             dimension: conformity
@@ -300,7 +300,7 @@ customProperties:
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
   - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location, for the rates (as CDC's 2020 to 2024 reports give them); for the counts, the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States, and which counties are in the areas, and when they changed, is not in the data (see openQuestions)"}
-  - {property: rateDenominator, value: "per 100,000 population of the ABCs surveillance areas in 2020 to 2024 (CDC's reports name the bridged-race Vintage 2020 estimates for 2020 and the Census Bureau's Vintage of the year from 2021); no report before 2020 was read, so the population of earlier years is not confirmed (see openQuestions). The infant early-onset and late-onset rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; their unit in 1997 to 2019 is not confirmed"}
+  - {property: rateDenominator, value: "per 100,000 population of the ABCs surveillance areas in 2020 to 2024 (CDC's reports name the bridged-race Vintage 2020 estimates for 2020 and the Census Bureau's Vintage of the year from 2021); CDC's table doesn't say which population earlier years' rates are per. The infant early-onset and late-onset rates are per 1,000 live births in CDC's 2020 to 2024 reports, though the table labels every year Per 100,000 population; CDC doesn't say which unit they are in for 1997 to 2019"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:

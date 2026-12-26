@@ -77,6 +77,7 @@ overwrite anything else: hand-written intermediate, flag and mart models and the
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 import textwrap
@@ -98,6 +99,7 @@ from health_data_registry.registry import (
     ConformedDimensions,
     Contract,
     Dataset,
+    PrintedUnder,
     Registry,
     RegistryError,
     label_key,
@@ -110,6 +112,7 @@ from health_data_registry.registry import (
     visible_text_sql,
 )
 from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import (
     period_mark_sql,
     problem_select,
@@ -117,6 +120,7 @@ from health_data_registry.staging import (
     raw_rows_where,
     silver_schema,
     staged_source,
+    staging_steps_sha256,
     typed_select,
 )
 
@@ -328,7 +332,7 @@ def raw_sources(registry: Registry) -> str:
         ]
         steps = _staging_steps(ds)
         held = (
-            "the file exactly as the publisher laid it out; staging reshapes it ("
+            "the columns staging reads, as the publisher laid them out; staging reshapes them ("
             + ", ".join(ext.name for ext, _a in steps)
             + ")"
             if steps
@@ -517,7 +521,7 @@ def staging_sql(ds: Dataset) -> str:
     sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     steps = _staging_steps(ds)
     checked = (
-        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_entry).\n"
+        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_compiled).\n"
         if is_live_only(ds)
         else " The load checks the\n-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
     )
@@ -2346,10 +2350,6 @@ def _select(columns: str, source: str, tail: str = "") -> str:
     return _SELECT + columns + _FROM + source + tail
 
 
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
-
-
 def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
@@ -2469,8 +2469,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     "source explains it; empty for a whole place.",
                 )
             )
-        if c.printed_under:
-            heading, order_by, within = c.printed_under
+        if under := c.printed_under:
+            heading, order_by, within = under.heading, under.order_by, under.within
             # A row can't be its own heading, a heading is a printed label, and a table split by its own row order
             # would put every row alone, so every heading would silently come out empty (#563's review). The
             # registry has checked each named column exists.
@@ -2493,7 +2493,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"The heading row the publisher printed this {c.name} row under, as a key (the contract's "
                     f"printedUnder): the nearest row at or before it in {order_by} order, within one "
                     f"{', '.join(within)}, whose {heading} is filled; a heading row is under itself. Empty when "
-                    "no heading row comes before it.",
+                    "no heading row comes before it." + _out_of_order_words(under),
                 )
             )
         if c.flag_codes:
@@ -2530,14 +2530,66 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def _out_of_order_words(under: PrintedUnder | None) -> str:
+    """What a heading column's description adds for a source with tables out of heading order."""
+    if under is None or not under.out_of_order:
+        return ""
+    return (
+        " In a table the contract lists as printed out of heading order (outOfOrder), a row that is no heading "
+        "takes instead the one heading its own label has in the other tables, and none if it has two or more, or "
+        "none, there."
+    )
+
+
+def usual_heading_sql(contract: Contract, rows: str, reach: str) -> str | None:
+    """A SELECT of `rows`, every row and column, with each printedUnder column that declares outOfOrder read from
+    the other tables' headings in `reach`: both relations already carry derived_columns, whose positional heading
+    is a window, so this is a second step over it. None when no column declares outOfOrder. The intermediate model
+    and compare_publications (revisions.py, over the engine's rows) share it."""
+    derived = {n for n, *_ in derived_columns(contract)}
+    swaps: list[str] = []
+    joins: list[str] = []
+    for c in contract.columns:
+        under = c.printed_under
+        if under is None or not under.out_of_order:
+            continue
+        col = _q(f"{c.name}_printed_under")
+        key = _q(f"{c.name}_key") if f"{c.name}_key" in derived else _key_sql(c.name)
+        tables = " or ".join(
+            "("
+            + " and ".join(f"{_q(n)} = {repr(v) if isinstance(v, int) else _lit(v)}" for n, v in table)
+            + ")"
+            for table in under.out_of_order
+        )
+        odd, u = f"coalesce({tables}, false)", f"_usual_{len(joins)}"
+        heading = f"{u}_heading"
+        learned = _select(
+            f"{key} as {u}_key, min({col}) as {heading}",
+            reach,
+            f"\n  where not {odd}\n  group by all\n  having min({col}) = max({col})",
+        )
+        joins.append("\n".join(["left join (", f"  {learned}", f") as {u} on {u}_key = {key}"]))
+        swaps.append(
+            f"case when {odd} and nullif({_key_sql(under.heading)}, '') is null then {u}_heading "
+            f"else {col} end as {col}"
+        )
+    if not joins:
+        return None
+    body = ",\n  ".join(swaps)
+    return _select(f"_rows.* replace (\n  {body}\n)", f"{rows} as _rows", "\n" + "\n".join(joins))
+
+
 def intermediate_sql(ds: Dataset) -> str:
     derived = ",\n  ".join(f"{sql} AS {_q(name)}" for name, _t, sql, _d in derived_columns(ds.contract))
+    select = "\n".join(["select", "  stg.*,", f"  {derived}", f"from {_ref(f'stg_{ds.id}')} as stg", ""])
+    if usual := usual_heading_sql(ds.contract, "printed", "printed"):
+        select = f"with printed as materialized (\n{select})\n{usual}\n"
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.\n"
         "-- Nothing is removed or changed: each rule adds a column beside the published values.\n"
         f"{_live_config(ds)}"
-        f"select\n  stg.*,\n  {derived}\nfrom {{{{ ref('stg_{ds.id}') }}}} as stg\n"
+        f"{select}"
     )
 
 
@@ -3720,7 +3772,13 @@ def _period_columns(
             )
         )
         if f"{d.column}_partial_note" in derived:
-            shown.append(f"arg_max({_q(d.column + '_partial_note')}, _ord) as {_q(d.name + '_partial_note')}")
+            # From the row the number is from, as its flag is, or the last row where no week has a number.
+            # arg_max_null: arg_max skips empty values, so a row with no note would take another row's.
+            note, c = _q(d.column + "_partial_note"), _q(meas.column)
+            shown.append(
+                f"case when count({c}) > 0 then arg_max_null({note}, _ord) filter (where {c} is not null)"
+                f" else arg_max_null({note}, _ord) end as {_q(d.name + '_partial_note')}"
+            )
             cols.append(
                 (
                     f"{d.name}_partial_note",
@@ -3741,7 +3799,7 @@ def _period_columns(
                     "varchar",
                     f"The heading row the publisher printed the {d.name} under at the group's last {order_by} "
                     "in the period, as a key (the contract's printedUnder); empty when none comes before it in "
-                    "that table.",
+                    "that table." + _out_of_order_words(contract.column(d.column).printed_under),
                 )
             )
     group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
@@ -3794,9 +3852,11 @@ def _period_columns(
             # The flag is read from the same row as the number, so a published number never sits beside a later
             # week's flag; where no week has a number, from the group's last row, which says why.
             def at_value(expr: str) -> str:
+                # arg_max_null, not arg_max, which skips empty values: an unflagged row has no meaning, and must not
+                # take an earlier week's.
                 return (
-                    f"case when count({c}) > 0 then arg_max({expr}, _ord) filter (where {c} is not null)"
-                    f" else arg_max({expr}, _ord) end"
+                    f"case when count({c}) > 0 then arg_max_null({expr}, _ord) filter (where {c} is not null)"
+                    f" else arg_max_null({expr}, _ord) end"
                 )
 
             fq = _q(f.name)
@@ -4133,7 +4193,7 @@ def publication_pairs(
     places = _place_dimensions(ds)
     cats = [d for d in sem.dimensions if d.type == "categorical"]
     headings = [pu for d in cats if (pu := contract.column(d.column).printed_under) is not None]
-    order_col = headings[0][1] if headings else None
+    order_col = headings[0].order_by if headings else None
     # One fixed order of the rows that share a key in one table: by the area as printed, then the publisher's row
     # order, so the chosen row never depends on how the engine breaks a tie.
     order_parts = [f"cast({_q(d.column)} as varchar)" for d in cats if d.name in places]
@@ -4170,7 +4230,8 @@ def publication_pairs(
             ("partial_note", f"Where the {d.name} covers only part of the place of the same name, what it covers "
              "(the contract's partialPlaces), in the chosen row; empty otherwise."),
             ("printed_under", f"The heading row the publisher printed the {d.name} under in the chosen row, as a key "
-             "(the contract's printedUnder); empty when none comes before it."),
+             "(the contract's printedUnder); empty when none comes before it."
+             + _out_of_order_words(contract.column(d.column).printed_under)),
         ):  # fmt: skip
             if f"{d.column}_{extra}" in derived:
                 chosen.append((f"{d.name}_{extra}", _q(f"{d.column}_{extra}")))
@@ -4567,7 +4628,8 @@ def live_models_file(
     registry: Registry, files: Mapping[Path, str], models_read: Sequence[tuple[Path, Contract]] | None = None
 ) -> str:
     """Every live-only source's models, compiled for the in-memory read: written by `make contracts`, read by
-    live.py. Each names its contract version, so a contract changed without regenerating is refused at read. The
+    live.py. Each names its contract version and the sha256 of the exact texts of its source and mart contracts, so a
+    contract changed without regenerating is refused at read. The
     mart carries its dbt tests too (mart_checks), which the live read runs on every read."""
     datasets = {}
     contracts = model_contracts(registry.root) if models_read is None else models_read
@@ -4593,9 +4655,17 @@ def live_models_file(
             if not (generated_key(mart) and c.get("column") == PLACE_KEY)
         ]
         models[-1]["checks"] += _live_key_checks(mart)
+        # The text this run writes, when it rewrites the mart contract: one `make contracts` run is enough.
+        written = files.get(mart_path)
+        mart_text = written.encode() if written is not None else (registry.root / mart_path).read_bytes()
         datasets[ds.id] = {
             "contract": ds.entry.contract,
             "contract_version": ds.contract.version,
+            "contract_sha256": ds.contract_sha256,
+            # The server reads the hash; the path only says which file it is of (registry.mart_contract_path).
+            "mart_contract": mart_path.as_posix(),
+            "mart_contract_sha256": hashlib.sha256(mart_text).hexdigest(),
+            "staging_steps_sha256": staging_steps_sha256(ds.entry),
             "raw_fields": raw_fields(ds.entry, source_fields(ds.contract)),
             "models": models,
         }

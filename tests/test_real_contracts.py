@@ -96,8 +96,7 @@ def test_nndss_no_reported_cases_stays_empty_with_its_flag(real: tuple[Registry,
     )
     assert out["rows"] == [[None, 1, "-"]]  # no number, one empty value, its flag: never read as 0 (#173)
     assert (
-        "flagged '-' (no reported cases, in the publisher's codebook) is read as not reported (the maintainer's "
-        "declaration in the contract, noCasesCode)"
+        "flagged '-' (no reported cases, in the publisher's codebook) is read as not reported"
         in out["method"]
         and "never counted as 0" in out["method"]
     )
@@ -145,7 +144,9 @@ def test_case_status_text_agrees_with_the_publishers_labels() -> None:
     (caveat,) = [c for c in nndss_ds.entry.caveats if "case status" in c.casefold()]
     # The two Totals that are not of case statuses are named as such (Q fever's subtypes; CPO's missing parts).
     assert "totals subtypes, not case statuses" in caveat and "no parts published" in caveat, caveat
-    assert "not checked against the counts" in caveat and "not confirmed" in caveat, caveat
+    assert "CDC doesn't say it equals their sum" in caveat and "may count the same cases twice" in caveat, (
+        caveat
+    )
     (ids,) = [
         p for p in nndss_ds.contract.raw["schema"][0]["customProperties"] if p["property"] == "idDimensions"
     ]
@@ -223,9 +224,9 @@ def _at_0_1_3(text: str) -> str:
     question (0.7.0) taken out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone. #913's
     gbdScope (0.6.1) is metadata (#950) and is taken out too, as it isn't part of 0.1.3, and so is #1019's sentence on
     the count columns (0.7.1). The flag codes' move to enum (0.8.0, #1152) stays in: both texts compared here have it,
-    so it changes nothing between them."""
+    so it changes nothing between them. printedUnder's outOfOrder (0.9.0, #1151) goes with printedUnder."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.8.0"
+    assert doc["version"] == "0.9.0"
     for column in doc["schema"][0]["properties"]:
         if column["name"] in ("m1", "m2", "m3", "m4"):
             column["description"], said, _ = column["description"].partition(" Under COVID-19-associated ")
@@ -325,7 +326,11 @@ def test_cauris_2022_restatement_is_qualified_beside_the_figures(real: tuple[Reg
     assert (
         "late reports, a change in how cases are counted, or something else" in caveat
     )  # no cause ruled out
-    assert "isn't confirmed" in caveat and "changed for 2023" not in caveat and "Don't read" not in caveat
+    assert (
+        "CDC doesn't say which case status it counts" in caveat
+        and "changed for 2023" not in caveat
+        and "Don't read" not in caveat
+    )
     assert caveat in entry.caveats_for(["Candida auris, clinical"]) and caveat in entry.caveats_for()
     # #727: it is about C. auris, so a legionellosis answer no longer carries it; the general caveats still come.
     out = tools.get_series(reg, eng, condition="Legionellosis", locations=["Michigan"], fmt="json")

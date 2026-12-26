@@ -55,7 +55,9 @@ def test_an_early_onset_rate_is_per_1000_live_births_in_every_analysis(tmp_path:
         assert isinstance(out, dict)
         at = out["columns"].index("unit")
         units = {r[at] for r in out["rows"]}
-        assert "per 1,000 live births in 2020 to 2024 (1997 to 2019 not confirmed)" in units, out["rows"]
+        assert "per 1,000 live births in 2020 to 2024 (CDC doesn't say the unit of 1997 to 2019)" in units, (
+            out["rows"]
+        )
         assert "population" not in out["columns"]
         assert "per 100,000 population" not in {r[at] for r in out["rows"]}
 

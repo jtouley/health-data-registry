@@ -31,6 +31,10 @@ they are [versioned in the repo](outside-skills.md#the-odcs-skills).
 The README's images (`assets/readme/*.svg`, light and dark) come from one token set: edit and run
 `python3 -I tools/readme_svg/gen.py`, never the SVGs by hand.
 
+The start page and user guide (`site/*.html`) and the README's "What you can ask" and coverage blocks come from
+[docs/site.yaml](../site.yaml): edit it and run `make docs`, never the pages. `site/style.css` and the pictures are
+edited by hand. `pages.yml` checks and deploys them.
+
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
@@ -680,8 +684,16 @@ A source that only needs configuration takes three files, written by hand: `cata
 3. Read the fixture rows it drafted, and correct them, with `row_count` in the fixture's `manifest.json`. It never
    overwrites a fixture. Read the answers too: a `CHANGED` line is a question that now reaches your source first.
    Where your source covers only part of what was asked (pregnant women, for a question about flu vaccination),
-   give its condition a narrower name.
+   give its condition a narrower name. A `CHECK` line is something to look at, and each `compare_rates` or
+   `get_trend` refusal is either right for the source or a fault in its series.
 4. Add a `changelog.d/` note, commit and open the PR.
+
+For the answers, `make source` asks up to 200 of the source's place labels one by one and runs `compare_rates` and
+`get_trend` on its series. It first reads into the scratch lake any redistributable source with the same conditions
+that isn't there yet. `ASK="one question; another"` adds questions and shows which source each search tool names first,
+without and with the new one. After an edit, `make source ID=<id> ONLY=answers` runs generate, validate and the
+answers alone; it reads a source again only when its catalog entry or contract changed. The last run before the PR is
+the full one.
 
 The PR's CI is the one full run. `make source` gates nothing and CI doesn't run it. It doesn't list place labels on
 the real data that reach no `dim_place` key; only the dbt build does. A source whose terms forbid keeping a copy is
@@ -833,6 +845,28 @@ catalog, which claims a review no decision records and fails `validate`. Sources
 "listed, not hosted": they get a catalog entry and a contract, are fetched from the publisher at run time, and are
 never published as snapshots ([ADR 0009](../adr/0009-licences-decide-mirroring.md)).
 
+### A meeting that covers more than infectious disease
+
+Some meetings publish every abstract, cardiology and critical care included, and the registry serves infectious
+disease only (hard rule 11). Such a conference source (`portal: doi`, `private_store: rows`) declares which condition
+tags of `control_plane/research_tags.yaml` count as an infection:
+
+```yaml
+infection_tags: [hiv, tuberculosis, sepsis]
+```
+
+- The harvest is unchanged: the private store keeps every abstract and every raw response.
+- Each read (`private.served_rows`) keeps only the abstracts with one of those tags, for the tools, `query_sql` and
+  the private-tier dbt models alike. It works the tags out again from the title and text by the current rules, so a
+  rule change applies without a new harvest, and the served row carries those tags.
+- The registry adds the caveat that the selection is by fixed words and can miss some, and refuses a tag the rules
+  don't have. `entry.served_by_infection_tag` tells a surface that what it lists isn't the whole meeting.
+- `find_prior_work` and `suggest_datasets` say the same, and a year read in full with no infection abstract counts
+  as searched.
+- The version an answer cites (`private-...`) covers the tags and the rules as well as the stored bytes, and a
+  private-tier build pins them.
+- If the rules can't be read, nothing of this source is served; the other sources load, and `validate` fails.
+
 ## Contract versions and owner decisions
 
 An owner decision is a choice the maintainer records with `health-data-registry decide`: whether a newer contract
@@ -848,7 +882,7 @@ lists every path in each:
 
 | Class | Bump | Compatible | What it covers |
 |---|---|---|---|
-| metadata | patch | yes | descriptions, caveats, open questions, citations, examples, a server's type: words for people |
+| metadata | patch | yes | descriptions, caveats, open questions, citations, examples, a server's type, guidance for readers and AI tools (`context`), and what a code means (an `enum` value's label and description): words for people and AI tools |
 | rules | minor or major | never | quality rules, total-row predicates, partial places, labels that are not incidence, units, freshness, and the other read-time rules listed in the file: the checks ran when the release was built |
 | terms | minor or major | never | licence, redistribution, tier: what may be served or mirrored (hard rule 10) |
 | schema (the default for any path no rule names) | minor or major | never | fields, types, required, keys, source fields, code lists: what the raw layer holds or staging reads (hard rule 15) |
@@ -871,7 +905,10 @@ compares each changed contract with the merge base. It classifies with the stric
 
 It also fails a metadata-only bump that doesn't keep the merge base's exact text in
 `contracts/_history/<contract id>/<version>-<sha256>.yaml` (the message gives the `git show` that writes it), and
-any edit or removal of a file there.
+any edit or removal of a file there. It only notes, without failing, each kept text of a source's contract that
+main's `_change_classes.yaml` reads and the pull request's doesn't (not of a model or control-plane contract): the
+server will stop reading data built with that version until a release is rebuilt (or, for a private source, its
+private copy is filled again), unless a decision covers it.
 
 **Metadata-only changes need no decision** (the maintainer's decision of 20 Dec 2026,
 [ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)). When every path that differs between the text a hub

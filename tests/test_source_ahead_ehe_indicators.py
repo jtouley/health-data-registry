@@ -19,7 +19,7 @@ from health_data_registry import analysis, tools
 from health_data_registry.adapters import with_document
 from health_data_registry.adapters.https_file import read_records
 from health_data_registry.crawl import LiveOnly, refresh_dataset
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HttpsFileConfig
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DS = "ahead_ehe_indicators"
 URL = "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
-PROV = ("live-20261211T120000Z-test", "c" * 64)
+PROV = LiveProvenance("live-20261211T120000Z-test", ("c" * 64,))
 HEADER = [
     "state", "year", "indicator", "metric", "count", "count_lower_confidence_bound",
     "count_upper_confidence_bound", "rate_per_100000", "percentage", "percentage_lower_confidence_bound",
@@ -425,6 +425,41 @@ def test_a_second_trend_that_cannot_be_fitted_leaves_the_first_one_standing(tmp_
     assert [(r[2], r[3]) for r in trend["rows"]] == [("2018-2022", 5)]
     (why,) = [n for n in trend["notes"] if "is not shown, because" in n]
     assert "the same trend without 2020" in why and "every count is zero" in why
+
+
+@pytest.mark.parametrize(
+    ("row", "change", "rule", "verdict"),
+    [
+        # PrEP coverage divides two separate estimates, so AHEAD can publish more than 100%.
+        (8, {"percentage": 116.7}, "percentage_in_range", "pass"),
+        (8, {"percentage": -0.1}, "percentage_in_range", "fail"),
+        (4, {"percentage": -0.1}, "percentage_in_range", "fail"),
+        # Puerto Rico's diagnoses row given as Michigan's: as many rows as places, with one place missing.
+        (1, {"state": "Michigan"}, "every_indicator_year_has_every_place", "fail"),
+    ],
+)
+def test_the_range_and_completeness_rules_on_both_sides(
+    row: int, change: dict[str, Any], rule: str, verdict: str
+) -> None:
+    rows = [{**r, **change} if i == row else r for i, r in enumerate(ROWS)]
+    assert _statuses(_workbook(rows))[rule] == verdict
+
+
+def test_only_an_incidence_answer_says_what_its_bounds_are_is_not_confirmed(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    """AHEAD's notes don't say what the bounds beside the incidence rate are, so an answer with them says that (#597),
+    and an answer about another indicator, which shows no such bounds, doesn't."""
+    reg, eng, _ = real
+
+    def said(condition: str) -> bool:
+        out = tools.get_series(
+            reg, eng, condition=condition, locations=["Michigan"], source_id=DS, fmt="json"
+        )
+        return "doesn't state that the bounds shown are this rate's" in str(out)
+
+    assert said("HIV incidence rate")
+    assert not said("viral suppression")
 
 
 def test_notes_two_rows_longer_refuse_the_read() -> None:

@@ -48,7 +48,7 @@ models:
       for 1992 to 2007, 2008 to 2021 and 2022 onward, where the case definitions changed (dataset description);
       this table is 2022 onward, from which high-incidence states report on laboratory evidence alone. The source
       contract dates the 2022 definition (caseDefinitions); within the earlier tables, the year each definition
-      took effect is an open question. Add counts within one era only.
+      took effect isn't established. Add counts within one era only.
     meta:
       logical_type: string
       physical_type: VARCHAR

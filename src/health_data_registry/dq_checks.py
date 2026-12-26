@@ -45,6 +45,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from health_data_registry.sql_quoting import quote_ident
+
 ENGINE = "dbt-expectations"
 DIMENSIONS = frozenset(
     {"accuracy", "completeness", "conformity", "consistency", "coverage", "timeliness", "uniqueness"}
@@ -130,6 +132,14 @@ CHECK_TYPES: dict[str, CheckType] = {
         params={"model": "model", "compare": "layer"},
         arguments={"compare_model": "{compare}"},
         required=frozenset({"model", "compare"}),
+    ),
+    # A staging step that makes several rows of one (wide_to_long: one per year column): factor is that number.
+    "row_count_times": CheckType(
+        test="dbt_expectations.expect_table_row_count_to_equal_other_table_times_factor",
+        scope="table",
+        params={"model": "model", "compare": "layer", "factor": "number"},
+        arguments={"compare_model": "{compare}", "factor": "{factor}"},
+        required=frozenset({"model", "compare", "factor"}),
     ),
     "total_matches": CheckType(
         test="dbt_expectations.expect_table_aggregation_to_equal_other_table",
@@ -301,7 +311,7 @@ def dbt_test(check: Check, dataset: str, contract: str) -> dict[str, Any]:
     for k, v in check.params.items():
         values[k] = LAYERS[v].format(dataset=dataset) if ctype.params[k] in RELATION_KINDS else v
     if check.column is not None:
-        values["column"] = '"' + check.column.replace('"', '""') + '"'
+        values["column"] = quote_ident(check.column)
     if check.sla is not None:
         values["sla_datepart"], values["sla_interval"] = check.sla
     arguments = {

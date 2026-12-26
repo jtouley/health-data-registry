@@ -1,0 +1,89 @@
+id: nchs_resp_deaths_week_age
+title: Provisional Death Counts for Influenza, Pneumonia, and COVID-19 by Week and Age Group
+summary: NCHS provisional weekly counts of deaths involving COVID-19, pneumonia and influenza by state, HHS region
+  and age group of residence, weeks of 2020 to October 2023.
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for Health Statistics (NCHS), National Vital
+  Statistics System
+level: federal
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- respiratory
+years:
+  start: 2020
+  end: 2023
+geography:
+- nation
+- region
+- state
+- city
+shape: surveillance_series
+grain: One row is one MMWR week, one jurisdiction where the people who died lived (the United States, a state, the
+  District of Columbia, New York City or an HHS region) and one age group (all ages, 0-17, 18-64 or 65 and over),
+  with deaths from all causes and deaths involving COVID-19, pneumonia, influenza, pneumonia or influenza, and pneumonia,
+  influenza or COVID-19.
+refresh: irregular
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: National Center for Health Statistics. Provisional Death Counts for Influenza, Pneumonia, and COVID-19.
+  https://data.cdc.gov/d/ynw2-4viq (accessed <retrieved_at>).
+apa:
+  author: National Center for Health Statistics
+  publisher: Centers for Disease Control and Prevention
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: ynw2-4viq
+  landing_url: https://data.cdc.gov/d/ynw2-4viq
+  api_url: https://data.cdc.gov/resource/ynw2-4viq.json
+codebook_url: https://data.cdc.gov/d/ynw2-4viq
+caveats:
+- Weekly counts for weeks ending 4 January 2020 to 28 October 2023 only, as drawn by NCHS on 2 November 2023; they
+  are provisional as of that date.
+- By where the person lived (jurisdiction of residence), with three broad age groups and weeks only. NCHS's 'Provisional
+  COVID-19 Death Counts by Week Ending Date and State' counts by where the death occurred, for all ages; its 'Deaths
+  by Sex and Age' table counts by where the death occurred, by month and year, with finer age groups and sex. The
+  same week and state can differ between them.
+- 'Death counts from death certificates, not cases: a death ''involving'' a cause has it anywhere on the certificate,
+  not only as the underlying cause, so one death can count under COVID-19, pneumonia and influenza at once. The
+  cause columns are never added together.'
+- New York excludes New York City, which NCHS reports as its own jurisdiction, so New York is not the whole state.
+  HHS region and United States rows hold the states beside them and are never added to them. Puerto Rico is not
+  in the table.
+- 'NCHS suppresses death counts from 1 to 9 for confidentiality: the cell is empty, never zero, and the row carries
+  NCHS''s suppression note. Many weeks in small states and age groups are suppressed.'
+- The age groups are 0-17, 18-64 and 65 and over, which are not the standard groups an age-adjusted rate needs,
+  so no age-adjusted rate can be made from this source.
+gbd:
+  location_column: jurisdiction
+  causes:
+  - condition: COVID-19 deaths
+    cause: COVID-19
+    pathogen: null
+  - condition: Influenza deaths
+    cause: Lower respiratory infections
+    pathogen: Influenza
+  - condition: Pneumonia deaths
+    cause: Lower respiratory infections
+    pathogen: null
+conditions:
+  dimension: null
+  source: 'NCHS''s causes in this table, from its column names and descriptions on data.cdc.gov (checked 25 Dec
+    2026): deaths involving COVID-19 (ICD-10 U07.1), pneumonia (J12.0-J18.9), influenza (J09-J11), pneumonia or
+    influenza, and pneumonia, influenza or COVID-19. Deaths from all causes are published beside them and are not
+    a condition here.'
+  labels:
+  - COVID-19 deaths
+  - Influenza deaths
+  - Pneumonia deaths
+  - Deaths with pneumonia or influenza
+  - Deaths with pneumonia, influenza or COVID-19
+  aliases: []
+contract: contracts/nchs_resp_deaths_week_age.odcs.yaml
+semantic_model: semantic/nchs_resp_deaths_week_age.yaml
+status: draft
+hosting: public

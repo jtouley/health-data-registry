@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/vpd_kindergarten_coverage.odcs.yaml
     contract_id: vpd_kindergarten_coverage
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     primary_key: []
     conformed_dimensions:
       place:
@@ -79,8 +79,10 @@ models:
     data_type: varchar
     description: The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD
       (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical
-      Exemption'), or 'MMR (PAC)'; empty for MMR, DTaP, polio and hepatitis B, whose doses follow each state's school-entry
-      requirement as far as CDC says (dose in the source; see the source contract).
+      Exemption'), or 'MMR (PAC)'; empty for MMR, DTaP, polio and hepatitis B (dose in the source). For MMR, DTaP
+      and polio in the 2023-24 school year, CDC's MMWR says these count the doses the state requires for school
+      entry, except in nine states that count only kindergartners with every required vaccine (named in the source
+      contract's dose description). Hepatitis B and other school years aren't established.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -106,8 +108,8 @@ models:
     data_type: varchar
     description: 'The place, as CDC labels it (geography in the source): a state or DC; a city or part of a state
       that reports separately (''NY-City of New York'', ''NY-Rest of state'', ''TX-City of Houston''), shown beside
-      its state and never added to it; ''United States''; or ''U.S. Median'', a median of state estimates, never
-      a national estimate.'
+      its state and never added to it; ''United States''; or ''U.S. Median'', a median as CDC labels it, never a
+      national estimate (for the 2023-24 school year CDC''s MMWR says it is the midpoint of state-level estimates).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -227,8 +229,8 @@ models:
   - name: number_of_exemptions
     data_type: bigint
     description: Number of vaccine exemptions among kindergartners, as CDC labels it; published only on exemption
-      rows. Whether it counts children or exemptions is an open question in the source contract (footnote § says
-      some states counted per vaccine).
+      rows. Whether it counts children or exemptions isn't established in the source contract (footnote § says some
+      states counted per vaccine).
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -284,7 +286,7 @@ models:
     description: 'Where the figures come from, on every row so no answer leaves it out: whether children are placed
       by school location or residence is not stated (the source contract''s geographyBasis and open question), so
       set them beside residence-based figures with care. Worded as ADR 0018 qualifies a figure, never blocks it;
-      the source contract''s geographyBasis still says comparisons ''wait for a maintainer'', which a change there
+      the source contract''s geographyBasis still says comparisons ''shouldn''t be made'', which a change there
       (with its version bump) will align.'
     meta:
       logical_type: string

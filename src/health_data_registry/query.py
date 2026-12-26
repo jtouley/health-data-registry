@@ -23,6 +23,7 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import deadline, derived_marts
+from health_data_registry.data_findings import LOAD_RESULTS, other_notes, said_of
 from health_data_registry.period_status import (
     PART_YEAR,
     PART_YEARS,
@@ -40,14 +41,14 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
+    data_notes,
     filter_pins,
     is_single_value,
     label_key,
-    standing_notes,
-    unconfirmed_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
+from health_data_registry.research_tags import ResearchTagsError
 from health_data_registry.sql_guard import (
     GuardedQuery,
     GuardedResult,
@@ -57,6 +58,7 @@ from health_data_registry.sql_guard import (
     harden,
     run_guarded,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
@@ -173,6 +175,7 @@ NEXT_STEPS: dict[str, str] = {
     "with refresh, or remove that source's folder from the local lake so the published release is read "
     "instead.",
     "too_much_memory": "Ask again for fewer columns, fewer groups or a shorter span of years.",
+    "reply_too_large": "Ask again for fewer columns, fewer places or a shorter span of years.",
     "contract_mismatch": "Ask suggest_datasets which other sources answer the question, or run the server on your "
     "own computer, which reads the source from the publisher; the maintainer rebuilds the release.",
     "no_release": "Run the server on your own computer (see the setup guide), which can load the sources itself.",
@@ -189,8 +192,11 @@ NEXT_STEPS: dict[str, str] = {
     "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
     "method_provenance_clash": "Read the figures on the publisher's own page for now (get_provenance gives the "
     "link), and run the Something's wrong helper so the maintainer hears of it; asking again won't help.",
-    "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
-    "link), and run the Something's wrong helper so the maintainer hears of it.",
+    # Both are raised with the publisher's own page in their next step (_publisher_page_step): get_provenance can't
+    # give it, since it reads the source first and meets the same refusal.
+    "live_models_stale": "Run the Something's wrong helper so the maintainer rebuilds this server; asking again "
+    "won't help.",
+    "publisher_layout_changed": "Run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
     "(see the setup guide), which can load this source.",
     "modelled_measure": "Run the IHME GBD connector call given below. For observed counts here, ask "
@@ -251,8 +257,36 @@ class QueryRefused(ValueError):
         self.next_step = next_step or next_step_for(code)
 
 
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
+def _publisher_page_step(ds: Dataset, code: str) -> str:
+    """The next step of a refusal that another question can't get past: the publisher's own page, by its address,
+    then the code's own step."""
+    return (
+        f"Read the figures on {ds.entry.publisher}'s own page, {ds.entry.source.landing_url}, for now. "
+        f"{next_step_for(code)}"
+    )
+
+
+def _stale_models_refusal(ds: Dataset) -> QueryRefused:
+    return QueryRefused(
+        "live_models_stale",
+        f"The steps this server reads {ds.id} with were not made from the contract installed for it (they come "
+        "from another version of it, or were changed since), so no numbers are shown for it rather than read them "
+        "by rules the contract doesn't hold. Other sources are not affected.",
+        _publisher_page_step(ds, "live_models_stale"),
+    )
+
+
+def _check_live_models(ds: Dataset) -> None:
+    """Refuse, before anything is read, a source whose compiled models don't fit the installed contract
+    (live.models_for): it depends only on installed files, so the read could never be answered."""
+    from health_data_registry.live import LiveModelsUnavailable, models_for
+
+    if not ds.entry.models_in_memory:
+        return
+    try:
+        models_for(ds)
+    except LiveModelsUnavailable as e:
+        raise _stale_models_refusal(ds) from e
 
 
 def _select(sel: Sequence[str], table: str, where_sql: str = "") -> str:
@@ -778,7 +812,7 @@ def compile_metric(
             "(flag gives the publisher's reason)."
             + (
                 f" A count flagged '{zero}' (no reported cases, in the publisher's codebook) is read as not reported "
-                "(the maintainer's declaration in the contract, noCasesCode), so it is one of those."
+                "so it is one of those."
                 if zero is not None
                 else ""
             )
@@ -1092,8 +1126,7 @@ def sum_rules(ds: Dataset) -> SumRules:
         within_reason=(week.non_additive_reason or "") if week else "",
         year_to_date=_running_total_beside(ds, None) if within else None,
         empty_meaning=(
-            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported, the "
-            "maintainer's declaration in the contract (noCasesCode)."
+            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported."
             if zero
             else ""
         ),
@@ -1625,6 +1658,29 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
     return [g[1] for g in groups]
 
 
+def _narrower_years(ds: Dataset, manifests: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The partitions of a store read by search term that were read before the term last changed."""
+    from health_data_registry.private import search_digest
+
+    now = search_digest(ds)
+    return {str(m.get("partition")) for m in manifests if now is not None and m.get("search") != now}
+
+
+def _read_in_full(manifests: Sequence[Mapping[str, Any]], narrower: set[str]) -> dict[str, bool]:
+    return {
+        (p := str(m.get("partition"))): m.get("complete") is True and p not in narrower for m in manifests
+    }
+
+
+def _narrower_notes(ds: Dataset, narrower: set[str]) -> list[str]:
+    if not narrower:
+        return []
+    return [
+        f"{len(narrower)} of the years in this copy of {ds.entry.title} were read before it was widened, so "
+        "those years don't yet hold everything it covers."
+    ]
+
+
 def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
     """Why a private store gave no rows: reached and still empty, or not reached."""
     from health_data_registry import private
@@ -1694,9 +1750,10 @@ def _unreached_words(ds: Dataset, fallback: str | None) -> str:
 class _Built:
     """A private or restricted source's table as built and checked from `rows`, kept while those rows are held."""
 
-    rows: list[dict[str, Any]]
-    table: Any  # isolation.Table
+    rows: list[dict[str, Any]] | None  # None: the table is in `file`, and the rows are let go
+    table: Any  # isolation.Table, or None when the table is in `file`
     manifest: Manifest
+    file: Path | None = None  # a private store's table as Parquet (built_files.py)
 
 
 def _listing_store(ds: Dataset) -> bool:
@@ -1764,6 +1821,8 @@ class Engine:
     _live_partial: dict[str, Any] = field(default_factory=dict)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
+    # ...of which this server's compiled models don't fit the installed contract
+    _live_models_stale: set[str] = field(default_factory=set)
     # Reads (a private store or a live publisher) that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
     _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
     _lake_refused: dict[str, QueryRefused] = field(
@@ -1773,6 +1832,8 @@ class Engine:
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
     _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
+    # dataset id -> the years of its store read before its search term last changed
+    _private_narrower: dict[str, set[int]] = field(default_factory=dict)
     # dataset id -> each unfinished year of a listing's store: (abstracts held, the listing's total)
     _private_so_far: dict[str, dict[int, tuple[int, int | None]]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
@@ -1796,6 +1857,9 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
+    # Whether this engine may keep a private store's table as a file. An engine pinned to an older copy doesn't,
+    # so it never replaces the file the serving engine reads.
+    keeps_files: bool = True
     # The hosted server (hosted.build_hosted): it reads only the hub release, the private stores and live publishers.
     hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
@@ -1830,7 +1894,7 @@ class Engine:
         sources: list[Source] = []
         for ds in self.registry:
             if ds.entry.tier == "private" and ds.id not in self._live:  # held live: the branch below
-                self._private_table(con, ds, sources)
+                self._private_table(con, ds, sources, parquet)
                 continue
             elif not ds.entry.licence.redistribution:
                 self._live_table(con, ds, sources)
@@ -1854,26 +1918,34 @@ class Engine:
             else:
                 continue
             self.manifests[ds.id] = manifest
-        self._built = {s.dataset_id: self._built[s.dataset_id] for s in sources if s.kind == "table"}
+        self._built = {
+            s.dataset_id: self._built[s.dataset_id] for s in sources if s.dataset_id in self._built
+        }
         sources += self._mart_views(con)
         harden(con, allowed_paths=parquet)
         self._con = con
         self._sources = sources
         return con
 
-    def _private_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
+    def _private_table(
+        self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any], parquet: list[str]
+    ) -> None:
         """Put a private store's table on the connection, built and checked, when its rows are held."""
-        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         held = self._private.get(ds.id)
         if held is None:
             return  # read from its private store (private.read_rows) when first asked
-        if self._load_built(con, ds.id, held[0], sources):
+        if self._load_private_built(con, ds.id, held[0], sources, parquet):
             return
         try:  # in memory only, like a live table; a store with models runs them as a live read does
             prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
             staged = load_live(con, ds, held[0], provenance=prov)
+        except LiveModelsUnavailable:  # as for a live table below
+            del self._private[ds.id]
+            self._mark_models_stale(ds)
+            return
         except Exception:  # noqa: BLE001 - one bad store must not break the other sources
             del self._private[ds.id]
             return
@@ -1891,12 +1963,92 @@ class Engine:
             silver=staged.staging.as_dict(),
             quality=staged.quality.as_dict(),
         )
-        if not self._keep_built(con, ds.id, held[0], manifest, sources):
+        if not (
+            self._keep_private_file(con, ds, manifest, sources, parquet)
+            or self._keep_built(con, ds.id, held[0], manifest, sources)
+        ):
             del self._private[ds.id]
+
+    def _keep_private_file(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        ds: Dataset,
+        manifest: Manifest,
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """Where queries run in a child (the hosted server), keep a freshly built store of rows as a file the child
+        reads, and let its rows go from memory. False leaves the table to be kept in memory: no child, a store of
+        the publisher's pages, or a file that couldn't be written."""
+        from health_data_registry import built_files
+        from health_data_registry.isolation import Source
+
+        if self.isolation is None or ds.entry.models_in_memory or not self.keeps_files:
+            return False
+        try:
+            path = built_files.replace_table(con, self.lake, ds.id)
+        except (duckdb.Error, OSError):
+            _ops_log.warning("the table of %s couldn't be kept as a file, so it is kept in memory", ds.id)
+            return False
+        if path is None:
+            return False
+        self._private[ds.id] = (None, manifest)  # the file is what is held now, never an empty list of rows
+        self._built[ds.id] = _Built(None, None, manifest, path)
+        self.manifests[ds.id] = manifest
+        parquet.append(str(path))
+        sources.append(Source("parquet", ds.id, path=str(path)))
+        return True
+
+    def _load_private_built(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        dataset_id: str,
+        rows: list[dict[str, Any]] | None,
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """_load_built for a private store, whose table may be kept as a file instead (`rows` is then None). A file
+        that has gone or can't be read is forgotten with its source, which the next question reads afresh: a table
+        is never built from no rows."""
+        from health_data_registry import built_files
+        from health_data_registry.isolation import Source
+
+        if rows is not None:
+            return self._load_built(con, dataset_id, rows, sources)
+        built = self._built.get(dataset_id)
+        if built is not None and built.file is not None and built.file.is_file():
+            try:
+                built_files.view(con, dataset_id, built.file)
+            except duckdb.Error:
+                _ops_log.warning("the file kept for %s couldn't be read, so it is built again", dataset_id)
+            else:
+                self.manifests[dataset_id] = built.manifest
+                parquet.append(str(built.file))
+                sources.append(Source("parquet", dataset_id, path=str(built.file)))
+                return True
+        self._forget_file(dataset_id)
+        return True
+
+    def _forget_file(self, dataset_id: str) -> None:
+        self._built.pop(dataset_id, None)
+        self._private.pop(dataset_id, None)
+
+    def _drop_gone_file(self, dataset_id: str) -> None:
+        """Forget a source whose kept file has gone, so this question reads its store again."""
+        built = self._built.get(dataset_id)
+        if built is not None and built.file is not None and not built.file.is_file():
+            self._forget_file(dataset_id)
+            self._reconnect()
+
+    def _mark_models_stale(self, ds: Dataset) -> None:
+        """Keep why a held read couldn't be run, for the refusal when the source is read (_failed_live_read)."""
+        self._live_failed.add(ds.id)
+        self._live_models_stale.add(ds.id)
+        self._unchecked.pop(ds.id, None)
 
     def _live_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
         """Put a restricted source's live read on the connection, built and checked, when one is held."""
-        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         table = self._live.get(ds.id)
@@ -1914,6 +2066,10 @@ class Engine:
             self._live_failed.add(ds.id)
             self._live_layout.add(ds.id)
             self._unchecked.pop(ds.id, None)
+            return
+        except LiveModelsUnavailable:  # this server's compiled models don't fit the installed contract
+            del self._live[ds.id]
+            self._mark_models_stale(ds)
             return
         except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
             del self._live[ds.id]
@@ -2297,6 +2453,7 @@ class Engine:
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.live import asked_places, extend_live, fetch_live, page_scope
 
+        _check_live_models(ds)
         # One access policy per server process: two live sources on one host keep its pace between them.
         get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
         # Only the pages the question's places need, where the source declares a page per place.
@@ -2341,26 +2498,31 @@ class Engine:
             ) from e
         except (LayoutError, RowLevelRefused) as e:
             # The publisher answered; asking again gives the same answer until a maintainer looks.
-            raise QueryRefused("publisher_layout_changed", _unusable_words(ds, e)) from e
+            raise QueryRefused(
+                "publisher_layout_changed",
+                _unusable_words(ds, e),
+                _publisher_page_step(ds, "publisher_layout_changed"),
+            ) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
 
-    def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
-        """A private-tier source's rows from its own store (local, then its private hub dataset), with a manifest
-        that carries its version and provenance; plain-words refusals when it can't be read."""
+    def _store_rows(self, ds: Dataset, step: str | None) -> Any:
+        """private.read_rows, with each way it can't be read as a plain-words refusal."""
         from health_data_registry import private
 
+        _check_live_models(ds)
         e = ds.entry
-        # A store of the publisher's own tables (its models run in memory) has no abstracts or papers to point to.
-        step = (
-            f"Open the tables on {e.publisher}'s page named above, and tell the maintainer so the private copy can "
-            "be filled or reconnected."
-            if e.models_in_memory
-            else None
-        )
         try:
             got = private.read_rows(self.lake, ds)
+        except ResearchTagsError as err:  # the rules that select what is served can't be read: serve nothing
+            _ops_log.error("the word rules for %s can't be used, so its store was not read", ds.id)
+            raise QueryRefused(
+                err.code,
+                f"{e.title} shows only abstracts about an infection, and the word rules that pick them can't be used "
+                f"right now, so none are shown. Open {e.publisher}'s own page, {e.source.landing_url}, instead, and "
+                "tell the maintainer.",
+            ) from err
         except private.PrivateRefused as err:
             # The ops logger passes the hosted privacy filter: a catalog id and a code, never a path or a question.
             _ops_log.error("the private store of %s was refused (%s), so it was not read", ds.id, err.code)
@@ -2375,12 +2537,28 @@ class Engine:
             ) from err
         if got is None:
             raise _no_private_rows(self.lake, ds, step)
+        return got
+
+    def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
+        """A private-tier source's rows from its own store (local, then its private hub dataset), with a manifest
+        that carries its version and provenance; plain-words refusals when it can't be read."""
+        from health_data_registry import private
+
+        e = ds.entry
+        # A store of the publisher's own tables (its models run in memory) has no abstracts or papers to point to.
+        step = (
+            f"Open the tables on {e.publisher}'s page named above, and tell the maintainer so the private copy can "
+            "be filled or reconnected."
+            if e.models_in_memory
+            else None
+        )
+        got = self._store_rows(ds, step)
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
-        self._private_complete[ds.id] = {
-            str(m.get("partition")): m.get("complete") is True for m in got.manifests
-        }
+        narrower = _narrower_years(ds, got.manifests)
+        self._private_complete[ds.id] = _read_in_full(got.manifests, narrower)
+        self._private_narrower[ds.id] = {y for p in narrower if (y := private.partition_year(p))}
         # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
         # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
@@ -2400,9 +2578,11 @@ class Engine:
         cols = [(own_url, "raw_sha256")] + [
             (f"{api}_source_url", f"{api}_raw_sha256") for api in ("openalex", "europepmc")
         ]
+        seen: set[str] = set()  # a list to look through took a minute on a few hundred thousand rows
         for r in got.rows:
             for u, h in cols:
-                if r.get(u) and r.get(h) and r[h] not in shas:
+                if r.get(u) and r.get(h) and r[h] not in seen:
+                    seen.add(r[h])
                     urls.append(str(r[u]))
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
@@ -2413,6 +2593,7 @@ class Engine:
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
+        notes[:0] = _narrower_notes(ds, narrower)
         for partition, why in reversed(
             got.skipped
         ):  # a partition of another kind than the store holds (#768)
@@ -2431,7 +2612,7 @@ class Engine:
             row_count=len(records),
             licence=e.licence.id,
             redistribution=False,
-            partial=not got.complete or bool(got.skipped),
+            partial=not got.complete or bool(got.skipped) or bool(narrower),
             origin="private",
             release_ref=got.revision,
             release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
@@ -2462,6 +2643,23 @@ class Engine:
         ]
         return [*reading, *notes, *gone]
 
+    def search_stores(self) -> list[str]:
+        """The private stores of rows find_prior_work reads: the sources it searches (the research area) and the
+        text stores kept apart from them."""
+        from health_data_registry import research_tags
+
+        area = research_tags.tables()["PRIOR_WORK_AREA"]
+        return [
+            d.id
+            for d in self.registry
+            if d.entry.private_store == "rows"
+            and (area in d.entry.research_areas or d.entry.research_columns is not None)
+        ]
+
+    def load_store(self, dataset_id: str) -> None:
+        """Read, build and check one private store now, ahead of the question that would."""
+        self.manifest(dataset_id)
+
     def private_partitions(self, dataset_id: str) -> dict[str, bool]:
         """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
         (its manifest says complete); empty until the store is read."""
@@ -2471,6 +2669,10 @@ class Engine:
         """Per year of a private store of rows as last read, how many listed pages it lacks because the publisher's
         site no longer had them (the manifest's missing_pages); empty until the store is read."""
         return dict(self._private_missing.get(dataset_id, {}))
+
+    def private_narrower(self, dataset_id: str) -> set[int]:
+        """The years of a store as last read that were read before its search term last changed."""
+        return set(self._private_narrower.get(dataset_id, ()))
 
     def private_so_far(self, dataset_id: str) -> dict[int, tuple[int, int | None]]:
         """Per unfinished year of a listing's private store as last read, the abstracts held and the listing's
@@ -2668,6 +2870,7 @@ class Engine:
 
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()
+        self._drop_gone_file(dataset_id)
         ds = self.registry.datasets.get(dataset_id)
         live = self._live.get(dataset_id)
         if ds is not None and live is not None and not live.fresh():
@@ -2694,21 +2897,7 @@ class Engine:
         if m is None and (why := self._unchecked.pop(dataset_id, None)):
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
         if m is None and dataset_id in self._live_failed:
-            self._live_failed.discard(dataset_id)  # the next question reads the publisher afresh
-            if dataset_id in self._live_layout:
-                self._live_layout.discard(dataset_id)
-                raise QueryRefused(
-                    "publisher_layout_changed",
-                    f"{ds.entry.publisher if ds else 'The publisher'} no longer sends every field the contract for "
-                    f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
-                    "again won't help until a maintainer updates the contract; other sources are not affected.",
-                )
-            raise QueryRefused(
-                "publisher_bad_table",
-                f"{ds.entry.publisher if ds else 'The publisher'} sent a table for {dataset_id} that could not be "
-                "read (a value did not match its column), so no numbers are shown for it. Other sources are not "
-                "affected. Try again later; if it keeps happening, run the Something's wrong helper.",
-            )
+            raise self._failed_live_read(dataset_id, ds)
         if m is not None:
             self.touched[dataset_id] = None
         if m is None:
@@ -2718,6 +2907,29 @@ class Engine:
                 "publisher is read), so there are no numbers to show.",
             )
         return m
+
+    def _failed_live_read(self, dataset_id: str, ds: Dataset | None) -> QueryRefused:
+        """Why the source's live table could not be loaded; the next question reads the publisher afresh."""
+        self._live_failed.discard(dataset_id)
+        publisher = ds.entry.publisher if ds else "The publisher"
+        if dataset_id in self._live_layout:
+            self._live_layout.discard(dataset_id)
+            return QueryRefused(
+                "publisher_layout_changed",
+                f"{publisher} no longer sends every field the contract for "
+                f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
+                "again won't help until a maintainer updates the contract; other sources are not affected.",
+                _publisher_page_step(ds, "publisher_layout_changed") if ds else None,
+            )
+        if dataset_id in self._live_models_stale:
+            self._live_models_stale.discard(dataset_id)
+            return _stale_models_refusal(self.registry.get(dataset_id))
+        return QueryRefused(
+            "publisher_bad_table",
+            f"{publisher} sent a table for {dataset_id} that could not be "
+            "read (a value did not match its column), so no numbers are shown for it. Other sources are not "
+            "affected. Try again later; if it keeps happening, run the Something's wrong helper.",
+        )
 
     def _serves(self, pins: Mapping[str, tuple[str, str | None]]) -> bool:
         """Does this engine read exactly these versions (snapshot id, hub release tag) of these sources?"""
@@ -2766,7 +2978,7 @@ class Engine:
             hub = self._hub_at(pins)
             if hub is None and any(r for _, r in pins.values()):
                 return None
-            alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
+            alt = Engine(registry=self.registry, lake=self.lake, keeps_files=False, hub=hub, cache=self.cache, fetch_at_run_time=False,
                          getter=self.getter, isolation=self.isolation, hosted=self.hosted,
                          lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
@@ -2878,7 +3090,9 @@ class Engine:
             "release_files": dict(m.release_files) if m else {},
             "build_id": m.build_id if m else None,
             "build_manifest_sha256": m.build_manifest_sha256 if m else None,
-            "quality": dict(m.quality) if m and m.quality else {"tool": None, "results": []},
+            "quality": {k: v for k, v in m.quality.items() if k != LOAD_RESULTS}
+            if m and m.quality
+            else {"tool": None, "results": []},
             "add_to_claude": add_to_claude(
                 ds,
                 hub_url=self.hub.url.split("@")[0]
@@ -3134,10 +3348,10 @@ class Engine:
         for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
             ds = self.registry.get(i)
             m = self.manifests[i]
-            printed = list(m.notes) if m.origin in ("publisher", "private") else []
+            printed = other_notes(m) if m.origin in ("publisher", "private") else []
+            printed += said_of(ds, m)
             caveats += [f"{i}: {n}" for n in printed]
-            caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
-            caveats += [f"{i}: {n}" for n in standing_notes(ds)]
+            caveats += [f"{i}: {n}" for n in data_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
             caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
         return {
@@ -3292,7 +3506,6 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "raw_sha256": list(m.raw_sha256),
         "snapshot_id": m.snapshot_id,
         "contract_version": m.contract_version,
-        "review_status": ds.entry.status,  # the maintainer's recorded review (decisions.py), not the snapshot's
         "partial_snapshot": m.partial,
         "licence": ds.entry.licence.id,
         "terms_url": ds.entry.licence.terms_url,
@@ -3318,7 +3531,7 @@ def envelope(
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
-    notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
+    notes[:0] = data_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.
@@ -3333,7 +3546,9 @@ def envelope(
             notes.insert(0, blocked)
         if not _listing_store(ds):  # a listing's year so far is said in its own words (m.notes)
             notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
-    notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
+    notes = (
+        other_notes(m) + said_of(ds, m) + notes
+    )  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,

@@ -24,6 +24,7 @@ from pydantic import Field
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
 from health_data_registry.source_config import Strict
+from health_data_registry.sql_quoting import quote_ident
 
 # A whole tag: a name and quoted attributes, or a comment. "<LOD and p>" and "age <5 and >65" are text, never a tag.
 TAG: Final = r"<(?:/?[A-Za-z][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*\s*/?|[!?][^>]*)>"
@@ -365,7 +366,7 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     names = list(fields)
     if missing := sorted(set(args.columns) - set(names)):
         raise ExtensionLayoutRefused(f"the records lack {', '.join(missing)}")
-    quoted = ['"' + c.replace('"', '""') + '"' for c in args.columns]
+    quoted = [quote_ident(c) for c in args.columns]
     made = ", ".join(f"{plain_sql(q)} AS {q}" for q in quoted)
     # Trusted SQL: this module's own, over quoted column names; every other column is handed on unchanged.
     return StagingStep(

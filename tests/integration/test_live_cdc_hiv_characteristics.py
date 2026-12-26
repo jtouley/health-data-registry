@@ -15,7 +15,7 @@ import pytest
 
 from health_data_registry.adapters.https_file import read_records
 from health_data_registry.fetch import fetch
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.registry import load_registry
 from health_data_registry.source_config import HttpsFileConfig
 from tests.integration import _live
@@ -53,7 +53,10 @@ def test_the_contract_stages_the_live_sheet_and_every_rule_holds(
            "document_retrieved_at": "2026-12-12T00:00:00+00:00"}  # fmt: skip
     con = duckdb.connect(":memory:")
     staged = load_live(
-        con, load_registry().get(ds), [{**r, **doc} for r in records], provenance=("live-test", "0")
+        con,
+        load_registry().get(ds),
+        [{**r, **doc} for r in records],
+        provenance=LiveProvenance("live-test", ("0" * 64,)),
     )
     q = staged.quality
     assert not q.rule_errors and not q.never_ran

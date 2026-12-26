@@ -41,7 +41,7 @@ schema:
       instructions: "topic says what value is and so its unit: Species is a share from 0 to 1. Read viewby and series together: they hold the group, site, species or drug."
       constraints:
         - id: unit-not-stated
-          constraint: "Do not give a 48-hour mortality or Drug resistance value a unit without saying CDC's table states none and it is not confirmed."
+          constraint: "Do not give a 48-hour mortality or Drug resistance value a unit without saying CDC's table states none."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://data.cdc.gov/api/views/34p9-h4us.json"}
         - id: species-share-is-a-proportion

@@ -1,0 +1,344 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nrevss_covid_regions
+name: Fact - NREVSS COVID-19 percent positive by HHS region
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of CDC's COVID-19 NAAT percent positive by HHS region (cdc_nrevss_covid_regions) as one fact per
+    release, place and week, with the MMWR week, whether it is from the newest release and whether the percent was published.
+  usage: Read one place and week from its newest release (is_newest_release_for_week), or follow one place over the weeks.
+    Never add or average percents, releases or places. Built by transform/models/marts/fct_cdc_nrevss_covid_regions.sql
+    from int_cdc_nrevss_covid_regions.
+  limitations: 'The same limits as the source contract: tests, not people; national and HHS regions only; all data provisional.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nrevss_covid_regions.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_cdc_nrevss_covid_regions
+  physicalName: fct_cdc_nrevss_covid_regions
+  physicalType: table
+  logicalType: object
+  description: 'One row per release, place and week: every row of int_cdc_nrevss_covid_regions, none removed, each with
+    value_status.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: Place is CDC's label (National or Region N), with place_level saying which kind; place_key is its dim_place key, empty for a region.
+    value:
+      place:
+        column: level
+        keyedBy: label
+        level: place_level
+      condition:
+        none: One virus only (SARS-CoV-2, the virus that causes COVID-19), so there is no condition column.
+      time:
+        column: week_end
+        grain: week
+  - property: calendar
+    value:
+      model: mmwr_calendar
+      joinOn:
+        week_end: week_end
+    description: The MMWR calendar gives each row's MMWR year, week and start date, matched on the Saturday that ends
+      the week.
+  - property: source
+    value: cdc_nrevss_covid_regions
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: posted
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: When CDC published this set of figures. Each release publishes earlier weeks again, so a place and week
+      has one row per release that covers it; read one release at a time.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: level
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: 'The place as CDC writes it: National, or Region 1 to Region 10 (HHS regions).'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: place_level
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What kind of place the row is for: ''nation'' for National, ''hhs_region'' for an HHS region, or ''not
+      stated'' for any other label CDC writes (none on 2026-12-25).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: level
+            equals: National
+          then: nation
+        - when:
+            column: level
+            equals: Region 1
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 2
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 3
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 4
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 5
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 6
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 7
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 8
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 9
+          then: hhs_region
+        - when:
+            column: level
+            equals: Region 10
+          then: hhs_region
+        otherwise: not stated
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: The Saturday that ends the reported week.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR year of the week (the MMWR calendar, matched on week_end); empty only where the week is outside
+      the calendar's years.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_year
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR week number (1 to 52, or 53), from the MMWR calendar.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: calendar.mmwr_week
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: One MMWR week.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        value: week
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday that starts the MMWR week, from the MMWR calendar.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_start
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The Saturday that ends the week, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: week_end
+  - name: is_newest_release_for_week
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: True on a row from the newest release (latest posted) that covers its place and week; false on a row
+      an earlier release published. It marks the release the series tools read and removes no row.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        newestOver:
+          column: posted
+          within:
+          - level
+          - week_end
+  - name: percent_positive
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of the week's SARS-CoV-2 NAATs positive (0 to 100), as CDC published it. Never added or averaged.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: tests
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of tests in the week.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: tests
+  - name: percent_positive_2_week
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: CDC's percent positive for the past 2 weeks, as published; how it is pooled is not stated.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: tests_2_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: CDC's test count for the past 2 weeks, as published; not always the sum of the weekly counts.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: tests
+  - name: percent_positive_4_week
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: CDC's percent positive for the past 4 weeks, as published.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: '%'
+  - name: tests_4_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: CDC's test count for the past 4 weeks, as published.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: tests
+  - name: percent_change_from_prior_week
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: CDC's change from the prior week, as published; percentage points or relative change not confirmed.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: as published; percentage points or relative percent not confirmed
+  - name: value_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether the percent was published: ''published'', or that the publisher''s cell is empty. It qualifies
+      the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: percent_positive
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s cell is empty'
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
+      retrieval time and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order (hard
+      rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as
+      the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s
+      label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places
+      queues it. Also empty, and not queued, where the contract says the label is only part of a place or
+      a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC marks no percent unreliable or suppressed; nothing is computed or removed here.
+- property: openQuestions
+  value:
+  - Every open question of contracts/cdc_nrevss_covid_regions.odcs.yaml applies here.

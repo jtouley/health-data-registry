@@ -341,7 +341,7 @@ models:
     data_type: bigint
     description: 'The population CDC divides by for the row''s incidence: the persons living in the row''s FoodNet
       sites (or one site, or one age group there) in the year, as published. The source of CDC''s population estimates
-      is not stated in the summaries (openQuestions).'
+      is not stated in the summaries.'
     meta:
       logical_type: integer
       physical_type: BIGINT

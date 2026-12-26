@@ -13,7 +13,7 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import yaml
 
@@ -88,6 +88,47 @@ def containing_state(text: str) -> Place | None:
     return None
 
 
+class HhsMember(NamedTuple):
+    """A state or territory's HHS region, with the other states and territories in it (dim_place's hhsRegions)."""
+
+    name: str
+    region: int
+    others: tuple[str, ...]
+    spellings: frozenset[
+        str
+    ]  # how a table may write this one (its name, postal code, other names), casefolded
+
+
+@functools.cache
+def _hhs_declared() -> Mapping[str, Any]:
+    return _declared_places()
+
+
+def hhs_region(asked: str) -> HhsMember | None:
+    """The HHS region of the state, DC or territory asked for, or None for any other words (a county or city is
+    never read as its state, and a number is never read as a state's FIPS code: "10" is a region's number)."""
+    text = " ".join(str(asked).split()).casefold()
+    if not text or text.isdigit():
+        return None
+    declared = _hhs_declared()
+    other = {str(k).casefold(): str(v) for k, v in declared["hhsRegions"]["otherNames"].items()}
+    state = place(text)
+    named = {t[0]: t[1] for t in _load().named}
+    postal = {str(n).casefold(): str(c) for n, c, _f in [*declared["states"], *declared["territories"]]}
+    if text in declared["hhsRegions"]["labelOnly"]:
+        return None
+    name = state.name if state and state.level == "state" else other.get(text) or named.get(text, text)
+    for row in declared["hhsRegions"]["regions"]:
+        number, members = row["region"], row["members"]
+        for member in members:
+            if member.casefold() != name.casefold() and postal.get(member.casefold(), "").casefold() != text:
+                continue
+            own = {member, postal[member.casefold()], *(k for k, v in other.items() if v == member)}
+            rest = tuple(str(m) for m in members if m != member)
+            return HhsMember(str(member), int(number), rest, frozenset(s.casefold() for s in own))
+    return None
+
+
 # --------------------------------------------------------------------------------------------- place keys
 
 # Conformed place keys: USA for the nation, US-<state FIPS> for a state, US-<state FIPS><county FIPS> for a county,
@@ -147,10 +188,20 @@ def _load() -> _Places:
     aliases = [
         (str(a["alias"]).lower(), str(a["key"]), frozenset(str(r) for r in a["readIn"])) for a in d["aliases"]
     ]
-    unknown = sorted({k for _, k, _ in aliases if k not in by_place_key})
+    # A territory's other name is declared for publishers' labels only. territory_name also reads a place asked
+    # for through it, to match a source's own label; it is never picked out of a question's words.
+    label_only = {k for k, _ in territories}
+    unknown = sorted(
+        {
+            k
+            for _, k, read in aliases
+            if k not in by_place_key and not (k in label_only and read == frozenset({"labels"}))
+        }
+    )
     if unknown:
         raise RuntimeError(
-            f"{PLACE_CONTRACT}: aliases name keys that aren't a nation, state, DC or territory: {unknown}"
+            f"{PLACE_CONTRACT}: aliases name keys that aren't a nation, state, DC or Puerto Rico, or, for labels "
+            f"only, another territory: {unknown}"
         )
     label_aliases = {a: k for a, k, read in aliases if "labels" in read}
     # Names written out in full, matched as whole words in any case; postal codes only as written ("US", "U.S.").
@@ -327,6 +378,18 @@ def name_of(key: str) -> str:
     return _load().names.get(key, key)
 
 
+def territory_name(text: str) -> str | None:
+    """The one name dim_place gives a US territory that a label or a question writes in any of the ways its contract
+    declares (its name, or another official name: "Commonwealth of the Northern Mariana Islands"), or
+    None. place() doesn't know territories: this only says that two names are the same place."""
+    loaded = _load()
+    names = dict(loaded.territories)
+    key = " ".join(str(text).replace(".", "").lower().split())
+    known = {a.replace(".", ""): k for a, k in loaded.label_aliases.items() if k in names}
+    known |= {name.lower(): k for k, name in loaded.territories}
+    return names.get(known.get(key, ""))
+
+
 def label_aliases() -> Mapping[str, str]:
     """The other names dim_place declares for a place in publishers' labels ("US RESIDENTS"): alias -> its key."""
     return _load().label_aliases
@@ -355,6 +418,12 @@ def _territories_named(text: str) -> tuple[list[tuple[str, str]], str]:
     return found, rest
 
 
+@functools.cache
+def _name_pattern(low: str) -> re.Pattern[str]:
+    """One place name as a whole word, compiled once: every question reads every name."""
+    return re.compile(rf"(?<![\w-]){re.escape(low)}(?![\w-])", re.IGNORECASE)
+
+
 def places_named(text: str) -> tuple[list[tuple[str, str]], str]:
     """The places a question names, as (name, conformed key), and the text left once they are taken out.
 
@@ -363,7 +432,7 @@ def places_named(text: str) -> tuple[list[tuple[str, str]], str]:
     # A territory first: "U.S. Virgin Islands" holds "U.S.", and must never be read as the United States.
     found, rest = _territories_named(text)
     for low, name, key in _load().named:
-        pat = re.compile(rf"(?<![\w-]){re.escape(low)}(?![\w-])", re.IGNORECASE)
+        pat = _name_pattern(low)
         if pat.search(rest):
             found.append((name, key))
             rest = pat.sub(" ", rest)

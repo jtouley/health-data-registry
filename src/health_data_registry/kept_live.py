@@ -68,7 +68,7 @@ HUB_RETRY_S: Final = 300.0  # how long a failed hub read is remembered, so each 
 _log = logging.getLogger(__name__)
 _hub_read_at: dict[str, float] = {}
 _hub_failed_at: dict[str, float] = {}
-# swap_in's fresh folder has a fixed name: one download of a source at a time, and no source waits for another's.
+# One download of a source at a time, checked against the last one, and no source waits for another's.
 _hub_locks: dict[str, threading.Lock] = {}
 
 

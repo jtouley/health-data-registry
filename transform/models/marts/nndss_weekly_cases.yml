@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/nndss_weekly_cases.odcs.yaml
     contract_id: nndss_weekly_cases
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     primary_key: []
     conformed_dimensions:
       place:
@@ -117,8 +117,9 @@ models:
       or DC), part of a state (New York without New York City, the source contract''s partialPlaces), city (New
       York City), territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES),
       non-US residents, or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed
-      under no heading, or under a summary row rather than a census division, keeps its row and says so here. Compare
-      places of one level only.'
+      under no heading, or under a summary row rather than a census division, keeps its row and says so here. CDC
+      printed the tables of MMWR 2023 week 12 in alphabetical order, so there an area''s heading is the one it has
+      in every other week (the source contract''s printedUnder). Compare places of one level only.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -250,7 +251,7 @@ models:
       That a Total holds the series beside it is read from the label, not checked against the counts, so adding
       it to them may count the same cases twice. Every other label does not say which case statuses its count includes:
       read it as reported cases, status unspecified. Where a label without a status sits beside labels of the same
-      condition that have one, whether their counts overlap is not confirmed, so they are never added. ''Candida
+      condition that have one, whether their counts overlap isn''t established, so they are never added. ''Candida
       auris, screening'' counts people found to carry C. auris on screening swabs (colonisation), not new cases
       of disease, so it takes no rate per 100,000 people (the maintainer''s declaration of 25 Nov 2026).'
     meta:

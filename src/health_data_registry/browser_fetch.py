@@ -15,9 +15,11 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
 - Public addresses only: each host is resolved with ``fetch.public_addresses`` before the page is opened and
   before any request to it goes out, and a host that resolves to a private, loopback, link-local or metadata
   address is refused. Without an egress proxy only the page's own host is pinned to the address checked here
-  (Chromium's ``--host-resolver-rules``). For every other catalogued host the controls are the allowlist and the
-  public-address check before the request; Chromium then resolves the name again itself, so unlike fetch.py a
-  host whose DNS answer changes between the check and the connection is not caught. The operator's egress proxy
+  (Chromium's ``--host-resolver-rules``), and when it is the only host allowed nothing else resolves, so a
+  redirect elsewhere is never requested (the address it points to is still named in the refusal). With several
+  allowed hosts, the controls for every other catalogued host are the allowlist and the public-address check
+  before the request; Chromium then resolves the name again itself, so unlike fetch.py a host whose DNS answer
+  changes between the check and the connection is not caught. The operator's egress proxy
   is the backstop for that.
 - Redirects are checked after the load. A redirect does not pass through the request handler again, so every
   response the page receives, and each step of its redirect chain, is checked against the allowlist and the
@@ -64,7 +66,7 @@ from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from health_data_registry import fetch as _fetch
 from health_data_registry.fetch import (
@@ -333,10 +335,28 @@ def _download_started(error: BaseException) -> bool:
     return "download is starting" in str(error).lower()
 
 
-def _goto_failed(error: Exception, host: str, downloads: Sequence[Any]) -> bool:
+def _redirect_refused(host: str, strays: Sequence[str]) -> FetchRefused:
+    bad_hosts = _stray_hosts(strays)
+    logger.warning("browser fetch: %s redirected to disallowed host(s): %s", host, bad_hosts)
+    return FetchRefused(
+        "redirect_refused",
+        f"The page at {host} sent the browser to an address outside the catalogued publisher hosts "
+        f"({bad_hosts}), so nothing from this load was kept.",
+    )
+
+
+def _points_to(resp: Any) -> list[str]:
+    """Where a redirect answer points. With no other name resolving, the browser never gets an answer from there."""
+    location = resp.headers.get("location") if 300 <= int(resp.status) < 400 else None
+    return [urljoin(resp.url, location)] if location else []
+
+
+def _goto_failed(error: Exception, host: str, downloads: Sequence[Any], strays: Sequence[str]) -> bool:
     """True when the browser started a download; otherwise the navigation error is raised as a refusal."""
     if downloads or _download_started(error):
         return True
+    if strays:
+        raise _redirect_refused(host, strays) from error
     if "Timeout" in type(error).__name__:
         raise FetchRefused("timeout", f"{host} took too long to load the page.") from error
     raise FetchRefused("connect_failed", f"The browser could not load the page from {host}.") from error
@@ -505,7 +525,13 @@ def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult
 
 
 def _open_page(
-    page: Any, url: str, capture: Sequence[str], timeout: float, host: str, downloads: list[Any]
+    page: Any,
+    url: str,
+    capture: Sequence[str],
+    timeout: float,
+    host: str,
+    downloads: list[Any],
+    strays: Sequence[str],
 ) -> tuple[Any, bool]:
     """Load the page. The second value is true when Chromium started a download instead."""
     try:
@@ -513,7 +539,7 @@ def _open_page(
     except FetchRefused:
         raise
     except Exception as e:  # noqa: BLE001 - Playwright's TimeoutError and navigation errors
-        return None, _goto_failed(e, host, downloads)
+        return None, _goto_failed(e, host, downloads, strays)
 
 
 def _names_a_file(url: str) -> bool:
@@ -555,13 +581,7 @@ def _check_load(
     """What refuses a whole load once the browser is closed: a stray address, a block in any answer (``refusals``:
     those told by their status, whatever their size), a size cap, then the page's own status."""
     if strays:
-        bad_hosts = _stray_hosts(strays)
-        logger.warning("browser fetch: %s redirected to disallowed host(s): %s", host, bad_hosts)
-        raise FetchRefused(
-            "redirect_refused",
-            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts "
-            f"({bad_hosts}), so nothing from this load was kept.",
-        )
+        raise _redirect_refused(host, strays)
     blocked = [
         *refusals,
         *(r.status for r in (*captured, *documents) if is_blocked(r.status, r.content)),
@@ -615,9 +635,10 @@ def _pin_rule(host: str, address: str) -> str:
     return f"MAP {host} {'[' + str(ip) + ']' if ip.version == 6 else str(ip)}"
 
 
-def _launch_options(host: str, address: str, only_host: bool) -> dict[str, Any]:
+def _launch_options(host: str, address: str, only_host: bool, alone: bool) -> dict[str, Any]:
     """How Chromium is started: through the operator's proxy, else with the page's host pinned to the address
-    checked here, and with ``only_host`` no other name resolving at all."""
+    checked here, and with ``only_host``, or when it is the only host allowed (``alone``), no other name or address
+    resolving at all."""
     proxy = _proxy_server()
     if proxy and only_host:
         raise FetchRefused(
@@ -626,7 +647,7 @@ def _launch_options(host: str, address: str, only_host: bool) -> dict[str, Any]:
         )
     if proxy:
         return {"proxy": {"server": proxy}}
-    rules = _pin_rule(host, address) + (",MAP * ~NOTFOUND" if only_host else "")
+    rules = _pin_rule(host, address) + (",MAP * ~NOTFOUND" if only_host or alone else "")
     return {"args": [f"--host-resolver-rules={rules}"]}
 
 
@@ -750,7 +771,7 @@ def browser_fetch(
     def on_response(resp: Any) -> None:
         # Bodies are read as they arrive: once the page moves on, the browser no longer has them.
         request = resp.request
-        strays.extend(u for u in [resp.url, *chain(request)] if not reached(u))
+        strays.extend(u for u in [resp.url, *chain(request), *_points_to(resp)] if not reached(u))
         is_document = (
             request.resource_type == "document"
             and request.is_navigation_request()
@@ -769,7 +790,7 @@ def browser_fetch(
                          resp.headers.get("content-type"))  # fmt: skip
         (documents if is_document else captured).append(result)
 
-    launch = _launch_options(host, main_addresses[0], only_host)
+    launch = _launch_options(host, main_addresses[0], only_host, allowed_hosts <= {host})
     # Only what a browser needs: it runs publishers' scripts, so no server secret (a store's token, the signing key)
     # is ever in its environment.
     launch["env"] = {k: os.environ[k] for k in BROWSER_ENV if k in os.environ}
@@ -799,7 +820,7 @@ def browser_fetch(
             progress = _DownloadProgress(context, page)
             until = time.monotonic() + timeout
             with _unless_stopped(oversized):
-                response, started_download = _open_page(page, url, capture, timeout, host, downloads)
+                response, started_download = _open_page(page, url, capture, timeout, host, downloads, strays)
                 kept_file = _finish_load(
                     page,
                     started_download=started_download,

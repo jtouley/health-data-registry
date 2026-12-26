@@ -126,8 +126,8 @@ def test_a_count_is_placed_in_the_nation_only_where_cdcs_report_was_matched(
         ("cdc_abcs_haemophilus_influenzae", "Syndromes", "0.562 is 56.2%"),
         ("cdc_abcs_meningococcal", "Syndromes", "0.38 is 38%"),
         ("cdc_abcs_pneumococcal", "Antibiotic resistance", "0.735 is 73.5%"),
-        ("cdc_abcs_group_a_strep", "Antibiotic resistance", "not yet confirmed"),
-        ("cdc_abcs_group_b_strep", "Syndromes", "not yet confirmed"),
+        ("cdc_abcs_group_a_strep", "Antibiotic resistance", "CDC doesn't say whether"),
+        ("cdc_abcs_group_b_strep", "Syndromes", "CDC doesn't say whether"),
     ],
 )
 def test_a_percent_note_gives_the_scale_only_where_cdcs_report_was_matched(
@@ -146,7 +146,7 @@ def test_an_infant_onset_row_says_per_1000_live_births_only_where_a_report_does(
     )
     notes = {r["year"]: r["unit_note"] for r in got}
     assert notes[2024].startswith("per 1,000 live births")
-    assert "not confirmed" in notes[1998] and not notes[1998].startswith("per 1,000")
+    assert "CDC's data don't say" in notes[1998] and not notes[1998].startswith("per 1,000")
     assert {r["unit"] for r in got} == {rate}  # CDC's label is kept as sent
 
 
@@ -189,5 +189,10 @@ def test_a_national_count_cdc_revises_is_warned_of(
 
 
 def test_every_abcs_source_is_listed() -> None:
-    catalogued = {d for d in load_registry(ROOT).datasets if d.startswith("cdc_abcs_")}
+    # The summary tables these rules are about; the serotype case counts are another shape, tested in their own file.
+    catalogued = {
+        ds.id
+        for ds in load_registry(ROOT)
+        if ds.id.startswith("cdc_abcs_") and ds.entry.shape == "rate_table"
+    }
     assert set(ABCS) == catalogued and len(ABCS) == len(set(ABCS))

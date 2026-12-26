@@ -43,6 +43,7 @@ caveats:
   - "New York excludes New York City, which NCHS reports as its own jurisdiction, so New York is not the whole state. The United States row is the 50 states, the District of Columbia and New York City; Puerto Rico is published but is not in it."
   - "NCHS suppresses death counts from 1 to 9 for confidentiality: the cell is empty, never zero, and the row carries NCHS's suppression note. In single age groups of small states many cells are suppressed."
   - "An age-adjusted rate needs the population of each of the eleven age groups for the same state and year; until a population by age group is loaded, age_adjust says so and get_rate gives the crude, all-ages rate."
+  - "NCHS's column description and its 2023 technical notes differ on whether pneumonia deaths exclude those that also involve influenza, so don't assume either."
 gbd:
   # GBD 2023 causes, as nchs_covid_deaths_week_state and cdc_nhsn_hrd key them. Multiple-cause counts by place of
   # occurrence beside GBD's underlying-cause deaths by residence: a hand-off to the connector, never a comparison.

@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/nchs_resp_deaths_pct.odcs.yaml
     contract_id: nchs_resp_deaths_pct
-    contract_version: 0.4.0
+    contract_version: 0.5.0
   data_tests:
   - odcs_check:
       name: nchs_resp_deaths_pct_has_rows
@@ -33,13 +33,14 @@ models:
           OR date_diff('day', start_date, end_date) <> 6
         condition: measured = 0
       config:
-        severity: warn
+        severity: error
         meta:
           dimension: conformity
           rule: week_ends_on_a_saturday
           contract: contracts/nchs_resp_deaths_pct.odcs.yaml
           checks: 'The week is an MMWR week (column ''MMWR week of reporting''), which runs Sunday to Saturday:
-            its ending date is a Saturday, the last date of the data period, six days after the first.'
+            its ending date is a Saturday, the last date of the data period, six days after the first. A row that
+            is not one such week could make a sum of deaths across weeks count some deaths twice.'
   - odcs_check:
       name: nchs_resp_deaths_pct_national_rows_only
       arguments:
@@ -162,6 +163,22 @@ models:
           rule: percent_between_0_and_100
           contract: contracts/nchs_resp_deaths_pct.odcs.yaml
           checks: The column is a percent of all deaths (column description), so it lies between 0 and 100.
+  - odcs_check:
+      name: nchs_resp_deaths_pct_percent_matches_the_counts
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE total_deaths > 0 AND abs(percent_deaths - 100.0 * deaths
+          / total_deaths) > 0.1
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: percent_matches_the_counts
+          contract: contracts/nchs_resp_deaths_pct.odcs.yaml
+          checks: The dataset description calls this the percent of total deaths, and the columns give the deaths
+            involving the virus and the deaths from all causes, so the percent is 100 x deaths / total deaths. A
+            difference above 0.1 points can't come from rounding or cutting to one decimal or more, so it points
+            to a rescaled or swapped column.
   - odcs_check:
       name: nchs_resp_deaths_pct_provisional_mark_is_provisional_or_empty
       arguments:

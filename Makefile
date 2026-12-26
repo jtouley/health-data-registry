@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform transform-fixtures transform-gate transform-checks transform-repeat ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new source
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval golden hooks serve-http contracts transform transform-fixtures transform-gate transform-checks transform-repeat ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new source
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -43,7 +43,7 @@ smoke: ## The C. auris in Michigan journey on a synthetic lake, scored with eval
 mutate: ## Optional: mutation tests on the functions changed since BASE (default origin/main); fails under MUTATION_FLOOR
 	$(UV) run python scripts/mutate_changed.py --base $(BASE) --floor $(MUTATION_FLOOR)
 
-docs: ## Regenerate docs/helpers.md, the template's skills, the plugin, the tool lists (README, docs/tools.md, CLAUDE.md) and the install steps (README, docs/setup.md)
+docs: ## Regenerate docs/helpers.md, the template's skills, the plugin, the tool lists (README, docs/tools.md, CLAUDE.md), the install steps (README, docs/setup.md), and the site pages with the README blocks they share
 	$(UV) run python scripts/write_template.py
 
 changelog-preview: ## Print the unreleased changes, assembled from changelog.d/
@@ -63,7 +63,7 @@ ratchet: ## The Trusted gate's ratchet on HEAD against BASE (default origin/main
 	$(UV) run python -m health_data_registry.ratchet --base $(BASE) --head HEAD
 
 contract-versions: ## Check that every contract changed since BASE carries the version bump its change class needs (contracts/_change_classes.yaml), every new owner decision matches git history, and the owner-decision export only grows
-	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
+	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin +main:refs/remotes/origin/main, or git fetch --unshallow origin +main:refs/remotes/origin/main in a shallow clone) and run again" >&2; exit 1; }; \
 	$(UV) run python -m health_data_registry.contract_check --base "$$base"
 
 sprawl: ## No new test-to-test imports, duplicate fixtures, dead code, dead fixtures or copy-paste (against .sprawl-baseline.json and .jscpd-baseline.json)
@@ -80,7 +80,7 @@ sprawl-accept-new: ## Add today's new findings to both baselines and record chan
 	$(UV) run python scripts/check_sprawl.py --accept-new
 	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
 
-source: ## Check one new source before its PR: make source ID=<id> (ID="a b c" for several); gates nothing
+source: ## Check one new source before its PR: make source ID=<id> (ID="a b c" for several; ONLY=answers, ASK="q; q"); gates nothing
 	@test -n "$(ID)" || { echo 'Usage: make source ID=<dataset id> (ID="a b" for several)'; exit 2; }
 	$(UV) run python -m scripts.source_check $(ID)
 
@@ -132,6 +132,9 @@ transform-gate: # part of transform: the release gate passes the build the weekl
 
 check-contracts: ## Check every source against its ODCS contract
 	$(UV) run health-data-registry check-contracts
+
+golden: ## Compare the golden questions with the figures in FIGURES=<local file> (RELEASE=, QUESTIONS= optional); no model, gates nothing
+	$(UV) run python -m eval.golden $(if $(FIGURES),--figures $(FIGURES)) $(if $(RELEASE),--release $(RELEASE)) $(if $(QUESTIONS),--questions $(QUESTIONS))
 
 eval: ## Run the evaluation over the blind question sets
 	$(UV) run health-data-registry eval

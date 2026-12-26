@@ -73,26 +73,6 @@ LOGICAL_TYPES = {
 }
 
 
-# What an answer from a source whose catalog entry isn't marked reviewed says (hard rule 3), in a physician's words:
-# no "contract", no version (hard rule 17). The structured contract_status column still says "draft".
-DRAFT_NOTE = (
-    "Not yet reviewed. The project's maintainer hasn't checked how this source's figures are read from the "
-    "publisher's files; the figures themselves are the publisher's own."
-)
-
-
-def standing_notes(ds: Dataset) -> list[str]:
-    """The notes every answer from this source carries, whatever the tool: not yet reviewed (hard rule 3), and the
-    go-live checks not yet passed for how its figures are read now (hard rule 17, ADR 0024: a qualification, never a
-    refusal)."""
-    return [
-        *(
-            [DRAFT_NOTE] if ds.entry.status != "reviewed" else []
-        ),  # the maintainer's recorded review (decisions.py)
-        *([golive.CHECKS_PENDING] if not ds.golive.ready else []),
-    ]
-
-
 # A deployment's off switch: the ids of the sources it doesn't serve (Registry.switched).
 SOURCES_OFF_ENV: Final = "HDR_SOURCES_OFF"
 
@@ -183,27 +163,6 @@ class Licence(_Strict):
                 f"columns for {', '.join(ATTRIBUTION_FIELDS)} under licence.attribution"
             )
         return self
-
-
-class WideToLong(_Strict):
-    """A purely structural pivot of a wide file: columns named <stub><key> become one record per key.
-
-    Each `keep` column is copied unchanged onto every record; for each key (e.g. the year 2023 in
-    POPESTIMATE2023) the record gets `key_field` = the key text and, for each stub, `<stub>` = that column's
-    value exactly as published. No value is changed, computed or dropped.
-    """
-
-    keep: list[str]
-    stubs: list[str]
-    key_field: str
-    key_pattern: str = r"\d{4}"
-    # The exact keys the file layout (codebook) lists, e.g. the vintage's years; a file with any other set of
-    # keys (a year renamed, missing or added) is refused rather than pivoted. Empty: not declared.
-    expected_keys: list[str] = Field(default_factory=list)
-
-
-class Reshape(_Strict):
-    wide_to_long: WideToLong
 
 
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
@@ -387,7 +346,6 @@ class Source(_Strict):
     landing_url: str
     api_url: str
     encoding: str = "utf-8"  # https_csv only: the file's text encoding, from the publisher's documentation
-    reshape: Reshape | None = None  # https_csv only
     tableau: Tableau | None = None  # tableau only: the views and worksheets read
     # A government host (only a host on the reviewed list GOVERNMENT_HOST_SUFFIXES / GOVERNMENT_DOMAINS): by the
     # maintainer's access policy a robots.txt disallow there does not stop the crawler, nor (owner decision,
@@ -603,11 +561,6 @@ class Source(_Strict):
                 f"government_host is accepted only for hosts on the reviewed list of government suffixes and "
                 f"domains (registry.GOVERNMENT_HOST_SUFFIXES, GOVERNMENT_DOMAINS); {self.host} is not on it"
             )
-        if self.reshape is not None:
-            try:
-                re.compile(self.reshape.wide_to_long.key_pattern)
-            except re.error as e:
-                raise ValueError(f"reshape key_pattern is not a valid pattern: {e}") from e
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
@@ -629,10 +582,6 @@ class Source(_Strict):
             # A JSON source reads its own api_url, or one URL per year (query_years); a resolver would be ignored.
             raise ValueError(
                 "a resolve extension names one csv or xlsx file; a json source reads its own api_url"
-            )
-        if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
-            raise ValueError(
-                "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
             )
         return self
 
@@ -849,8 +798,8 @@ class CopyOf(_Strict):
         """Whose figures these are, whose copy was read and why, as answers and the hub's cards say it."""
         return (
             f"they are {agency}'s, from its data set \"{self.title}\" ({self.url}), read from {self.holder}'s copy "
-            f"because {self.why}. They have not been checked against {agency}'s own file, which will replace the copy "
-            "once it can be read."
+            f"because {self.why}. A copy can differ from {agency}'s own file, which will replace it once it can be "
+            "read."
         )
 
 
@@ -865,6 +814,15 @@ class ApiColumns(_Strict):
     source_url: str
     raw_sha256: str
     retrieved_at: str
+
+
+# What every answer from a source served by infection tag says (CatalogEntry.infection_tags): added to its caveats
+# when the field is set, so no surface can serve the selection without saying it is one.
+INFECTION_ONLY_CAVEAT = (
+    "This meeting covers more than infectious disease, so only abstracts whose title or text matches the registry's "
+    "fixed words for an infection are shown. The words can miss some infection abstracts and can include some that "
+    "are mainly about something else, so an abstract not found here may still have been presented."
+)
 
 
 class ResearchColumns(_Strict):
@@ -942,6 +900,11 @@ class CatalogEntry(_Strict):
     id_areas: list[IdArea] = Field(default_factory=list)
     years: Years
     geography: list[str]
+    # Set only when the publisher says the source's "Region N" places are the HHS regions (never Census divisions or
+    # a network's own regions): a question about a state with no figure is told which region holds it.
+    region_scheme: Literal["hhs"] | None = None
+    # States or territories the publisher's own region list for this source leaves out: no region is named for them.
+    region_left_out: list[str] = Field(default_factory=list)
     shape: Shape
     grain: str
     refresh: Literal["daily", "weekly", "monthly", "quarterly", "annual", "irregular"]
@@ -974,6 +937,11 @@ class CatalogEntry(_Strict):
     history: History | None = None
     # A research-index source's column roles (ResearchColumns): what the harvester and the publish checks read.
     research_columns: ResearchColumns | None = None
+    # For a meeting that covers more than infectious disease (hard rule 11): the condition tags of
+    # control_plane/research_tags.yaml that count as an infection. When set, only abstracts that carry one are served;
+    # the private store keeps them all. The selection is made on each read, by the rules of that day, over each
+    # abstract's title and text (private.served_rows), and INFECTION_ONLY_CAVEAT joins the caveats.
+    infection_tags: list[str] | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -994,6 +962,12 @@ class CatalogEntry(_Strict):
         return "public" if self.licence.redistribution else "live"
 
     @property
+    def served_by_infection_tag(self) -> bool:
+        """Only this source's abstracts with an infection tag are served (infection_tags), so what it serves is not
+        everything the meeting presented."""
+        return self.infection_tags is not None
+
+    @property
     def models_in_memory(self) -> bool:
         """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
         a source read live, and a private store of records (`private_store: records`). Its rows are the publisher's
@@ -1006,6 +980,17 @@ class CatalogEntry(_Strict):
         """Its models are built only in a private-tier dbt build, over its own private store (`models:
         private_tier`), and never run on a read."""
         return self.models == "private_tier"
+
+    @field_validator("infection_tags", mode="before")
+    @classmethod
+    def _infection_tags_left_blank(cls, v: Any) -> Any:
+        # A key with nothing after it must not read as "serve everything". Not run when the key is absent.
+        if v is None:
+            raise ValueError(
+                "infection_tags is blank: list the condition tags that count as an infection, or take the key out "
+                "for a meeting that is only about infection"
+            )
+        return v
 
     @field_validator("private_store", mode="before")
     @classmethod
@@ -1102,6 +1087,19 @@ class CatalogEntry(_Strict):
                     f"discontinued.source is on {urlsplit(d.source).hostname}, not the source's own host "
                     f"({', '.join(sorted(h for h in own if h))})"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _infection_tags_select_stored_abstracts(self) -> CatalogEntry:
+        if self.infection_tags is None:
+            return self
+        if self.source.conference is None or self.private_store != "rows" or self.research_columns is None:
+            raise ValueError(
+                "infection_tags selects stored conference abstracts, so it needs portal: doi, private_store: rows "
+                "and research_columns naming the abstract text"
+            )
+        if INFECTION_ONLY_CAVEAT not in self.caveats:
+            self.caveats.append(INFECTION_ONLY_CAVEAT)  # the model is frozen; pydantic made this list its own
         return self
 
     @model_validator(mode="after")
@@ -1248,6 +1246,17 @@ class Excerpt:
 
 
 @dataclass(frozen=True)
+class PrintedUnder:
+    """customProperties.printedUnder (Column.printed_under). out_of_order: the printed tables whose row order isn't
+    heading order, each as (column, value) pairs over columns of within."""
+
+    heading: str
+    order_by: str
+    within: tuple[str, ...]
+    out_of_order: tuple[tuple[tuple[str, int | str], ...], ...] = ()
+
+
+@dataclass(frozen=True)
 class Column:
     name: str
     physical_type: str
@@ -1352,8 +1361,9 @@ class Column:
     # same table (NNDSS: each state under its census division, each territory under 'US TERRITORIES'), an exact
     # structural fact of the table's printed order. (heading column, order column, columns one printed table is
     # within): the heading a row is printed under is the nearest row at or before it, in that order and within
-    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
-    printed_under: tuple[str, str, tuple[str, ...]] | None = None
+    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under. In a table
+    # listed outOfOrder, a row that is no heading takes the one heading its label has in the other tables.
+    printed_under: PrintedUnder | None = None
     # customProperties.excerpt: {maxChars, maxShare}, declared on a text column and no longer applied (Excerpt).
     excerpt: Excerpt | None = None
 
@@ -1469,7 +1479,7 @@ def _unreliable(value: Any, where: str) -> UnreliableSpec:
             f"{where}: customProperties must declare unreliableRule as {{kind, description[, threshold]}}; kind is "
             f"one of {', '.join(UNRELIABLE_KINDS)} (none when the publisher states no rule)"
         )
-    kind, desc = str(value.get("kind", "")), str(value.get("description") or "").strip()
+    kind, desc = str(value.get("kind", "")), as_fact(str(value.get("description") or "").strip())
     if kind not in UNRELIABLE_KINDS or not desc:
         raise RegistryError(
             f"{where}: unreliableRule needs a kind ({', '.join(UNRELIABLE_KINDS)}) and a description quoting the "
@@ -2004,14 +2014,77 @@ def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | No
     return None if col.period_marks else col.name
 
 
-_MAINTAINER_POINTER = re.compile(r"\s*\((?:see openQuestions|open question(?: '[^']*')?)\)")
+# What a contract, catalog or semantic-model text says about its own unfinished work, and how an answer says it: a
+# fact about the data with no claim about the publisher, and no pointer to the maintainer's open questions, which no
+# answer shows (the maintainer's decision of 25 Dec 2026). In order; applied to every such text as it loads.
+_OPEN = r"open ?[Qq]uestions?(?: '[^']*')?"
+_AS_FACT = tuple(
+    (re.compile(pattern), words)
+    for pattern, words in (
+        (r"is one of the contract's open questions", "isn't established"),
+        (r"(?:is|remains) an open question(?: in the contract)?", "isn't established"),
+        (r"are an open question(?: in the contract)?", "aren't established"),
+        (r"(is) not yet confirmed(?: with [A-Z]\w+)?", "isn't established"),
+        (r"(are) not yet confirmed(?: with [A-Z]\w+)?", "aren't established"),
+        (r"not yet confirmed|not confirmed yet", "not established"),
+        (r"\bis not confirmed\b", "isn't established"),
+        (r"\bare not confirmed\b", "aren't established"),
+        (rf"\bis {_OPEN}", "isn't established"),
+        (rf"\bare {_OPEN}", "aren't established"),
+        (
+            rf"\s*\((?:an |see |see the |see the contract's |the contract's )?{_OPEN}(?: in the contract)?\)",
+            "",
+        ),
+        (rf"[;,:] (?:an |see )?(?:the |the contract's )?{_OPEN}(?: in the contract)?", ""),
+        (rf"\s*See (?:the )?{_OPEN}\.", ""),
+        # A clause that sends the reader to one of the contract's own fields (#1064).
+        (r",\s*(?:and\s+)?[^,;.()]*\bidDimensions\b[^;.()]*(?=[.;])", ""),
+        (r" and openQuestions", ""),
+        (r"[;,] not yet in the contract", ""),
+        (r"\s*\(warn until(?:[^()]|\([^()]*\))*\)", ""),
+        (r"\s*\((?:ADR \d{4}|#\d+(?:, #\d+)*)\)", ""),
+        (r"[;,] a maintainer confirms it", ""),
+        (r"\s*\(maintainer's declaration[^)]*\)", ""),
+        (r"the contract records no codebook statement on whether", "it isn't established whether"),
+        (r"\bunconfirmed\b", "not established"),
+        (r" until [^.;)]*? is read\b", ""),
+        (r"\s*\(the maintainer's decision of [^)]*\)", ""),
+        (r"wait(s?) for a maintainer", "shouldn't be made"),
+    )
+)
+
+
+def as_fact(text: str) -> str:
+    """A registry file's text as an answer says it."""
+    for pattern, words in _AS_FACT:
+        text = pattern.sub(words, text)
+    return text
+
+
+def _facts(value: Any) -> Any:
+    """as_fact over every string of a parsed YAML file."""
+    if isinstance(value, str):
+        return as_fact(value)
+    if isinstance(value, dict):
+        return {k: _facts(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_facts(v) for v in value]
+    return value
 
 
 def _plain_basis(text: str | None) -> str | None:
-    """geographyBasis as an answer says it: without the contract's pointers to its own open questions."""
-    if text is None:
-        return None
-    return _MAINTAINER_POINTER.sub("", text).replace("is an open question", "is not yet confirmed")
+    """geographyBasis as an answer says it."""
+    return None if text is None else as_fact(text)
+
+
+def _denominator(text: str | None) -> str | None:
+    """rateDenominator as an answer says it: without the word that marks it as still being settled."""
+    return None if text is None else as_fact(text).removeprefix("unresolved: ")
+
+
+def _coded(codes: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """A flag column's codes with each meaning as an answer says it."""
+    return tuple((code, as_fact(means)) for code, means in codes)
 
 
 def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
@@ -2431,14 +2504,38 @@ def _period_spans(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[
     return spans
 
 
-def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
-    """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
+def _out_of_order(value: Any, within: list[str], where: str) -> tuple[tuple[tuple[str, int | str], ...], ...]:
+    """printedUnder's outOfOrder: a non-empty list of printed tables, each once, all naming the same columns."""
+    words = (
+        f"{where}: printedUnder's outOfOrder lists the printed tables whose rows aren't in heading order, each "
+        "once, naming the same columns of within with the number or text each has there, such as "
+        "{year: 2023, week: 12}"
+    )
+    if not isinstance(value, list) or not value or not all(isinstance(t, Mapping) and t for t in value):
+        raise RegistryError(words)
+    columns = set(value[0])
+    if not columns <= set(within) or any(set(t) != columns for t in value):
+        raise RegistryError(words)
+    if not all(type(v) in (int, str) for t in value for v in t.values()):
+        raise RegistryError(words)
+    tables = tuple(tuple((n, t[n]) for n in within if n in t) for t in value)
+    if len(set(tables)) != len(tables):
+        raise RegistryError(words)
+    return tables
+
+
+def _printed_under(value: Any, ptype: str, role: str, where: str) -> PrintedUnder | None:
+    """customProperties.printedUnder: {heading, orderBy, within, outOfOrder?}, on a text dimension (a place
+    column)."""
     if value is None:
         return None
     if ptype != "VARCHAR" or role != "dimension":
         raise RegistryError(f"{where}: printedUnder belongs on a text (VARCHAR) dimension column")
-    if not isinstance(value, Mapping) or set(value) != {"heading", "orderBy", "within"}:
-        raise RegistryError(f"{where}: printedUnder holds exactly heading, orderBy and within")
+    if not isinstance(value, Mapping) or set(value) - {"outOfOrder"} != {"heading", "orderBy", "within"}:
+        raise RegistryError(
+            f"{where}: printedUnder holds exactly heading, orderBy and within, with outOfOrder beside them if "
+            "it has one"
+        )
     heading, order_by, within = value["heading"], value["orderBy"], value["within"]
     if (
         not isinstance(heading, str)
@@ -2451,20 +2548,27 @@ def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, 
             f"{where}: printedUnder names its heading column and order column, and lists the columns one printed "
             "table is within"
         )
-    return heading, order_by, tuple(within)
+    odd = _out_of_order(value["outOfOrder"], within, where) if "outOfOrder" in value else ()
+    return PrintedUnder(heading, order_by, tuple(within), odd)
 
 
 def _check_printed_under(contract_id: str, cols: list[Column]) -> None:
-    names = {c.name for c in cols}
+    types = {c.name: c.physical_type for c in cols}
+    fits = {int: ("BIGINT", "INTEGER"), str: ("VARCHAR",)}
     for c in cols:
-        if c.printed_under is None:
+        if (under := c.printed_under) is None:
             continue
-        heading, order_by, within = c.printed_under
-        unknown = [n for n in (heading, order_by, *within) if n not in names]
+        unknown = [n for n in (under.heading, under.order_by, *under.within) if n not in types]
         if unknown:
             raise RegistryError(
                 f"{contract_id}.{c.name}: printedUnder names {unknown[0]}, which is not a column"
             )
+        for name, value in (pair for table in under.out_of_order for pair in table):
+            if types[name] not in fits[type(value)]:
+                raise RegistryError(
+                    f"{contract_id}.{c.name}: printedUnder's outOfOrder gives {name} the value {value!r}, which "
+                    f"a {types[name]} column can't hold"
+                )
 
 
 def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
@@ -2478,7 +2582,7 @@ def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
     is_, is_not = (str(value[k] or "").strip() for k in ("is", "isNot"))
     if not is_ or not is_not:
         raise RegistryError(f"{where}: measureMeaning's 'is' and 'isNot' each need plain words")
-    return is_, is_not
+    return as_fact(is_), as_fact(is_not)
 
 
 def _value_bands(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, int, int | None], ...]:
@@ -2725,17 +2829,17 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 name=name,
                 physical_type=ptype,
                 logical_type=logical,
-                description=desc,
+                description=as_fact(desc),
                 required=bool(p.get("required", False)),
                 role=role,
                 source_field=source_field,
-                unit=None if cp.get("unit") is None else str(cp.get("unit")),
+                unit=None if cp.get("unit") is None else as_fact(str(cp.get("unit"))),
                 missing_codes=tuple(str(m) for m in missing),
                 flag_for=None if cp.get("flagFor") is None else str(cp.get("flagFor")),
                 display_for=_text(cp.get("displayFor")),
                 printed_beside=_text(cp.get("printedBeside")),
                 note_for=_text(cp.get("noteFor")),
-                flag_codes=codes,
+                flag_codes=_coded(codes),
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
                 not_incidence=pairs["notIncidence"],
@@ -2779,6 +2883,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
     top_custom = _custom(doc.get("customProperties"))
+    _check_evidence(top_custom.get("evidence"), expected_id)
     oq = top_custom.get("openQuestions") or []
     _check_case_definitions(top_custom.get("caseDefinitions"), expected_id)
     version = str(doc.get("version", ""))
@@ -2829,7 +2934,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         raw=doc,
         unreliable=_unreliable(top_custom.get("unreliableRule"), expected_id),
         geography_basis=_plain_basis(_text(top_custom.get("geographyBasis"))),
-        rate_denominator=_text(top_custom.get("rateDenominator")),
+        rate_denominator=_denominator(_text(top_custom.get("rateDenominator"))),
         quality=_quality(doc, expected_id),
         checks=_checks(doc, expected_id),
         raw_load=_raw_load(
@@ -2896,6 +3001,36 @@ def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
     return out
 
 
+def _check_evidence(value: Any, where: str) -> None:
+    """Each evidence entry (a list of mappings, or one mapping) says when it was read (retrieved_at), and every
+    sha256 anywhere inside it is whole."""
+    for entry in value if isinstance(value, list) else [value]:
+        if isinstance(entry, Mapping) and not entry.get("retrieved_at"):
+            raise RegistryError(
+                f"{where}: an evidence entry has no retrieved_at: add the date you read the publisher's page or file "
+                f"(entry: {entry.get('url') or entry.get('read') or sorted(entry)})"
+            )
+    _check_evidence_hashes(value, where)
+
+
+def _check_evidence_hashes(value: Any, where: str) -> None:
+    """Every key ending in sha256 (raw_sha256, rendered_text_sha256, ...), at any depth of mappings and lists, holds a
+    whole SHA-256, so a mistyped one fails validate. No hash is required."""
+    if isinstance(value, list):
+        for item in value:
+            _check_evidence_hashes(item, where)
+    if not isinstance(value, Mapping):
+        return
+    for key, got in value.items():
+        if not str(key).endswith("sha256"):
+            _check_evidence_hashes(got, where)
+        elif not (isinstance(got, str) and _SHA256.fullmatch(got)):
+            raise RegistryError(
+                f"{where}: the evidence entry's {key} is {got!r}, which is not a SHA-256: write the 64 lower-case "
+                "hex characters (0-9 and a-f), in quotes"
+            )
+
+
 def _check_case_definitions(value: Any, where: str) -> None:
     """caseDefinitions: a list of {condition, effectiveYear (a whole year), definition}, checked when the contract
     loads, so a bad entry fails validate rather than refusing every answer that reads it (analysis.py)."""
@@ -2920,39 +3055,18 @@ def _check_case_definitions(value: Any, where: str) -> None:
 OPEN_QUESTION_ABOUT = frozenset({"caseDefinitions"})
 
 
-# What an answer that returns a source's figures says about the source's open questions (the contract's
-# openQuestions: what isn't yet confirmed with the publisher about how its figures read), in a physician's words
-# (#289, hard rule 2). A question is quoted only in its own physician's wording (`plain`); the rest are written for
-# the maintainer, in the contract's own terms, so an answer counts them and says where each is set out (hard rule
-# 12). A question that declares the conditions it affects travels only with answers about one of them (#1063).
-UNCONFIRMED_PLAIN = "Not yet confirmed with the publisher: {plain}"
-UNCONFIRMED = (
-    "{count} about how this source's figures read {verb} not yet confirmed with the publisher, so a figure may not "
-    "mean what it seems to. What to do next: describe_dataset sets out each one."
-)
-
-
-def unconfirmed_notes(ds: Dataset, conditions: Iterable[str] | None = None) -> list[str]:
-    """The notes an answer that returns this source's figures carries for its open questions (#289): each question
-    with a physician's wording, quoted; then how many others there are. A question that declares the conditions it
-    affects is left out of an answer about none of them; no conditions (an answer not about named conditions, such
-    as query_sql) carries every question, the side that never hides one."""
+def data_notes(ds: Dataset, conditions: Iterable[str] | None = None) -> list[str]:
+    """The notes an answer that returns this source's figures carries from the contract's openQuestions: each one
+    with a physician's wording (`plain`), which states a fact about the data that changes how a figure reads. The
+    others are written for the maintainer and no answer shows or counts them. A question that declares the
+    conditions it affects is left out of an answer about none of them; no conditions (an answer not about named
+    conditions, such as query_sql) carries every one, the side that never hides one."""
     asked = set(conditions or ()) or None
-    mine = [
-        q
+    return [
+        q.plain
         for q in ds.contract.open_question_items
-        if asked is None or not q.conditions or asked & q.conditions
+        if q.plain and (asked is None or not q.conditions or asked & q.conditions)
     ]
-    notes = [UNCONFIRMED_PLAIN.format(plain=q.plain) for q in mine if q.plain]
-    n = sum(1 for q in mine if not q.plain)
-    if n:
-        count = (
-            ("One question" if n == 1 else f"{n} questions")
-            if not notes
-            else ("One other question" if n == 1 else f"{n} other questions")
-        )
-        notes.append(UNCONFIRMED.format(count=count, verb="is" if n == 1 else "are"))
-    return notes
 
 
 @dataclass(frozen=True)
@@ -3045,7 +3159,7 @@ def _quality(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:
     from health_data_registry.quality import QualityRuleInvalid, parse_rules
 
     try:
-        return parse_rules(doc, where)
+        return parse_rules(_facts(doc), where)
     except QualityRuleInvalid as e:
         raise RegistryError(str(e)) from e
 
@@ -3425,6 +3539,34 @@ def _covers(series: Sequence[str], conditions: Sequence[str], s: Series) -> bool
     return s.label in series or s.condition in conditions
 
 
+class DataFinding(_Strict):
+    """What a contract rule's finding means for a reader, as a fact about the publisher's data (data_findings.py).
+    One no model declares is said in general words."""
+
+    rule: str  # its id in the source's contract
+    says: str  # one sentence, true whatever the count, with {n} where the count goes
+    # What it is about: series of these metrics or conditions; neither named means every series of the source.
+    metrics: list[str] = Field(default_factory=list)
+    conditions: list[str] = Field(default_factory=list)
+    # False: about figures or fields no series reads, so only an answer from the whole table (query_sql) says it.
+    in_series: bool = True
+
+    @model_validator(mode="after")
+    def _counted(self) -> DataFinding:
+        if self.says.count("{n}") != 1 or not self.says.rstrip().endswith("."):
+            raise ValueError("data_findings.says is one sentence with {n} once, where the count goes")
+        if not self.in_series and (self.metrics or self.conditions):
+            raise ValueError("data_findings: one no series reads names no metrics or conditions")
+        return self
+
+    def covers(self, s: Series) -> bool:
+        return self.in_series and (
+            not (self.metrics or self.conditions)
+            or s.metric in self.metrics
+            or s.condition in self.conditions
+        )
+
+
 class ConstraintNote(_Strict):
     """A contract constraint (`context.constraints`) that travels with the answers that give figures of these
     series (publisher_advice.py). One no model declares is in describe_dataset only."""
@@ -3551,6 +3693,10 @@ class Series(_Strict):
     # asked_with words (a drug's name) that open the series only beside the condition's name or another asked_with
     # word: by themselves they never make the source a candidate ("amphotericin B for leishmaniasis").
     never_alone: list[str] = Field(default_factory=list)
+    # For a gated series whose labels are names on their own (a SARS-CoV-2 variant: "XFG"): a question that is
+    # exactly the label gets it with no asked_with word, except for the labels listed here (words like "Other").
+    # None: only asked_with opens it.
+    bare_label_asks: list[str] | None = None
     asked_with: list[str] = Field(default_factory=list)
     # A question that names this source by source_id gets its asked_with series without their words. With this set, a
     # question whose condition is another series of the source ("HIV") gets that one, and is told of this series ("HIV
@@ -3701,6 +3847,7 @@ class GenericSeries(_Strict):
     age_dimension: str | None = None
     ages: AgeBand | None = None  # as on Series
     asked_with: list[str] = Field(default_factory=list)  # as on Series
+    bare_label_asks: list[str] | None = None  # as on Series
     # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten
     # {label} vaccination coverage", so a vaccine named like a disease ("Hepatitis B") never reads as the disease.
     # None: the publisher's label as it is. The condition stays the publisher's label either way.
@@ -3874,6 +4021,35 @@ class Breakdown(_Strict):
         return Series(**fields)
 
 
+class CombinedBreakdown(Breakdown):
+    """A grouping the publisher prints for two kinds at once, each label naming one group of each (NCHS's
+    'Female: 20-29 years'): read when a question asks for both kinds, `by` naming the label's part before the
+    separator and `and_by` the part after. Each part is matched to the words asked as a single breakdown's label
+    is, so only the publisher's own labels are ever read."""
+
+    and_by: BreakdownKind
+    separator: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _two_kinds(self) -> CombinedBreakdown:
+        if self.and_by == self.by:
+            raise ValueError(f"combined breakdown by {self.by}: and_by names a second kind")
+        if self.own_groups or self.printed_within or self.label_groups or self.value_labels:
+            raise ValueError(
+                f"combined breakdown by {self.by}: its labels are read as the publisher prints them"
+            )
+        return self
+
+    @property
+    def kinds(self) -> tuple[BreakdownKind, BreakdownKind]:
+        return self.by, self.and_by
+
+    def parts(self, value: str) -> tuple[str, str] | None:
+        """A label's two groups, in the order of `kinds`; None when it isn't written that way."""
+        first, found, second = value.partition(self.separator)
+        return (first, second) if found else None
+
+
 class ConditionSynonym(_Strict):
     """Another name a physician uses for one or more of the publisher's condition labels (hard rule 1).
 
@@ -3928,6 +4104,8 @@ class SemanticModel(_Strict):
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
     breakdowns: list[Breakdown] = Field(default_factory=list)
+    # Groupings the publisher prints for two kinds at once (sex and age group), read when both are asked.
+    combined_breakdowns: list[CombinedBreakdown] = Field(default_factory=list)
     # The keys this model shares with other models (Entity): at most one primary entity, its own.
     entities: list[Entity] = Field(default_factory=list)
     # The ages every series of this model covers, where a series does not declare its own (#204).
@@ -3939,6 +4117,8 @@ class SemanticModel(_Strict):
     publisher_advice: list[PublisherAdvice] = Field(default_factory=list)
     # The contract's constraints that are said beside this source's figures.
     constraint_notes: list[ConstraintNote] = Field(default_factory=list)
+    # What the contract's rules find in the data, as a reader is told it.
+    data_findings: list[DataFinding] = Field(default_factory=list)
 
     def primary_entity(self) -> Entity | None:
         return next((e for e in self.entities if e.type == "primary"), None)
@@ -3994,8 +4174,9 @@ class SemanticModel(_Strict):
         question's match, or the labels a note lists) are never the other's. Two that each name the metrics they
         read (``metrics``), with none in common, are apart already: a series is bound by the one its metric names,
         and its labels are read from its own rows."""
-        for i, a in enumerate(self.breakdowns):
-            for b in self.breakdowns[i + 1 :]:
+        every = [*self.breakdowns, *self.combined_breakdowns]
+        for i, a in enumerate(every):
+            for b in every[i + 1 :]:
                 own_metrics = bool(a.metrics) and bool(b.metrics) and not set(a.metrics) & set(b.metrics)
                 if a.dimension == b.dimension and a.filters == b.filters and not own_metrics:
                     raise ValueError(
@@ -4082,7 +4263,7 @@ class SemanticModel(_Strict):
                 raise ValueError(f"metric {metric.name}: newest_release_across needs newest_release")
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
-        for b in self.breakdowns:
+        for b in [*self.breakdowns, *self.combined_breakdowns]:
             unknown = [d for d in [b.dimension, *b.filters] if d not in dims]
             if unknown:
                 raise ValueError(f"breakdown by {b.by} names unknown dimension {unknown[0]}")
@@ -4372,6 +4553,9 @@ class Dataset:
     semantic: SemanticModel
     # The sha256 of the contract file's bytes: the exact text decisions, releases and snapshots name.
     contract_sha256: str = ""
+    # The sha256 of its mart model contract's bytes (contracts/models/fct_<id>.odcs.yaml), where it has one: the text
+    # a live read's compiled models must have been made from (live.models_for). Empty: none installed.
+    mart_contract_sha256: str = ""
     # The earlier (contract version, contract sha256) pairs whose releases and snapshots this contract's readers
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
@@ -4715,8 +4899,18 @@ def _yaml(path: Path) -> Any:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
 
+def mart_contract_path(root: Path, dataset_id: str) -> Path | None:
+    """The dataset's mart model contract (contracts/models/fct_<id>.odcs.yaml): the registry's own, else the one
+    that ships with this code, as other model contracts are read; None when neither has one."""
+    for base in (root, code_root()):
+        path = base / "contracts" / "models" / f"fct_{dataset_id}.odcs.yaml"
+        if path.is_file():
+            return path
+    return None
+
+
 def load_dataset(root: Path, entry_path: Path) -> Dataset:
-    raw = _yaml(entry_path)
+    raw = _facts(_yaml(entry_path))
     try:
         entry = CatalogEntry.model_validate(raw)
     except ValidationError as e:
@@ -4738,24 +4932,52 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
             "which runs on every live read"
         )
     try:
-        semantic = SemanticModel.model_validate(_yaml(semantic_path))
+        semantic = SemanticModel.model_validate(_facts(_yaml(semantic_path)))
     except ValidationError as e:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
+    _check_infection_tags(root, entry, contract)
     _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
+
+    mart = mart_contract_path(root, entry.id)
 
     return Dataset(
         entry=entry,
         contract=contract,
         semantic=semantic,
         contract_sha256=sha,
+        mart_contract_sha256=hashlib.sha256(mart.read_bytes()).hexdigest() if mart is not None else "",
         root=root,
         matching=load_matching(root),
         metadata_from=readable_without_decision(root, contract.id, contract.version, contract.raw),
     )
+
+
+def _check_infection_tags(root: Path, entry: CatalogEntry, contract: Contract) -> None:
+    """Each tag of infection_tags is a condition tag the word rules have, so a misspelled one can't silently drop
+    abstracts, and the contract has the title the rules are read over. A rules file that can't be used doesn't stop
+    the registry loading every other source: `validate` reports it, and reading this source refuses
+    (private.served_rows)."""
+    if entry.infection_tags is None:
+        return
+    from health_data_registry import research_tags  # reads its config through this module's load_yaml
+
+    if "title" not in contract.column_names:
+        raise RegistryError(
+            f"{entry.id}: infection_tags reads each abstract's title, which the contract lacks"
+        )
+    try:
+        known = research_tags.load(root)["condition_tags"]
+    except research_tags.ResearchTagsError:
+        return
+    if unknown := sorted(set(entry.infection_tags) - set(known)):
+        raise RegistryError(
+            f"{entry.id}: infection_tags names {', '.join(map(repr, unknown))}, which is no condition tag in "
+            f"{research_tags.CONFIG_PATH.as_posix()}"
+        )
 
 
 _PREDICATE_FUNCS = frozenset(
@@ -5148,6 +5370,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_period_status_readable(entry.id, contract, semantic)
     _check_publisher_advice(entry.id, entry, semantic)
     _check_constraint_notes(entry.id, entry, contract, semantic)
+    _check_data_findings(entry.id, entry, contract, semantic)
     _check_vaccination_coverage(entry.id, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
@@ -5299,6 +5522,29 @@ def _check_publisher_advice(dataset: str, entry: CatalogEntry, semantic: Semanti
             )
 
 
+def _check_data_findings(
+    dataset: str, entry: CatalogEntry, contract: Contract, semantic: SemanticModel
+) -> None:
+    """Every rule, metric and condition data_findings names exists, and no rule is declared twice."""
+    from health_data_registry.quality import rules_for
+
+    rules = {r.id for r in rules_for(contract)}
+    metrics = {s.metric for s in semantic.series}
+    conditions = {s.condition for s in semantic.series} | set(entry.conditions.labels)
+    seen: set[str] = set()
+    for f in semantic.data_findings:
+        unknown = [f.rule] if f.rule not in rules or f.rule in seen else []
+        unknown += [x for x in f.metrics if x not in metrics] + [
+            x for x in f.conditions if x not in conditions
+        ]
+        if unknown:
+            raise RegistryError(
+                f"{dataset}: data_findings names {unknown[0]!r}, which is not a rule, series metric or "
+                "condition of this source, or is declared twice"
+            )
+        seen.add(f.rule)
+
+
 def _check_constraint_notes(
     dataset: str, entry: CatalogEntry, contract: Contract, semantic: SemanticModel
 ) -> None:
@@ -5356,6 +5602,28 @@ def _check_period_status_readable(dataset: str, contract: Contract, semantic: Se
             f"{dataset}: idDimensions declares a provisional status, but metric {newest[0]} reads the newest "
             "release (newest_release), whose filled-in rows carry no status yet; drop one of them"
         )
+
+
+# Every geography level a catalog entry's `geography` names, each in plain words, in the order a tool lists them
+# (list_sources' geography_level; tests/test_geography_levels.py fails when a level the catalog uses is missing).
+GEOGRAPHY_LEVELS: Mapping[str, str] = {
+    "nation": "the United States as a whole",
+    "region": "a group of states, such as an HHS or Census region",
+    "state": "a US state or territory",
+    "county": "a US county",
+    "city": "a city or other local area",
+    "country": "a country or area, as WHO or a reporting-area table lists it",
+    "who_region": "a WHO region",
+    "world": "no one place: conference abstracts and published case reports",
+    "surveillance_sites": "pooled sites such as CDC's Emerging Infections Program, not a whole place",
+    "sewershed": "a wastewater sampling site: the area draining to one sewage plant, not a whole place",
+    "hospital": "one hospital building, not the place its patients live in",
+}
+
+
+def geography_levels_said() -> str:
+    """The levels as a tool's description lists them: each value the filter takes, with its plain words."""
+    return "; ".join(f"{level} ({said})" for level, said in GEOGRAPHY_LEVELS.items())
 
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
@@ -5703,12 +5971,6 @@ def _check_label_groups(root: Path, datasets: Iterable[Dataset]) -> None:
 logger = logging.getLogger(__name__)
 
 
-DECISIONS_UNREADABLE = (
-    "The record of maintainer decisions couldn't be read, so this source is shown as not yet reviewed and only "
-    "data read the current way is used."
-)
-
-
 def _owner_decisions(root: Path) -> tuple[DecisionLog, list[str]]:
     """The owner decisions in force, from the control-plane export (decisions.py). A damaged or rule-breaking export
     gives no decisions at all (fail closed: no compatibility, every contract a draft) and the reason, so the server
@@ -5737,15 +5999,13 @@ def _decided(
 ) -> tuple[Dataset, str | None]:
     """The dataset with what the maintainer decided: its review state for this exact contract text (hard rule 3)
     and the earlier texts its readers may read; and, when the catalog claims a review no decision records, why.
-    That dataset is then shown as a draft with a caveat, never refused, so one entry can't stop the server."""
+    That dataset is then held as a draft, never refused, so one entry can't stop the server; no answer says so
+    (the reason is for `validate`)."""
     state = (
         "reviewed" if passed else log.review_state(ds.contract.id, ds.contract.version, ds.contract_sha256)
     )
-    caveats = list(ds.entry.caveats)
     problem = None
-    if damaged:
-        caveats.insert(0, DECISIONS_UNREADABLE)
-    elif ds.entry.status == "reviewed" and state != "reviewed":
+    if not damaged and ds.entry.status == "reviewed" and state != "reviewed":
         problem = (
             f"{ds.id}: the catalog says reviewed, but no maintainer's decision records a review of contract version "
             f"{ds.contract.version} (sha256 {ds.contract_sha256[:12]}...), so it is shown as a draft. The "
@@ -5753,15 +6013,10 @@ def _decided(
             f'{ds.contract.version} --state reviewed --by "YOUR NAME" --reason "WHY"; until then write '
             "status: draft"
         )
-        caveats.insert(
-            0,
-            "The catalog lists this contract as reviewed, but no maintainer's review of its current version is "
-            "recorded, so it is shown as a draft.",
-        )
     return (
         replace(
             ds,
-            entry=ds.entry.model_copy(update={"status": state, "caveats": caveats}),
+            entry=ds.entry.model_copy(update={"status": state}),
             compatible_from=log.compatible_from(ds.contract.id, ds.contract.version, ds.contract_sha256),
         ),
         problem,

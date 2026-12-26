@@ -3,7 +3,8 @@ dataset: cdc_fluvaxview_coverage
 # or names the groups held, and never calls a narrower group's figure everyone's.
 # 0.3.0: covers_ages says whose figure each series is, for a question naming an age group in words (#204).
 # 0.4.0: CDC's race and ethnicity rows (ages not stated), declared as a breakdown.
-version: 0.4.0
+# 0.5.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.5.0
 vaccination_coverage: [flu_vaccination_coverage]
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Coverage is cumulative
 # through the month shown, so months are never added either; each other dimension says why it can't be added.
@@ -119,3 +120,12 @@ breakdowns:
     filters: {group_type: "Race and Ethnicity"}
     label: "{condition}: coverage by the end of the season (through May), {value}, ages not stated by CDC"
     source: "the contract's dimension_type column (value Race and Ethnicity) and dimension column (CDC's race and ethnicity groups, e.g. 'Hispanic', 'Black, Non-Hispanic'); these rows name no age group"
+data_findings:
+  # In the copy of 25 Dec 2026 both are on rows for the age labels "Greater 65" and "Greater than 18 Years flu", which
+  # no series reads. Asked for by label, a row shows its own code or interval as CDC printed it.
+  - rule: estimate_codes_known
+    in_series: false
+    says: "In CDC's file, {n} coverage estimates are replaced by a code other than the four it usually uses (NR *, NR †, NR and NA), so those estimates are blank here."
+  - rule: interval_text_form
+    in_series: false
+    says: "In CDC's file, {n} of the 95% confidence intervals are printed in a form its footnotes don't explain."

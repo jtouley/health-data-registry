@@ -111,7 +111,7 @@ models:
             two onset-by-race views hold the same four labels, 112 rows each, 1997 to 2024, 2026-12-25; observed,
             not a published list). A race question is matched against these exact labels, so a new or relabelled
             group (CDC splitting Other races, say) would go unanswered without this check. Whether the groups count
-            Hispanic patients is not stated (see openQuestions).'
+            Hispanic patients is not stated.'
   - odcs_check:
       name: cdc_abcs_group_b_strep_race_view_values_present
       arguments:
@@ -156,7 +156,7 @@ models:
           checks: A value the publisher's units column gives as Percent (of cases with a syndrome, of isolates with
             a serotype or protein group, or of isolates not susceptible to an antibiotic) lies between 0 and 100.
             Every one lay between 0 and 1 on 2026-12-11; this rule asserts only the label's own bound, since the
-            scale is an open question.
+            scale isn't established.
   - odcs_check:
       name: cdc_abcs_group_b_strep_percents_still_published_0_to_1
       arguments:
@@ -321,8 +321,8 @@ models:
           contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
           checks: 'No row has a value for the published figure, in the row''s unit as CDC labels it, never rescaled:
             a rate per 100,000 population (the infant early-onset and late-onset rates are per 1,000 live births
-            in CDC''s 2020 to 2024 reports, though the table labels every year Per 100,000 population; the unit
-            of 1997 to 2019 is not confirmed), a figure labelled Percent (between 0 and 1 on every row on 2026-12-11),
+            in CDC''s 2020 to 2024 reports, though the table labels every year Per 100,000 population; CDC doesn''t
+            say which unit 1997 to 2019 are in), a figure labelled Percent (between 0 and 1 on every row on 2026-12-11),
             or a count.'
   columns:
   - name: year
@@ -394,9 +394,9 @@ models:
   - name: units
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. Every Percent
-      figure lies between 0 and 1 (see openQuestions). The infant early-onset and late-onset rates are per 1,000
-      live births in CDC''s 2020 to 2024 reports, though the table labels every year Per 100,000 population; the
-      unit of 1997 to 2019 is not confirmed.'
+      figure lies between 0 and 1. The infant early-onset and late-onset rates are per 1,000 live births in CDC''s
+      2020 to 2024 reports, though the table labels every year Per 100,000 population; CDC doesn''t say which unit
+      1997 to 2019 are in.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -408,16 +408,16 @@ models:
     data_type: double
     description: 'The published figure, in the row''s unit as CDC labels it, never rescaled: a rate per 100,000
       population (the infant early-onset and late-onset rates are per 1,000 live births in CDC''s 2020 to 2024 reports,
-      though the table labels every year Per 100,000 population; the unit of 1997 to 2019 is not confirmed), a figure
-      labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11;
-      an empty value would be kept empty, never read as zero.'
+      though the table labels every year Per 100,000 population; CDC doesn''t say which unit 1997 to 2019 are in),
+      a figure labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count. Every row carried a value
+      on 2026-12-11; an empty value would be kept empty, never read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
       unit: 'see units: /100000, labelled Percent (0 to 1 as published) or count; infant early-onset and late-onset
         rates are per 1,000 live births in CDC''s 2020 to 2024 reports, though the table labels every year Per 100,000
-        population; the unit of 1997 to 2019 is not confirmed'
+        population; CDC doesn''t say which unit 1997 to 2019 are in'
       codes: []
       missing_codes: []
   - name: _snapshot_id
