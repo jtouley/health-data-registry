@@ -1,8 +1,8 @@
 dataset: openalex_works
 version: 0.1.0
 dimensions:
-- name: id
-  column: id
+- name: work_id
+  column: work_id
   type: categorical
   description: The work's OpenAlex id.
   non_additive: false
@@ -19,7 +19,7 @@ dimensions:
   non_additive: false
 measures:
 - name: works
-  column: id
+  column: work_id
   kind: record_count
   unit: works
   description: Works held, each counted once. A count of works is not a count of cases.

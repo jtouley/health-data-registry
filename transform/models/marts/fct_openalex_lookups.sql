@@ -6,6 +6,7 @@ select
   "asked_id" as "asked_id",
   "works_found" as "works_found",
   "works_unread" as "works_unread",
+  "unread" as "unread",
   "work_ids" as "work_ids",
   "source_url" as "source_url",
   "raw_sha256" as "raw_sha256",

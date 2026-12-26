@@ -29,7 +29,7 @@ from typing import Any, Final, Protocol
 
 from health_data_registry import private
 from health_data_registry.access import RequestBudget
-from health_data_registry.adapters import openalex
+from health_data_registry.adapters import openalex, set_aside
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.source_config import OpenAlexConfig
 from health_data_registry.store import FetchLog, RawFetch
@@ -42,6 +42,9 @@ ACCOUNT_CHECK_EVERY: Final = 100  # requests between two reads of /rate-limit, w
 _WORK_PARTS: Final = 32
 # More than the fetcher ever sends one request again, so every retry is counted.
 _ANY_RETRIES: Final = 1_000
+# Spending is counted in the shared record this many requests ahead, and sent home, before the first of them goes:
+# a run that is lost has then counted more than it spent, never less. What it didn't use is given back at its end.
+_AHEAD: Final = 50
 
 
 class HarvestRefused(ValueError):
@@ -127,6 +130,33 @@ class Ledger(Protocol):
 
     def spent_usd(self) -> float: ...
 
+    def returning(self, usd: float) -> None: ...
+
+
+class _Ahead:
+    """Spending counted before it happens, a block of requests at a time."""
+
+    def __init__(self, ledger: Ledger, cfg: OpenAlexConfig, send_home: Callable[[], None]) -> None:
+        self.ledger, self.cfg, self.send_home = ledger, cfg, send_home
+        self.left = 0.0
+
+    def spent_usd(self) -> float:
+        return self.ledger.spent_usd() - self.left
+
+    def spending(self, usd: float) -> None:
+        if self.left < usd - 1e-12:
+            room = self.cfg.daily_budget_usd - self.ledger.spent_usd()
+            block = max(min(self.cfg.request_cost_usd * _AHEAD, room), usd - self.left)
+            self.ledger.spending(block)
+            self.send_home()
+            self.left += block
+        self.left -= usd
+
+    def release(self) -> None:
+        if self.left > 0:
+            self.ledger.returning(self.left)
+            self.left = 0.0
+
 
 def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
     """The polite getter, held to this source's host."""
@@ -196,12 +226,13 @@ class _Run:
         ds: Dataset,
         send: Getter,
         wrap: Callable[[Getter], Getter],
-        ledger: Ledger,
+        ledger: _Ahead,
         summary: Summary,
         flush_every: int,
     ) -> None:
         self.lake, self.send, self.ledger, self.summary = lake, send, ledger, summary
         self.get = wrap(self._paid)  # the checkpoint answers a saved request itself, and never reaches _paid
+        self.free = wrap(send)  # a single record, which costs nothing
         self.works, self.lookups = stores(registry, ds)
         self.cfg = config(ds)
         self.base = ds.entry.source.api_url
@@ -259,12 +290,17 @@ class _Run:
             self._may_ask()
         got = self.get(url)
         private.write_raw_private(self.lake, self.works, [got])
-        count, cost, works = openalex.parse_works(got.content)
+        try:
+            count, cost, works = openalex.parse_works(got.content)
+        except openalex.OpenAlexLayoutError as e:
+            # Its bytes are kept; only this request is asked again, never the others saved beside it.
+            if unanswered := getattr(self.get, "unanswered", None):
+                unanswered(url, e.what)
+            raise
         if paid:
-            stated = self.cfg.request_cost_usd if cost is None else cost
-            if stated > self.cfg.request_cost_usd:
-                self.ledger.spending(stated - self.cfg.request_cost_usd)
-            self._left -= stated
+            if cost > self.cfg.request_cost_usd:
+                self.ledger.spending(cost - self.cfg.request_cost_usd)
+            self._left -= cost
         per_id, unplaced = _shared_out(kind, values, count, works)
         if unplaced and len(values) > 1:
             middle = len(values) // 2
@@ -281,30 +317,47 @@ class _Run:
         }
         for value, works in per_id.items():
             asked = f"{kind}:{value}"
-            stored, unread = [], 0
+            stored: list[str] = []
+            unread: list[dict[str, str]] = []
             for work in works:
                 try:
-                    key = openalex.work_key(work["id"])
-                    row = openalex.record(work, self.cfg.select)
-                except (openalex.OpenAlexLayoutError, KeyError, TypeError, AttributeError):
-                    # Kept in the raw answer and counted, never guessed: the ids behind it are still looked up.
-                    unread += 1
+                    key, row = self._row(work)
+                except (openalex.OpenAlexLayoutError, KeyError, TypeError, AttributeError) as e:
+                    # Set aside with why, kept in the raw answer and never guessed; asked again when the id is due.
+                    why = getattr(e, "what", "a field in a shape that isn't read")
+                    unread.append(set_aside(json.dumps(work, sort_keys=True), why))
                     continue
-                stored.append(str(work["id"]))
+                stored.append(key)
                 self.new_works[key] = {**row, **provenance}
             self.new_lookups[asked] = {
                 "asked_id": asked,
                 "works_found": str(len(works)),
-                "works_unread": str(unread),
+                "works_unread": str(len(unread)),
+                "unread": json.dumps(unread, sort_keys=True),
                 "work_ids": json.dumps(sorted(stored)),
                 **provenance,
             }
             if asked not in self.done:
-                self.summary.unread += unread
+                self.summary.unread += len(unread)
             self.done.add(asked)
             if works:
                 self.found.add(asked)
         self.summary.asked, self.summary.found = len(self.done), len(self.found)
+
+    def _row(self, work: Any) -> tuple[str, dict[str, Any]]:
+        key = openalex.work_key(work["id"])
+        row = openalex.record(work, self.cfg.select)
+        return key, {"work_id": key, "authors_total": self._authors(key, work), **row}
+
+    def _authors(self, key: str, work: Mapping[str, Any]) -> str | None:
+        """How many authors the work has. A list holds the first 100 and no total, so a cut one is counted from
+        the work's own record, which is free."""
+        if work.get("is_authors_truncated") is not True:
+            authors = work.get("authorships")
+            return str(len(authors)) if isinstance(authors, list) else None
+        got = self.free(openalex.work_url(self.base, key))
+        private.write_raw_private(self.lake, self.works, [got])
+        return str(openalex.author_count(got.content))
 
     def store(self) -> None:
         """Write what was read: the works first, so a lookup is never recorded without its works."""
@@ -337,6 +390,7 @@ def harvest(
     wrap: Callable[[Getter], Getter] = lambda get: get,
     saved: Sequence[str] = (),
     now: datetime | None = None,
+    send_home: Callable[[], None] = lambda: None,
 ) -> Summary:
     """Ask for every id that is due, until done or the day's limit is reached. What was read is stored whatever
     stops the run."""
@@ -346,7 +400,8 @@ def harvest(
     if not any(ids.values()):
         raise HarvestRefused(f"{ds.id}: the seed stores hold no id, so nothing was asked")
     _, lookups = stores(registry, ds)
-    run = _Run(registry, lake, ds, send, wrap, ledger, summary, flush_every)
+    ahead = _Ahead(ledger, cfg, send_home)
+    run = _Run(registry, lake, ds, send, wrap, ahead, summary, flush_every)
     try:
         _resume(run, saved)
         due = pending(ids, _held(lake, lookups), recheck_days=cfg.recheck_days, now=now or datetime.now(UTC))
@@ -361,6 +416,7 @@ def harvest(
         summary.stopped = str(e)
     finally:
         run.store()
+        ahead.release()
         summary.spent_usd = ledger.spent_usd()
     return summary
 
@@ -369,7 +425,7 @@ def _resume(run: _Run, saved: Sequence[str]) -> None:
     """Store what answers saved by a stopped run hold. Nothing is sent: an id whose answer wasn't saved (half of a
     batch asked again in halves) is left to be asked with the others."""
     for url in saved:
-        if run.held(url):
+        if "filter=" in url and run.held(url):
             run.ask(*openalex.asked_of(url), saved_only=True)
     run.store()
     run.summary.resumed = len(run.done)

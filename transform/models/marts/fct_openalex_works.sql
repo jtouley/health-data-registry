@@ -3,6 +3,8 @@
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 {{ config(enabled=var('private_tier', false), schema='private') }}
 select
+  "work_id" as "work_id",
+  "authors_total" as "authors_total",
   "id" as "id",
   "doi" as "doi",
   "ids" as "ids",

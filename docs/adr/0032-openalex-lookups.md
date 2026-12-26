@@ -22,7 +22,10 @@ handing off to OpenAlex's own connector.
    asked, with the date and what came back, none included). The second is what lets "none found" carry a date.
 4. **No abstract text.** OpenAlex states CC0 for every record, and also that it "does not ship plaintext abstracts
    for legal reasons", so the abstract is never asked for. Of each author the store keeps position, name, id and
-   ORCID; affiliations stay in the raw answer.
+   ORCID; affiliations stay in the raw answer. A list stops at 100 authors and OpenAlex gives no total, so for a
+   cut work the job asks for its own record (free) and counts them.
+   Both stores name a work by one id, `work_id` (W and digits), with OpenAlex's address in `id`; a dbt test holds
+   every looked-up id to a row of the works.
 5. **Primary sources.** OpenAlex is used here for matching and citations. Where the publisher's or PubMed's record
    of a work exists, it comes first.
 6. **Cost stays inside the free allowance.** The catalog entry declares a daily limit ($0.50 of the free $1) and a
@@ -35,8 +38,8 @@ handing off to OpenAlex's own connector.
 8. **It goes on where it stopped.** Each answer is saved with the shared checkpoint (ADR 0029). A run that was
    stopped (the day's limit, its time, a publisher error, a killed process) first stores what the saved answers
    hold, then asks only what is left. Reaching the limit is a normal end, shown with the count left. A runner lost
-   outright keeps what it last sent home, so the answers since (at most `flush_every_units`) are asked again, and
-   what they cost is missing from the record; the account's reserve still counts it.
+   outright keeps what it last sent home, so the answers since (at most `flush_every_units`) are asked again. What
+   they cost is already counted: spending is recorded and sent home 50 requests ahead.
 9. **Private, never released.** OpenAlex's data is CC0, but which records were looked up follows private stores.
 
 ## Consequences

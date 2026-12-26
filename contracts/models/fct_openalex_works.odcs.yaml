@@ -22,7 +22,7 @@ schema:
   physicalName: fct_openalex_works
   physicalType: table
   logicalType: object
-  description: 'Every row of the private store''s partitions, none removed, none added. Grain: id.'
+  description: 'Every row of the private store''s partitions, none removed, none added. Grain: work_id.'
   customProperties:
   - property: layer
     value: marts
@@ -45,15 +45,32 @@ schema:
   - property: tableShape
     value: registry
   properties:
-  - name: id
+  - name: work_id
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: OpenAlex's id of the work, as an address (https://openalex.org/W...). One row per id.
+    description: The work's OpenAlex id, W and digits (added by this registry from id). One row per work.
     primaryKey: true
     customProperties:
     - property: role
       value: dimension
+  - name: authors_total
+    physicalType: INTEGER
+    logicalType: integer
+    required: false
+    description: 'How many authors the work has, counted by this registry: from authorships, or from the work''s own record
+      where the list is cut at 100.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: OpenAlex's id of the work, as an address (https://openalex.org/W...).
+    customProperties:
+    - property: role
+      value: attribute
   - name: doi
     physicalType: VARCHAR
     logicalType: string

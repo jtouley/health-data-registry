@@ -7,6 +7,7 @@ select
   CASE WHEN trim("asked_id") <> '' THEN "asked_id" END AS "asked_id",
   CASE WHEN regexp_full_match(trim("works_found"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("works_found") AS INTEGER) WHEN regexp_full_match(trim("works_found"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("works_found") AS DOUBLE) = trunc(TRY_CAST(trim("works_found") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("works_found") AS DOUBLE) AS INTEGER) END END AS "works_found",
   CASE WHEN regexp_full_match(trim("works_unread"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("works_unread") AS INTEGER) WHEN regexp_full_match(trim("works_unread"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("works_unread") AS DOUBLE) = trunc(TRY_CAST(trim("works_unread") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("works_unread") AS DOUBLE) AS INTEGER) END END AS "works_unread",
+  CASE WHEN trim("unread") <> '' THEN "unread" END AS "unread",
   CASE WHEN trim("work_ids") <> '' THEN "work_ids" END AS "work_ids",
   CASE WHEN trim("source_url") <> '' THEN "source_url" END AS "source_url",
   CASE WHEN trim("raw_sha256") <> '' THEN "raw_sha256" END AS "raw_sha256",

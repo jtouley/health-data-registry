@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: fct_openalex_works
-  description: 'Every row of the private store''s partitions, none removed, none added. Grain: id.'
+  description: 'Every row of the private store''s partitions, none removed, none added. Grain: work_id.'
   config:
     materialized: table
     contract:
@@ -15,7 +15,7 @@ models:
     contract_id: fct_openalex_works
     contract_version: 0.1.0
     primary_key: &id001
-    - id
+    - work_id
     conformed_dimensions:
       place:
         none: A scholarly record has no place or condition of its own.
@@ -26,7 +26,7 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_openalex_works_one_row_per_id
+      name: fct_openalex_works_one_row_per_work_id
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -34,9 +34,33 @@ models:
       arguments:
         compare_model: ref('int_openalex_works')
   columns:
+  - name: work_id
+    data_type: varchar
+    description: The work's OpenAlex id, W and digits (added by this registry from id). One row per work.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: work_id
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_openalex_works_work_id_not_null
+  - name: authors_total
+    data_type: integer
+    description: 'How many authors the work has, counted by this registry: from authorships, or from the work''s
+      own record where the list is cut at 100.'
+    meta:
+      logical_type: integer
+      physical_type: INTEGER
+      source_field: authors_total
+      unit: null
+      codes: []
+      missing_codes: []
   - name: id
     data_type: varchar
-    description: OpenAlex's id of the work, as an address (https://openalex.org/W...). One row per id.
+    description: OpenAlex's id of the work, as an address (https://openalex.org/W...).
     meta:
       logical_type: string
       physical_type: VARCHAR

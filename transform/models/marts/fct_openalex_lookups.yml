@@ -48,7 +48,7 @@ models:
         name: fct_openalex_lookups_asked_id_not_null
   - name: works_found
     data_type: integer
-    description: How many works came back; 0 means none found on that date.
+    description: How many works came back (works, not ids asked); 0 means none found on that date.
     meta:
       logical_type: integer
       physical_type: INTEGER
@@ -72,10 +72,23 @@ models:
     data_tests:
     - not_null:
         name: fct_openalex_lookups_works_unread_not_null
+  - name: unread
+    data_type: varchar
+    description: Those works as a JSON array, each with the sha256 of its text and why it couldn't be read; empty
+      array where all were read.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: unread
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_openalex_lookups_unread_not_null
   - name: work_ids
     data_type: varchar
-    description: The ids of those stored, as a JSON array of OpenAlex addresses (https://openalex.org/W...), each
-      the id of a row of openalex_works.
+    description: The ids of those stored, as a JSON array (W and digits), each the work_id of a row of openalex_works.
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -310,6 +310,17 @@ class HostState:
         doc.setdefault("spent", []).append([datetime.now(UTC).isoformat(), usd])
         atomic_write(mine, json.dumps(doc) + "\n")
 
+    def returning(self, usd: float) -> None:
+        """Give back what this job counted ahead and didn't spend, from its latest entry."""
+        for mine in sorted(
+            (self.lake / "hosts" / self.host / "asked").glob(f"*/{self.job}.json"), reverse=True
+        ):
+            doc = _read_json(mine)
+            if doc.get("spent"):
+                doc["spent"][-1][1] = max(float(doc["spent"][-1][1]) - usd, 0.0)
+                atomic_write(mine, json.dumps(doc) + "\n")
+                return
+
     def spent_usd(self) -> float:
         """What every job has spent at this host in the last 24 hours. A record that can't be read refuses: nothing
         is spent without knowing the total."""
@@ -840,14 +851,15 @@ def _fill_outcome(job: Job, summary: Any, files: Files | None) -> Run:
     return Run(True, said)
 
 
-def _without_queries(text: str) -> str:
-    """``text`` with every address's query left out: a lookup's holds ids from private stores, and this repo's run
-    logs are public."""
-    return re.sub(r"\?\S*", "", text)
+def _without_addresses(text: str) -> str:
+    """``text`` with every address left out: a lookup's holds ids from private stores, and this repo's run logs are
+    public."""
+    return re.sub(r"https?://\S+", "OpenAlex", text)
 
 
 def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry import openalex_harvest
+    from health_data_registry.access import CrawlStopped
     from health_data_registry.adapters.openalex import OpenAlexLayoutError
     from health_data_registry.fetch import FetchRefused
 
@@ -864,14 +876,17 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
             saved=[unit["url"] for unit in crawl.units.values()],
             ledger=host,
             flush_every=job.cfg.flush_every_units,
+            send_home=host.save,
         )
     except openalex_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
-    except OpenAlexLayoutError as e:
-        crawl.forget()  # a saved answer that can't be read would be replayed, and fail every later run
-        return Run(False, [], failed=str(e))
-    except FetchRefused as e:
-        return Run(False, [], failed=_without_queries(getattr(e, "message", str(e))))
+    except (OpenAlexLayoutError, FetchRefused) as e:
+        return Run(False, [], failed=_without_addresses(getattr(e, "message", str(e))))
+    except (checkpoint.TimeUp, CrawlStopped, IngestRefused):
+        raise
+    except Exception as e:
+        # A traceback could name what was asked, so only the kind of error is said.
+        raise IngestRefused(f"stopped on an unexpected {type(e).__name__}") from None
     said = summary.lines()
     if summary.stopped:
         crawl.complete()  # every saved answer is in the store, so the next run starts from the store alone
@@ -1022,7 +1037,7 @@ def _unfinished(job: Job, crawl: checkpoint.Crawl, run: Run) -> int:
         )
     error = next(iter(crawl.errors.values()), None)
     if error and capabilities(job.ds.entry).looks_up_stores:
-        error = _without_queries(error)
+        error = _without_addresses(error)
     said = (
         f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
     )

@@ -39,6 +39,7 @@ class OpenAlexLayoutError(LayoutError):
     """OpenAlex answered in a shape this adapter doesn't read; nothing from that answer is kept."""
 
     def __init__(self, what: str) -> None:
+        self.what = what  # never a value of the answer's
         super().__init__(
             f"OpenAlex answered in a shape the harvester doesn't read ({what}), so nothing from that answer was kept."
         )
@@ -107,19 +108,31 @@ def _money(value: Any) -> float:
     return got
 
 
-def parse_works(content: bytes) -> tuple[int, float | None, list[Any]]:
+def parse_works(content: bytes) -> tuple[int, float, list[Any]]:
     """(how many works match, what the request cost in US dollars, the works on this page)."""
     body = _json(content, "not JSON")
     try:
         meta, works = body["meta"], body["results"]
         count = int(meta["count"])
-        cost = meta.get("cost_usd")
-        cost = None if cost is None else _money(cost)
+        cost = _money(meta["cost_usd"])
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise OpenAlexLayoutError("no results") from e
     if not isinstance(works, list):
         raise OpenAlexLayoutError("results that are not a list")
     return count, cost, works
+
+
+def work_url(base: str, key: str) -> str:
+    """One work's own record, which is free and names every author (a list stops at 100)."""
+    return f"{base.rstrip('/')}/works/{key}?select=authorships"
+
+
+def author_count(content: bytes) -> int:
+    body = _json(content, "not JSON")
+    authors = body.get("authorships") if isinstance(body, Mapping) else None
+    if not isinstance(authors, list):
+        raise OpenAlexLayoutError("a work with no list of authors")
+    return len(authors)
 
 
 def account_remaining(content: bytes) -> float:

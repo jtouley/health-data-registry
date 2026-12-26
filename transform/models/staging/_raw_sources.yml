@@ -19877,6 +19877,7 @@ sources:
       - raw_sha256
       - retrieved_at
       - source_url
+      - unread
       - work_ids
       - works_found
       - works_unread
@@ -19900,14 +19901,18 @@ sources:
       data_type: varchar
       description: Publisher field source_url, as text; read into source_url (The OpenAlex request that returned
         this row.)
+    - name: unread
+      data_type: varchar
+      description: Publisher field unread, as text; read into unread (Those works as a JSON array, each with the
+        sha256 of its text and why it couldn't be read; empty array where all were read.)
     - name: work_ids
       data_type: varchar
       description: Publisher field work_ids, as text; read into work_ids (The ids of those stored, as a JSON array
-        of OpenAlex addresses (https://openalex.org/W...), each the id of a row of openalex_works.)
+        (W and digits), each the work_id of a row of openalex_works.)
     - name: works_found
       data_type: varchar
-      description: Publisher field works_found, as text; read into works_found (How many works came back; 0 means
-        none found on that date.)
+      description: Publisher field works_found, as text; read into works_found (How many works came back (works,
+        not ids asked); 0 means none found on that date.)
     - name: works_unread
       data_type: varchar
       description: Publisher field works_unread, as text; read into works_unread (How many of them couldn't be read,
@@ -19934,6 +19939,7 @@ sources:
       updated_field: null
       plugin: hdr_raw
       source_fields:
+      - authors_total
       - authorships
       - biblio
       - cited_by_count
@@ -19955,10 +19961,15 @@ sources:
       - title
       - type
       - updated_date
+      - work_id
       live_only: false
       stored_as: {}
       private_store: rows
     columns:
+    - name: authors_total
+      data_type: varchar
+      description: 'Publisher field authors_total, as text; read into authors_total (How many authors the work has,
+        counted by this registry: from authorships, or from the work''s own record where the list is cut at 100.)'
     - name: authorships
       data_type: varchar
       description: 'Publisher field authorships, as text; read into authorships (The authors as a JSON array in
@@ -19977,8 +19988,7 @@ sources:
         address); empty where it has none. A work with several DOIs shows one.)
     - name: id
       data_type: varchar
-      description: Publisher field id, as text; read into id (OpenAlex's id of the work, as an address (https://openalex.org/W...).
-        One row per id.)
+      description: Publisher field id, as text; read into id (OpenAlex's id of the work, as an address (https://openalex.org/W...).)
     - name: ids
       data_type: varchar
       description: 'Publisher field ids, as text; read into ids (OpenAlex''s ids object as JSON: the work''s ids
@@ -20040,6 +20050,10 @@ sources:
       data_type: varchar
       description: Publisher field updated_date, as text; read into updated_date (When OpenAlex last changed its
         record.)
+    - name: work_id
+      data_type: varchar
+      description: Publisher field work_id, as text; read into work_id (The work's OpenAlex id, W and digits (added
+        by this registry from id). One row per work.)
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest

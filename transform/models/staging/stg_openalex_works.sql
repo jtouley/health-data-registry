@@ -4,6 +4,8 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 {{ config(enabled=var('private_tier', false), schema='private') }}
 select
+  CASE WHEN trim("work_id") <> '' THEN "work_id" END AS "work_id",
+  CASE WHEN regexp_full_match(trim("authors_total"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("authors_total") AS INTEGER) WHEN regexp_full_match(trim("authors_total"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("authors_total") AS DOUBLE) = trunc(TRY_CAST(trim("authors_total") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("authors_total") AS DOUBLE) AS INTEGER) END END AS "authors_total",
   CASE WHEN trim("id") <> '' THEN "id" END AS "id",
   "doi" AS "doi",
   "ids" AS "ids",

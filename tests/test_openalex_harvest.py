@@ -5,8 +5,10 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import shutil
+import subprocess
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -14,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from health_data_registry import access, cli, crawl, fetch, ingest, landing, private
 from health_data_registry import openalex_harvest as harvest
@@ -209,7 +212,9 @@ class Slow(Fake):
         return super().__call__(url)
 
 
-@pytest.mark.parametrize("how", ["daily limit", "time limit", "publisher error", "killed"])
+@pytest.mark.parametrize(
+    "how", ["daily limit", "time limit", "publisher error", "killed", "killed, then resumed at the limit"]
+)
 def test_a_stopped_run_goes_on_where_it_stopped(
     seed_lake: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch, how: str
 ) -> None:
@@ -234,10 +239,18 @@ def test_a_stopped_run_goes_on_where_it_stopped(
     else:
         first = Interrupted(4, _Killed())
         with monkeypatch.context() as mp:
-            mp.setattr(harvest._Run, "store", lambda _run: None)  # a killed process stores nothing more
+            # A killed process stores nothing more and gives back none of what it counted ahead.
+            mp.setattr(harvest._Run, "store", lambda _run: None)
+            mp.setattr(harvest._Ahead, "release", lambda _ahead: None)
             with pytest.raises(_Killed):
                 ingest.ingest(_job(seed_lake, first))
         assert not _rows(seed_lake, LOOKUPS)
+        if how.endswith("at the limit"):
+            stopped = Fake()
+            assert ingest.ingest(_job(seed_lake, stopped, limit=0.0003)) == 0
+            # Every paid answer is stored, and nothing was asked to do it.
+            assert not stopped.urls and len(_rows(seed_lake, LOOKUPS)) == 3 * 4
+            _a_day_later(seed_lake)
     assert 0 < len(first.urls) < len(unbroken.urls)
 
     second = Fake()
@@ -250,9 +263,10 @@ def test_a_stopped_run_goes_on_where_it_stopped(
         for path in (seed_lake / "hosts").glob("*/asked/*/*.json")
         for _at, usd in json.loads(path.read_text())["spent"]
     )
-    # A request the publisher failed, or the process died under, was counted before it was sent.
-    counted_unanswered = 1 if how in ("publisher error", "killed") else 0
-    assert spent == pytest.approx(paid + counted_unanswered * 0.0001)
+    # Never counted short: a lost process leaves what it counted ahead, and a failed request is counted.
+    assert spent >= paid - 1e-12
+    if how in ("daily limit", "time limit"):
+        assert spent == pytest.approx(paid)
 
 
 def test_records_are_due_again_after_the_recheck_days_oldest_first() -> None:
@@ -355,13 +369,16 @@ def test_a_work_that_cannot_be_read_is_counted_and_holds_nothing_up(seed_lake: P
     unread = [r for r in _rows(seed_lake, LOOKUPS) if str(r["works_unread"]) == "1"]
     assert len(unread) == got.unread
     assert all(r["works_found"] == "1" and r["work_ids"] == "[]" for r in unread)
+    assert {w["reason"] for r in unread for w in json.loads(r["unread"])} == {
+        "authorships that are not a list"
+    }
     assert len(_rows(seed_lake, WORKS)) == got.due - got.unread
     assert any("couldn't be read" in line for line in got.lines())
 
 
 def test_a_lookup_names_each_work_by_the_id_the_works_table_holds(seed_lake: Path) -> None:
     _run(seed_lake, Fake())
-    held = {r["id"] for r in _rows(seed_lake, WORKS)}
+    held = {r["work_id"] for r in _rows(seed_lake, WORKS)}
     named = {i for r in _rows(seed_lake, LOOKUPS) for i in json.loads(r["work_ids"])}
     assert named == held
 
@@ -452,6 +469,7 @@ def test_a_failed_run_prints_no_id_from_a_private_store(
     said = capsys.readouterr()
     text = said.out + said.err
     assert "FAIL openalex_works" in text
+    assert "https://" not in text and "filter=" not in text
     ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
     assert not [i for values in ids.values() for i in values if i in text]
 
@@ -475,4 +493,92 @@ def test_a_work_is_always_filed_in_the_same_partition(seed_lake: Path) -> None:
     )
     for partition in private.partitions(seed_lake, WORKS):
         for row in private.stored_rows(seed_lake, WORKS, partition).values():
-            assert partition == f"part={int(openalex.work_key(row['id'])[1:]) % 32:02d}"
+            assert partition == f"part={int(row['work_id'][1:]) % 32:02d}"
+
+
+def test_a_cut_author_list_is_counted_from_the_works_own_free_record(seed_lake: Path) -> None:
+    class Cut(Fake):
+        singles: list[str] = []
+
+        def __call__(self, url: str) -> RawFetch:
+            if "/works/W" not in url:
+                return super().__call__(url)
+            self.singles.append(url)
+            content = json.dumps({"authorships": [{}] * 140}).encode()
+            return RawFetch(url, content, hashlib.sha256(content).hexdigest(), NOW)
+
+    def works(kind: str, values: list[str]) -> bytes:
+        found = [work(sum(map(ord, v)), **{kind: v}) for v in values]
+        found[0] = {**found[0], "is_authors_truncated": True}
+        return answer(found)
+
+    get = Cut(works)
+    got = _run(seed_lake, get)
+    rows = _rows(seed_lake, WORKS)
+    cut = [r for r in rows if str(r["is_authors_truncated"]) == "true"]
+    assert len(cut) == len(get.singles) > 0
+    assert {r["authors_total"] for r in cut} == {"140"}
+    assert {r["authors_total"] for r in rows if r not in cut} == {"1"}
+    assert got.spent_usd == pytest.approx(len(get.urls) * 0.0001)  # the single records cost nothing
+
+
+@pytest.mark.parametrize("meta", ['{"count": 0}', '{"count": 0, "cost_usd": null}'])
+def test_an_answer_that_states_no_cost_stops_the_job(meta: str) -> None:
+    with pytest.raises(openalex.OpenAlexLayoutError):
+        openalex.parse_works(f'{{"meta": {meta}, "results": []}}'.encode())
+
+
+def test_an_answer_that_cannot_be_read_is_asked_again_and_the_others_are_kept(seed_lake: Path) -> None:
+    class Bad(Fake):
+        def __call__(self, url: str) -> RawFetch:
+            if url.endswith("/rate-limit") or len(self.urls) != 2:
+                return super().__call__(url)
+            self.urls.append(url)
+            return RawFetch(url, b"{}", hashlib.sha256(b"{}").hexdigest(), NOW)
+
+    first = Bad()
+    assert ingest.ingest(_job(seed_lake, first)) == 1
+    second = Fake()
+    assert ingest.ingest(_job(seed_lake, second)) == 0
+    assert first.urls[2] in second.urls
+    assert not set(first.urls[:2]) & set(second.urls)
+
+
+def _workflow_step() -> str:
+    jobs = yaml.safe_load((REPO / ".github" / "workflows" / "crawl-openalex.yml").read_text(encoding="utf-8"))
+    return next(s["run"] for s in jobs["jobs"]["lookup"]["steps"] if s.get("name") == "Look up what is due")
+
+
+@pytest.mark.parametrize(
+    "listed,list_exit,ingest_exit,passes,ran",
+    [
+        ('sources=["one", "two"]', 0, 0, True, ["one", "two"]),
+        ("", 2, 0, False, []),  # the list command fails: an unknown kind did, and the run ended green
+        ("sources=[]", 0, 0, False, []),  # the catalog has a lookup source, so none listed is a fault
+        ('sources=["one", "two"]', 0, 1, False, ["one"]),
+    ],
+)
+def test_the_workflow_step_fails_when_a_command_it_depends_on_does(
+    tmp_path: Path, listed: str, list_exit: int, ingest_exit: int, passes: bool, ran: list[str]
+) -> None:
+    """The workflow's own shell, run as GitHub runs a `shell: bash` step, with a stand-in for the command."""
+    log = tmp_path / "ran"
+    uv = tmp_path / "uv"
+    uv.write_text(
+        "#!/bin/sh\n"
+        'if [ "$4" = ingest-jobs ]; then\n'
+        f"  printf '%s\\n' '{listed}'; exit {list_exit}\n"
+        "fi\n"
+        f'echo "$5" >> {log}; exit {ingest_exit}\n'
+    )
+    uv.chmod(0o755)
+    (tmp_path / "step.sh").write_text(_workflow_step(), encoding="utf-8")
+    done = subprocess.run(
+        ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "step.sh"],
+        cwd=tmp_path,
+        env={"PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        check=False,
+    )
+    assert (done.returncode == 0) is passes, done.stderr
+    assert (log.read_text().split() if log.exists() else []) == ran

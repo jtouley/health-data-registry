@@ -26,8 +26,8 @@ description:
     description: Keys, the daily budget and rate limits (read 26 Dec 2026)
 context:
   instructions: One row is one OpenAlex work. In the private dbt tier, openalex_lookups.work_ids is a JSON array of this
-    table's id values; query_sql reads one table at a time. Say a work is retracted before anything else about it. Give
-    retrieved_at with a retraction flag or a count. Name OpenAlex as the source, and prefer the publisher's or PubMed's
+    table's work_id values; query_sql reads one table at a time. Say a work is retracted before anything else about it.
+    Give retrieved_at with a retraction flag or a count. Name OpenAlex as the source, and prefer the publisher's or PubMed's
     record where both exist.
   constraints:
   - id: retracted-is-always-said
@@ -64,14 +64,14 @@ schema:
     severity: error
     type: sql
     description: One row per OpenAlex work.
-    query: SELECT COUNT(*) FROM (SELECT id FROM {object} GROUP BY id HAVING COUNT(*) > 1)
+    query: SELECT COUNT(*) FROM (SELECT work_id FROM {object} GROUP BY work_id HAVING COUNT(*) > 1)
     mustBe: 0
-  - id: id_is_a_work
+  - id: work_id_is_a_work
     dimension: conformity
     severity: error
     type: sql
-    description: Every id is an OpenAlex work address.
-    query: SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(id, 'https://openalex[.]org/W[0-9]+')
+    description: Every work_id is an OpenAlex work id, the end of its address.
+    query: SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(work_id, 'W[0-9]+') OR NOT ends_with(id, '/' || work_id)
     mustBe: 0
   - id: retraction_flag_filled
     dimension: completeness
@@ -106,15 +106,32 @@ schema:
         unresolved: A row holds no place.
     description: How a row's place reaches dim_place.
   properties:
-  - name: id
+  - name: work_id
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: OpenAlex's id of the work, as an address (https://openalex.org/W...). One row per id.
+    description: The work's OpenAlex id, W and digits (added by this registry from id). One row per work.
     primaryKey: true
     customProperties:
     - property: role
       value: dimension
+  - name: authors_total
+    physicalType: INTEGER
+    logicalType: integer
+    required: false
+    description: 'How many authors the work has, counted by this registry: from authorships, or from the work''s own record
+      where the list is cut at 100.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: OpenAlex's id of the work, as an address (https://openalex.org/W...).
+    customProperties:
+    - property: role
+      value: attribute
   - name: doi
     physicalType: VARCHAR
     logicalType: string
