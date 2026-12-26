@@ -27,7 +27,7 @@ handing off to OpenAlex's own connector.
    of a work exists, it comes first.
 6. **Cost stays inside the free allowance.** The catalog entry declares a daily limit ($0.50 of the free $1) and a
    reserve of the account's free day. Each request's cost is recorded in the shared host state before it is sent
-   and counted over any 24 hours, so a second run can't pass the limit. The account's own remaining budget is read
+   and counted over any 24 hours, the fetcher's retries included, so a second run can't pass the limit. The account's own remaining budget is read
    from `/rate-limit` (free, never saved) so use by anything else on the account counts too. A record of spending
    or a budget answer that can't be read stops the job.
 7. **The key** goes only as an `Authorization` header to `api.openalex.org`. The adapter type names the variable,
@@ -35,7 +35,8 @@ handing off to OpenAlex's own connector.
 8. **It goes on where it stopped.** Each answer is saved with the shared checkpoint (ADR 0029). A run that was
    stopped (the day's limit, its time, a publisher error, a killed process) first stores what the saved answers
    hold, then asks only what is left. Reaching the limit is a normal end, shown with the count left. A runner lost
-   outright keeps what it last sent home, so the answers since (at most `flush_every_units`) are asked again.
+   outright keeps what it last sent home, so the answers since (at most `flush_every_units`) are asked again, and
+   what they cost is missing from the record; the account's reserve still counts it.
 9. **Private, never released.** OpenAlex's data is CC0, but which records were looked up follows private stores.
 
 ## Consequences
@@ -43,4 +44,6 @@ handing off to OpenAlex's own connector.
 - A record is asked for again every `recheck_days`, so citation counts and retractions are up to that old.
 - A record with no DOI (CROI's abstract listing) is left out. Looking those up by title is a later step.
 - A work OpenAlex files under another of its DOIs is found by asking again in halves, at a few more requests.
+- A zero in `works_found` can mean the work was found under another DOI asked in the same request.
+- A work that can't be read is counted in `works_unread`, kept in the raw answer, and holds nothing up.
 - A DOI holding `|` or a comma can't go in a filter and is not looked up.

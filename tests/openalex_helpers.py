@@ -36,6 +36,7 @@ def work(
                 "raw_affiliation_strings": ["Nowhere Hospital"],
             }
         ],
+        "is_authors_truncated": False,
         "biblio": {"volume": "1"},
         "primary_location": {"source": {"display_name": "Synthetic Journal"}},
         "cited_by_count": 0,

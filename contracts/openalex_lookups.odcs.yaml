@@ -9,7 +9,8 @@ description:
   purpose: What this registry asked OpenAlex for, when, and what came back, so that 'none found' always has a date.
   usage: Filled by `health-data-registry ingest openalex_works` (openalex_harvest.py, ADR 0032) and modelled in the private
     dbt tier.
-  limitations: One row per id, the last time it was asked. An id that could not be asked for in a filter is not listed.
+  limitations: One row per id, the last time it was asked, at least 90 days apart. An id that could not be asked for in
+    a filter is not listed. works_found 0 can also mean the work was found under another DOI asked in the same request.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://help.openalex.org/data/works/attributes/
@@ -22,7 +23,8 @@ description:
     description: Keys, the daily budget and rate limits (read 26 Dec 2026)
 context:
   instructions: One row is one id asked of OpenAlex. works_found 0 means none found in OpenAlex as of retrieved_at, never
-    that there is none.
+    that there is none. In the private dbt tier, work_ids is a JSON array of openalex_works.id values; query_sql reads
+    one table at a time.
   constraints:
   - id: none-found-has-a-date
     constraint: Do not say nothing was found without the date it was asked and that only OpenAlex was asked.
@@ -89,11 +91,20 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: works_unread
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: How many of them couldn't be read, so aren't in openalex_works; their answer is kept.
+    customProperties:
+    - property: role
+      value: attribute
   - name: work_ids
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: Their OpenAlex ids (W...), as a JSON array.
+    description: The ids of those stored, as a JSON array of OpenAlex addresses (https://openalex.org/W...), each the
+      id of a row of openalex_works.
     customProperties:
     - property: role
       value: attribute
@@ -143,7 +154,7 @@ customProperties:
 - property: citation
   value: OpenAlex (openalex.org), CC0, asked <retrieved_at>.
 - property: refresh
-  value: weekly
+  value: daily
 - property: unreliableRule
   value:
     kind: none

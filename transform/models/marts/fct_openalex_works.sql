@@ -12,6 +12,7 @@ select
   "publication_year" as "publication_year",
   "language" as "language",
   "authorships" as "authorships",
+  "is_authors_truncated" as "is_authors_truncated",
   "biblio" as "biblio",
   "primary_location" as "primary_location",
   "cited_by_count" as "cited_by_count",

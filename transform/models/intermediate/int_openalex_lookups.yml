@@ -72,9 +72,20 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: works_unread
+    data_type: integer
+    description: How many of them couldn't be read, so aren't in openalex_works; their answer is kept.
+    meta:
+      logical_type: integer
+      physical_type: INTEGER
+      source_field: works_unread
+      unit: null
+      codes: []
+      missing_codes: []
   - name: work_ids
     data_type: varchar
-    description: Their OpenAlex ids (W...), as a JSON array.
+    description: The ids of those stored, as a JSON array of OpenAlex addresses (https://openalex.org/W...), each
+      the id of a row of openalex_works.
     meta:
       logical_type: string
       physical_type: VARCHAR

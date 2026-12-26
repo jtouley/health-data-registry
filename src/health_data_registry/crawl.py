@@ -586,10 +586,15 @@ def shared_robots(registry: Registry) -> Robots:
 
 def _source_for(registry: Registry, url: str) -> Source | None:
     """The catalog entry a URL belongs to (the longest catalogued URL it starts with), so the browser and the
-    portal are decided per dataset, never for a whole host."""
+    portal are decided per dataset, never for a whole host. A source that only looks records up (OpenAlex) is never
+    found this way: its own job binds it (for_source), so no other fetch takes its type, or its key."""
+    from health_data_registry.adapters import TYPES
+
     best: tuple[int, Source] | None = None
     for d in registry:
         s = d.entry.source
+        if TYPES[s.kind].looks_up_stores:
+            continue
         for base in (s.api_url.rstrip("/"), s.landing_url.rstrip("/")):
             # a whole path segment: ".../views/Toy" is not the base of ".../views/Toy2"
             within = url == base or url[len(base) : len(base) + 1] in ("/", "?", "#")

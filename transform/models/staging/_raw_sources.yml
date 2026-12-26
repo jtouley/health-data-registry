@@ -19879,6 +19879,7 @@ sources:
       - source_url
       - work_ids
       - works_found
+      - works_unread
       live_only: false
       stored_as: {}
       private_store: rows
@@ -19901,11 +19902,16 @@ sources:
         this row.)
     - name: work_ids
       data_type: varchar
-      description: Publisher field work_ids, as text; read into work_ids (Their OpenAlex ids (W...), as a JSON array.)
+      description: Publisher field work_ids, as text; read into work_ids (The ids of those stored, as a JSON array
+        of OpenAlex addresses (https://openalex.org/W...), each the id of a row of openalex_works.)
     - name: works_found
       data_type: varchar
       description: Publisher field works_found, as text; read into works_found (How many works came back; 0 means
         none found on that date.)
+    - name: works_unread
+      data_type: varchar
+      description: Publisher field works_unread, as text; read into works_unread (How many of them couldn't be read,
+        so aren't in openalex_works; their answer is kept.)
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
@@ -19934,6 +19940,7 @@ sources:
       - doi
       - id
       - ids
+      - is_authors_truncated
       - is_pulled
       - is_retracted
       - language
@@ -19956,7 +19963,7 @@ sources:
       data_type: varchar
       description: 'Publisher field authorships, as text; read into authorships (The authors as a JSON array in
         order: each one''s position, printed name, OpenAlex author id, name and ORCID. Affiliations are not stored.
-        OpenAlex cuts a long list in this kind of answer.)'
+        At most the first 100: see is_authors_truncated.)'
     - name: biblio
       data_type: varchar
       description: Publisher field biblio, as text; read into biblio (Volume, issue and pages as a JSON object.)
@@ -19976,6 +19983,10 @@ sources:
       data_type: varchar
       description: 'Publisher field ids, as text; read into ids (OpenAlex''s ids object as JSON: the work''s ids
         elsewhere (DOI, PMID, PMCID), as addresses.)'
+    - name: is_authors_truncated
+      data_type: varchar
+      description: Publisher field is_authors_truncated, as text; read into is_authors_truncated (True where authorships
+        holds only the work's first 100 authors, as OpenAlex cuts a list of works; the last author is then not there.)
     - name: is_pulled
       data_type: varchar
       description: Publisher field is_pulled, as text; read into is_pulled (True where the publisher, host or authors

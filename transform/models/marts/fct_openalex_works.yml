@@ -121,11 +121,22 @@ models:
   - name: authorships
     data_type: varchar
     description: 'The authors as a JSON array in order: each one''s position, printed name, OpenAlex author id,
-      name and ORCID. Affiliations are not stored. OpenAlex cuts a long list in this kind of answer.'
+      name and ORCID. Affiliations are not stored. At most the first 100: see is_authors_truncated.'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: authorships
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: is_authors_truncated
+    data_type: boolean
+    description: True where authorships holds only the work's first 100 authors, as OpenAlex cuts a list of works;
+      the last author is then not there.
+    meta:
+      logical_type: boolean
+      physical_type: BOOLEAN
+      source_field: is_authors_truncated
       unit: null
       codes: []
       missing_codes: []

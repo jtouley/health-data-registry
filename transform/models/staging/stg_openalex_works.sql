@@ -13,6 +13,7 @@ select
   CASE WHEN regexp_full_match(trim("publication_year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("publication_year") AS INTEGER) WHEN regexp_full_match(trim("publication_year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("publication_year") AS DOUBLE) = trunc(TRY_CAST(trim("publication_year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("publication_year") AS DOUBLE) AS INTEGER) END END AS "publication_year",
   "language" AS "language",
   "authorships" AS "authorships",
+  CASE lower(trim("is_authors_truncated")) WHEN 'true' THEN true WHEN 'false' THEN false ELSE NULL END AS "is_authors_truncated",
   "biblio" AS "biblio",
   "primary_location" AS "primary_location",
   CASE WHEN regexp_full_match(trim("cited_by_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("cited_by_count") AS INTEGER) WHEN regexp_full_match(trim("cited_by_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("cited_by_count") AS DOUBLE) = trunc(TRY_CAST(trim("cited_by_count") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("cited_by_count") AS DOUBLE) AS INTEGER) END END AS "cited_by_count",

@@ -12,7 +12,7 @@ geography: [world]
 shape: registry
 grain: "One row is one OpenAlex work: the record of a held conference abstract or PubMed case report, as OpenAlex gives it: title, authors, dates, journal, citation count, the works it cites and whether it was retracted."
 summary: "OpenAlex's records of the conference abstracts and case reports held here: authors, journal, citation counts, references and retractions."
-refresh: weekly
+refresh: daily
 # OpenAlex's data is CC0. This copy is kept private all the same: the records it was looked up from are held in
 # private stores whose terms forbid republishing them.
 licence:
@@ -47,7 +47,7 @@ source:
       - {source: stjude_abstracts, column: doi, id: doi}
       - {source: pubmed_case_reports, column: pmid, id: pmid}
     lookups: openalex_lookups
-    select: [id, doi, ids, title, type, publication_date, publication_year, language, authorships, biblio, primary_location, cited_by_count, referenced_works, is_retracted, is_pulled, pull_notice_works, updated_date]
+    select: [id, doi, ids, title, type, publication_date, publication_year, language, authorships, is_authors_truncated, biblio, primary_location, cited_by_count, referenced_works, is_retracted, is_pulled, pull_notice_works, updated_date]
     ids_per_request: 50
     # A free key has $1 of use a day and the OpenAlex connector may draw on the same account, so the job stops at
     # half of it, and whenever the account has under a quarter left (help.openalex.org/access/pricing, 26 Dec 2026).

@@ -20,6 +20,7 @@ and leaves affiliations and institutions in the raw answer, which is kept whole.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
@@ -97,18 +98,28 @@ def _json(content: bytes, what: str) -> Any:
         raise OpenAlexLayoutError(what) from e
 
 
-def parse_works(content: bytes) -> tuple[int, float | None, list[Mapping[str, Any]]]:
+def _money(value: Any) -> float:
+    """A sum of US dollars as OpenAlex states one. NaN, infinity or a negative one would turn the spend checks off,
+    so it is refused."""
+    got = float(value)
+    if not (math.isfinite(got) and got >= 0):
+        raise OpenAlexLayoutError("a sum of money that is not a number of 0 or more")
+    return got
+
+
+def parse_works(content: bytes) -> tuple[int, float | None, list[Any]]:
     """(how many works match, what the request cost in US dollars, the works on this page)."""
     body = _json(content, "not JSON")
     try:
         meta, works = body["meta"], body["results"]
         count = int(meta["count"])
         cost = meta.get("cost_usd")
+        cost = None if cost is None else _money(cost)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise OpenAlexLayoutError("no results") from e
-    if not isinstance(works, list) or not all(isinstance(w, Mapping) and w.get("id") for w in works):
-        raise OpenAlexLayoutError("a result with no id")
-    return count, float(cost) if isinstance(cost, int | float) else None, works
+    if not isinstance(works, list):
+        raise OpenAlexLayoutError("results that are not a list")
+    return count, cost, works
 
 
 def account_remaining(content: bytes) -> float:
@@ -116,22 +127,24 @@ def account_remaining(content: bytes) -> float:
     read and never kept."""
     body = _json(content, "not JSON from the rate-limit endpoint")
     try:
-        return float(body["rate_limit"]["daily_remaining_usd"])
+        return _money(body["rate_limit"]["daily_remaining_usd"])
     except (KeyError, TypeError, ValueError) as e:
         raise OpenAlexLayoutError("no remaining budget") from e
 
 
-def work_key(work_id: str) -> str:
+def work_key(work_id: Any) -> str:
     """``https://openalex.org/W123`` as ``W123``."""
-    key = work_id.rsplit("/", 1)[-1]
+    key = str(work_id).rsplit("/", 1)[-1]
     if not (key.startswith("W") and key[1:].isdigit()):
         raise OpenAlexLayoutError("a result whose id is not a work id")
     return key
 
 
-def ids_of(work: Mapping[str, Any]) -> dict[str, str | None]:
+def ids_of(work: Any) -> dict[str, str | None]:
     """The DOI and PMID a work is found by, each as ``askable`` writes it, to match an answer to what was asked."""
-    ids = work.get("ids") or {}
+    work = work if isinstance(work, Mapping) else {}
+    ids = work.get("ids")
+    ids = ids if isinstance(ids, Mapping) else {}
     pmid = str(ids.get("pmid") or "").rstrip("/").rsplit("/", 1)[-1]
     return {"doi": normalize_doi(work.get("doi")), "pmid": pmid if pmid.isdigit() else None}
 

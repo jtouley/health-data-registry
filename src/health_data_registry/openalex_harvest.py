@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Final, Protocol
 
 from health_data_registry import private
+from health_data_registry.access import RequestBudget
 from health_data_registry.adapters import openalex
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.source_config import OpenAlexConfig
@@ -36,7 +37,11 @@ from health_data_registry.store import FetchLog, RawFetch
 Getter = Callable[[str], RawFetch]
 MIN_INTERVAL_S: Final = 0.1  # OpenAlex allows 30 requests a second with a key; this is 10
 ACCOUNT_CHECK_EVERY: Final = 100  # requests between two reads of /rate-limit, which costs nothing
+# A work's partition is its id's number modulo this, which is why a partition is written without reading the others
+# (private.write_rows keyed_partitions). Changing it would store a work twice: a test pins it.
 _WORK_PARTS: Final = 32
+# More than the fetcher ever sends one request again, so every retry is counted.
+_ANY_RETRIES: Final = 1_000
 
 
 class HarvestRefused(ValueError):
@@ -129,7 +134,7 @@ def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
 
     hosts = ds.entry.source.hosts
     robots = Robots(hosts, api_intervals={openalex.HOST: MIN_INTERVAL_S})
-    return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts)
+    return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts).for_source(ds.entry.source)
 
 
 @dataclass
@@ -141,6 +146,7 @@ class Summary:
     works: int = 0
     requests: int = 0
     resumed: int = 0  # ids stored from answers an earlier, stopped run had saved
+    unread: int = 0  # works that came back and couldn't be read: not stored, kept in the raw answer
     spent_usd: float = 0.0  # in the last 24 hours, by every run
     stopped: str | None = None  # why ids are left for a later run
     said: list[str] = field(default_factory=list)
@@ -154,6 +160,10 @@ class Summary:
         ]
         if self.resumed:
             out.insert(-2, f"{self.resumed} ids stored from answers already saved, with nothing asked")
+        if self.unread:
+            out.append(
+                f"::warning::{self.source}: {self.unread} works couldn't be read; their answers are kept"
+            )
         if self.stopped:
             out.append(f"{self.due - self.asked} ids are left for the next run: {self.stopped}")
         return out
@@ -161,6 +171,21 @@ class Summary:
 
 class _Stop(Exception):
     """Nothing more is asked in this run; the message says why."""
+
+
+def _shared_out(
+    kind: str, values: Sequence[str], count: int, works: Sequence[Any]
+) -> tuple[dict[str, list[Any]], bool]:
+    """The works each asked id found, and whether any couldn't be given to one (or didn't fit the page)."""
+    per_id: dict[str, list[Any]] = {v: [] for v in values}
+    unplaced = count > len(works)
+    for work in works:
+        value = openalex.ids_of(work)[kind] if len(values) > 1 else values[0]
+        if value in per_id:
+            per_id[value].append(work)
+        else:
+            unplaced = True
+    return per_id, unplaced
 
 
 class _Run:
@@ -183,6 +208,8 @@ class _Run:
         self.flush_every = flush_every
         self.new_works: dict[str, dict[str, Any]] = {}
         self.new_lookups: dict[str, dict[str, Any]] = {}
+        self.done: set[str] = set()  # ids stored by this run, each once however often its answer is read
+        self.found: set[str] = set()
         self._left = 0.0  # of the account's free day, as last read less what was spent since
         self._until_check = 0
 
@@ -198,11 +225,20 @@ class _Run:
             raise _Stop(f"the account has less than ${self.cfg.account_reserve_usd:.2f} of its free day left")
 
     def _paid(self, url: str) -> RawFetch:
-        """Send one request that costs money, counted first. It runs only once the request is really going."""
-        self.ledger.spending(self.cfg.request_cost_usd)
+        """Send one request that costs money, counted first. It runs only once the request is really going. The
+        fetcher's own retries are counted too: OpenAlex may have billed an attempt whose answer never arrived."""
+        cost = self.cfg.request_cost_usd
+        self.ledger.spending(cost)
         self.summary.requests += 1
         self._until_check -= 1
-        return self.send(url)
+        retries = RequestBudget(_ANY_RETRIES)
+        try:
+            with retries.charging():
+                return self.send(url)
+        finally:
+            if retries.sent:
+                self.ledger.spending(cost * retries.sent)
+                self._left -= cost * retries.sent
 
     def url(self, kind: str, values: Sequence[str]) -> str:
         return openalex.works_url(self.base, kind, values, self.cfg.select)
@@ -212,11 +248,13 @@ class _Run:
         has = getattr(self.get, "has", None)
         return bool(has and has(url))
 
-    def ask(self, kind: str, values: Sequence[str]) -> None:
+    def ask(self, kind: str, values: Sequence[str], *, saved_only: bool = False) -> None:
         """One request for these ids, stored with what each found. An answer that can't be shared out among them
         (a work found by another of its DOIs, or more works than a page holds) is asked for again in halves."""
         url = self.url(kind, values)
         paid = not self.held(url)
+        if paid and saved_only:
+            return
         if paid:
             self._may_ask()
         got = self.get(url)
@@ -227,41 +265,46 @@ class _Run:
             if stated > self.cfg.request_cost_usd:
                 self.ledger.spending(stated - self.cfg.request_cost_usd)
             self._left -= stated
-        per_id: dict[str, list[Mapping[str, Any]]] = {v: [] for v in values}
-        unplaced = count > len(works)
-        for work in works:
-            value = openalex.ids_of(work)[kind] if len(values) > 1 else values[0]
-            if value in per_id:
-                per_id[value].append(work)
-            else:
-                unplaced = True
+        per_id, unplaced = _shared_out(kind, values, count, works)
         if unplaced and len(values) > 1:
             middle = len(values) // 2
-            self.ask(kind, values[:middle])
-            self.ask(kind, values[middle:])
+            self.ask(kind, values[:middle], saved_only=saved_only)
+            self.ask(kind, values[middle:], saved_only=saved_only)
             return
         self._keep(kind, per_id, got)
 
-    def _keep(self, kind: str, per_id: Mapping[str, list[Mapping[str, Any]]], got: RawFetch) -> None:
+    def _keep(self, kind: str, per_id: Mapping[str, list[Any]], got: RawFetch) -> None:
         provenance = {
             "source_url": got.url,
             "raw_sha256": got.sha256,
             "retrieved_at": got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds"),
         }
         for value, works in per_id.items():
-            keys = []
+            asked = f"{kind}:{value}"
+            stored, unread = [], 0
             for work in works:
-                row = openalex.record(work, self.cfg.select)
-                keys.append(openalex.work_key(str(work["id"])))
-                self.new_works[keys[-1]] = {**row, **provenance}
-            self.new_lookups[f"{kind}:{value}"] = {
-                "asked_id": f"{kind}:{value}",
-                "works_found": str(len(keys)),
-                "work_ids": json.dumps(sorted(keys)),
+                try:
+                    key = openalex.work_key(work["id"])
+                    row = openalex.record(work, self.cfg.select)
+                except (openalex.OpenAlexLayoutError, KeyError, TypeError, AttributeError):
+                    # Kept in the raw answer and counted, never guessed: the ids behind it are still looked up.
+                    unread += 1
+                    continue
+                stored.append(str(work["id"]))
+                self.new_works[key] = {**row, **provenance}
+            self.new_lookups[asked] = {
+                "asked_id": asked,
+                "works_found": str(len(works)),
+                "works_unread": str(unread),
+                "work_ids": json.dumps(sorted(stored)),
                 **provenance,
             }
-            self.summary.asked += 1
-            self.summary.found += bool(keys)
+            if asked not in self.done:
+                self.summary.unread += unread
+            self.done.add(asked)
+            if works:
+                self.found.add(asked)
+        self.summary.asked, self.summary.found = len(self.done), len(self.found)
 
     def store(self) -> None:
         """Write what was read: the works first, so a lookup is never recorded without its works."""
@@ -323,10 +366,13 @@ def harvest(
 
 
 def _resume(run: _Run, saved: Sequence[str]) -> None:
-    """Store what answers saved by a stopped run hold. Nothing is paid for again; where a batch was stopped halfway
-    through being asked in halves, only the half not yet asked is."""
+    """Store what answers saved by a stopped run hold. Nothing is sent: an id whose answer wasn't saved (half of a
+    batch asked again in halves) is left to be asked with the others."""
     for url in saved:
         if run.held(url):
-            run.ask(*openalex.asked_of(url))
+            run.ask(*openalex.asked_of(url), saved_only=True)
     run.store()
-    run.summary.resumed, run.summary.asked, run.summary.found = run.summary.asked, 0, 0
+    run.summary.resumed = len(run.done)
+    run.done.clear()
+    run.found.clear()
+    run.summary.asked = run.summary.found = 0

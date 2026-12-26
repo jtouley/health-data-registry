@@ -6,12 +6,14 @@ version: 0.1.0
 status: draft
 domain: research_landscape
 description:
-  purpose: OpenAlex's records of the conference abstracts and case reports this registry holds, so a clinician can learn
-    whether an abstract became a paper and who cites a report.
+  purpose: 'OpenAlex''s records of the held conference abstracts and case reports: authors, journal, citation count, what
+    each cites and whether it is retracted.'
   usage: Filled by `health-data-registry ingest openalex_works` (openalex_harvest.py, ADR 0032) and modelled in the private
     dbt tier.
-  limitations: Only works behind records held here. No abstract text. Affiliations are left in the raw responses. OpenAlex's
-    matching can be wrong.
+  limitations: Only works behind records held here. No abstract text. Affiliations are left in the raw responses. A list
+    of authors stops at 100. A record is asked for again after 90 days, or later while the daily limit leaves a backlog,
+    so a count or retraction flag can be three months old or more; a work a later lookup no longer returns (merged or
+    removed) stays as last read. OpenAlex's matching can be wrong.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://help.openalex.org/data/works/attributes/
@@ -23,12 +25,18 @@ description:
     url: https://help.openalex.org/api/authentication/
     description: Keys, the daily budget and rate limits (read 26 Dec 2026)
 context:
-  instructions: One row is one OpenAlex work. Join to what was asked through openalex_lookups. Say a work is retracted
-    before anything else about it. Name OpenAlex as the source, and prefer the publisher's or PubMed's record where both
-    exist.
+  instructions: One row is one OpenAlex work. In the private dbt tier, openalex_lookups.work_ids is a JSON array of this
+    table's id values; query_sql reads one table at a time. Say a work is retracted before anything else about it. Give
+    retrieved_at with a retraction flag or a count. Name OpenAlex as the source, and prefer the publisher's or PubMed's
+    record where both exist.
   constraints:
   - id: retracted-is-always-said
-    constraint: Do not show a work with is_retracted or is_pulled true without saying so.
+    constraint: Do not show a work with is_retracted or is_pulled true without saying so; an empty flag means unknown,
+      not that it was not retracted.
+  - id: not-a-publication-match
+    constraint: 'Do not say from this table whether an abstract was later published, or who cites a work: it holds neither.'
+  - id: cut-author-list
+    constraint: Do not present authorships as the full list of authors where is_authors_truncated is true.
   - id: not-in-the-table-is-not-unpublished
     constraint: Do not say a paper does not exist because it is not in this table.
   - id: counts-are-openalex-s
@@ -64,6 +72,20 @@ schema:
     type: sql
     description: Every id is an OpenAlex work address.
     query: SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(id, 'https://openalex[.]org/W[0-9]+')
+    mustBe: 0
+  - id: retraction_flag_filled
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: A missing retraction flag is unknown, not false.
+    query: SELECT COUNT(*) FROM {object} WHERE is_retracted IS NULL
+    mustBe: 0
+  - id: pulled_flag_filled
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: A missing withdrawal flag is unknown, not false.
+    query: SELECT COUNT(*) FROM {object} WHERE is_pulled IS NULL
     mustBe: 0
   - id: title_filled
     dimension: completeness
@@ -155,7 +177,16 @@ schema:
     logicalType: string
     required: false
     description: 'The authors as a JSON array in order: each one''s position, printed name, OpenAlex author id, name and
-      ORCID. Affiliations are not stored. OpenAlex cuts a long list in this kind of answer.'
+      ORCID. Affiliations are not stored. At most the first 100: see is_authors_truncated.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_authors_truncated
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: false
+    description: True where authorships holds only the work's first 100 authors, as OpenAlex cuts a list of works; the
+      last author is then not there.
     customProperties:
     - property: role
       value: attribute
@@ -271,7 +302,7 @@ customProperties:
 - property: citation
   value: <title>. <doi>. Record from OpenAlex (openalex.org), CC0, accessed <retrieved_at>.
 - property: refresh
-  value: weekly
+  value: daily
 - property: unreliableRule
   value:
     kind: none

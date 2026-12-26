@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import re
 import shutil
 import time
 from collections.abc import Callable
@@ -14,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import crawl, fetch, ingest, landing, private
+from health_data_registry import access, cli, crawl, fetch, ingest, landing, private
 from health_data_registry import openalex_harvest as harvest
 from health_data_registry.adapters import openalex
 from health_data_registry.registry import Registry, load_registry
@@ -317,11 +318,161 @@ def test_the_key_goes_in_the_authorization_header_to_openalex_alone(
 
     monkeypatch.setattr(fetch, "fetch", fake)
     monkeypatch.setenv("OPENALEX_API_KEY", key)
-    get = crawl.fetcher(REGISTRY, robots=False, hosts=WORKS.entry.source.hosts)
+    get = crawl.fetcher(REGISTRY, robots=False, hosts=WORKS.entry.source.hosts).for_source(WORKS.entry.source)
     got = get("https://api.openalex.org/works?filter=pmid:1")
     url, headers = sent[-1]
     assert headers.get("Authorization") == (f"Bearer {key}" if key else None)
     assert "synthetic-key" not in url + got.url
+    # A DOI harvest's getter binds no source: its OpenAlex request is not this source's, and carries no key.
+    idweek = REGISTRY.get("idweek_abstracts").entry.source
+    crawl.fetcher(REGISTRY, robots=False, hosts=idweek.hosts)("https://api.openalex.org/works?filter=doi:x")
+    assert "Authorization" not in sent[-1][1]
     # Another source's requests never carry it.
     crawl.fetcher(REGISTRY, robots=False)("https://api.census.gov/data.json")
     assert "Authorization" not in sent[-1][1]
+
+
+def test_every_workflow_asks_for_a_kind_the_command_takes(capsys: pytest.CaptureFixture[str]) -> None:
+    asked = {
+        kind
+        for path in (REPO / ".github" / "workflows").glob("*.yml")
+        for kind in re.findall(r"health-data-registry ingest-jobs ([a-z]+)", path.read_text(encoding="utf-8"))
+    }
+    assert "lookup" in asked
+    for kind in sorted(asked | {*ingest.KINDS, ingest.KEEP}):
+        assert cli.main(["ingest-jobs", kind, "--scheduled"]) == 0, kind
+    assert 'sources=["openalex_works"]' in capsys.readouterr().out
+
+
+def test_a_work_that_cannot_be_read_is_counted_and_holds_nothing_up(seed_lake: Path) -> None:
+    def works(kind: str, values: list[str]) -> bytes:
+        found = [work(sum(map(ord, v)), **{kind: v}) for v in values]
+        found[0] = {**found[0], "authorships": "not a list"}
+        return answer(found)
+
+    got = _run(seed_lake, Fake(works))
+    assert got.asked == got.due and got.unread and got.stopped is None
+    unread = [r for r in _rows(seed_lake, LOOKUPS) if str(r["works_unread"]) == "1"]
+    assert len(unread) == got.unread
+    assert all(r["works_found"] == "1" and r["work_ids"] == "[]" for r in unread)
+    assert len(_rows(seed_lake, WORKS)) == got.due - got.unread
+    assert any("couldn't be read" in line for line in got.lines())
+
+
+def test_a_lookup_names_each_work_by_the_id_the_works_table_holds(seed_lake: Path) -> None:
+    _run(seed_lake, Fake())
+    held = {r["id"] for r in _rows(seed_lake, WORKS)}
+    named = {i for r in _rows(seed_lake, LOOKUPS) for i in json.loads(r["work_ids"])}
+    assert named == held
+
+
+def test_a_resume_at_the_daily_limit_stores_every_saved_answer(seed_lake: Path) -> None:
+    """Saved answers are stored before anything is paid for, so the limit never loses one."""
+    registry = _with(REGISTRY, ids_per_request=4)
+    first = Fake()
+    whole = harvest.seeds(registry, seed_lake, registry.get("openalex_works"))[0]
+    saved: dict[str, RawFetch] = {}
+    for kind, values in sorted(whole.items()):
+        for batch in openalex.batches(values, 4):
+            url = openalex.works_url(
+                "https://api.openalex.org", kind, batch, WORKS.entry.source.config().select
+            )
+            saved[url] = first(url)
+    # The first saved batch needs halving, and its halves were never asked.
+    split = next(iter(saved))
+    kind, values = openalex.asked_of(split)
+    content = answer([work(1, **{kind: "10.9999/elsewhere" if kind == "doi" else "1"})])
+    saved[split] = RawFetch(split, content, hashlib.sha256(content).hexdigest(), NOW)
+
+    class Saved:
+        def __init__(self, get: Callable[[str], RawFetch]) -> None:
+            self.get = get
+
+        def has(self, url: str) -> bool:
+            return url in saved
+
+        def __call__(self, url: str) -> RawFetch:
+            return saved[url] if url in saved else self.get(url)
+
+    ledger = _ledger(seed_lake)
+    ledger.spending(1.0)  # the day's limit is already used up
+    never = Fake()
+    got = harvest.harvest(
+        registry, seed_lake, registry.get("openalex_works"), send=never, ledger=ledger, flush_every=2,
+        wrap=Saved, saved=list(saved), now=NOW,
+    )  # fmt: skip
+    total = sum(map(len, whole.values()))
+    assert not never.urls and got.resumed == total - len(values)
+    assert len(_rows(seed_lake, LOOKUPS)) == got.resumed
+    assert got.due == len(values) and got.asked == 0 and got.stopped
+
+
+def test_the_fetchers_retries_are_counted_as_spent(seed_lake: Path) -> None:
+    class Retried(Fake):
+        def __call__(self, url: str) -> RawFetch:
+            if not url.endswith("/rate-limit"):
+                access.charge_retry()
+                access.charge_retry()
+            return super().__call__(url)
+
+    get = Retried()
+    got = _run(seed_lake, get)
+    assert got.spent_usd == pytest.approx(len(get.urls) * 3 * 0.0001)
+
+
+@pytest.mark.parametrize("money", ["NaN", "Infinity", "-1"])
+def test_a_sum_of_money_that_would_turn_the_checks_off_is_refused(money: str) -> None:
+    with pytest.raises(openalex.OpenAlexLayoutError):
+        openalex.account_remaining(f'{{"rate_limit": {{"daily_remaining_usd": {money}}}}}'.encode())
+    with pytest.raises(openalex.OpenAlexLayoutError):
+        openalex.parse_works(f'{{"meta": {{"count": 0, "cost_usd": {money}}}, "results": []}}'.encode())
+
+
+@pytest.mark.parametrize(
+    "setting", [{"account_reserve_usd": 0.001}, {"request_cost_usd": 1e-12}, {"select": ["id,doi"]}]
+)
+def test_settings_that_would_weaken_the_guards_are_refused(setting: dict[str, Any]) -> None:
+    given = {"seeds": [], "lookups": "x_y", "select": ["id"], **setting}
+    with pytest.raises(ValueError, match=next(iter(setting))):
+        OpenAlexConfig.model_validate(given)
+
+
+def test_a_failed_run_prints_no_id_from_a_private_store(
+    seed_lake: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """This repository's run logs are public, and a lookup's address holds the ids asked."""
+
+    class Failing(Fake):
+        def __call__(self, url: str) -> RawFetch:
+            if url.endswith("/rate-limit"):
+                return super().__call__(url)
+            raise fetch.FetchRefused("http_error", f"The publisher answered 500 for {url}", status=500)
+
+    assert ingest.ingest(_job(seed_lake, Failing())) == 1
+    said = capsys.readouterr()
+    text = said.out + said.err
+    assert "FAIL openalex_works" in text
+    ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
+    assert not [i for values in ids.values() for i in values if i in text]
+
+
+@pytest.mark.parametrize("why", ["no key", "no storage"])
+def test_a_lookup_without_its_key_or_storage_asks_nothing(
+    seed_lake: Path, monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    job = _job(seed_lake, Fake())
+    job.get = None
+    monkeypatch.setenv("OPENALEX_API_KEY", "synthetic-key" if why == "no storage" else "")
+    with pytest.raises(ingest.IngestRefused, match="no-store" if why == "no storage" else "OPENALEX_API_KEY"):
+        ingest.ingest(job, api=None if why == "no storage" else object())
+
+
+def test_a_work_is_always_filed_in_the_same_partition(seed_lake: Path) -> None:
+    """write_rows trusts the partition to follow from the id; another rule would store a work twice."""
+    _run(
+        seed_lake,
+        Fake(lambda kind, values: answer([work(100 + i, **{kind: v}) for i, v in enumerate(values)])),
+    )
+    for partition in private.partitions(seed_lake, WORKS):
+        for row in private.stored_rows(seed_lake, WORKS, partition).values():
+            assert partition == f"part={int(openalex.work_key(row['id'])[1:]) % 32:02d}"

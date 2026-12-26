@@ -52,6 +52,30 @@ models:
           contract: contracts/openalex_works.odcs.yaml
           checks: Every id is an OpenAlex work address.
   - odcs_check:
+      name: openalex_works_retraction_flag_filled
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE is_retracted IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: retraction_flag_filled
+          contract: contracts/openalex_works.odcs.yaml
+          checks: A missing retraction flag is unknown, not false.
+  - odcs_check:
+      name: openalex_works_pulled_flag_filled
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE is_pulled IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: pulled_flag_filled
+          contract: contracts/openalex_works.odcs.yaml
+          checks: A missing withdrawal flag is unknown, not false.
+  - odcs_check:
       name: openalex_works_title_filled
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE title IS NULL
@@ -171,6 +195,20 @@ models:
           contract: contracts/openalex_works.odcs.yaml
           checks: 'No row has a value for the authors as a JSON array in order: each one''s position, printed name,
             OpenAlex author id, name and ORCID.'
+  - odcs_check:
+      name: openalex_works_fill_rate_is_authors_truncated
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("is_authors_truncated"
+          IS NULL OR trim(CAST("is_authors_truncated" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_is_authors_truncated
+          contract: contracts/openalex_works.odcs.yaml
+          checks: No row has a value for true where authorships holds only the work's first 100 authors, as OpenAlex
+            cuts a list of works; the last author is then not there.
   - odcs_check:
       name: openalex_works_fill_rate_biblio
       arguments:
@@ -364,11 +402,22 @@ models:
   - name: authorships
     data_type: varchar
     description: 'The authors as a JSON array in order: each one''s position, printed name, OpenAlex author id,
-      name and ORCID. Affiliations are not stored. OpenAlex cuts a long list in this kind of answer.'
+      name and ORCID. Affiliations are not stored. At most the first 100: see is_authors_truncated.'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: authorships
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: is_authors_truncated
+    data_type: boolean
+    description: True where authorships holds only the work's first 100 authors, as OpenAlex cuts a list of works;
+      the last author is then not there.
+    meta:
+      logical_type: boolean
+      physical_type: BOOLEAN
+      source_field: is_authors_truncated
       unit: null
       codes: []
       missing_codes: []

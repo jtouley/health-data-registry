@@ -53,6 +53,13 @@ jobs:
         shell: bash
         run: |
           set +x
-          for source in $(uv run --no-sync health-data-registry ingest-jobs lookup --scheduled | sed 's/^sources=//' | jq -r '.[]'); do
+          # Each in its own assignment, so a command that fails fails the step: inside `for ... in $(...)` it wouldn't.
+          list=$(uv run --no-sync health-data-registry ingest-jobs lookup --scheduled)
+          sources=$(jq -r '.[]' <<< "${list#sources=}")
+          if [ -z "$sources" ]; then
+            echo "::error::the catalog lists no source to look up"
+            exit 1
+          fi
+          for source in $sources; do
             uv run --no-sync health-data-registry ingest "$source"
           done

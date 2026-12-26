@@ -38,6 +38,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -839,6 +840,12 @@ def _fill_outcome(job: Job, summary: Any, files: Files | None) -> Run:
     return Run(True, said)
 
 
+def _without_queries(text: str) -> str:
+    """``text`` with every address's query left out: a lookup's holds ids from private stores, and this repo's run
+    logs are public."""
+    return re.sub(r"\?\S*", "", text)
+
+
 def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry import openalex_harvest
     from health_data_registry.adapters.openalex import OpenAlexLayoutError
@@ -864,7 +871,7 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
         crawl.forget()  # a saved answer that can't be read would be replayed, and fail every later run
         return Run(False, [], failed=str(e))
     except FetchRefused as e:
-        return Run(False, [], failed=getattr(e, "message", str(e)))
+        return Run(False, [], failed=_without_queries(getattr(e, "message", str(e))))
     said = summary.lines()
     if summary.stopped:
         crawl.complete()  # every saved answer is in the store, so the next run starts from the store alone
@@ -901,16 +908,27 @@ def crawl_of(
     )
 
 
-def _ready_lookup(job: Job, held: Storage) -> None:
-    """A lookup needs its key, and reads the stores whose records it looks up."""
+def _check_lookup(job: Job, api: Any) -> None:
+    """A lookup needs its key, and storage: what was spent is counted where every run reads it. Checked before
+    anything is asked."""
     key = capabilities(job.ds.entry).bearer
-    if key is None or kind_of(job.ds) != "lookup":
+    if kind_of(job.ds) != "lookup" or key is None or job.get is not None:
         return
+    if api is None:
+        raise IngestRefused(
+            f"{job.ds.id} spends from a daily limit kept in storage, so --no-store is refused"
+        )
+    if not os.environ.get(key[1], "").strip():
+        raise IngestRefused(f"no {key[1]}, so nothing was asked")
+
+
+def _reads(job: Job) -> list[str]:
+    """The other sources' stores a run reads: a lookup's seeds."""
+    if kind_of(job.ds) != "lookup":
+        return []
     from health_data_registry import openalex_harvest
 
-    if job.get is None and not os.environ.get(key[1], "").strip():
-        raise IngestRefused(f"no {key[1]}, so nothing was asked")
-    held.reads = openalex_harvest.seed_stores(job.registry, job.ds)
+    return openalex_harvest.seed_stores(job.registry, job.ds)
 
 
 def _flusher(kind: str, host: HostState, held: Storage | None) -> Callable[[], None]:
@@ -918,7 +936,8 @@ def _flusher(kind: str, host: HostState, held: Storage | None) -> Callable[[], N
 
     def flush() -> None:
         if held is not None:
-            # A lookup's spend record is in the host state: a run that is killed has still counted what it spent.
+            # A lookup's spend record is in the host state: sent with each flush, so a runner that is lost forgets no
+            # more than what it spent since the last one.
             if kind == "lookup":
                 host.save()
             held.save()
@@ -965,8 +984,9 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
         raise IngestRefused(f"{job.ds.id} is filled by the run of {stores[0].id}")
     private.require_private(job.ds)
     held = None if api is None else storage(api, job.lake, job.ds, stores, job.cfg)
+    _check_lookup(job, api)
     if held is not None:
-        _ready_lookup(job, held)
+        held.reads = _reads(job)
         held.restore()
     if (ended := _ended_before_asking(job, held, host)) is not None:
         return ended
@@ -1001,6 +1021,8 @@ def _unfinished(job: Job, crawl: checkpoint.Crawl, run: Run) -> int:
             f"FAIL {job.ds.id}: {run.failed}. The others are stored; the next run asks for every page again"
         )
     error = next(iter(crawl.errors.values()), None)
+    if error and capabilities(job.ds.entry).looks_up_stores:
+        error = _without_queries(error)
     said = (
         f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
     )

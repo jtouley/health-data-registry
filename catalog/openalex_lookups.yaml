@@ -12,7 +12,7 @@ geography: [world]
 shape: registry
 grain: "One row is one id asked of OpenAlex (a DOI or PMID) with the date it was last asked and the works that came back, none included."
 summary: "Which records were looked up in OpenAlex, when, and which works came back."
-refresh: weekly
+refresh: daily
 # OpenAlex's data is CC0. This copy is kept private all the same: the records it was looked up from are held in
 # private stores whose terms forbid republishing them.
 licence:
