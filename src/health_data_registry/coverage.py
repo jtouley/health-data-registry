@@ -52,6 +52,7 @@ class Vocabulary:
     abbreviations: Mapping[str, str]
     word_forms: tuple[tuple[str, ...], ...]
     gbd_measures: tuple[str, ...]
+    planning_phrases: tuple[str, ...]
     literature_phrases: tuple[str, ...]
     outlook_verbs: tuple[str, ...]
     outlook_outcomes: tuple[str, ...]
@@ -171,6 +172,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
         abbreviations={k.strip().lower(): v.strip().lower() for k, v in abbreviations.items()},
         word_forms=_word_forms(raw),
         gbd_measures=_words_of(raw, "gbd_measures"),
+        planning_phrases=_words_of(raw, "planning_phrases"),
         literature_phrases=_words_of(raw, "literature_phrases"),
         outlook_verbs=_words_of(outlook, "verbs"),
         outlook_outcomes=_words_of(outlook, "outcomes"),

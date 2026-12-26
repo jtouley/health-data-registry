@@ -50,6 +50,12 @@ gbd_measures:
   [year of life lost, years of life lost, yll, ylls, daly, dalys, disability-adjusted, disability adjusted,
    year lived with disability, years lived with disability, yld, ylds, life expectancy, burden of disease]
 
+# Phrases that ask for help planning a study: suggest_datasets then gives the calls to run, in order, ahead of its
+# table. A plain count or rate has none of them, so it is pointed at no other tool (#1302).
+planning_phrases:
+  [plan a study, planning a study, plan my study, design a study, designing a study, study plan, study design,
+   want to study, planning to study, research project, research question]
+
 # Phrases that make a question about the literature (papers, abstracts, prior work), not about counts: it goes to
 # the conference abstract tables here and to the fellow's own literature connectors, never to a surveillance source.
 literature_phrases:

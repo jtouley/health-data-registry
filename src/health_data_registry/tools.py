@@ -236,6 +236,19 @@ def csv_records(text: str) -> list[dict[str, str]]:
     return [dict(zip(keys, r, strict=False)) for r in reader]
 
 
+# Named parts a clinician reads before the table: a short plan of the calls to run.
+AHEAD_OF_TABLE = ("plan",)
+
+
+def _ahead_of_table(extra: Mapping[str, list[Any]]) -> list[str]:
+    return [
+        line
+        for k in AHEAD_OF_TABLE
+        if extra.get(k)
+        for line in (extra_heading(k), *(f"  {v}" for v in extra[k]))
+    ]
+
+
 @dataclass
 class Result:
     """A table plus the lines a clinician needs to trust it: source, date, method, caveats."""
@@ -266,7 +279,7 @@ class Result:
         # Each named part under its plain heading (EXTRA_HEADINGS), never its key (#954); a decline's code stays in
         # fmt="json" only.
         for k, vs in self.extra.items():
-            if k in JSON_ONLY_EXTRA or not vs:
+            if k in JSON_ONLY_EXTRA or k in AHEAD_OF_TABLE or not vs:
                 continue
             heading = extra_heading(k)
             items = [CSV_PART_NAMES.get(k, {}).get(str(v), v) for v in vs]
@@ -277,6 +290,7 @@ class Result:
                 # The heading once, its items under it: a heading on every line reads as a stamp, not a heading.
                 self.notes += [heading, *(f"  {v}" for v in items)]
         buf = io.StringIO()
+        buf.writelines(f"# {line}\n" for line in _ahead_of_table(self.extra))
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(self.columns if self.raw_headers else map(csv_header, self.columns))
         w.writerows(["" if v is None else v for v in r] for r in self.rows)
@@ -327,6 +341,7 @@ EXTRA_HEADINGS: dict[str, str] = {
     "presentation_rules": "How to present these figures:",
     "hand_off_to": "Literature connectors to search:",
     "gbd_context": "GBD lookups:",
+    "plan": "Plan, in the order to run it:",
     "pairing_summary": "Counts over the reporting areas:",
     "review_worksheet": "Review worksheet:",
 }
@@ -3692,7 +3707,7 @@ def suggest_datasets(
     abstract tables and handed to the PubMed and OpenAlex connectors instead (_suggest_literature)."""
     question = _with_label_word(registry, question)
     meetings, meeting_words = _meetings_named(registry, question)
-    if meetings or _LITERATURE.search(question):
+    if _about_literature(question, meetings):
         years_asked = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
         return _suggest_literature(registry, question, meetings, meeting_words, years_asked, engine, fmt)
     named, rest, unplaced = _places_in(registry, question)
@@ -4200,6 +4215,7 @@ def suggest_datasets(
             "server on your own computer can load them (see the setup guide)."
         )
     columns = ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS]
+    extra |= _study_plan(registry, question, rows, picked_by_source, place_names)
     short, cut_note = _briefly(
         columns, [[*r[:4], roles[r[0]], *r[5:]] for r in rows], _about(registry, hits_by_source, specific)
     )
@@ -4239,6 +4255,97 @@ def _briefly(
         [v if i in (keep_related if r[0] in about else keep) else "" for i, v in enumerate(r)] for r in cannot
     ]
     return [*fits, *short], [BRIEF_NO_ROWS] if short else []
+
+
+def _about_literature(question: str, meetings: Sequence[str]) -> bool:
+    """Whether the question is about papers or abstracts. One asking to plan a study is answered from the data, with
+    the literature searches as steps of its plan, unless it names a meeting."""
+    if meetings:
+        return True
+    return bool(_LITERATURE.search(question)) and not _planning(question)
+
+
+def _planning(question: str) -> bool:
+    return coverage.phrase_pattern(_VOCAB.planning_phrases).search(question) is not None
+
+
+def _study_plan(
+    registry: Registry, question: str, rows: Sequence[Sequence[Any]], picked: Mapping[str, list[str]],
+    places: Sequence[str],
+) -> dict[str, list[str]]:  # fmt: skip
+    """For a question asking for help planning a study, the calls to run in order, built from the condition of the
+    best-fitting source, never from the sentence asked; and GBD's figure for it, as background unless its scope is
+    declared the same. {} for any other question (a plain count or rate is pointed at no other tool, #1302)."""
+    if not _planning(question):
+        return {}
+    found = _planned_series(registry, rows, picked)
+    if found is None:
+        return {}
+    ds, s = found
+    place = places[0] if places else None
+    steps, background = _gbd_for_plan(registry, ds, s, place)
+    steps = [*_registry_steps(s.condition, place), *steps, *_literature_steps(s.condition, place)]
+    return {"plan": next_steps.plan(steps), "gbd_context": next_steps.background(background)}
+
+
+def _planned_series(
+    registry: Registry, rows: Sequence[Sequence[Any]], picked: Mapping[str, list[str]]
+) -> tuple[Dataset, Series] | None:
+    """The first series of the best-fitting source that holds the condition asked."""
+    for row in (r for r in rows if r[1] == "yes"):
+        ds = registry.get(row[0])
+        wanted = {norm_label(x) for x in picked.get(ds.id, [])}
+        for s in ds.semantic.series:
+            if wanted & {norm_label(s.condition), norm_label(s.label)}:
+                return ds, s
+    return None
+
+
+def _registry_steps(condition: str, place: str | None) -> list[next_steps.Step]:
+    where = {"locations": [place]} if place else {}
+    steps = [next_steps.registry_call("get_series", "The observed figures, with their flags.",
+                                      condition=condition, **where)]  # fmt: skip
+    if place:
+        steps.append(next_steps.registry_call("get_trend", "Whether they are rising.",
+                                              condition=condition, location=place))  # fmt: skip
+    steps.append(next_steps.registry_call("find_prior_work", "Abstracts and case reports held here.",
+                                          condition=condition))  # fmt: skip
+    return steps
+
+
+def _literature_steps(condition: str, place: str | None) -> list[next_steps.Step]:
+    query = f"{condition} AND {place}" if place else condition
+    missed = "Try the condition alone; finding none doesn't show the topic is unstudied."
+    return [
+        replace(next_steps.pubmed_search(query), why="Published papers, which are held here only in part.",
+                otherwise=missed),
+        replace(next_steps.openalex_search(query), why="Follow-on work, meeting abstracts and papers outside PubMed.",
+                otherwise=missed),
+    ]  # fmt: skip
+
+
+def _gbd_for_plan(
+    registry: Registry, ds: Dataset, s: Series, place: str | None
+) -> tuple[list[next_steps.Step], list[next_steps.Step]]:
+    """(steps, background): GBD's modelled figure for the series' condition. It is a step of the plan only where its
+    scope is declared the same; otherwise background with why, and nothing where the cause is declared broader."""
+    xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
+    measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
+    if xw is None or not measure or place is None:
+        return [], []
+    scope = registry.gbd_scopes.scope(ds.id, xw.condition)
+    step = _row_step(xw, scope, _gbd_places([place]), GBD_LAST_YEAR, None, GBD_LAST_YEAR, measure)
+    if step is None:
+        return [], []
+    if scope == "same":
+        return [step.because("GBD's modelled figure for the same condition.")], []
+    why = (
+        f"Background only: GBD's {xw.pathogen or xw.cause} may cover more than {s.label}, so it is no counterpart "
+        "to the observed figures."
+    )
+    if xw.pathogen and measure not in ETIOLOGY_MEASURES:
+        why += f" {_pathogen_deaths_said(measure)}."
+    return [], [step.because(why)]
 
 
 # The county note of #922, said by the feasibility sentences instead whenever they speak (never twice).

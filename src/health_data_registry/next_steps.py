@@ -12,8 +12,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-Connector = Literal["gbd", "pubmed", "openalex"]
+Connector = Literal["registry", "gbd", "pubmed", "openalex"]
 CONNECTOR_NAMES: dict[Connector, str] = {
+    "registry": "This registry",
     "gbd": "IHME GBD connector",
     "pubmed": "PubMed connector",
     "openalex": "OpenAlex connector",
@@ -68,6 +69,27 @@ def plan(steps: Iterable[Step]) -> list[str]:
 def background(steps: Iterable[Step]) -> list[str]:
     """Calls whose figure is no counterpart of what was observed, as lines with no number: never a step of a plan."""
     return [s.said for s in _once(steps)]
+
+
+def registry_call(tool: str, why: str = "", **args: Any) -> Step:
+    """One of this server's own tools, in a plan beside the other connectors' calls."""
+    return Step("registry", tool, tuple(args.items()), why=why)
+
+
+# -------------------------------------------------------------------------------------------- PubMed, OpenAlex
+
+
+def pubmed_search(query: str, date_from: str | None = None, date_to: str | None = None) -> Step:
+    args: list[tuple[str, Any]] = [("query", query)]
+    args += [("date_from", date_from)] if date_from else []
+    args += [("date_to", date_to)] if date_to else []
+    return Step("pubmed", "search_articles", tuple(args))
+
+
+def openalex_search(query: str, from_year: int | None = None) -> Step:
+    args: list[tuple[str, Any]] = [("query", query)]
+    args += [("from_year", from_year)] if from_year else []
+    return Step("openalex", "search_works", tuple(args))
 
 
 # --------------------------------------------------------------------------------------------------- IHME GBD

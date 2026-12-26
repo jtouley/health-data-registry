@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from health_data_registry import tools
 from health_data_registry.registry import load_registry
 from tests.toy_lake_helpers import toy_lake
@@ -40,3 +42,30 @@ def test_a_measure_is_never_named_as_both_matching_and_not() -> None:
     for note in tools._unmatched_measures_said(reg, matches):
         matching, without = note.split("rows whose measure is ")[1:]
         assert not set(matching.split(";")[0].split(" or ")) & set(without.split(" have ")[0].split(" or "))
+
+
+STUDY = (
+    "I want to study Legionnaires' disease trends in Michigan. What data, background and prior work is there?"
+)
+
+
+def test_a_planning_question_gets_one_ordered_plan_ahead_of_the_table() -> None:
+    out: Any = tools.suggest_datasets(load_registry(), STUDY)
+    assert out.startswith("# Plan, in the order to run it:")
+    plan = out.split("\nSource,", 1)[0]
+    calls = ["get_series(", "get_trend(", "find_prior_work(", "search_articles(", "search_works("]
+    assert [plan.index(c) for c in calls] == sorted(plan.index(c) for c in calls)
+    assert "query='Legionellosis AND Michigan'" in plan  # the condition and place, never the sentence asked
+    # GBD's figure covers more than was asked: background, never a step of the plan.
+    assert "get_etiology(" not in plan and "get_multi_location_trend(" not in out
+    assert "IHME GBD connector: get_etiology(pathogen_name='Legionella spp'" in out
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["How many legionellosis cases did Michigan report in 2022?", "What is Michigan's legionellosis rate?"],
+)
+def test_a_plain_count_or_rate_gets_no_plan(question: str) -> None:
+    out: Any = tools.suggest_datasets(load_registry(), question, fmt="json")
+    assert "plan" not in out and "gbd_context" not in out
+    assert not any("PubMed" in str(n) or "OpenAlex" in str(n) for n in out["notes"])
