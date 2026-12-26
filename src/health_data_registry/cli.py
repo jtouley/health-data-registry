@@ -585,9 +585,13 @@ def _drift(ds: Dataset, reads: Sequence[str], served: set[str]) -> str:
     """Why the next load would refuse the fields the publisher serves today: one the load reads is gone, or a staging
     step's layout check says no (a pivot: a year column its layout doesn't list). Empty when it would read them."""
     from health_data_registry.adapters.extensions import ExtensionLayoutRefused
+    from health_data_registry.history import METADATA
     from health_data_registry.staging import staged_source
 
-    missing = sorted(set(reads) - served)
+    # What the registry adds to a stored read, and what only its stored reads hold, is never asked of the publisher.
+    history = ds.entry.history
+    ours = METADATA | set(history.retired_fields if history else ())
+    missing = sorted(set(reads) - served - ours)
     if missing:
         return f"publisher no longer serves {', '.join(missing)}"
     try:

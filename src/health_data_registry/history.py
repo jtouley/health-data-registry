@@ -60,6 +60,21 @@ def _keyed(rule: History, records: Sequence[Record]) -> dict[tuple[str, int], Re
     return out
 
 
+def _replaced(
+    rule: History, held: Mapping[tuple[str, int], Record], now: Mapping[tuple[str, int], Record]
+) -> list[tuple[str, int]]:
+    """The held rows a new read takes out: those of a published table it has (history.replaced_whole_by) that it no
+    longer lists."""
+    if not rule.replaced_whole_by:
+        return []
+    tables = {tuple(r.get(f) for f in rule.replaced_whole_by) for r in now.values()}
+    return [
+        k
+        for k, r in held.items()
+        if k not in now and tuple(r.get(f) for f in rule.replaced_whole_by) in tables
+    ]
+
+
 def _row(record: Record, read_date: str, revised_after: str | None) -> dict[str, Any]:
     return {**record, READ_DATE: read_date, REVISED_AFTER: revised_after}
 
@@ -128,6 +143,8 @@ def _latest(rule: History, ordered: Sequence[Read]) -> Served:
     for read in ordered:
         now = _keyed(rule, read.records)
         newest = set(now)
+        for key in _replaced(rule, {k: record for k, (record, _, _) in held.items()}, now):
+            del held[key]
         for key, record in now.items():
             was = held.get(key)
             revised_after = None if was is None else (seen[key] if was[0] != record else was[2])

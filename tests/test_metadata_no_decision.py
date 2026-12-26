@@ -41,6 +41,9 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(autouse=True)
 def no_release_text_read_yet(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hub_module, "_RELEASE_TEXTS", {})  # kept for the process, by the text's sha256
+    monkeypatch.setattr(
+        hub_module, "_METADATA_READS_LOGGED", set()
+    )  # each such read is logged once a process
 
 
 def _keep(root: Path, ds_id: str, text: bytes) -> Path:

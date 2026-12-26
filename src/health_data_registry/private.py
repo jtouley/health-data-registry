@@ -416,7 +416,10 @@ def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str
         return "its rows don't match the manifest that names its pages"
     held = set(manifest.get("fields") or [])
     key = ds.entry.history.key if ds.entry.history else []
-    if not set(key) <= held <= _publisher_fields(ds):
+    # A key field the catalog says was added later is on no earlier read: such a read keeps its rows, with that
+    # field empty.
+    added = set(ds.entry.history.added_fields) if ds.entry.history else set()
+    if not set(key) - added <= held <= _publisher_fields(ds):
         return (
             "stored for an earlier definition of this source's fields, which can't be read as the current one"
         )
@@ -428,6 +431,16 @@ def _publisher_fields(ds: Dataset) -> set[str]:
     from health_data_registry.staging import raw_fields
 
     return set(raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))) - METADATA
+
+
+def _still_read(ds: Dataset, records: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The stored records of worksheets the catalog entry still reads. A redesigned dashboard's earlier worksheets
+    are gone, so a new read lacking them is whole, not partial."""
+    tableau = ds.entry.source.tableau
+    if tableau is None:
+        return list(records)
+    read = {(v.view, w) for v in tableau.views for w in v.worksheets}
+    return [r for r in records if (r.get("view"), r.get("worksheet")) in read]
 
 
 def write_history(
@@ -469,7 +482,7 @@ def write_history(
             manifest["checked"] = sorted({*(manifest.get("checked") or []), today})
             _write_manifest(folder, partition, manifest)
             return 0
-        if lacks := history.partly_empty(ds.entry.history, reads[newest].records, kept):
+        if lacks := history.partly_empty(ds.entry.history, _still_read(ds, reads[newest].records), kept):
             raise PrivateRefused(
                 "partial_read",
                 f"{ds.id}: {lacks}, so nothing was stored and the earlier reads stay as they were",
