@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_detroit_dhd_resp_ed_demographics
-  description: One row per chart, diagnosis, demographic group, visit type and season.
+  description: 'One row per chart, diagnosis, demographic group, visit type and season. Staging reshapes the raw
+    load (label_columns): one row per raw row; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -15,6 +16,11 @@ models:
     contract_id: detroit_dhd_resp_ed_demographics
     contract_version: 0.2.0
     primary_key: []
+    staging_extensions:
+    - name: label_columns
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   columns:
   - name: view
     data_type: varchar
@@ -104,6 +110,16 @@ models:
       physical_type: DOUBLE
       source_field: SUM(Count)
       unit: proportion (0 to 1) as published; the dashboard shows it as a percent
+      codes: []
+      missing_codes: []
+  - name: percent
+    data_type: double
+    description: 'The share as the percent the dashboard''s chart prints: share times 100.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent_shown
+      unit: percent
       codes: []
       missing_codes: []
   - name: share_flag

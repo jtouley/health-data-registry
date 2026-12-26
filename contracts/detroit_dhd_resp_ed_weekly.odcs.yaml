@@ -144,11 +144,23 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The share of all emergency department visits in the week that were diagnosed with this illness, exactly as the chart's data carry it: a fraction, which the chart's axis labels 'Percent of All ED Visits'. Never recomputed."
+        description: "The share of all visits of the row's visit type in the week that were diagnosed with this illness, exactly as the chart's data carry it: a fraction (0.0042 is 0.42%). The percent column gives it as the page prints it."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: "SUM(Percent)"}
-          - {property: unit, value: "fraction of all ED visits, as published (see openQuestions)"}
+          - {property: unit, value: "fraction of all visits of the type, as published"}
+      - name: percent
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The share as the percent the dashboard's page prints (its axis reads in percent): share_of_ed_visits times 100, of all visits of the row's visit type."
+        customProperties:
+        - property: role
+          value: measure
+        - property: sourceField
+          value: percent_shown
+        - property: unit
+          value: percent
       - name: share_flag
         physicalType: VARCHAR
         logicalType: string
@@ -238,9 +250,8 @@ customProperties:
         settles: "How a visit is classed (discharge diagnoses) and the data source (MSSS). The diagnosis codes, the EDs counted and the denominator stay open."
   - property: openQuestions
     value:
-      - "Unit: the chart's axis says 'Percent of All ED Visits' but the data are fractions (0.0042). Read as a fraction of all ED visits; a maintainer to confirm from DHD that 0.0042 means 0.42% before the value is shown as a percent. Evidence read 2026-12-22: the dashboard's own number format for this field is a percent with two decimals (formatStrings p, 2)."
       - "Denominator and network: the dashboard's Notes name the source, 'Data Source: Michigan Syndromic Surveillance System (MSSS)' (read 2026-12-01; see evidence). Still open: which emergency departments in MSSS are counted, and whether the denominator is all ED visits at them or only visits by Detroit residents."
       - "Diagnosis definition: settled in part by the dashboard's Notes, 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see evidence). Still open: which diagnosis codes. A visit classed by diagnosis is not a case, so no case status is stated for the series."
-      - "History: the dashboard shows only its latest weeks (7 on 2026-11-24, 10 on 2026-12-22). Are earlier weeks published anywhere by DHD? Weeks seen since 23 Dec 2026 are kept in the private copy."
+      - "History: the dashboard shows only its latest weeks (7 on 2026-11-24, 10 on 2026-12-22). Are earlier weeks published anywhere by DHD? Weeks seen since 23 Dec 2026 are kept in the private copy, and earlier seasons are read through the Season filter."
       - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."
       - "GBD alignment: an ED-visit share is not an incidence; COVID-19, influenza and RSV map to GBD causes for keying only, and no comparison with GBD estimates is implied."

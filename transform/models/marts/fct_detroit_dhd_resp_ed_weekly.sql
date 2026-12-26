@@ -15,8 +15,10 @@ select
   "visit_type_filter" as "visit_type_filter",
   "axis_title" as "axis_title",
   "season" as "season",
+  "percent" as "percent",
   "is_total_row" as "is_total_row",
   case when "share_of_ed_visits" is not null then 'published' when nullif(trim(cast("share_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "share_flag" || ''' in its place, a code the contract quotes no meaning for' end as "share_of_ed_visits_status",
+  case when "percent" is not null then 'published' else 'not published: the publisher''s share for this row is empty' end as "percent_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256",
   'US-26163/detroit' as "place_key"

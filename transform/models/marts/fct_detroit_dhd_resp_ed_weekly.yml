@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: fct_detroit_dhd_resp_ed_weekly
-    contract_version: 0.4.0
+    contract_version: 0.5.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -180,6 +180,16 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: percent
+    data_type: double
+    description: The share as the percent the dashboard's page prints (times 100).
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent
+      unit: null
+      codes: []
+      missing_codes: []
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the contract declares that this table has no total rows.'
@@ -224,6 +234,33 @@ models:
     data_tests:
     - not_null:
         name: fct_detroit_dhd_resp_ed_weekly_share_of_ed_visits_status_not_null
+  - name: percent_status
+    data_type: varchar
+    description: 'Whether percent was read in this row: ''published'' where the share was, else why not.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s share for this row is empty'
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_percent_status_not_null
+    - accepted_values:
+        name: fct_detroit_dhd_resp_ed_weekly_percent_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: the publisher''''s share for this row is empty'''
+          quote: false
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s

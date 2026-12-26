@@ -6,3 +6,7 @@
 - Detroit respiratory figures now include hospitalizations beside emergency department visits, and earlier
   seasons back to 2019-2020 (immunization weekly coverage and doses back to 2023-2024). An earlier season is read
   once; only the current one is read each week.
+
+### Changed
+
+- Detroit respiratory emergency visit and hospitalization shares are given as the percent the dashboard prints.

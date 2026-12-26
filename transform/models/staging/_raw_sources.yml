@@ -11987,10 +11987,10 @@ sources:
   - name: detroit_dhd_resp_ed_demographics
     description: 'Raw records of Share of Detroit emergency department visits and hospitalizations for COVID-19,
       influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard)
-      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Live-only (ADR 0009): never in the lake. The server
-      reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
-      synthetic fixture lake, with the var live_only_models set.'
+      as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (label_columns). Live-only (ADR 0009): never in the lake. The server reads it from the
+      publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
+      lake, with the var live_only_models set.'
     meta:
       raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
@@ -12085,9 +12085,9 @@ sources:
         RSV.)'
     - name: SUM(Percent)
       data_type: varchar
-      description: 'Publisher field SUM(Percent), as text; read into share_of_ed_visits (The share of all emergency
-        department visits in the week that were diagnosed with this illness, exactly as the chart''s data carry
-        it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''. Never recomputed.)'
+      description: 'Publisher field SUM(Percent), as text; read into share_of_ed_visits (The share of all visits
+        of the row''s visit type in the week that were diagnosed with this illness, exactly as the chart''s data
+        carry it: a fraction (0.0042 is 0.42%). The percent column gives it as the page prints it.)'
     - name: SUM(Percent) flag
       data_type: varchar
       description: Publisher field SUM(Percent) flag, as text; read into share_flag (A suppression marker on the

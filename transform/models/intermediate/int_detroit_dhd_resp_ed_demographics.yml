@@ -92,6 +92,19 @@ models:
           contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
           checks: No row has a value for the share the demographic chart carries for this diagnosis and group, exactly
             as published.
+  - odcs_check:
+      name: detroit_dhd_resp_ed_demographics_fill_rate_percent
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("percent" IS NULL OR trim(CAST("percent"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_percent
+          contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
+          checks: 'No row has a value for the share as the percent the dashboard''s chart prints: share times 100.'
   columns:
   - name: view
     data_type: varchar
@@ -163,6 +176,16 @@ models:
       physical_type: DOUBLE
       source_field: SUM(Count)
       unit: proportion (0 to 1) as published; the dashboard shows it as a percent
+      codes: []
+      missing_codes: []
+  - name: percent
+    data_type: double
+    description: 'The share as the percent the dashboard''s chart prints: share times 100.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent_shown
+      unit: percent
       codes: []
       missing_codes: []
   - name: share_flag

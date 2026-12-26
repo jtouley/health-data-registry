@@ -130,14 +130,25 @@ models:
         name: stg_detroit_dhd_resp_ed_weekly_week_ending_not_null
   - name: share_of_ed_visits
     data_type: double
-    description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
-      exactly as the chart''s data carry it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''.
-      Never recomputed.'
+    description: 'The share of all visits of the row''s visit type in the week that were diagnosed with this illness,
+      exactly as the chart''s data carry it: a fraction (0.0042 is 0.42%). The percent column gives it as the page
+      prints it.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Percent)
-      unit: fraction of all ED visits, as published
+      unit: fraction of all visits of the type, as published
+      codes: []
+      missing_codes: []
+  - name: percent
+    data_type: double
+    description: 'The share as the percent the dashboard''s page prints (its axis reads in percent): share_of_ed_visits
+      times 100, of all visits of the row''s visit type.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent_shown
+      unit: percent
       codes: []
       missing_codes: []
   - name: share_flag
