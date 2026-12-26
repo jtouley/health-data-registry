@@ -75,7 +75,7 @@ import hashlib
 import io
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
@@ -83,6 +83,7 @@ from health_data_registry.access import ScopeRefused, in_scope, normalise, redac
 from health_data_registry.adapters import (
     DOCUMENT_FIELDS,
     Fetcher,
+    GuardTable,
     LayoutError,
     Page,
     Read,
@@ -95,6 +96,7 @@ from health_data_registry.adapters import (
 from health_data_registry.adapters.archive import Caps, read_member, read_members
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.html import Element
+from health_data_registry.adapters.row_guard import is_identifier
 from health_data_registry.adapters.xlsx import (
     SheetTooLong,
     merged_in_row,
@@ -530,17 +532,32 @@ def _cells(
         sheets = visible_sheets(data, caps)
     else:
         sheets = [cfg.sheet if cfg.sheet is not None else only_sheet(data, caps)]
+    if len(sheets) > cfg.max_sheets:
+        raise LayoutError(f"{where}: the workbook has more than {cfg.max_sheets} sheets")
     records: list[dict[str, str | None]] = []
     inflated = 0
     for sheet in sheets:
-        found, grown = _sheet_cells(where, sheet, data, caps, limit)
+        left = dataclasses.replace(caps, max_uncompressed_bytes=caps.max_uncompressed_bytes - inflated)
+        found, grown = _sheet_cells(where, sheet, data, left, limit)
         records += found
         inflated += grown
+        if len(records) > limit:
+            raise _TooManyRows(f"{where}: the file has more than {limit:,} filled cells")
     if not records:
         raise LayoutError(f"{where}: {', '.join(repr(s) for s in sheets)} has no filled cell")
-    if len(records) > limit:
-        raise _TooManyRows(f"{where}: the file has more than {limit:,} filled cells")
-    return list(CELL_FIELDS), records, 0, inflated, []
+    _add_file_fields(where, cfg, records)
+    return [*CELL_FIELDS, *(f.field for f in cfg.file_fields)], records, 0, inflated, []
+
+
+def _add_file_fields(where: str, cfg: HttpsFileConfig, records: list[dict[str, str | None]]) -> None:
+    """Add to every record the value each file_fields entry finds in the file's cells."""
+    for spec in cfg.file_fields:
+        found = {m.group(1) for r in records if (m := match_whole(spec.pattern, str(r["value"])))}
+        if len(found) > 1:
+            raise LayoutError(f"{where}: the file prints two different values for {spec.field}")
+        value = next(iter(found), None)
+        for record in records:
+            record[spec.field] = value
 
 
 def _sheet_cells(
@@ -859,6 +876,51 @@ def linked_files(entry: CatalogEntry, cfg: HttpsFileConfig, page: bytes, base: s
     return list(found.items())
 
 
+# The rows below a sheet row that the row guard reads as that row's values.
+_GUARD_ROWS = 1_000
+
+
+def _is_text(value: str | None) -> bool:
+    if value is None:
+        return False
+    try:
+        float(value.replace(",", "").rstrip("%"))
+    except ValueError:
+        return bool(value.strip())
+    return False
+
+
+def _sheet_tables(where: str, records: Sequence[Mapping[str, str | None]]) -> Iterator[GuardTable]:
+    """What the row guard checks of a sheet read cell by cell, which names no header: every text cell as a field
+    name (one that identifies a person), and every row of two or more texts as the header of the rows below it, as
+    a table's header row is."""
+    sheets: dict[str, dict[int, dict[str, str]]] = {}
+    for r in records:
+        row = sheets.setdefault(str(r["sheet_name"]), {}).setdefault(int(str(r["sheet_row"])), {})
+        row[str(r["sheet_column"])] = str(r["value"])
+    for n, rows in enumerate(sheets.values(), start=1):
+        texts = [v for row in rows.values() for v in row.values() if _is_text(v)]
+        ids = list(dict.fromkeys(v for v in texts if is_identifier(v)))
+        if ids:
+            yield GuardTable(f"{where}, sheet {n}", ids)
+        numbers = sorted(rows)
+        for i, number in enumerate(numbers):
+            header = {column: v for column, v in rows[number].items() if _is_text(v)}
+            if len(header) < 2:
+                continue
+            below = [rows[k] for k in numbers[i + 1 : i + 1 + _GUARD_ROWS]]
+            values = [{name: row.get(column) for column, name in header.items()} for row in below]
+            yield GuardTable(f"{where}, sheet {n}, row {number}", list(header.values()), values)
+
+
+def _guard_tables(
+    where: str, cfg: HttpsFileConfig, header: list[str], records: Sequence[Mapping[str, str | None]]
+) -> tuple[GuardTable, ...]:
+    """What the file holds, for the row guard (hard rule 4): read before columns the contract doesn't name are
+    dropped, and before cells are reshaped."""
+    return tuple(_sheet_tables(where, records)) if cfg.cells else (GuardTable(where, header, records),)
+
+
 def _linked_file(
     read: Read, cfg: HttpsFileConfig, raw: RawFetch, first: list[str] | None
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
@@ -908,8 +970,9 @@ def _linked_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
             raise LayoutError(
                 f"{read.entry.id}: the linked files hold more than {cfg.max_rows:,} rows in all"
             )
+        tables = _guard_tables(name, cfg, header, recs)
         recs = _as_record(read, cfg, cfg.linked.field, raw, name, recs)[:left]
-        yield Page(fetch=raw, records=recs, provenance=provenance)
+        yield Page(fetch=raw, records=recs, provenance=provenance, tables=tables)
         if left is not None:
             left -= len(recs)
             if left <= 0:
@@ -927,12 +990,18 @@ def pages(read: Read) -> Iterator[Page]:
         yield from _linked_pages(read, cfg)
         return
     left = read.max_rows
-    for _header, recs, provenance, page, index in _answers(read.entry, cfg, read.get):
+    for header, recs, provenance, page, index in _answers(read.entry, cfg, read.get):
+        tables = _guard_tables("the file", cfg, header, recs) if cfg.cells else ()
         if left is not None:
             recs = recs[: max(0, left)]
             left -= len(recs)
         # The file first, so provenance lists the document the rows came from ahead of the metadata that named it.
-        yield Page(fetch=page.fetch, records=with_document(recs, page.fetch), provenance=provenance)
+        yield Page(
+            fetch=page.fetch,
+            records=with_document(recs, page.fetch),
+            provenance=provenance,
+            tables=tables,
+        )
         if index is not None:
             yield index  # raw bytes kept, no records
         if left is not None and left <= 0:

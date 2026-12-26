@@ -20,7 +20,7 @@ models:
     - sheet_name
     - sheet_row
     - sheet_column
-    - read_date
+    - document_sha256
     staging_extensions:
     - name: grid_labels
       hook: staging
@@ -28,7 +28,7 @@ models:
       adds_to_grain: []
   data_tests:
   - one_row_per_key:
-      name: stg_mdhhs_imm_report_cards_one_row_per_report_file_sheet_name_sheet_row_sheet_column_read_date
+      name: stg_mdhhs_imm_report_cards_one_row_per_report_file_sheet_name_sheet_row_sheet_column_document_sha256
       arguments:
         columns: *id001
   columns:
@@ -160,7 +160,7 @@ models:
       missing_codes: []
   - name: subgroup
     data_type: varchar
-    description: The race or ethnicity, or the school grade, of a state report card figure.
+    description: The race or ethnicity, or the school grade, of a state report card figure; 'all' means no subgroup.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -168,6 +168,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_imm_report_cards_subgroup_not_null
   - name: statistic
     data_type: varchar
     description: 'What kind of figure: percent, number, county rank, a change, or an average MDHHS prints beside
@@ -181,12 +184,24 @@ models:
       missing_codes: []
   - name: denominator
     data_type: varchar
-    description: 'What a percentage is of, in MDHHS''s words: people in MCIR (children and teens) or Census (adults).
-      Empty where MDHHS''s files do not say.'
+    description: 'What a percentage on a county report card is of, as the card prints it: people in MCIR (children
+      and teens) or Census (adults). Empty on the state report card and the all-counties workbook, and where a card
+      prints none.'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: denominator
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: data_as_of
+    data_type: varchar
+    description: The date the file's sheets print after 'Data as of', as printed (added by the registry to each
+      of the file's cells). Empty for a file that prints none.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: data_as_of
       unit: null
       codes: []
       missing_codes: []

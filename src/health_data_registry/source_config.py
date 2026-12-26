@@ -306,6 +306,19 @@ class PrintedField(Strict):
         return safe_pattern(v, groups=1)
 
 
+class FileField(Strict):
+    """A value a file's cells print once ("Data as of ..."), carried on every record of that file
+    (HttpsFileConfig.file_fields)."""
+
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    pattern: str  # matched whole against each cell; its one group is the value
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=1)
+
+
 class SectionLevel(Strict):
     """One level of the rows that head the rows under them in a csv or xlsx file (HttpsFileConfig.section_rows)."""
 
@@ -830,6 +843,12 @@ class HttpsFileConfig(Strict):
     linked: Annotated[LinkedFiles | None, LATER] = None
     # With cells: every visible sheet is read, in the workbook's order (a report printed over several tabs).
     every_sheet: Annotated[bool, LATER] = False
+    # With cells: each entry's value, printed in some cell of the file, is added to every record of the file; empty
+    # where no cell prints it, and a file printing two different values is refused.
+    file_fields: Annotated[list[FileField], LATER] = Field(default_factory=list, max_length=5)
+    # With every_sheet: the most visible sheets one workbook is read over. max_rows caps the filled cells, and
+    # max_uncompressed_bytes what is inflated, over all of them together.
+    max_sheets: Annotated[int, LATER] = cap(50, ceiling=200)
     # Rows of a table with every cell empty are not records (a workbook formatted past its last row).
     skip_blank_rows: Annotated[bool, LATER] = False
 
@@ -852,6 +871,7 @@ class HttpsFileConfig(Strict):
                 self.member_field,
                 *(p.field for p in self.printed_fields),
                 *(lv.field for lv in self.section_rows),
+                *(f.field for f in self.file_fields),
             )
             if f is not None
         ]
@@ -991,8 +1011,8 @@ class HttpsFileConfig(Strict):
 
     @model_validator(mode="after")
     def _cells_and_linked(self) -> HttpsFileConfig:
-        if self.every_sheet and not self.cells:
-            raise ValueError("every_sheet applies with cells only")
+        if (self.every_sheet or self.file_fields) and not self.cells:
+            raise ValueError("every_sheet and file_fields apply with cells only")
         if self.linked is not None and (
             self.format == "json" or self.request is not None or self.expected_sha256 is not None
         ):
@@ -1000,6 +1020,8 @@ class HttpsFileConfig(Strict):
         taken = set(CELL_FIELDS) if self.cells else set()
         if self.linked is not None and self.linked.field in taken:
             raise ValueError(f"{self.linked.field} is a field every cell record has; name it something else")
+        if clash := sorted(taken & {f.field for f in self.file_fields}):
+            raise ValueError(f"{clash[0]} is a field every cell record has; name it something else")
         return self
 
     @model_validator(mode="after")

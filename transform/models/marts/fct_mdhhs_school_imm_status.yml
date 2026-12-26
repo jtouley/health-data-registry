@@ -17,7 +17,7 @@ models:
     primary_key: &id001
     - report_file
     - sheet_row
-    - read_date
+    - document_sha256
     conformed_dimensions:
       place:
         column: place_key
@@ -30,7 +30,7 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_mdhhs_school_imm_status_one_row_per_report_file_sheet_row_read_date
+      name: fct_mdhhs_school_imm_status_one_row_per_report_file_sheet_row_document_sha256
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:

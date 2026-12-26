@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: mdhhs_school_imm_status_one_row_per_printed_row
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT report_file, sheet_row, document_sha256 FROM {object} GROUP BY
-          ALL HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT report_file, sheet_row FROM {object} GROUP BY ALL HAVING COUNT(*)
+          > 1)
         condition: measured = 0
       config:
         severity: error
@@ -39,11 +39,12 @@ models:
           dimension: uniqueness
           rule: one_row_per_printed_row
           contract: contracts/mdhhs_school_imm_status.odcs.yaml
-          checks: 'Grain: each printed row of each edition appears once.'
+          checks: 'Grain: each printed row of a file appears once.'
   - odcs_check:
       name: mdhhs_school_imm_status_students_add_up
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE complete > students OR waivers_total > students
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE complete > students OR provisional > students OR incomplete
+          > students OR waivers_total > students
         condition: measured = 0
       config:
         severity: warn
@@ -51,7 +52,8 @@ models:
           dimension: consistency
           rule: students_add_up
           contract: contracts/mdhhs_school_imm_status.odcs.yaml
-          checks: Complete, provisional, incomplete and waived students do not exceed the school's students.
+          checks: No school has more complete, more provisional, more incomplete or more waived students than it
+            has students.
   - odcs_check:
       name: mdhhs_school_imm_status_some_students
       arguments:

@@ -82,6 +82,8 @@ series:
     groups:
     - kindergarten
     said: kindergartners
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
 - condition: School waivers
   label: Percent of Seventh Grade students with a waiver, one row per school
   metric: school_percent_waived
@@ -99,6 +101,8 @@ series:
   - completion
   absent_places:
     Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
 - condition: School waivers
   label: Percent of New Entrants students with a waiver, one row per school
   metric: school_percent_waived
@@ -116,6 +120,8 @@ series:
   - completion
   absent_places:
     Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
 - condition: School completion
   label: Percent of Kindergarten students complete, one row per school
   metric: school_percent_complete
@@ -137,6 +143,8 @@ series:
     groups:
     - kindergarten
     said: kindergartners
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
 - condition: School completion
   label: Percent of Seventh Grade students complete, one row per school
   metric: school_percent_complete
@@ -154,6 +162,8 @@ series:
   - completion
   absent_places:
     Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
 - condition: School completion
   label: Percent of New Entrants students complete, one row per school
   metric: school_percent_complete
@@ -171,3 +181,5 @@ series:
   - completion
   absent_places:
     Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.

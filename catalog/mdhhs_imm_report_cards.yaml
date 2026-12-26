@@ -61,6 +61,9 @@ source:
       field: report_file
       max_files: 100
     max_rows: 200000
+    file_fields:
+    - field: data_as_of
+      pattern: (?:CURRENT DATA as of|Data as of:) (.+)
   extensions:
   - name: grid_labels
     hook: staging
@@ -149,6 +152,7 @@ source:
         place:
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             row_label: ([A-Z].*)
           from: row_label
           then: \1
@@ -156,12 +160,17 @@ source:
             report_file: State Level Report Card
           then: Michigan
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: (.+)
           from: county_name
           then: \1
         measure:
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covgBirth|Birth_Rank
           then: Birth dose HepB
@@ -171,6 +180,7 @@ source:
           then: Birth dose HepB
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covg4313314|rank4313314
           then: 4313314 series
@@ -180,6 +190,7 @@ source:
           then: 4313314 series
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covg43133142|rank43133142
           then: 43133142 series
@@ -189,6 +200,7 @@ source:
           then: 43133142 series
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covgHepA|HepA_Rank
           then: 2+ HepA
@@ -198,6 +210,7 @@ source:
           then: 2+ HepA
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covgDTaP|Dtap_Rank
           then: 4+ DTaP
@@ -207,6 +220,7 @@ source:
           then: 4+ DTaP
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covgPCV7|PCV_Rank
           then: PCV complete
@@ -216,6 +230,7 @@ source:
           then: PCV complete
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covgRota|rotaRank
           then: Rotavirus complete
@@ -225,6 +240,7 @@ source:
           then: Rotavirus complete
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: wic4313314|rank_w4313314
           then: WIC 4313314 series
@@ -234,6 +250,7 @@ source:
           then: WIC 4313314 series
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: ma4313314|rank_ma4313314
           then: Medicaid 4313314 series
@@ -243,6 +260,7 @@ source:
           then: Medicaid 4313314 series
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: covg132321|rank132321
           then: 132321 series
@@ -252,6 +270,7 @@ source:
           then: 132321 series
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: covg1323213|rank1323213
           then: 1323213 series
@@ -261,6 +280,7 @@ source:
           then: 1323213 series
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: MCVcovg|MCV_Rank
           then: 1+ MenACWY
@@ -270,6 +290,7 @@ source:
           then: 1+ MenACWY
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: HPVcovg|HPV_Rank
           then: HPV complete
@@ -279,6 +300,7 @@ source:
           then: HPV complete
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: HPVcovg_F|HPVF_Rank
           then: HPV complete (female)
@@ -288,6 +310,7 @@ source:
           then: HPV complete (female)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: HPVcovg_M|HPVM_Rank
           then: HPV complete (male)
@@ -297,6 +320,7 @@ source:
           then: HPV complete (male)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: UTDMCVcovg|UTDMCV_Rank
           then: 2+ MenACWY (17 years)
@@ -306,6 +330,7 @@ source:
           then: 2+ MenACWY (17 years)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: MenBcovg|menB_Rank
           then: 1+ MenB
@@ -315,6 +340,7 @@ source:
           then: 1+ MenB
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covgmmr|MMR_Rank
           then: 1+ MMR
@@ -324,6 +350,7 @@ source:
           then: 1+ MMR
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: mmrcovg|MMR_rank
           then: 2+ MMR
@@ -333,6 +360,7 @@ source:
           then: 2+ MMR
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: Tdapcovg|Tdap_Rank
           then: 1+ Tdap (teens)
@@ -348,6 +376,7 @@ source:
           then: 1+ Tdap (teens)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adult_Covg
             column_header: covgTdap|TdapRank
           then: 1+ Tdap (adults 19-64)
@@ -357,6 +386,7 @@ source:
           then: 1+ Tdap (adults 19-64)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adult_Covg
             column_header: covgpneumo|pneumoRank
           then: 1+ pneumococcal
@@ -366,6 +396,7 @@ source:
           then: 1+ pneumococcal
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adult_Covg
             column_header: covgzoster|zosterRank
           then: 1+ zoster
@@ -375,6 +406,7 @@ source:
           then: 1+ zoster
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adult_Covg
             column_header: covgComp|compositeRank
           then: Adult composite measure
@@ -384,6 +416,7 @@ source:
           then: Adult composite measure
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adult_Covg
             column_header: covgHepBAdult|HepBAdultRank
           then: 2+ HepB (adults)
@@ -393,6 +426,7 @@ source:
           then: 2+ HepB (adults)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Flu_Covg
             column_header: flu_med_covg|UTDflu_rank
           then: Influenza complete (6 months to 8 years)
@@ -402,6 +436,7 @@ source:
           then: Influenza complete (6 months to 8 years)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Flu_Covg
             column_header: covgflupeds|rankflupeds
           then: 1+ influenza (6 months to 17 years)
@@ -411,6 +446,7 @@ source:
           then: 1+ influenza (6 months to 17 years)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Flu_Covg
             column_header: cvgfluadult|rankfluAdults
           then: 1+ influenza (18 years and older)
@@ -420,6 +456,7 @@ source:
           then: 1+ influenza (18 years and older)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: COVID_Covg
             column_header: covgCOVIDpeds|rankCovidpeds
           then: COVID-19 complete (6 months to 17 years)
@@ -429,6 +466,7 @@ source:
           then: COVID-19 complete (6 months to 17 years)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: COVID_Covg
             column_header: cvgCOVIDadult|rankCOVIDAdults
           then: 1+ COVID-19 (18 years and older)
@@ -438,46 +476,55 @@ source:
           then: 1+ COVID-19 (18 years and older)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covgpolio|Polio_Rank
           then: Polio (workbook column; doses not stated), children
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covghib|Hib_Rank
           then: Hib (workbook column; doses not stated), children
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covghepb|HepB_Rank
           then: HepB (workbook column; doses not stated), children
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
             column_header: covgvar|Var_Rank
           then: Varicella (workbook column; doses not stated), children
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: poliocovg|Polio_Rank
           then: Polio (workbook column; doses not stated), teens
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: HepBcovg|Hepb_rank
           then: HepB (workbook column; doses not stated), teens
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
             column_header: Varcovg|var_rank
           then: Varicella (workbook column; doses not stated), teens
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adult_Covg
             column_header: covgHPVAdult|HPVAdultRank
           then: HPV, adults (workbook column; doses not stated)
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: ChildCare
             column_header: cc_complete|cc_complete_rank
           then: Child care completion
@@ -492,6 +539,7 @@ source:
           then: Child care completion
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: ChildCare
             column_header: cc_waiv|cc_waiv_rank
           then: 'Child care: percent waived'
@@ -502,6 +550,7 @@ source:
           then: 'Child care: percent waived'
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Schools
             column_header: Percent_complete|Schoool_complete_rank
           then: School completion
@@ -516,6 +565,7 @@ source:
           then: School completion
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Schools
             column_header: waiv_Total|total_rank
           then: 'Schools: percent waived, K + 7th + new entrants'
@@ -530,21 +580,25 @@ source:
           then: 'Schools: percent waived'
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Schools
             column_header: waiv_K|kind_rank
           then: 'Schools: percent waived, kindergarten'
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Schools
             column_header: waiv_7|seventh_rank
           then: 'Schools: percent waived, seventh grade'
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Schools
             column_header: waiv_O|other_rank
           then: 'Schools: percent waived, new entrants'
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Population
             column_header: census_tot|Census_y20plus|Census_zero_19
           then: Population, 2020 Census
@@ -556,6 +610,7 @@ source:
           then: Population, 2020 Census
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Population
             column_header: mcir_tot|MCIR_y20plus|MCIR_zero_19
           then: Population in MCIR
@@ -567,6 +622,7 @@ source:
           then: Population in MCIR
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Population
             column_header: diff_tot|diff_adult|diff_children|percent_tot|percent_adult|percent_children
           then: 'Population: Census minus MCIR'
@@ -578,6 +634,7 @@ source:
           then: 'Population: Census minus MCIR'
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Immz_Sites
             column_header: num_providers
           then: Active MCIR immunization sites
@@ -588,6 +645,7 @@ source:
           then: Active MCIR immunization sites
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Immz_Sites
             column_header: num_reports|percent_reported
           then: MCIR sites that reported in the last 6 months
@@ -598,6 +656,7 @@ source:
           then: MCIR sites that reported in the last 6 months
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Immz_Sites
             column_header: num_vfc
           then: Active Vaccines for Children sites
@@ -608,6 +667,7 @@ source:
           then: Active Vaccines for Children sites
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Immz_Sites
             column_header: num_vfcreports|percent_vfcreported
           then: VFC sites that reported in the last 6 months
@@ -629,9 +689,14 @@ source:
         population_group:
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Child_Covg
           then: children 19 through 35 months
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 1[89]|2[0-7]
           then: children 19 through 35 months
@@ -648,9 +713,14 @@ source:
           then: children 19 through 35 months
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adol_Covg
           then: teens 13 through 17 years
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 29|3[0-6]
           then: teens 13 through 17 years
@@ -667,9 +737,14 @@ source:
           then: teens 13 through 17 years
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Adult_Covg
           then: adults
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 3[89]|4[0-2]
           then: adults
@@ -686,9 +761,14 @@ source:
           then: adults
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Flu_Covg
           then: influenza, ages in the measure name
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 4[456]
           then: influenza, ages in the measure name
@@ -700,9 +780,14 @@ source:
           then: influenza, ages in the measure name
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: COVID_Covg
           then: COVID-19, ages in the measure name
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 4[89]
           then: COVID-19, ages in the measure name
@@ -714,9 +799,14 @@ source:
           then: COVID-19, ages in the measure name
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: ChildCare
           then: child care
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 5[34]
           then: child care
@@ -728,9 +818,14 @@ source:
           then: child care
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Schools
           then: school children
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 5[12]
           then: school children
@@ -742,10 +837,15 @@ source:
           then: school children
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Population
             column_header: census_tot|mcir_tot|diff_tot|percent_tot
           then: total population
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: '5'
           then: total population
@@ -757,10 +857,15 @@ source:
           then: total population
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Population
             column_header: .*y20plus|.*_adult
           then: adults 20 years and older
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: '6'
           then: adults 20 years and older
@@ -772,10 +877,15 @@ source:
           then: adults 20 years and older
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Population
             column_header: .*zero_19|.*_children
           then: children 0 through 19 years
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: '7'
           then: children 0 through 19 years
@@ -803,23 +913,28 @@ source:
         statistic:
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             column_header: .*[Rr]ank.*
           then: county rank
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             column_header: census_tot|mcir_tot|Census_.*|MCIR_.*|num_.*
           then: number
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             column_header: diff_.*
           then: difference
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_name: Population
             column_header: percent_tot|percent_adult|percent_children
           then: percent difference
         - when:
             report_file: Report Card All Data
+            sheet_row: '[2-9]|[1-9][0-9]+'
             sheet_column: '[B-Z]|[A-Z]{2}'
           then: percent
         - when:
@@ -883,74 +998,118 @@ source:
             sheet_row: 4[0-245]
           then: US average as printed
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: '[BC]'
             sheet_row: '[5-7]'
           then: number
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: D
             sheet_row: 1[0-3]
           then: number
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: D
             sheet_row: '[5-7]'
           then: difference
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: E
             sheet_row: '[5-7]'
           then: percent difference
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: E
             sheet_row: 1[0-3]
           then: percent
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: C
             sheet_row: 1[89]|2[0-7]|29|3[0-6]|38|39|4[0-2]|4[456]|4[89]|5[1-4]
           then: percent
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: D
             sheet_row: 1[89]|2[0-7]|29|3[0-6]|38|39|4[0-2]|4[456]|4[89]|5[1-4]
           then: change since last report
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: E
             sheet_row: 1[89]|2[0-7]|29|3[0-6]|38|39|4[0-2]|4[456]|4[89]|5[1-4]
           then: local health department percent
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: F
             sheet_row: 1[89]|2[0-7]|29|3[0-6]|38|39|4[0-2]|4[456]|4[89]|5[1-4]
           then: Michigan average percent
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: G
             sheet_row: 1[89]|2[0-7]|29|3[0-6]|38|39|4[0-2]|4[456]|4[89]|5[1-4]
           then: US average as printed
         - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_column: H
             sheet_row: 1[89]|2[0-7]|29|3[0-6]|38|39|4[0-2]|4[456]|4[89]|5[1-4]
           then: county rank
         denominator:
         - when:
-            report_file: Report Card All Data
-            sheet_name: Child_Covg|Adol_Covg
-          then: people in MCIR
-        - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 1[89]|2[0-7]|29|3[0-6]
           then: people in MCIR
         - when:
-            report_file: Report Card All Data
-            sheet_name: Adult_Covg
-          then: Census
-        - when:
+            report_file: (?:Alcona|Alger|Allegan|Alpena|Antrim|Arenac|Baraga|Barry|Bay|Benzie|Berrien|Branch|Calhoun|Cass|Charlevoix|Cheboygan|Chippewa|Clare|Clinton|Crawford|Delta|Dickinson|Eaton|Emmet|Genesee|Gladwin|Gogebic|Grand
+              Traverse|Gratiot|Hillsdale|Houghton|Huron|Ingham|Ionia|Iosco|Iron|Isabella|Jackson|Kalamazoo|Kalkaska|Kent|Keweenaw|Lake|Lapeer|Leelanau|Lenawee|Livingston|Luce|Mackinac|Macomb|Manistee|Marquette|Mason|Mecosta|Menominee|Midland|Missaukee|Monroe|Montcalm|Montmorency|Muskegon|Newaygo|Oakland|Oceana|Ogemaw|Ontonagon|Osceola|Oscoda|Otsego|Ottawa|Presque
+              Isle|Roscommon|Saginaw|Sanilac|Schoolcraft|Shiawassee|St\. Clair|St\. Joseph|Tuscola|Van Buren|Washtenaw|Wayne|Wexford|City
+              of Detroit)
             county_name: .+
             sheet_row: 3[89]|4[0-2]
           then: Census
@@ -1022,9 +1181,9 @@ source:
           then: \1
 codebook_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/countyimmsreportcards
 caveats:
-- 'Child and teen percentages are of people in MCIR, Michigan''s immunization registry; adult percentages are of
-  Census population (MDHHS: "Adults (Census Denominators)"). MDHHS''s county sheets show the two population counts
-  side by side, and they differ.'
+- On MDHHS's county report cards, child and teen percentages are headed "(MCIR)", Michigan's immunization registry,
+  and adult percentages "Adults (Census Denominators)"; the state report card and the all-counties workbook state
+  no denominator. The county sheets show the Census and MCIR population counts side by side, and they differ.
 - Each figure is MDHHS's own. Percentages are never added or averaged.
 - '"4313314(2): 4 DTaP, 3 Polio, 1 MMR, 3 Hib, 3 HepB, 1 Varicella, 4 PCV, (2 HepA)" and "132321(3): 1 Tdap, 3 Polio,
   2 MMR, 3 HepB, 2 Var, 1 MenACWY, (2 or 3 HPV doses-Males & Females)" are MDHHS''s definitions of those series.'
@@ -1107,8 +1266,11 @@ history:
   read_every_days: 90
   key:
   - report_file
+  - data_as_of
   - sheet_name
   - sheet_row
   - sheet_column
-  - document_sha256
   keep: latest_of_each
+  replaced_whole_by:
+  - report_file
+  - data_as_of

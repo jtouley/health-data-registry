@@ -13,6 +13,7 @@ import functools
 import io
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -6179,6 +6180,14 @@ def _figure_values(got: Sequence[SeriesRow]) -> Figures:
     return {(r.place, r.year, r.observation_type): r.value for r in got}
 
 
+def _rows_read_alike_note(ds: Dataset, s: Series, rows: Sequence[SeriesRow]) -> list[str]:
+    """The series' declared sentence, when two of its rows read the same: place, period and the words beside them."""
+    if s.shared_names is None:
+        return []
+    seen = Counter((r.place, r.year, r.status) for r in rows)
+    return [f"{ds.id}: {s.shared_names}"] if any(n > 1 for n in seen.values()) else []
+
+
 @asks_places("locations")
 @paged("get_series")
 @_or_nearest
@@ -6290,6 +6299,7 @@ def get_series(
             for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
                 notes.append(f"{ds.id}: '{place}' here is {note}.")
             if got:
+                notes += _rows_read_alike_note(ds, s, got)
                 notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
                 notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
@@ -6962,7 +6972,7 @@ def matched_nothing(
             available[f"{ds.id} places"] = _places_said(ds, col, places)
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
-            county = loc.split(",")[0].strip().removesuffix(" County").casefold()
+            county = loc.split(",")[0].strip().casefold().removesuffix(" county")
             not_read = [*not_read, *(said for p, said in s.absent_places.items() if p.casefold() == county)]
             nearest += near_hospitals(engine, ds, s, loc)
             nearest += held_below(engine, ds, loc)

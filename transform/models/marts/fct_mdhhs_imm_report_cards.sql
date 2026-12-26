@@ -17,6 +17,7 @@ select
   "subgroup" as "subgroup",
   "statistic" as "statistic",
   "denominator" as "denominator",
+  "data_as_of" as "data_as_of",
   "period_date" as "period_date",
   "dated_sheet" as "dated_sheet",
   "quarter" as "quarter",

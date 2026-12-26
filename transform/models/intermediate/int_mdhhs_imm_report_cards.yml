@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: mdhhs_imm_report_cards_one_row_per_cell
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT report_file, sheet_name, sheet_row, sheet_column, document_sha256
-          FROM {object} GROUP BY ALL HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT report_file, data_as_of, sheet_name, sheet_row, sheet_column FROM
+          {object} GROUP BY ALL HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -39,7 +39,7 @@ models:
           dimension: uniqueness
           rule: one_row_per_cell
           contract: contracts/mdhhs_imm_report_cards.odcs.yaml
-          checks: 'Grain: each cell of each edition of a file appears once.'
+          checks: 'Grain: each cell of a file appears once for each date the file prints.'
   - odcs_check:
       name: mdhhs_imm_report_cards_county_report_card_matches_workbook
       arguments:
@@ -63,8 +63,27 @@ models:
   - odcs_check:
       name: mdhhs_imm_report_cards_county_rows_are_labelled
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE report = 'county report card' AND statistic = 'percent'
-          AND value IS NOT NULL AND measure IS NULL
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE report = 'county report card' AND value IS NOT NULL AND
+          ((statistic = 'percent' AND measure IS NULL) OR (statistic = 'percent' AND population_group IS NULL AND
+          measure IN ('Birth dose HepB', '4313314 series', '43133142 series', '2+ HepA', '4+ DTaP', 'PCV complete',
+          'Rotavirus complete', 'WIC 4313314 series', 'Medicaid 4313314 series', '1+ MMR', '132321 series', '1323213
+          series', '1+ MenACWY', 'HPV complete', 'HPV complete (female)', 'HPV complete (male)', '2+ MenACWY (17
+          years)', '1+ MenB', '2+ MMR', '1+ Tdap (teens)', '1+ Tdap (adults 19-64)', '1+ pneumococcal', '1+ zoster',
+          'Adult composite measure', '2+ HepB (adults)', 'Influenza complete (6 months to 8 years)', '1+ influenza
+          (6 months to 17 years)', '1+ influenza (18 years and older)', 'COVID-19 complete (6 months to 17 years)',
+          '1+ COVID-19 (18 years and older)')) OR (statistic = 'percent' AND population_group IN ('children 19 through
+          35 months', 'teens 13 through 17 years', 'adults', 'influenza, ages in the measure name', 'COVID-19, ages
+          in the measure name') AND NOT ((population_group = 'children 19 through 35 months' AND measure IN ('Birth
+          dose HepB', '4313314 series', '43133142 series', '2+ HepA', '4+ DTaP', 'PCV complete', 'Rotavirus complete',
+          'WIC 4313314 series', 'Medicaid 4313314 series', '1+ MMR')) OR (population_group = 'teens 13 through 17
+          years' AND measure IN ('132321 series', '1323213 series', '1+ MenACWY', 'HPV complete', 'HPV complete
+          (female)', 'HPV complete (male)', '2+ MenACWY (17 years)', '1+ MenB', '2+ MMR', '1+ Tdap (teens)')) OR
+          (population_group = 'adults' AND measure IN ('1+ Tdap (adults 19-64)', '1+ pneumococcal', '1+ zoster',
+          'Adult composite measure', '2+ HepB (adults)')) OR (population_group = 'influenza, ages in the measure
+          name' AND measure IN ('Influenza complete (6 months to 8 years)', '1+ influenza (6 months to 17 years)',
+          '1+ influenza (18 years and older)')) OR (population_group = 'COVID-19, ages in the measure name' AND
+          measure IN ('COVID-19 complete (6 months to 17 years)', '1+ COVID-19 (18 years and older)')))) OR (statistic
+          IS NULL AND measure IS NOT NULL AND sheet_column = 'C'))
         condition: measured = 0
       config:
         severity: warn
@@ -72,8 +91,22 @@ models:
           dimension: completeness
           rule: county_rows_are_labelled
           contract: contracts/mdhhs_imm_report_cards.odcs.yaml
-          checks: 'Every percentage on a county report card''s child rows has a measure read from its row label:
-            a moved row would not.'
+          checks: 'Every percentage on a county report card has a measure and the age group that measure belongs
+            to, and every measured figure in its county column has a kind: a row moved to another part of the sheet
+            breaks this.'
+  - odcs_check:
+      name: mdhhs_imm_report_cards_header_row_is_no_place
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE report = 'all counties workbook' AND sheet_row = '1' AND
+          (place IS NOT NULL OR measure IS NOT NULL OR statistic IS NOT NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: accuracy
+          rule: header_row_is_no_place
+          contract: contracts/mdhhs_imm_report_cards.odcs.yaml
+          checks: The all-counties workbook's first row, its column names, is never a place's figure.
   - odcs_check:
       name: mdhhs_imm_report_cards_some_figures
       arguments:
@@ -240,7 +273,7 @@ models:
       missing_codes: []
   - name: subgroup
     data_type: varchar
-    description: The race or ethnicity, or the school grade, of a state report card figure.
+    description: The race or ethnicity, or the school grade, of a state report card figure; 'all' means no subgroup.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -261,12 +294,24 @@ models:
       missing_codes: []
   - name: denominator
     data_type: varchar
-    description: 'What a percentage is of, in MDHHS''s words: people in MCIR (children and teens) or Census (adults).
-      Empty where MDHHS''s files do not say.'
+    description: 'What a percentage on a county report card is of, as the card prints it: people in MCIR (children
+      and teens) or Census (adults). Empty on the state report card and the all-counties workbook, and where a card
+      prints none.'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: denominator
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: data_as_of
+    data_type: varchar
+    description: The date the file's sheets print after 'Data as of', as printed (added by the registry to each
+      of the file's cells). Empty for a file that prints none.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: data_as_of
       unit: null
       codes: []
       missing_codes: []

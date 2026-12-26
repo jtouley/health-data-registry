@@ -8,7 +8,8 @@ domain: infectious_disease
 description:
   purpose: 'MDHHS''s immunization report cards: vaccination coverage, waivers, sites and population for Michigan,
     its counties and Detroit.'
-  usage: Read one place's figure with its date and what the percentage is of. Filter statistic and report.
+  usage: Read one place's figure with its date, and what the percentage is of where the card prints it. Filter statistic
+    and report.
   limitations: Quarterly snapshots. The all-counties workbook carries no date, and definitions in MDHHS's FAQ are
     not read yet.
   authoritativeDefinitions:
@@ -55,7 +56,8 @@ schema:
   - property: tableShape
     value: frequency_table
   - property: conformedDimensions
-    description: Michigan and the places within it, as MDHHS names them.
+    description: 'Only Michigan is keyed to dim_place. Counties and Detroit are left unkeyed on purpose, as in mdhhs_measles_county:
+      a question is matched on the name MDHHS prints, and a keyed label would be answered by its code.'
     value:
       place:
         match: label
@@ -291,16 +293,13 @@ schema:
   - name: subgroup
     physicalType: VARCHAR
     logicalType: string
-    required: false
-    description: The race or ethnicity, or the school grade, of a state report card figure.
+    required: true
+    description: The race or ethnicity, or the school grade, of a state report card figure; 'all' means no subgroup.
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
       value: subgroup
-    - property: mayBeEmpty
-      value: true
-      description: Empty where the file or cell has none.
   - name: statistic
     physicalType: VARCHAR
     logicalType: string
@@ -319,13 +318,28 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'What a percentage is of, in MDHHS''s words: people in MCIR (children and teens) or Census (adults).
-      Empty where MDHHS''s files do not say.'
+    description: 'What a percentage on a county report card is of, as the card prints it: people in MCIR (children
+      and teens) or Census (adults). Empty on the state report card and the all-counties workbook, and where a card
+      prints none.'
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
       value: denominator
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: data_as_of
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The date the file's sheets print after 'Data as of', as printed (added by the registry to each
+      of the file's cells). Empty for a file that prints none.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: data_as_of
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -434,6 +448,8 @@ schema:
       value: attribute
     - property: sourceField
       value: document_sha256
+    primaryKey: true
+    primaryKeyPosition: 5
   - name: document_retrieved_at
     physicalType: TIMESTAMP
     logicalType: timestamp
@@ -454,8 +470,6 @@ schema:
       value: dimension
     - property: sourceField
       value: hdr_read_date
-    primaryKey: true
-    primaryKeyPosition: 5
   - name: revised_after
     physicalType: DATE
     logicalType: date
@@ -474,8 +488,8 @@ schema:
     dimension: uniqueness
     severity: error
     type: sql
-    description: 'Grain: each cell of each edition of a file appears once.'
-    query: SELECT COUNT(*) FROM (SELECT report_file, sheet_name, sheet_row, sheet_column, document_sha256 FROM {object}
+    description: 'Grain: each cell of a file appears once for each date the file prints.'
+    query: SELECT COUNT(*) FROM (SELECT report_file, data_as_of, sheet_name, sheet_row, sheet_column FROM {object}
       GROUP BY ALL HAVING COUNT(*) > 1)
     mustBe: 0
   - id: county_report_card_matches_workbook
@@ -496,10 +510,37 @@ schema:
     dimension: completeness
     severity: warn
     type: sql
-    description: 'Every percentage on a county report card''s child rows has a measure read from its row label:
-      a moved row would not.'
-    query: SELECT COUNT(*) FROM {object} WHERE report = 'county report card' AND statistic = 'percent' AND value
-      IS NOT NULL AND measure IS NULL
+    description: 'Every percentage on a county report card has a measure and the age group that measure belongs
+      to, and every measured figure in its county column has a kind: a row moved to another part of the sheet breaks
+      this.'
+    query: SELECT COUNT(*) FROM {object} WHERE report = 'county report card' AND value IS NOT NULL AND ((statistic
+      = 'percent' AND measure IS NULL) OR (statistic = 'percent' AND population_group IS NULL AND measure IN ('Birth
+      dose HepB', '4313314 series', '43133142 series', '2+ HepA', '4+ DTaP', 'PCV complete', 'Rotavirus complete',
+      'WIC 4313314 series', 'Medicaid 4313314 series', '1+ MMR', '132321 series', '1323213 series', '1+ MenACWY',
+      'HPV complete', 'HPV complete (female)', 'HPV complete (male)', '2+ MenACWY (17 years)', '1+ MenB', '2+ MMR',
+      '1+ Tdap (teens)', '1+ Tdap (adults 19-64)', '1+ pneumococcal', '1+ zoster', 'Adult composite measure', '2+
+      HepB (adults)', 'Influenza complete (6 months to 8 years)', '1+ influenza (6 months to 17 years)', '1+ influenza
+      (18 years and older)', 'COVID-19 complete (6 months to 17 years)', '1+ COVID-19 (18 years and older)')) OR
+      (statistic = 'percent' AND population_group IN ('children 19 through 35 months', 'teens 13 through 17 years',
+      'adults', 'influenza, ages in the measure name', 'COVID-19, ages in the measure name') AND NOT ((population_group
+      = 'children 19 through 35 months' AND measure IN ('Birth dose HepB', '4313314 series', '43133142 series',
+      '2+ HepA', '4+ DTaP', 'PCV complete', 'Rotavirus complete', 'WIC 4313314 series', 'Medicaid 4313314 series',
+      '1+ MMR')) OR (population_group = 'teens 13 through 17 years' AND measure IN ('132321 series', '1323213 series',
+      '1+ MenACWY', 'HPV complete', 'HPV complete (female)', 'HPV complete (male)', '2+ MenACWY (17 years)', '1+
+      MenB', '2+ MMR', '1+ Tdap (teens)')) OR (population_group = 'adults' AND measure IN ('1+ Tdap (adults 19-64)',
+      '1+ pneumococcal', '1+ zoster', 'Adult composite measure', '2+ HepB (adults)')) OR (population_group = 'influenza,
+      ages in the measure name' AND measure IN ('Influenza complete (6 months to 8 years)', '1+ influenza (6 months
+      to 17 years)', '1+ influenza (18 years and older)')) OR (population_group = 'COVID-19, ages in the measure
+      name' AND measure IN ('COVID-19 complete (6 months to 17 years)', '1+ COVID-19 (18 years and older)')))) OR
+      (statistic IS NULL AND measure IS NOT NULL AND sheet_column = 'C'))
+    mustBe: 0
+  - id: header_row_is_no_place
+    dimension: accuracy
+    severity: error
+    type: sql
+    description: The all-counties workbook's first row, its column names, is never a place's figure.
+    query: SELECT COUNT(*) FROM {object} WHERE report = 'all counties workbook' AND sheet_row = '1' AND (place IS
+      NOT NULL OR measure IS NOT NULL OR statistic IS NOT NULL)
     mustBe: 0
   - id: some_figures
     dimension: completeness

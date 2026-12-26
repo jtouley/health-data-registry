@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -84,11 +85,11 @@ def all_counties(mmr: float) -> bytes:
     )
 
 
-def county_card(county: str, mmr: float) -> bytes:
+def county_card(county: str, mmr: float, as_of: str = "March 5, 2026", extra: Cells | None = None) -> bytes:
     cells: Cells = {
         "A1": "County Quarterly Immunization Report Card",
         "A2": county,
-        "G2": "Data as of: March 5, 2026",
+        "G2": f"Data as of: {as_of}",
         "C16": f"{county} (MCIR)",
         "G16": "US Average (NIS Child 2024)",
         "H16": "Your County Rank (n=84)",
@@ -103,7 +104,7 @@ def county_card(county: str, mmr: float) -> bytes:
         "A52": "Percent Waived (K+7+O)",
         "C52": 6.5,
     }
-    return workbook({county: cells})
+    return workbook({county: {**cells, **(extra or {})}})
 
 
 def state_card() -> bytes:
@@ -122,7 +123,8 @@ def state_card() -> bytes:
     return workbook({"State Page 1": first, "State Page 2": second})
 
 
-def school_file(title: str, rows: list[list[str | float | None]]) -> bytes:
+def school_file(title: str, rows: list[list[str | float | None]], extra: str = "") -> bytes:
+    """`extra` heads one more column, which no contract names."""
     head: list[list[str | float | None]] = [[title], ["A made-up note."], [None], [None], [None]]
     head.append(["School Information", None, None, None, "Student Information", None, None, None, None,
                  "Number and Type of Waiver"])  # fmt: skip
@@ -130,6 +132,8 @@ def school_file(title: str, rows: list[list[str | float | None]]) -> bytes:
     head.append(["NAME", "DISTRICT", "TYPE", "COUNTY", "N", "COMP", "%COMP", "PROV", "INCOM", "n", "%", "n", "%",
                  "n", "%", "n", "%"])  # fmt: skip
     cells = table(head + rows)
+    if extra:
+        cells["R8"] = extra
     # a header label spans its columns, as the files' merged cells do
     cells.update({f"{c}6": "School Information" for c in "BCD"})
     cells.update({f"{c}6": "Student Information" for c in "FGHI"})
@@ -142,14 +146,26 @@ def school_row(name: str, county: str, waived: float) -> list[str | float | None
     return [name, "A District", "Pub", county, 40, 36, 90, 1, 1, 2, waived, 1, 2.5, 0, 0, 1, 2.5]
 
 
-def site(card_mmr: float = 80.0, unreadable: str = "") -> dict[str, bytes]:
+def site(
+    card_mmr: float = 80.0,
+    unreadable: str = "",
+    *,
+    as_of: str = "March 5, 2026",
+    card_extra: Cells | None = None,
+    schools: list[list[str | float | None]] | None = None,
+    school_extra: str = "",
+) -> dict[str, bytes]:
     """Each address this site answers, for both sources; `unreadable` links a county card that is not a workbook."""
     reg = load_registry(ROOT)
     links = {
         CARDS: [
             ("Report Card All Data", "County-Immunizations-Report-Card/all.xlsx?rev=1", all_counties(80.0)),
             ("State Level Report Card", "LHD/state.xlsx?rev=1", state_card()),
-            ("Bay", "LHD/Immunization-Report-Cards/Bay.xlsx?rev=1", county_card("Bay", card_mmr)),
+            (
+                "Bay",
+                "LHD/Immunization-Report-Cards/Bay.xlsx?rev=1",
+                county_card("Bay", card_mmr, as_of, card_extra),
+            ),
         ],
         SCHOOLS: [
             (
@@ -157,7 +173,12 @@ def site(card_mmr: float = 80.0, unreadable: str = "") -> dict[str, bytes]:
                 "School-Waiver-Information/k.xlsx?rev=1",
                 school_file(
                     "20205 IMMUNIZATION STATUS OF KINDERGARTEN STUDENTS, MICHIGAN",
-                    [school_row("First School", "Gd. Traverse", 5), school_row("Second School", "Bay", 7.5)],
+                    schools
+                    or [
+                        school_row("First School", "Gd. Traverse", 5),
+                        school_row("Second School", "Bay", 7.5),
+                    ],
+                    school_extra,
                 ),
             )
         ],
@@ -174,24 +195,46 @@ def site(card_mmr: float = 80.0, unreadable: str = "") -> dict[str, bytes]:
     return out
 
 
-def getter(pages: dict[str, bytes]) -> Any:
+def getter(pages: dict[str, bytes], day: int = 8) -> Any:
     def get(url: str, *_a: Any, **_k: Any) -> RawFetch:
         content = pages[url]
         return RawFetch(
             url=url,
             content=content,
             sha256=hashlib.sha256(content).hexdigest(),
-            retrieved_at=datetime(2026, 1, 8, tzinfo=UTC),
+            retrieved_at=datetime(2026, 1, day, tzinfo=UTC),
         )
 
     return get
 
 
-def filled(lake: Path, **kw: Any) -> Engine:
+class _Clock:
+    """A clock that a wait moves, so the pace between files costs the test no time."""
+
+    def __init__(self) -> None:
+        self.at = time.time()
+
+    def now(self) -> float:
+        return self.at
+
+    def sleep(self, seconds: float) -> None:
+        self.at += seconds
+
+
+_CLOCK = _Clock()
+
+
+def fill(lake: Path, dataset: str, get: Any) -> private_fill.FillSummary:
+    clock = _CLOCK
+    ds = load_registry(ROOT).datasets[dataset]
+    return private_fill.fill(lake, ds, get, hold_host=False, clock=clock.now, sleep=clock.sleep)
+
+
+def filled(lake: Path, *, day: int = 8, **kw: Any) -> Engine:
     """Both sources read from the made-up site into a private store, and an engine over it."""
     reg = load_registry(ROOT)
-    get = getter(site(**kw))
+    get = getter(site(**kw), day)
     for dataset in (CARDS, SCHOOLS):
-        summary = private_fill.fill(lake, reg.datasets[dataset], get, hold_host=False, sleep=lambda _s: None)
-        assert summary.failed is None and summary.written, summary
+        summary = fill(lake, dataset, get)
+        assert summary.failed is None, summary
     return Engine(reg, lake)

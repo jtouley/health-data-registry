@@ -12802,6 +12802,7 @@ sources:
       updated_field: null
       plugin: hdr_raw
       source_fields:
+      - data_as_of
       - document_retrieved_at
       - document_sha256
       - document_url
@@ -12816,6 +12817,11 @@ sources:
       - value
       live_only: true
     columns:
+    - name: data_as_of
+      data_type: varchar
+      description: Publisher field data_as_of, as text; read into data_as_of (The date the file's sheets print after
+        'Data as of', as printed (added by the registry to each of the file's cells). Empty for a file that prints
+        none.)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at

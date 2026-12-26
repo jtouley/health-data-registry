@@ -113,6 +113,11 @@ history:
   read_every_days: 90
   key:
   - report_file
-  - sheet_row
-  - document_sha256
+  - School Information | COUNTY
+  - School Information | DISTRICT
+  - School Information | NAME
   keep: latest_of_each
+  replaced_whole_by:
+  - report_file
+  positions:
+  - sheet_row

@@ -63,6 +63,11 @@ def figures(record: Record) -> dict[str, Any]:
     return {k: v for k, v in record.items() if k not in FETCH_FIELDS}
 
 
+def _says(rule: History, record: Record) -> dict[str, Any]:
+    """A row's figures without where it was printed (History.positions): what a revision is judged by."""
+    return {k: v for k, v in figures(record).items() if k not in rule.positions}
+
+
 def unchanged(before: Sequence[Record], now: Sequence[Record]) -> bool:
     """Whether two reads hold the same rows, in any order."""
     return body([figures(r) for r in before]) == body([figures(r) for r in now])
@@ -150,7 +155,7 @@ def _observations(rule: History, ordered: Sequence[Read]) -> Served:
     for read in daily:
         for key, record in _keyed(rule, read.records).items():
             was = before.get(key)
-            changed = was[1] if was is not None and figures(was[0]) != figures(record) else None
+            changed = was[1] if was is not None and _says(rule, was[0]) != _says(rule, record) else None
             rows.append(_row(record, read.read_date, changed))
             before[key] = (record, _last_seen(read))
     return Served(rows, revised=sum(1 for r in rows if r[REVISED_AFTER] is not None))
@@ -169,7 +174,7 @@ def _latest(rule: History, ordered: Sequence[Read]) -> Served:
         for key, record in now.items():
             was = held.get(key)
             revised_after = (
-                None if was is None else (seen[key] if figures(was[0]) != figures(record) else was[2])
+                None if was is None else (seen[key] if _says(rule, was[0]) != _says(rule, record) else was[2])
             )
             held[key] = (record, read.read_date, revised_after)
             seen[key] = _last_seen(read)

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -199,7 +199,9 @@ def _fill_part(
         summary.pending.append(part.name)
         return True
     except (LayoutError, ContractLayoutRefused) as e:  # this place's page only
-        summary.unread[part.name] = str(e) or type(e).__name__
+        # A file's error can quote what its cells hold, and this job's log is public.
+        said = "the files aren't laid out as the catalog describes" if _of_files(ds) else str(e)
+        summary.unread[part.name] = said or type(e).__name__
         return True
     # A publisher or network failure, or a refusal by the access policy: the parts already stored stay, and the
     # summary says where it stopped.
@@ -208,7 +210,11 @@ def _fill_part(
     if why is not None:  # the stored copy of this place stays as it was
         summary.failed, summary.reason = part.name, why
         return False
-    summary.warnings += [f"Not read, and the other files were: {u}." for u in unread]
+    if unread and _of_files(ds):  # names and reasons stay in the private copy's manifest: this log is public
+        summary.warnings.append(
+            f"{len(unread)} linked file(s) couldn't be read as declared or were held back by the person-level "
+            "row check; the others were read."
+        )
     _keep(lake, ds, part.name, records, fetches, person_level, summary, unread)
     return True
 
@@ -278,20 +284,46 @@ def _read_part(
     ds: Dataset, get: Any, fields: list[str], part: Any, unread: list[str]
 ) -> tuple[list[dict[str, Any]], list[RawFetch], str]:
     """One partition's records as read, the pages they came from, and why the row guard reads them as one row per
-    person ("" when it doesn't). Each file or record a page couldn't read is added to `unread`, with why."""
+    person ("" when it doesn't). Each file or record a page couldn't read is added to `unread`, with why.
+
+    A linked file is a page of its own, so one the row guard flags is held back alone: its rows are left out and it
+    is listed in `unread`. Only when no other linked file is left is the whole partition flagged."""
     from health_data_registry.adapters import pages
 
     records: list[dict[str, Any]] = []
     fetches: list[RawFetch] = []
     person_level = ""
+    held: list[str] = []
     for page in pages(ds.entry, get, fields=fields, scope=part.scope):
         fetches.append(page.fetch)
         person_level = person_level or page.person_level
         unread += [r["reason"] for r in page.rejected]
+        if page.person_level and page.records and _of_files(ds):
+            held.append(f"{_file_name(ds, page.records[0])}: held back by the person-level row check")
+            continue
         records += [dict(r) for r in page.records]  # as read: write_records refuses anything else
+    if held and records:
+        unread += held
+        person_level = ""
     if ds.entry.history is not None:  # a dashboard's typed values, as text, exactly as a live read keeps them
         records = [{k: None if v is None else str(v) for k, v in r.items()} for r in records]
     return records, fetches, person_level
+
+
+def _file_name(ds: Dataset, record: Mapping[str, Any]) -> str:
+    """The link text of the file a record was read from."""
+    from health_data_registry.source_config import HttpsFileConfig
+
+    cfg = ds.entry.source.config()
+    linked = cfg.linked if isinstance(cfg, HttpsFileConfig) else None
+    return "" if linked is None else str(record[linked.field])
+
+
+def _of_files(ds: Dataset) -> bool:
+    """Whether the source reads files a page links, whose words this job's public log never carries."""
+    from health_data_registry.history import of_report_files
+
+    return ds.entry.history is not None and of_report_files(ds.entry)
 
 
 def _flag(
@@ -305,8 +337,9 @@ def _flag(
     if private.keeps_raw(ds):
         private.write_raw_private(lake, ds, fetches)
     flag_person_level(lake, ds.id, partition, reason, [f.sha256 for f in fetches])
+    why = "the person-level row check" if _of_files(ds) else reason.rstrip(".")
     summary.warnings.append(
-        f"{partition}: reads as one row per person ({reason.rstrip('.')}). It was saved and flagged, and nothing "
+        f"{partition}: reads as one row per person ({why}). It was saved and flagged, and nothing "
         "was deleted; its rows aren't stored or served until masking on read is built."
     )
 

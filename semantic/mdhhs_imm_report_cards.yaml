@@ -86,7 +86,7 @@ metrics:
   uncertainty_reason: MDHHS gives no interval.
 series:
 - condition: MMR vaccination
-  label: 1+ MMR, children 19 through 35 months, percent of people in MCIR
+  label: 1+ MMR, children 19 through 35 months, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -114,7 +114,7 @@ series:
     - childhood
     said: children 19 through 35 months
 - condition: DTaP vaccination
-  label: 4+ DTaP, children 19 through 35 months, percent of people in MCIR
+  label: 4+ DTaP, children 19 through 35 months, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -142,7 +142,7 @@ series:
     - childhood
     said: children 19 through 35 months
 - condition: Hepatitis A vaccination
-  label: 2+ HepA, children 19 through 35 months, percent of people in MCIR
+  label: 2+ HepA, children 19 through 35 months, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -170,7 +170,7 @@ series:
     - childhood
     said: children 19 through 35 months
 - condition: Hepatitis B vaccination
-  label: Birth dose HepB, children 19 through 35 months, percent of people in MCIR
+  label: Birth dose HepB, children 19 through 35 months, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -198,7 +198,7 @@ series:
     - childhood
     said: children 19 through 35 months
 - condition: Pneumococcal vaccination
-  label: PCV complete, children 19 through 35 months, percent of people in MCIR
+  label: PCV complete, children 19 through 35 months, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -226,7 +226,8 @@ series:
     - childhood
     said: children 19 through 35 months
 - condition: Rotavirus vaccination
-  label: Rotavirus complete, children 19 through 35 months, percent of people in MCIR
+  label: Rotavirus complete, children 19 through 35 months, percent (county report cards count against people in
+    MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -254,7 +255,7 @@ series:
     - childhood
     said: children 19 through 35 months
 - condition: 4313314 vaccination series
-  label: 4313314 series, children 19 through 35 months, percent of people in MCIR
+  label: 4313314 series, children 19 through 35 months, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -282,7 +283,7 @@ series:
     - childhood
     said: children 19 through 35 months
 - condition: 43133142 vaccination series
-  label: 43133142 series, children 19 through 35 months, percent of people in MCIR
+  label: 43133142 series, children 19 through 35 months, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -310,7 +311,7 @@ series:
     - childhood
     said: children 19 through 35 months
 - condition: MMR vaccination
-  label: 2+ MMR, teens 13 through 17 years, percent of people in MCIR
+  label: 2+ MMR, teens 13 through 17 years, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -338,7 +339,7 @@ series:
     - teen
     said: teens 13 through 17
 - condition: Tdap vaccination
-  label: 1+ Tdap (teens), teens 13 through 17 years, percent of people in MCIR
+  label: 1+ Tdap (teens), teens 13 through 17 years, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -366,7 +367,7 @@ series:
     - teen
     said: teens 13 through 17
 - condition: MenACWY vaccination
-  label: 1+ MenACWY, teens 13 through 17 years, percent of people in MCIR
+  label: 1+ MenACWY, teens 13 through 17 years, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -394,7 +395,7 @@ series:
     - teen
     said: teens 13 through 17
 - condition: HPV vaccination
-  label: HPV complete, teens 13 through 17 years, percent of people in MCIR
+  label: HPV complete, teens 13 through 17 years, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -422,7 +423,7 @@ series:
     - teen
     said: teens 13 through 17
 - condition: 132321 vaccination series
-  label: 132321 series, teens 13 through 17 years, percent of people in MCIR
+  label: 132321 series, teens 13 through 17 years, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -450,7 +451,7 @@ series:
     - teen
     said: teens 13 through 17
 - condition: 1323213 vaccination series
-  label: 1323213 series, teens 13 through 17 years, percent of people in MCIR
+  label: 1323213 series, teens 13 through 17 years, percent (county report cards count against people in MCIR)
   metric: immunization_percent
   measure: percent
   filters:
@@ -478,7 +479,7 @@ series:
     - teen
     said: teens 13 through 17
 - condition: Tdap vaccination
-  label: 1+ Tdap (adults 19-64), adults, percent of Census population
+  label: 1+ Tdap (adults 19-64), adults, percent (county report cards count against Census population)
   metric: immunization_percent
   measure: percent
   filters:
@@ -506,7 +507,7 @@ series:
     - adult
     said: adults
 - condition: Pneumococcal vaccination
-  label: 1+ pneumococcal, adults, percent of Census population
+  label: 1+ pneumococcal, adults, percent (county report cards count against Census population)
   metric: immunization_percent
   measure: percent
   filters:
@@ -534,7 +535,7 @@ series:
     - adult
     said: adults
 - condition: Zoster vaccination
-  label: 1+ zoster, adults, percent of Census population
+  label: 1+ zoster, adults, percent (county report cards count against Census population)
   metric: immunization_percent
   measure: percent
   filters:
@@ -562,7 +563,7 @@ series:
     - adult
     said: adults
 - condition: Hepatitis B vaccination
-  label: 2+ HepB (adults), adults, percent of Census population
+  label: 2+ HepB (adults), adults, percent (county report cards count against Census population)
   metric: immunization_percent
   measure: percent
   filters:

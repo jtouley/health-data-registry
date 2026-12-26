@@ -10,10 +10,23 @@ from typing import Any
 import pytest
 
 from health_data_registry import ingest, private, private_fill, tools
+from health_data_registry.adapters.errors import LayoutError
+from health_data_registry.adapters.https_file import read_records
 from health_data_registry.history import unchanged
 from health_data_registry.landing import ingestion
+from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
-from tests.mdhhs_immunization_helpers import CARDS, ROOT, SCHOOLS, filled, getter, site
+from tests.mdhhs_immunization_helpers import (
+    CARDS,
+    ROOT,
+    SCHOOLS,
+    all_counties,
+    fill,
+    filled,
+    getter,
+    school_row,
+    site,
+)
 
 
 def _rows(engine: object, sql: str) -> list[list[object]]:
@@ -48,7 +61,7 @@ def test_each_cell_is_read_with_the_labels_around_it(tmp_path: Path) -> None:
     )
     assert ["county report card", "percent", 80.0, "people in MCIR", "2026-03-05"] in got
     assert ["county report card", "US average as printed", 90.1, "people in MCIR", "2026-03-05"] in got
-    assert ["all counties workbook", "percent", 80.0, "people in MCIR", None] in got
+    assert ["all counties workbook", "percent", 80.0, None, None] in got  # the workbook states no denominator
 
 
 def test_a_question_about_a_county_or_the_state_is_answered_with_its_date(tmp_path: Path) -> None:
@@ -130,3 +143,89 @@ def test_a_reread_that_differs_only_in_when_it_was_fetched_is_the_same_read() ->
     after = [{"value": "1", "document_retrieved_at": "2026-02-01T00:00:00+00:00"}]
     assert unchanged(before, after)
     assert not unchanged(before, [{**after[0], "value": "2"}])
+
+
+def _card_mmr(engine: object) -> list[list[object]]:
+    return _rows(
+        engine,
+        f"SELECT CAST(period_date AS VARCHAR), value FROM {CARDS} WHERE report = 'county report card' "
+        "AND measure = '1+ MMR' AND statistic = 'percent' ORDER BY 1",
+    )
+
+
+def test_a_reissued_file_replaces_the_one_before_and_a_new_date_is_kept_beside_it(tmp_path: Path) -> None:
+    filled(tmp_path)
+    assert _card_mmr(filled(tmp_path, day=9, card_mmr=81.0)) == [["2026-03-05", 81.0]]
+    later = filled(tmp_path, day=10, card_mmr=82.0, as_of="June 5, 2026")
+    assert _card_mmr(later) == [["2026-03-05", 81.0], ["2026-06-05", 82.0]]
+
+
+def test_schools_of_one_name_both_stay_and_the_answer_says_so(tmp_path: Path) -> None:
+    twins = [school_row("Twin School", "Bay", 5), school_row("Twin School", "Bay", 7.5)]
+    answer = _series(filled(tmp_path, schools=twins), "School waivers", "Bay County", SCHOOLS)
+    assert "Bay,2025,5.0" in answer and "Bay,2025,7.5" in answer, answer
+    assert "does not say what tells them apart" in answer
+    reissued = filled(tmp_path, day=9, schools=[school_row("Twin School", "Bay", 6), twins[1]])
+    assert _rows(reissued, f"SELECT percent_waiver_total FROM {SCHOOLS} ORDER BY 1") == [[6.0], [7.5]]
+    alone = _series(filled(tmp_path / "one"), "School waivers", "Bay County", SCHOOLS)
+    assert "does not say what tells them apart" not in alone
+
+
+def test_the_workbooks_column_names_are_never_a_countys_figure(tmp_path: Path) -> None:
+    engine = filled(tmp_path)
+    assert not _rows(
+        engine,
+        f"SELECT sheet_column FROM {CARDS} WHERE report = 'all counties workbook' AND sheet_row = '1' "
+        "AND (place IS NOT NULL OR measure IS NOT NULL OR statistic IS NOT NULL)",
+    )
+    # Bay is the first county under the header row
+    assert _rows(
+        engine,
+        f"SELECT sheet_row, value FROM {CARDS} WHERE place = 'Bay' AND report = 'all counties workbook' "
+        "AND measure = 'Schools: percent waived, kindergarten' AND statistic = 'percent'",
+    ) == [["2", 4.5]]
+
+
+_HELD_OR_UNREAD = (
+    "1 linked file(s) couldn't be read as declared or were held back by the person-level row check; the others "
+    "were read."
+)
+
+
+@pytest.mark.parametrize(
+    ("dataset", "kw"),
+    [
+        (CARDS, {"card_extra": {"A60": "Patient Name", "B60": "Age", "A61": "x", "B61": 4}}),
+        (SCHOOLS, {"school_extra": "Date of Birth"}),
+    ],
+)
+def test_the_person_level_check_reads_what_the_file_holds(
+    tmp_path: Path, dataset: str, kw: dict[str, Any]
+) -> None:
+    """A cell sheet and a column no contract names are checked before they are reshaped or dropped. The file that
+    trips the check is held back; where it was the only file, nothing is stored."""
+    summary = fill(tmp_path, dataset, getter(site(**kw)))
+    said = " ".join(summary.warnings)
+    assert "person-level row check" in said
+    assert "Patient" not in said and "Birth" not in said  # this job's log is public
+    if dataset == SCHOOLS:
+        assert not summary.written
+    else:  # the county card is held; the workbook and the state card are served
+        assert not _card_mmr(Engine(load_registry(ROOT), tmp_path))
+        assert "not read" not in said and summary.written
+
+
+def test_the_public_log_counts_a_file_that_cannot_be_read_and_quotes_nothing(tmp_path: Path) -> None:
+    summary = fill(tmp_path, CARDS, getter(site(unreadable="Keweenaw")))
+    assert summary.written
+    assert summary.warnings == [_HELD_OR_UNREAD]
+
+
+@pytest.mark.parametrize(
+    ("cap", "value"), [("max_sheets", 1), ("max_rows", 5), ("max_uncompressed_bytes", 900)]
+)
+def test_a_workbook_is_capped_over_all_its_sheets(cap: str, value: int) -> None:
+    reg = load_registry(ROOT)
+    cfg = reg.datasets[CARDS].entry.source.config()
+    with pytest.raises(LayoutError):
+        read_records(reg.datasets[CARDS].entry, cfg.model_copy(update={cap: value}), all_counties(80.0))

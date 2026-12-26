@@ -168,7 +168,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The race or ethnicity, or the school grade, of a state report card figure.
+    description: The race or ethnicity, or the school grade, of a state report card figure; 'all' means no subgroup.
     customProperties:
     - property: role
       value: dimension
@@ -189,13 +189,25 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'What a percentage is of, in MDHHS''s words: people in MCIR (children and teens) or Census (adults).
-      Empty where MDHHS''s files do not say.'
+    description: 'What a percentage on a county report card is of, as the card prints it: people in MCIR (children
+      and teens) or Census (adults). Empty on the state report card and the all-counties workbook, and where a
+      card prints none.'
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
       value: denominator
+  - name: data_as_of
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The date the file's sheets print after 'Data as of', as printed (added by the registry to each
+      of the file's cells). Empty for a file that prints none.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: data_as_of
   - name: period_date
     physicalType: DATE
     logicalType: date
@@ -290,6 +302,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
+    primaryKey: true
+    primaryKeyPosition: 5
     description: The file's sha256, which tells one edition from another (added by the registry).
     customProperties:
     - property: role
@@ -311,8 +325,6 @@ schema:
     logicalType: date
     required: true
     description: The date (UTC) the registry read the file. Not the date the figure is for.
-    primaryKey: true
-    primaryKeyPosition: 5
     customProperties:
     - property: role
       value: dimension

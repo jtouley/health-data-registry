@@ -680,8 +680,10 @@ A source that only needs configuration takes three files, written by hand: `cata
    For report workbooks, `https_file` has two more settings. `linked` reads the files a page (`api_url`) links, by
    their link text, one per place; a file it can't read is listed with the load and the others load. `cells` reads an
    xlsx sheet that isn't one table as one record per filled cell (`every_sheet` reads each visible sheet), leaving the
-   layout to staging: the `grid_labels` extension adds each figure's row and column labels. `skip_blank_rows` leaves out
-   a table's rows with every cell empty.
+   layout to staging: the `grid_labels` extension adds each figure's row and column labels, and `file_fields` adds to
+   every cell a value the file prints once, such as its "as of" date. `skip_blank_rows` leaves out a table's rows with
+   every cell empty. The person-level row check reads what a file holds before columns are dropped or cells reshaped;
+   a linked file it flags is held back and listed, and the others load.
 2. Run `make source ID=<id>`. It generates what follows from them and prints PASS or FAIL for each step: validate,
    contract versions, the fixture, the tests about this source, its dbt models and their tests on the fixtures, a
    live read into a scratch lake under `lake/source-check/` (where the contract's rules run on the real data), what
