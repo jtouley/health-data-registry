@@ -5,9 +5,11 @@ from __future__ import annotations
 import copy
 import json
 import sqlite3
+from argparse import Namespace
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,6 +18,7 @@ import yaml
 from health_data_registry import crawl_jobs
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import link_finder as lf
+from health_data_registry.crawl import REFUSALS
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.site_crawl import Inventory, pattern_of
 from health_data_registry.sitemaps import Pace
@@ -405,3 +408,28 @@ def test_a_run_by_hand_with_no_inventory_starts_from_the_sites_start_pages(tmp_p
 
     assert _part(tmp_path, tmp_path / "run", tmp_path / "run", fetch) == 2
     assert _part(tmp_path, tmp_path / "run", tmp_path / "run", fetch) == 0 and len(asked) == 2
+
+
+def test_the_crawl_command_runs_by_hand_from_an_empty_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings, run = tmp_path / "settings", tmp_path / "run"
+    settings.mkdir()
+    write_settings(settings)
+    (settings / "link_finder.yaml").write_text(yaml.safe_dump(_grouped()), encoding="utf-8")
+    monkeypatch.setattr(ds, "browser_fetch_page", lambda *a, **k: lambda url, hosts: _page("/a"))
+    allow_all = SimpleNamespace(allowed=lambda url: True, wait_turn=lambda url: None)
+    monkeypatch.setattr(ds, "robots_for", lambda *a: allow_all)
+    monkeypatch.setattr(crawl_jobs, "Pace", lambda seconds: Pace(seconds, sleep=lambda s: None))
+    monkeypatch.setattr(crawl_jobs, "load_registry", lambda root: SimpleNamespace(hosts=frozenset()))
+    monkeypatch.setenv("HDR_HOST_STOPS", str(tmp_path / "hosts"))
+    args = Namespace(
+        cmd="link-crawl", settings=settings, previous=run, out=run, hosts=tmp_path / "hosts", group=1,
+        minutes=60, backlog=False,
+    )  # fmt: skip
+    token = REFUSALS.set(None)
+    try:
+        assert crawl_jobs.command(ROOT, args) == 0
+    finally:
+        REFUSALS.reset(token)
+    assert capsys.readouterr().out.strip() == "2 page(s) opened"

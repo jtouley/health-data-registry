@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict
@@ -194,9 +195,12 @@ def _crawl(root: Path, a: Any) -> str:
     settings, scan = settings_in(a.settings)
     pace = Pace(scan.pace_s)
     # The hosts of the settings' sites and of those that joined.
-    probe = Inventory(settings, scan, out=a.out, previous=a.previous, sitemaps=None, today="", crawling=True)
-    allowed = probe.hosts()
-    probe.close()
+    with tempfile.TemporaryDirectory() as scratch:  # writes nothing under --out, which may start empty
+        probe = Inventory(
+            settings, scan, out=Path(scratch), previous=a.previous, sitemaps=None, today="", crawling=True
+        )
+        allowed = probe.hosts()
+        probe.close()
     # robots.txt is obeyed on every host here: a reviewed source's override is for reading its known data, not for
     # going through a site.
     robots = ds.robots_for(allowed, frozenset(), ds.browser_fetch_page(allowed, rendered=False), pace)
