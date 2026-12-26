@@ -900,6 +900,8 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
         "bashh_abstracts": "rows", "hivglasgow_abstracts": "rows", "ipasc_abstracts": "rows",
         "stihiv_abstracts": "rows", "stjude_abstracts": "rows",
         "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records", "mdhhs_vpd_annual": "records",
+        "mdhhs_resp_imm_weekly_2023_24": "records", "mdhhs_resp_imm_weekly_2024_25": "records",
+        "mdhhs_resp_imm_weekly_2025_26": "records", "mdhhs_resp_imm_weekly_2026_27": "records",
         "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
         "mdhhs_imm_report_cards": "records", "mdhhs_school_imm_status": "records",
         **dict.fromkeys(DASHBOARDS, "records"),

@@ -1,0 +1,18 @@
+{
+  "dataset": "mdhhs_resp_imm_weekly_2025_26",
+  "snapshot_id": "20260108T000000Z-000000000623",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/mdhhs_resp_imm_weekly_2025_26"
+  ],
+  "raw_sha256": [
+    "0000000000000000000000000000000000000000000000000000000000000623"
+  ],
+  "row_count": 8,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}

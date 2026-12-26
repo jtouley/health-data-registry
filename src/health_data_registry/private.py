@@ -306,6 +306,7 @@ def write_records(
     A field the source doesn't read is refused, never stored, as is a value that isn't text (the raw layer keeps
     what the publisher sent, as sent). Returns the number of records."""
     from health_data_registry.staging import raw_fields
+    from health_data_registry.transform_gen import number_format_fields
 
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -321,6 +322,7 @@ def write_records(
             "no_pages", f"{ds.id}: a partition is stored only with the pages it was read from"
         )
     allowed = set(raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns})))
+    allowed |= set(number_format_fields(ds))  # an xlsx cell's number format, kept beside it (hard rule 15)
     kept: list[dict[str, Any]] = []
     for r in records:
         extra = sorted(set(r) - allowed)

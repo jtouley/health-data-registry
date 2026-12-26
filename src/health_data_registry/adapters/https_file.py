@@ -392,6 +392,29 @@ def read_records(
     return header, records, provenance
 
 
+def _read_sheets(
+    entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
+) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
+    """Every sheet of ``sheets`` as one table, in the order named, each record naming its sheet. They share one
+    header or the file is refused, and ``max_rows`` and the inflate budget cap them together."""
+    header: list[str] = []
+    records: list[dict[str, str | None]] = []
+    budget = cfg.max_uncompressed_bytes
+    for sheet in cfg.sheets or []:
+        where = f"{entry.id} ({sheet})"
+        one = cfg.model_copy(update={"sheet": sheet})
+        caps = dataclasses.replace(_caps(cfg), max_uncompressed_bytes=budget)
+        got, recs, _skip, inflated, _rows_read = _table(
+            where, entry, one, content, caps, cfg.max_rows - len(records)
+        )
+        budget -= inflated
+        if header and got != header:
+            raise LayoutError(f"{where}: the header row differs from the first sheet's ({', '.join(header)})")
+        header = got
+        records += [{**r, str(cfg.sheet_field): sheet} for r in recs]
+    return header, records, {"sheets": json.dumps(cfg.sheets)}
+
+
 def _header_labels(
     where: str,
     entry: CatalogEntry,
@@ -795,6 +818,14 @@ def _empty_answer(n: int, recs: list[dict[str, str | None]], sha256: str) -> dic
     return {} if recs else {f"empty_answer_body_{n + 1}": sha256}
 
 
+def _records_of(
+    entry: CatalogEntry, cfg: HttpsFileConfig, content: bytes
+) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
+    """One downloaded file read as the config says: its named sheets, or the one table."""
+    read = _read_sheets if cfg.sheets is not None else read_records
+    return read(entry, cfg, content)
+
+
 def _answers(
     entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher
 ) -> Iterator[tuple[list[str], list[dict[str, str | None]], dict[str, str], Page, Page | None]]:
@@ -805,7 +836,7 @@ def _answers(
     seen: dict[str, int] = {}
     total = 0
     for content, page, index in _downloads(entry, cfg, get):
-        header, recs, provenance = read_records(entry, cfg, content)
+        header, recs, provenance = _records_of(entry, cfg, content)
         if index is not None:
             # The metadata the link was read from, named in the provenance; its own page follows the file's.
             provenance = {
@@ -925,7 +956,7 @@ def _linked_file(
     read: Read, cfg: HttpsFileConfig, raw: RawFetch, first: list[str] | None
 ) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
     """One linked file's labels, records and provenance; a file whose columns differ from the first's is refused."""
-    header, recs, provenance = read_records(read.entry, cfg, raw.content)
+    header, recs, provenance = _records_of(read.entry, cfg, raw.content)
     if first is not None and header != first:
         raise LayoutError(f"{read.entry.id}: the file's columns differ from the first file's")
     return header, recs, provenance
@@ -1026,7 +1057,7 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
         index = get(entry.source.api_url)
         _name, url = linked_files(entry, cfg, index.content, index.url)[0]
         content = get(url).content
-        header = read_records(entry, cfg, content)[0]
+        header = _records_of(entry, cfg, content)[0]
         return set(header) | _added(cfg, header)
     # Every declared answer is read, so a body whose layout differs from the first's is refused here too (ADR 0021).
     headers = [header for header, _recs, _prov, _page, _index in _answers(entry, cfg, get)]
