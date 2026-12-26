@@ -1,0 +1,533 @@
+# MDHHS's legislative district dashboards, Immunizations tabs (read 26 December 2026).
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_senate_district_immunization
+name: Childhood MMR and varicella vaccination by Michigan Senate district (MDHHS Senate district dashboard)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: MMR and varicella vaccination status of young children by Michigan Senate district, as MDHHS's district dashboard
+    shows it.
+  usage: Read one district, one vaccine and one status. Never add or average percents. Read from this source's private copy
+    of dated reads, never published.
+  limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops the load
+    when it does).'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980/Methods
+    description: 'MDHHS''s Methods tab: data source of each metric (read 2026-12-26)'
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980/Immunizations
+    description: Dashboard tab read (read 2026-12-26)
+context:
+  instructions: Childhood MMR and varicella vaccination status by Michigan Senate district, from MDHHS. Use it when a question
+    names a Senate district. For counties or schools use another immunization source.
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views
+  description: Tableau Server guest views, read in a browser; the data come from each tab's bootstrapSession answer (adapters/tableau.py).
+schema:
+- name: mdhhs_senate_district_immunization
+  physicalName: mdhhs_senate_district_immunization
+  physicalType: table
+  logicalType: object
+  description: One row per district, vaccine, status, year and stored read date.
+  dataGranularityDescription: district x vaccine x vaccination status x year x read date
+  context:
+    instructions: Name the chamber and number of the district, the vaccine and the status with every figure.
+    constraints:
+    - id: percents-not-added
+      constraint: Do not add or average percents across districts, vaccines, statuses or chambers.
+    - id: chambers-overlap
+      constraint: 'Do not combine Senate and House district figures: they describe the same children in two different sets
+        of districts.'
+    - id: district-not-a-county
+      constraint: Do not give a district figure as a county or city figure.
+    - id: state-average
+      constraint: Do not give state_average as Michigan's statewide coverage; MDHHS's tabs do not say it is.
+    verifiedStatements:
+    - question: What share of children in Senate District 1 are fully vaccinated against measles, mumps and rubella?
+    - question: What does MDHHS publish on childhood vaccination for Senate District 1?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: No row adds up other rows.
+  - property: tableShape
+    value: rate_table
+  - property: conformedDimensions
+    description: Each place is a legislative district within Michigan (US-26), with no conformed key of its own.
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Senate District 1:
+            parent: US-26
+            level: legislative_district
+          Senate District 2:
+            parent: US-26
+            level: legislative_district
+          Senate District 3:
+            parent: US-26
+            level: legislative_district
+          Senate District 4:
+            parent: US-26
+            level: legislative_district
+          Senate District 5:
+            parent: US-26
+            level: legislative_district
+          Senate District 6:
+            parent: US-26
+            level: legislative_district
+          Senate District 7:
+            parent: US-26
+            level: legislative_district
+          Senate District 8:
+            parent: US-26
+            level: legislative_district
+          Senate District 9:
+            parent: US-26
+            level: legislative_district
+          Senate District 10:
+            parent: US-26
+            level: legislative_district
+          Senate District 11:
+            parent: US-26
+            level: legislative_district
+          Senate District 12:
+            parent: US-26
+            level: legislative_district
+          Senate District 13:
+            parent: US-26
+            level: legislative_district
+          Senate District 14:
+            parent: US-26
+            level: legislative_district
+          Senate District 15:
+            parent: US-26
+            level: legislative_district
+          Senate District 16:
+            parent: US-26
+            level: legislative_district
+          Senate District 17:
+            parent: US-26
+            level: legislative_district
+          Senate District 18:
+            parent: US-26
+            level: legislative_district
+          Senate District 19:
+            parent: US-26
+            level: legislative_district
+          Senate District 20:
+            parent: US-26
+            level: legislative_district
+          Senate District 21:
+            parent: US-26
+            level: legislative_district
+          Senate District 22:
+            parent: US-26
+            level: legislative_district
+          Senate District 23:
+            parent: US-26
+            level: legislative_district
+          Senate District 24:
+            parent: US-26
+            level: legislative_district
+          Senate District 25:
+            parent: US-26
+            level: legislative_district
+          Senate District 26:
+            parent: US-26
+            level: legislative_district
+          Senate District 27:
+            parent: US-26
+            level: legislative_district
+          Senate District 28:
+            parent: US-26
+            level: legislative_district
+          Senate District 29:
+            parent: US-26
+            level: legislative_district
+          Senate District 30:
+            parent: US-26
+            level: legislative_district
+          Senate District 31:
+            parent: US-26
+            level: legislative_district
+          Senate District 32:
+            parent: US-26
+            level: legislative_district
+          Senate District 33:
+            parent: US-26
+            level: legislative_district
+          Senate District 34:
+            parent: US-26
+            level: legislative_district
+          Senate District 35:
+            parent: US-26
+            level: legislative_district
+          Senate District 36:
+            parent: US-26
+            level: legislative_district
+          Senate District 37:
+            parent: US-26
+            level: legislative_district
+          Senate District 38:
+            parent: US-26
+            level: legislative_district
+  - property: idDimensions
+    description: The vaccine names the figures; no case definitions.
+    value:
+      caseDefinition: null
+      caseStatus: null
+      condition: vaccine
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+  quality:
+  - id: one_row_per_district_vaccine_status_year_read
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per district, vaccine, status, year and read date.'
+    query: SELECT COUNT(*) FROM (SELECT place, vaccine, vaccination_status, year, read_date FROM {object} GROUP BY ALL HAVING
+      COUNT(*) > 1) AS t
+    mustBe: 0
+  - id: every_district_once
+    dimension: coverage
+    severity: warn
+    type: sql
+    description: Each read of a vaccine and status has all 38 Senate districts.
+    query: SELECT COUNT(*) FROM (SELECT vaccine, vaccination_status, year, read_date FROM {object} GROUP BY ALL HAVING COUNT(*)
+      <> 38) AS t
+    mustBe: 0
+  - id: percent_in_range
+    dimension: conformity
+    severity: error
+    type: sql
+    description: A percent is from 0 to 100.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_percent < 0 OR coverage_percent > 100
+    mustBe: 0
+  - id: some_percents_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: at least one district carries a percent.'
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_percent IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_percent_only_where_shown_otherwise
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: A percent is empty only where the dashboard shows something else in its place.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_percent IS NULL AND coverage_shown IS NULL
+    mustBe: 0
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard worksheet the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: place
+    primaryKey: true
+    primaryKeyPosition: 1
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The district, by chamber and number (e.g. Senate District 1).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place
+    - property: askedAs
+      value:
+        Michigan Senate District 1: Senate District 1
+        State Senate District 1: Senate District 1
+        Michigan Senate District 2: Senate District 2
+        State Senate District 2: Senate District 2
+        Michigan Senate District 3: Senate District 3
+        State Senate District 3: Senate District 3
+        Michigan Senate District 4: Senate District 4
+        State Senate District 4: Senate District 4
+        Michigan Senate District 5: Senate District 5
+        State Senate District 5: Senate District 5
+        Michigan Senate District 6: Senate District 6
+        State Senate District 6: Senate District 6
+        Michigan Senate District 7: Senate District 7
+        State Senate District 7: Senate District 7
+        Michigan Senate District 8: Senate District 8
+        State Senate District 8: Senate District 8
+        Michigan Senate District 9: Senate District 9
+        State Senate District 9: Senate District 9
+        Michigan Senate District 10: Senate District 10
+        State Senate District 10: Senate District 10
+        Michigan Senate District 11: Senate District 11
+        State Senate District 11: Senate District 11
+        Michigan Senate District 12: Senate District 12
+        State Senate District 12: Senate District 12
+        Michigan Senate District 13: Senate District 13
+        State Senate District 13: Senate District 13
+        Michigan Senate District 14: Senate District 14
+        State Senate District 14: Senate District 14
+        Michigan Senate District 15: Senate District 15
+        State Senate District 15: Senate District 15
+        Michigan Senate District 16: Senate District 16
+        State Senate District 16: Senate District 16
+        Michigan Senate District 17: Senate District 17
+        State Senate District 17: Senate District 17
+        Michigan Senate District 18: Senate District 18
+        State Senate District 18: Senate District 18
+        Michigan Senate District 19: Senate District 19
+        State Senate District 19: Senate District 19
+        Michigan Senate District 20: Senate District 20
+        State Senate District 20: Senate District 20
+        Michigan Senate District 21: Senate District 21
+        State Senate District 21: Senate District 21
+        Michigan Senate District 22: Senate District 22
+        State Senate District 22: Senate District 22
+        Michigan Senate District 23: Senate District 23
+        State Senate District 23: Senate District 23
+        Michigan Senate District 24: Senate District 24
+        State Senate District 24: Senate District 24
+        Michigan Senate District 25: Senate District 25
+        State Senate District 25: Senate District 25
+        Michigan Senate District 26: Senate District 26
+        State Senate District 26: Senate District 26
+        Michigan Senate District 27: Senate District 27
+        State Senate District 27: Senate District 27
+        Michigan Senate District 28: Senate District 28
+        State Senate District 28: Senate District 28
+        Michigan Senate District 29: Senate District 29
+        State Senate District 29: Senate District 29
+        Michigan Senate District 30: Senate District 30
+        State Senate District 30: Senate District 30
+        Michigan Senate District 31: Senate District 31
+        State Senate District 31: Senate District 31
+        Michigan Senate District 32: Senate District 32
+        State Senate District 32: Senate District 32
+        Michigan Senate District 33: Senate District 33
+        State Senate District 33: Senate District 33
+        Michigan Senate District 34: Senate District 34
+        State Senate District 34: Senate District 34
+        Michigan Senate District 35: Senate District 35
+        State Senate District 35: Senate District 35
+        Michigan Senate District 36: Senate District 36
+        State Senate District 36: Senate District 36
+        Michigan Senate District 37: Senate District 37
+        State Senate District 37: Senate District 37
+        Michigan Senate District 38: Senate District 38
+        State Senate District 38: Senate District 38
+      description: Each district as people also name it.
+  - name: district_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The district's number within its chamber.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: district_number
+  - name: vaccine
+    primaryKey: true
+    primaryKeyPosition: 2
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The vaccine, as the dashboard names it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Vaccine Name (alias)
+  - name: vaccination_status
+    primaryKey: true
+    primaryKeyPosition: 3
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The status the percent is of, as the dashboard names it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: vaccination_status
+  - name: year
+    primaryKey: true
+    primaryKeyPosition: 4
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The year in the dashboard's data.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: year
+  - name: coverage_percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of the district's children with this status for this vaccine, as the dashboard shows it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: value_percent
+    - property: unit
+      value: percent
+    - property: measureMeaning
+      value:
+        is: MDHHS's percent, from the Michigan Care Improvement Registry, of the district's children in the stated ages with
+          this status for this vaccine.
+        isNot: A count, a case rate, or a figure for a county or city; percents are never added or averaged.
+    - property: mayBeEmpty
+      value: true
+      description: Empty only where the dashboard shows something that is not a number.
+  - name: coverage_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What the dashboard shows in place of a percent, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: value_percent
+    - property: flagFor
+      value: coverage_percent
+    - property: inlineCodes
+      value: true
+    - property: mayBeEmpty
+      value: true
+      description: Written only where no number is shown.
+  - name: state_average
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The dashboard's 'State AVG' beside each district, for this vaccine and status.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: state_average
+    - property: unit
+      value: percent
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the dashboard shows none.
+  - name: denominator
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The number of children the dashboard shows as the district's denominator.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: denominator
+    - property: unit
+      value: children
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the dashboard shows none.
+  - name: denominator_ages
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ages the tab says the denominator counts.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: denominator_ages
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the tab states none.
+  - name: read_date
+    primaryKey: true
+    primaryKeyPosition: 5
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'For a row that differs from the read before: the date of that earlier read.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed the row between two stored reads.
+customProperties:
+- property: coverage
+  description: 'Which places the dashboard covers, from its own rows: one row for each of Michigan''s 38 Senate districts.'
+  value:
+    kind: full
+    denominator: not_stated
+    places:
+    - placeKey: US-26
+      part: whole
+      validFrom: 2024
+      validTo: null
+      basisUrl: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980/Immunizations
+      basisQuote: 'Structural, checked 26 December 2026: the Immunizations table has one row for each of the 38 Senate districts.'
+      declaredInVersion: 0.1.0
+      declaredAt: '2026-12-26'
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer asked on 26 December
+    2026 for everything on MDHHS's Immunization Data and Statistics page, kept privately and never published (#1278)
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), legislative district dashboards, under michigan.gov's
+    terms (https://www.michigan.gov/som/footer/policies), which forbid copying without the State's written permission.
+- property: citation
+  value: Michigan Department of Health and Human Services. Michigan Senate Legislative District Public Health Dashboard, Immunizations.
+    https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980/Immunizations
+- property: refresh
+  value: weekly
+- property: unreliableRule
+  value:
+    kind: none
+    description: MDHHS states no rule for unreliable percents on the Immunizations tabs.
+- property: openQuestions
+  value:
+  - What do 'Fully', 'Partially' and 'Unvaccinated' count for each vaccine?
+  - Why does the Senate tab give the denominator as 5 years of age and the House tab as 4-6 years of age?
+  - Is 'State AVG' the statewide coverage or the average of the districts?
+  - Which district map (year of redistricting) do the dashboards use?
+  - 'Licence: written permission has not been sought.'

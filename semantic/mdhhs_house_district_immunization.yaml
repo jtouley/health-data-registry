@@ -1,0 +1,124 @@
+dataset: mdhhs_house_district_immunization
+version: 0.1.0
+vaccination_coverage:
+- district_coverage
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: District, by chamber and number.
+- name: vaccine
+  column: vaccine
+  type: categorical
+  non_additive: true
+  non_additive_reason: each is a different vaccine
+  description: The vaccine.
+- name: vaccination_status
+  column: vaccination_status
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: Fully, partially or not vaccinated.
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: true
+  non_additive_reason: each year is its own figure
+  description: Year of the data.
+- name: read_date
+  column: read_date
+  type: categorical
+  non_additive: true
+  non_additive_reason: each read shows the figures again
+  description: The date the dashboard was read.
+measures:
+- name: coverage
+  column: coverage_percent
+  kind: percent
+  unit: '%'
+  description: Percent of the district's children with the status.
+metrics:
+- name: district_coverage
+  description: Percent of a district's children with a vaccination status, from the newest read.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  newest_release: read_date
+  uncertainty: none
+  uncertainty_reason: MDHHS shows no interval.
+series:
+- condition: Measles, Mumps, and Rubella (MMR) Vaccination
+  label: Children fully vaccinated, MMR, by House district (MDHHS)
+  metric: district_coverage
+  measure: percent
+  filters:
+    vaccine: Measles, Mumps, and Rubella (MMR) Vaccination
+    vaccination_status: Fully Vaccinated
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id001
+  - vaccination
+  - vaccinated
+  - vaccine
+  - vaccines
+  - coverage
+  - immunization
+  - immunisation
+  - district
+  - districts
+  - dose
+  - doses
+- condition: Measles, Mumps, and Rubella (MMR) Vaccination
+  label: Children partially vaccinated, MMR, by House district (MDHHS)
+  metric: district_coverage
+  measure: percent
+  filters:
+    vaccine: Measles, Mumps, and Rubella (MMR) Vaccination
+    vaccination_status: Partially Vaccinated
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+- condition: Measles, Mumps, and Rubella (MMR) Vaccination
+  label: Children unvaccinated, MMR, by House district (MDHHS)
+  metric: district_coverage
+  measure: percent
+  filters:
+    vaccine: Measles, Mumps, and Rubella (MMR) Vaccination
+    vaccination_status: Unvaccinated
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+- condition: Varicella Vaccination
+  label: Children fully vaccinated, Varicella, by House district (MDHHS)
+  metric: district_coverage
+  measure: percent
+  filters:
+    vaccine: Varicella Vaccination
+    vaccination_status: Fully Vaccinated
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+- condition: Varicella Vaccination
+  label: Children partially vaccinated, Varicella, by House district (MDHHS)
+  metric: district_coverage
+  measure: percent
+  filters:
+    vaccine: Varicella Vaccination
+    vaccination_status: Partially Vaccinated
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+- condition: Varicella Vaccination
+  label: Children unvaccinated, Varicella, by House district (MDHHS)
+  metric: district_coverage
+  measure: percent
+  filters:
+    vaccine: Varicella Vaccination
+    vaccination_status: Unvaccinated
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001

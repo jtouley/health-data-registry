@@ -12790,6 +12790,97 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_house_district_immunization
+    description: 'Raw records of Childhood MMR and varicella vaccination by Michigan House district (MDHHS House
+      district dashboard) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_house_district_immunization.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - '   House District   (alias)'
+      - MAX(Denominator 5Yr Olds) (alias)
+      - MAX(State AVG) (alias)
+      - MAX(value (House!MCIR)) (alias)
+      - Vaccine Name (alias)
+      - attribute (House!MCIR) (alias)
+      - denominator details (alias)
+      - hdr_read_date
+      - hdr_revised_after
+      - view
+      - worksheet
+      - year (House!MCIR) (alias)
+      live_only: true
+    columns:
+    - name: '   House District   (alias)'
+      data_type: varchar
+      description: 'Publisher field    House District   (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into place (The district, by chamber and number (e.g. House District
+        1).)'
+    - name: MAX(Denominator 5Yr Olds) (alias)
+      data_type: varchar
+      description: 'Publisher field MAX(Denominator 5Yr Olds) (alias), as text: read for what the row''s labels
+        stand for, and kept as sent (label_columns), into denominator (The number of children the dashboard shows
+        as the district''s denominator.)'
+    - name: MAX(State AVG) (alias)
+      data_type: varchar
+      description: 'Publisher field MAX(State AVG) (alias), as text: read for what the row''s labels stand for,
+        and kept as sent (label_columns), into state_average (The dashboard''s ''State AVG'' beside each district,
+        for this vaccine and status.)'
+    - name: MAX(value (House!MCIR)) (alias)
+      data_type: varchar
+      description: 'Publisher field MAX(value (House!MCIR)) (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into coverage_percent (Percent of the district''s children with this
+        status for this vaccine, as the dashboard shows it.); coverage_shown (What the dashboard shows in place
+        of a percent, exactly as shown.)'
+    - name: Vaccine Name (alias)
+      data_type: varchar
+      description: Publisher field Vaccine Name (alias), as text; read into vaccine (The vaccine, as the dashboard
+        names it.)
+    - name: attribute (House!MCIR) (alias)
+      data_type: varchar
+      description: 'Publisher field attribute (House!MCIR) (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into vaccination_status (The status the percent is of, as the dashboard
+        names it.)'
+    - name: denominator details (alias)
+      data_type: varchar
+      description: 'Publisher field denominator details (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into denominator_ages (The ages the tab says the denominator counts.)'
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
+        from the read before: the date of that earlier read.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
+        read from; for provenance.)
+    - name: year (House!MCIR) (alias)
+      data_type: varchar
+      description: 'Publisher field year (House!MCIR) (alias), as text: read for what the row''s labels stand for,
+        and kept as sent (label_columns), into year (The year in the dashboard''s data.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: mdhhs_measles_breakdowns
     description: 'Raw records of Michigan measles cases by age group, hospitalization and vaccine status (MDHHS)
       as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out;
@@ -14030,6 +14121,97 @@ sources:
       data_type: varchar
       description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
         provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_senate_district_immunization
+    description: 'Raw records of Childhood MMR and varicella vaccination by Michigan Senate district (MDHHS Senate
+      district dashboard) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_senate_district_immunization.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - '  Senate District    (alias)'
+      - Denominator details (alias)
+      - MAX(Denominator 5Yr Olds) (alias)
+      - MAX(State AVG) (alias)
+      - MAX(value (Sen!MCIR)) (alias)
+      - Vaccine Name (alias)
+      - attribute (Sen!MCIR) (alias)
+      - hdr_read_date
+      - hdr_revised_after
+      - view
+      - worksheet
+      - year (Sen!MCIR) (alias)
+      live_only: true
+    columns:
+    - name: '  Senate District    (alias)'
+      data_type: varchar
+      description: 'Publisher field   Senate District    (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into place (The district, by chamber and number (e.g. Senate District
+        1).)'
+    - name: Denominator details (alias)
+      data_type: varchar
+      description: 'Publisher field Denominator details (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into denominator_ages (The ages the tab says the denominator counts.)'
+    - name: MAX(Denominator 5Yr Olds) (alias)
+      data_type: varchar
+      description: 'Publisher field MAX(Denominator 5Yr Olds) (alias), as text: read for what the row''s labels
+        stand for, and kept as sent (label_columns), into denominator (The number of children the dashboard shows
+        as the district''s denominator.)'
+    - name: MAX(State AVG) (alias)
+      data_type: varchar
+      description: 'Publisher field MAX(State AVG) (alias), as text: read for what the row''s labels stand for,
+        and kept as sent (label_columns), into state_average (The dashboard''s ''State AVG'' beside each district,
+        for this vaccine and status.)'
+    - name: MAX(value (Sen!MCIR)) (alias)
+      data_type: varchar
+      description: 'Publisher field MAX(value (Sen!MCIR)) (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into coverage_percent (Percent of the district''s children with this
+        status for this vaccine, as the dashboard shows it.); coverage_shown (What the dashboard shows in place
+        of a percent, exactly as shown.)'
+    - name: Vaccine Name (alias)
+      data_type: varchar
+      description: Publisher field Vaccine Name (alias), as text; read into vaccine (The vaccine, as the dashboard
+        names it.)
+    - name: attribute (Sen!MCIR) (alias)
+      data_type: varchar
+      description: 'Publisher field attribute (Sen!MCIR) (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into vaccination_status (The status the percent is of, as the dashboard
+        names it.)'
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
+        from the read before: the date of that earlier read.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
+        read from; for provenance.)
+    - name: year (Sen!MCIR) (alias)
+      data_type: varchar
+      description: 'Publisher field year (Sen!MCIR) (alias), as text: read for what the row''s labels stand for,
+        and kept as sent (label_columns), into year (The year in the dashboard''s data.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

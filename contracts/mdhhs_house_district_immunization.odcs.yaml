@@ -1,0 +1,893 @@
+# MDHHS's legislative district dashboards, Immunizations tabs (read 26 December 2026).
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_house_district_immunization
+name: Childhood MMR and varicella vaccination by Michigan House district (MDHHS House district dashboard)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: MMR and varicella vaccination status of young children by Michigan House district, as MDHHS's district dashboard
+    shows it.
+  usage: Read one district, one vaccine and one status. Never add or average percents. Read from this source's private copy
+    of dated reads, never published.
+  limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops the load
+    when it does).'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganHouseLegislativeDistrictPublicHealthDashboard_17787914655560/Methods
+    description: 'MDHHS''s Methods tab: data source of each metric (read 2026-12-26)'
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganHouseLegislativeDistrictPublicHealthDashboard_17787914655560/Immunizations
+    description: Dashboard tab read (read 2026-12-26)
+context:
+  instructions: Childhood MMR and varicella vaccination status by Michigan House district, from MDHHS. Use it when a question
+    names a House district. For counties or schools use another immunization source.
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views
+  description: Tableau Server guest views, read in a browser; the data come from each tab's bootstrapSession answer (adapters/tableau.py).
+schema:
+- name: mdhhs_house_district_immunization
+  physicalName: mdhhs_house_district_immunization
+  physicalType: table
+  logicalType: object
+  description: One row per district, vaccine, status, year and stored read date.
+  dataGranularityDescription: district x vaccine x vaccination status x year x read date
+  context:
+    instructions: Name the chamber and number of the district, the vaccine and the status with every figure.
+    constraints:
+    - id: percents-not-added
+      constraint: Do not add or average percents across districts, vaccines, statuses or chambers.
+    - id: chambers-overlap
+      constraint: 'Do not combine Senate and House district figures: they describe the same children in two different sets
+        of districts.'
+    - id: district-not-a-county
+      constraint: Do not give a district figure as a county or city figure.
+    - id: state-average
+      constraint: Do not give state_average as Michigan's statewide coverage; MDHHS's tabs do not say it is.
+    verifiedStatements:
+    - question: What share of children in House District 1 are fully vaccinated against measles, mumps and rubella?
+    - question: What does MDHHS publish on childhood vaccination for House District 1?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: No row adds up other rows.
+  - property: tableShape
+    value: rate_table
+  - property: conformedDimensions
+    description: Each place is a legislative district within Michigan (US-26), with no conformed key of its own.
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          House District 1:
+            parent: US-26
+            level: legislative_district
+          House District 2:
+            parent: US-26
+            level: legislative_district
+          House District 3:
+            parent: US-26
+            level: legislative_district
+          House District 4:
+            parent: US-26
+            level: legislative_district
+          House District 5:
+            parent: US-26
+            level: legislative_district
+          House District 6:
+            parent: US-26
+            level: legislative_district
+          House District 7:
+            parent: US-26
+            level: legislative_district
+          House District 8:
+            parent: US-26
+            level: legislative_district
+          House District 9:
+            parent: US-26
+            level: legislative_district
+          House District 10:
+            parent: US-26
+            level: legislative_district
+          House District 11:
+            parent: US-26
+            level: legislative_district
+          House District 12:
+            parent: US-26
+            level: legislative_district
+          House District 13:
+            parent: US-26
+            level: legislative_district
+          House District 14:
+            parent: US-26
+            level: legislative_district
+          House District 15:
+            parent: US-26
+            level: legislative_district
+          House District 16:
+            parent: US-26
+            level: legislative_district
+          House District 17:
+            parent: US-26
+            level: legislative_district
+          House District 18:
+            parent: US-26
+            level: legislative_district
+          House District 19:
+            parent: US-26
+            level: legislative_district
+          House District 20:
+            parent: US-26
+            level: legislative_district
+          House District 21:
+            parent: US-26
+            level: legislative_district
+          House District 22:
+            parent: US-26
+            level: legislative_district
+          House District 23:
+            parent: US-26
+            level: legislative_district
+          House District 24:
+            parent: US-26
+            level: legislative_district
+          House District 25:
+            parent: US-26
+            level: legislative_district
+          House District 26:
+            parent: US-26
+            level: legislative_district
+          House District 27:
+            parent: US-26
+            level: legislative_district
+          House District 28:
+            parent: US-26
+            level: legislative_district
+          House District 29:
+            parent: US-26
+            level: legislative_district
+          House District 30:
+            parent: US-26
+            level: legislative_district
+          House District 31:
+            parent: US-26
+            level: legislative_district
+          House District 32:
+            parent: US-26
+            level: legislative_district
+          House District 33:
+            parent: US-26
+            level: legislative_district
+          House District 34:
+            parent: US-26
+            level: legislative_district
+          House District 35:
+            parent: US-26
+            level: legislative_district
+          House District 36:
+            parent: US-26
+            level: legislative_district
+          House District 37:
+            parent: US-26
+            level: legislative_district
+          House District 38:
+            parent: US-26
+            level: legislative_district
+          House District 39:
+            parent: US-26
+            level: legislative_district
+          House District 40:
+            parent: US-26
+            level: legislative_district
+          House District 41:
+            parent: US-26
+            level: legislative_district
+          House District 42:
+            parent: US-26
+            level: legislative_district
+          House District 43:
+            parent: US-26
+            level: legislative_district
+          House District 44:
+            parent: US-26
+            level: legislative_district
+          House District 45:
+            parent: US-26
+            level: legislative_district
+          House District 46:
+            parent: US-26
+            level: legislative_district
+          House District 47:
+            parent: US-26
+            level: legislative_district
+          House District 48:
+            parent: US-26
+            level: legislative_district
+          House District 49:
+            parent: US-26
+            level: legislative_district
+          House District 50:
+            parent: US-26
+            level: legislative_district
+          House District 51:
+            parent: US-26
+            level: legislative_district
+          House District 52:
+            parent: US-26
+            level: legislative_district
+          House District 53:
+            parent: US-26
+            level: legislative_district
+          House District 54:
+            parent: US-26
+            level: legislative_district
+          House District 55:
+            parent: US-26
+            level: legislative_district
+          House District 56:
+            parent: US-26
+            level: legislative_district
+          House District 57:
+            parent: US-26
+            level: legislative_district
+          House District 58:
+            parent: US-26
+            level: legislative_district
+          House District 59:
+            parent: US-26
+            level: legislative_district
+          House District 60:
+            parent: US-26
+            level: legislative_district
+          House District 61:
+            parent: US-26
+            level: legislative_district
+          House District 62:
+            parent: US-26
+            level: legislative_district
+          House District 63:
+            parent: US-26
+            level: legislative_district
+          House District 64:
+            parent: US-26
+            level: legislative_district
+          House District 65:
+            parent: US-26
+            level: legislative_district
+          House District 66:
+            parent: US-26
+            level: legislative_district
+          House District 67:
+            parent: US-26
+            level: legislative_district
+          House District 68:
+            parent: US-26
+            level: legislative_district
+          House District 69:
+            parent: US-26
+            level: legislative_district
+          House District 70:
+            parent: US-26
+            level: legislative_district
+          House District 71:
+            parent: US-26
+            level: legislative_district
+          House District 72:
+            parent: US-26
+            level: legislative_district
+          House District 73:
+            parent: US-26
+            level: legislative_district
+          House District 74:
+            parent: US-26
+            level: legislative_district
+          House District 75:
+            parent: US-26
+            level: legislative_district
+          House District 76:
+            parent: US-26
+            level: legislative_district
+          House District 77:
+            parent: US-26
+            level: legislative_district
+          House District 78:
+            parent: US-26
+            level: legislative_district
+          House District 79:
+            parent: US-26
+            level: legislative_district
+          House District 80:
+            parent: US-26
+            level: legislative_district
+          House District 81:
+            parent: US-26
+            level: legislative_district
+          House District 82:
+            parent: US-26
+            level: legislative_district
+          House District 83:
+            parent: US-26
+            level: legislative_district
+          House District 84:
+            parent: US-26
+            level: legislative_district
+          House District 85:
+            parent: US-26
+            level: legislative_district
+          House District 86:
+            parent: US-26
+            level: legislative_district
+          House District 87:
+            parent: US-26
+            level: legislative_district
+          House District 88:
+            parent: US-26
+            level: legislative_district
+          House District 89:
+            parent: US-26
+            level: legislative_district
+          House District 90:
+            parent: US-26
+            level: legislative_district
+          House District 91:
+            parent: US-26
+            level: legislative_district
+          House District 92:
+            parent: US-26
+            level: legislative_district
+          House District 93:
+            parent: US-26
+            level: legislative_district
+          House District 94:
+            parent: US-26
+            level: legislative_district
+          House District 95:
+            parent: US-26
+            level: legislative_district
+          House District 96:
+            parent: US-26
+            level: legislative_district
+          House District 97:
+            parent: US-26
+            level: legislative_district
+          House District 98:
+            parent: US-26
+            level: legislative_district
+          House District 99:
+            parent: US-26
+            level: legislative_district
+          House District 100:
+            parent: US-26
+            level: legislative_district
+          House District 101:
+            parent: US-26
+            level: legislative_district
+          House District 102:
+            parent: US-26
+            level: legislative_district
+          House District 103:
+            parent: US-26
+            level: legislative_district
+          House District 104:
+            parent: US-26
+            level: legislative_district
+          House District 105:
+            parent: US-26
+            level: legislative_district
+          House District 106:
+            parent: US-26
+            level: legislative_district
+          House District 107:
+            parent: US-26
+            level: legislative_district
+          House District 108:
+            parent: US-26
+            level: legislative_district
+          House District 109:
+            parent: US-26
+            level: legislative_district
+          House District 110:
+            parent: US-26
+            level: legislative_district
+  - property: idDimensions
+    description: The vaccine names the figures; no case definitions.
+    value:
+      caseDefinition: null
+      caseStatus: null
+      condition: vaccine
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+  quality:
+  - id: one_row_per_district_vaccine_status_year_read
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per district, vaccine, status, year and read date.'
+    query: SELECT COUNT(*) FROM (SELECT place, vaccine, vaccination_status, year, read_date FROM {object} GROUP BY ALL HAVING
+      COUNT(*) > 1) AS t
+    mustBe: 0
+  - id: every_district_once
+    dimension: coverage
+    severity: warn
+    type: sql
+    description: Each read of a vaccine and status has all 110 House districts.
+    query: SELECT COUNT(*) FROM (SELECT vaccine, vaccination_status, year, read_date FROM {object} GROUP BY ALL HAVING COUNT(*)
+      <> 110) AS t
+    mustBe: 0
+  - id: percent_in_range
+    dimension: conformity
+    severity: error
+    type: sql
+    description: A percent is from 0 to 100.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_percent < 0 OR coverage_percent > 100
+    mustBe: 0
+  - id: some_percents_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: at least one district carries a percent.'
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_percent IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_percent_only_where_shown_otherwise
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: A percent is empty only where the dashboard shows something else in its place.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_percent IS NULL AND coverage_shown IS NULL
+    mustBe: 0
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard worksheet the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: place
+    primaryKey: true
+    primaryKeyPosition: 1
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The district, by chamber and number (e.g. House District 1).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place
+    - property: askedAs
+      value:
+        Michigan House District 1: House District 1
+        State House District 1: House District 1
+        Michigan House District 2: House District 2
+        State House District 2: House District 2
+        Michigan House District 3: House District 3
+        State House District 3: House District 3
+        Michigan House District 4: House District 4
+        State House District 4: House District 4
+        Michigan House District 5: House District 5
+        State House District 5: House District 5
+        Michigan House District 6: House District 6
+        State House District 6: House District 6
+        Michigan House District 7: House District 7
+        State House District 7: House District 7
+        Michigan House District 8: House District 8
+        State House District 8: House District 8
+        Michigan House District 9: House District 9
+        State House District 9: House District 9
+        Michigan House District 10: House District 10
+        State House District 10: House District 10
+        Michigan House District 11: House District 11
+        State House District 11: House District 11
+        Michigan House District 12: House District 12
+        State House District 12: House District 12
+        Michigan House District 13: House District 13
+        State House District 13: House District 13
+        Michigan House District 14: House District 14
+        State House District 14: House District 14
+        Michigan House District 15: House District 15
+        State House District 15: House District 15
+        Michigan House District 16: House District 16
+        State House District 16: House District 16
+        Michigan House District 17: House District 17
+        State House District 17: House District 17
+        Michigan House District 18: House District 18
+        State House District 18: House District 18
+        Michigan House District 19: House District 19
+        State House District 19: House District 19
+        Michigan House District 20: House District 20
+        State House District 20: House District 20
+        Michigan House District 21: House District 21
+        State House District 21: House District 21
+        Michigan House District 22: House District 22
+        State House District 22: House District 22
+        Michigan House District 23: House District 23
+        State House District 23: House District 23
+        Michigan House District 24: House District 24
+        State House District 24: House District 24
+        Michigan House District 25: House District 25
+        State House District 25: House District 25
+        Michigan House District 26: House District 26
+        State House District 26: House District 26
+        Michigan House District 27: House District 27
+        State House District 27: House District 27
+        Michigan House District 28: House District 28
+        State House District 28: House District 28
+        Michigan House District 29: House District 29
+        State House District 29: House District 29
+        Michigan House District 30: House District 30
+        State House District 30: House District 30
+        Michigan House District 31: House District 31
+        State House District 31: House District 31
+        Michigan House District 32: House District 32
+        State House District 32: House District 32
+        Michigan House District 33: House District 33
+        State House District 33: House District 33
+        Michigan House District 34: House District 34
+        State House District 34: House District 34
+        Michigan House District 35: House District 35
+        State House District 35: House District 35
+        Michigan House District 36: House District 36
+        State House District 36: House District 36
+        Michigan House District 37: House District 37
+        State House District 37: House District 37
+        Michigan House District 38: House District 38
+        State House District 38: House District 38
+        Michigan House District 39: House District 39
+        State House District 39: House District 39
+        Michigan House District 40: House District 40
+        State House District 40: House District 40
+        Michigan House District 41: House District 41
+        State House District 41: House District 41
+        Michigan House District 42: House District 42
+        State House District 42: House District 42
+        Michigan House District 43: House District 43
+        State House District 43: House District 43
+        Michigan House District 44: House District 44
+        State House District 44: House District 44
+        Michigan House District 45: House District 45
+        State House District 45: House District 45
+        Michigan House District 46: House District 46
+        State House District 46: House District 46
+        Michigan House District 47: House District 47
+        State House District 47: House District 47
+        Michigan House District 48: House District 48
+        State House District 48: House District 48
+        Michigan House District 49: House District 49
+        State House District 49: House District 49
+        Michigan House District 50: House District 50
+        State House District 50: House District 50
+        Michigan House District 51: House District 51
+        State House District 51: House District 51
+        Michigan House District 52: House District 52
+        State House District 52: House District 52
+        Michigan House District 53: House District 53
+        State House District 53: House District 53
+        Michigan House District 54: House District 54
+        State House District 54: House District 54
+        Michigan House District 55: House District 55
+        State House District 55: House District 55
+        Michigan House District 56: House District 56
+        State House District 56: House District 56
+        Michigan House District 57: House District 57
+        State House District 57: House District 57
+        Michigan House District 58: House District 58
+        State House District 58: House District 58
+        Michigan House District 59: House District 59
+        State House District 59: House District 59
+        Michigan House District 60: House District 60
+        State House District 60: House District 60
+        Michigan House District 61: House District 61
+        State House District 61: House District 61
+        Michigan House District 62: House District 62
+        State House District 62: House District 62
+        Michigan House District 63: House District 63
+        State House District 63: House District 63
+        Michigan House District 64: House District 64
+        State House District 64: House District 64
+        Michigan House District 65: House District 65
+        State House District 65: House District 65
+        Michigan House District 66: House District 66
+        State House District 66: House District 66
+        Michigan House District 67: House District 67
+        State House District 67: House District 67
+        Michigan House District 68: House District 68
+        State House District 68: House District 68
+        Michigan House District 69: House District 69
+        State House District 69: House District 69
+        Michigan House District 70: House District 70
+        State House District 70: House District 70
+        Michigan House District 71: House District 71
+        State House District 71: House District 71
+        Michigan House District 72: House District 72
+        State House District 72: House District 72
+        Michigan House District 73: House District 73
+        State House District 73: House District 73
+        Michigan House District 74: House District 74
+        State House District 74: House District 74
+        Michigan House District 75: House District 75
+        State House District 75: House District 75
+        Michigan House District 76: House District 76
+        State House District 76: House District 76
+        Michigan House District 77: House District 77
+        State House District 77: House District 77
+        Michigan House District 78: House District 78
+        State House District 78: House District 78
+        Michigan House District 79: House District 79
+        State House District 79: House District 79
+        Michigan House District 80: House District 80
+        State House District 80: House District 80
+        Michigan House District 81: House District 81
+        State House District 81: House District 81
+        Michigan House District 82: House District 82
+        State House District 82: House District 82
+        Michigan House District 83: House District 83
+        State House District 83: House District 83
+        Michigan House District 84: House District 84
+        State House District 84: House District 84
+        Michigan House District 85: House District 85
+        State House District 85: House District 85
+        Michigan House District 86: House District 86
+        State House District 86: House District 86
+        Michigan House District 87: House District 87
+        State House District 87: House District 87
+        Michigan House District 88: House District 88
+        State House District 88: House District 88
+        Michigan House District 89: House District 89
+        State House District 89: House District 89
+        Michigan House District 90: House District 90
+        State House District 90: House District 90
+        Michigan House District 91: House District 91
+        State House District 91: House District 91
+        Michigan House District 92: House District 92
+        State House District 92: House District 92
+        Michigan House District 93: House District 93
+        State House District 93: House District 93
+        Michigan House District 94: House District 94
+        State House District 94: House District 94
+        Michigan House District 95: House District 95
+        State House District 95: House District 95
+        Michigan House District 96: House District 96
+        State House District 96: House District 96
+        Michigan House District 97: House District 97
+        State House District 97: House District 97
+        Michigan House District 98: House District 98
+        State House District 98: House District 98
+        Michigan House District 99: House District 99
+        State House District 99: House District 99
+        Michigan House District 100: House District 100
+        State House District 100: House District 100
+        Michigan House District 101: House District 101
+        State House District 101: House District 101
+        Michigan House District 102: House District 102
+        State House District 102: House District 102
+        Michigan House District 103: House District 103
+        State House District 103: House District 103
+        Michigan House District 104: House District 104
+        State House District 104: House District 104
+        Michigan House District 105: House District 105
+        State House District 105: House District 105
+        Michigan House District 106: House District 106
+        State House District 106: House District 106
+        Michigan House District 107: House District 107
+        State House District 107: House District 107
+        Michigan House District 108: House District 108
+        State House District 108: House District 108
+        Michigan House District 109: House District 109
+        State House District 109: House District 109
+        Michigan House District 110: House District 110
+        State House District 110: House District 110
+      description: Each district as people also name it.
+  - name: district_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The district's number within its chamber.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: district_number
+  - name: vaccine
+    primaryKey: true
+    primaryKeyPosition: 2
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The vaccine, as the dashboard names it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Vaccine Name (alias)
+  - name: vaccination_status
+    primaryKey: true
+    primaryKeyPosition: 3
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The status the percent is of, as the dashboard names it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: vaccination_status
+  - name: year
+    primaryKey: true
+    primaryKeyPosition: 4
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The year in the dashboard's data.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: year
+  - name: coverage_percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent of the district's children with this status for this vaccine, as the dashboard shows it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: value_percent
+    - property: unit
+      value: percent
+    - property: measureMeaning
+      value:
+        is: MDHHS's percent, from the Michigan Care Improvement Registry, of the district's children in the stated ages with
+          this status for this vaccine.
+        isNot: A count, a case rate, or a figure for a county or city; percents are never added or averaged.
+    - property: mayBeEmpty
+      value: true
+      description: Empty only where the dashboard shows something that is not a number.
+  - name: coverage_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What the dashboard shows in place of a percent, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: value_percent
+    - property: flagFor
+      value: coverage_percent
+    - property: inlineCodes
+      value: true
+    - property: mayBeEmpty
+      value: true
+      description: Written only where no number is shown.
+  - name: state_average
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The dashboard's 'State AVG' beside each district, for this vaccine and status.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: state_average
+    - property: unit
+      value: percent
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the dashboard shows none.
+  - name: denominator
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The number of children the dashboard shows as the district's denominator.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: denominator
+    - property: unit
+      value: children
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the dashboard shows none.
+  - name: denominator_ages
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ages the tab says the denominator counts.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: denominator_ages
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the tab states none.
+  - name: read_date
+    primaryKey: true
+    primaryKeyPosition: 5
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'For a row that differs from the read before: the date of that earlier read.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed the row between two stored reads.
+customProperties:
+- property: coverage
+  description: 'Which places the dashboard covers, from its own rows: one row for each of Michigan''s 110 House districts.'
+  value:
+    kind: full
+    denominator: not_stated
+    places:
+    - placeKey: US-26
+      part: whole
+      validFrom: 2024
+      validTo: null
+      basisUrl: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganHouseLegislativeDistrictPublicHealthDashboard_17787914655560/Immunizations
+      basisQuote: 'Structural, checked 26 December 2026: the Immunizations table has one row for each of the 110 House districts.'
+      declaredInVersion: 0.1.0
+      declaredAt: '2026-12-26'
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer asked on 26 December
+    2026 for everything on MDHHS's Immunization Data and Statistics page, kept privately and never published (#1278)
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), legislative district dashboards, under michigan.gov's
+    terms (https://www.michigan.gov/som/footer/policies), which forbid copying without the State's written permission.
+- property: citation
+  value: Michigan Department of Health and Human Services. Michigan House Legislative District Public Health Dashboard, Immunizations.
+    https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganHouseLegislativeDistrictPublicHealthDashboard_17787914655560/Immunizations
+- property: refresh
+  value: weekly
+- property: unreliableRule
+  value:
+    kind: none
+    description: MDHHS states no rule for unreliable percents on the Immunizations tabs.
+- property: openQuestions
+  value:
+  - What do 'Fully', 'Partially' and 'Unvaccinated' count for each vaccine?
+  - Why does the Senate tab give the denominator as 5 years of age and the House tab as 4-6 years of age?
+  - Is 'State AVG' the statewide coverage or the average of the districts?
+  - Which district map (year of redistricting) do the dashboards use?
+  - 'Licence: written permission has not been sought.'

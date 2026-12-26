@@ -460,6 +460,7 @@ def _haystack(ds: Dataset) -> set[str]:
 _GEOGRAPHY_WORDS = {
     "surveillance_sites": "pooled surveillance sites (such as CDC's Emerging Infections Program)",
     "sewershed": "wastewater sampling sites (each the area draining to one sewage plant)",
+    "legislative_district": "state legislative districts (each named by its chamber and number)",
     "hospital": "single hospitals (where the building is, not where its patients live)",
 }
 
