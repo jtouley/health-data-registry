@@ -176,6 +176,8 @@ test('npm, PyPI, MCP Registry and .mcpb versions and names stay in sync', () => 
   for (const p of server.packages) assert.equal(p.version, pkg.version);
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'packaging', 'mcpb', 'manifest.json'), 'utf8'));
   assert.equal(manifest.version, pkg.version);
+  const cff = fs.readFileSync(path.join(ROOT, 'CITATION.cff'), 'utf8');
+  assert.equal(/^version: (.+)$/m.exec(cff)[1], pkg.version);
   assert.equal(manifest.name, pkg.name);
 });
 

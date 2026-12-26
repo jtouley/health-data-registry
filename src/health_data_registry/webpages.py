@@ -65,6 +65,19 @@ def listed(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+def apa_citation(cff: str) -> str:
+    """The software's APA 7 reference from CITATION.cff, its title in italics."""
+    c = load_yaml(cff)
+    names = [
+        f"{a['family-names']}, {' '.join(n[0] + '.' for n in a['given-names'].split())}" for a in c["authors"]
+    ]
+    who = names[0] if len(names) == 1 else f"{', '.join(names[:-1])}, & {names[-1]}"
+    year = str(c["date-released"])[:4]
+    return (
+        f"{who} ({year}). *{c['title']}* (Version {c['version']}) [Computer software]. {c['repository-code']}"
+    )
+
+
 def pages_url(repository: str) -> str:
     """The GitHub Pages address of a repository: https://<owner>.github.io/<repository>/."""
     owner, name = repository.rstrip("/").split("/")[-2:]
@@ -92,6 +105,7 @@ class Site:
         self.settings = s
         self.base = pages_url(s.repository)
         self.publishers = agencies(root)
+        self.citation = apa_citation(distribution.citation_file(root))
         self.install = distribution.install_link(s.public_url)
         values = {
             "url": s.public_url,
@@ -101,6 +115,7 @@ class Site:
             "privacy": f"{s.repository}/blob/main/space/PRIVACY.md",
             "publishers": listed(self.publishers),
             "owner": s.owner,
+            "citation": self.citation,
         }
         self.c: dict[str, Any] = _filled(load_yaml((root / CONTENT).read_text(encoding="utf-8")), values)
 
@@ -124,6 +139,12 @@ def _ol(items: list[str]) -> str:
 def _section(anchor: str, title: str, body: list[str]) -> str:
     head = f'<h2 id="{anchor}-title">{inline(title)}</h2>'
     return "\n".join([f'<section id="{anchor}" aria-labelledby="{anchor}-title">', head, *body, "</section>"])
+
+
+def _answer(answer: str | list[str], citation: str) -> str:
+    """One paragraph or several; the citation's own is marked so one tap selects all of it."""
+    paragraphs = [answer] if isinstance(answer, str) else answer
+    return "\n".join(_p(t, "cite" if t == citation else "") for t in paragraphs)
 
 
 def _button(site: Site) -> str:
@@ -350,10 +371,7 @@ def start_page(site: Site) -> str:
         (
             "questions",
             "Common questions",
-            [
-                f"<details>\n<summary>{inline(q['question'])}</summary>\n{_p(q['answer'])}\n</details>"
-                for q in c["questions"]
-            ],
+            [_folded(q["question"], _answer(q["answer"], site.citation)) for q in c["questions"]],
         ),
         (
             "new",

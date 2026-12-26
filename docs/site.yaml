@@ -169,9 +169,11 @@ questions:
       The Institute for Health Metrics and Evaluation (IHME) publishes the Global Burden of Disease (GBD), which models estimates of burden. This tool returns what publishers reported,
       and labels it with GBD's place and cause names so you can set the two side by side.
   - question: Can I cite it?
-    answer: >-
-      Cite the publisher. Ask for the citation and you get one you can paste. Check your journal's rules on AI
-      tools.
+    answer:
+      - "**The data:** cite the publisher. Ask for the citation and you get one you can paste."
+      - "**This tool:** to cite it, copy this."
+      - "{citation}"
+      - "Also check your journal's rules on AI tools."
   - question: Who do I tell about a wrong number?
     answer: >-
       [Report it here]({repository}/issues/new/choose) (a free GitHub account is needed).

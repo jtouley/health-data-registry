@@ -231,7 +231,7 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
 
 ### Cite, licence and security
 
-- **Cite the data** with the publisher citation each answer gives. **Cite this software** with
+- **Cite the data** with the publisher citation you get when you ask. **Cite this software** with
   [CITATION.cff](CITATION.cff) and the version you used. Check your journal's rules on AI tools.
 - **Code:** [Apache-2.0](LICENSE). **Data** keeps each publisher's terms, shown with every result. No data is
   stored in this repository.
