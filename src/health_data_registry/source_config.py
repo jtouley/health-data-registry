@@ -1542,6 +1542,10 @@ class PdfTitledTable(Strict):
     title: str = Field(min_length=1)
     blocks: list[list[PdfTitledOutcome]] = Field(min_length=1, max_length=6)
     rows: int = Field(ge=1, le=1_000)  # the rows the table prints, its blocks together
+    # Where no section heading heads a table's rows, what its first row's label starts with; and the label of the
+    # row that ends each block, as printed.
+    first_row: Annotated[str | None, LATER] = Field(default=None, min_length=1)
+    last_row: Annotated[str, LATER] = Field(default="Total", min_length=1)
 
     @field_validator("pages")
     @classmethod
