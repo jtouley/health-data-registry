@@ -24,6 +24,7 @@ import io
 import json
 import logging
 import math
+import os
 import re
 import sys
 import time
@@ -31,18 +32,21 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import yaml
 
 from health_data_registry import private_settings
-from health_data_registry.access import ScopeRefused, normalise, redact_url
+from health_data_registry.access import STOPS_ENV, ScopeRefused, normalise, redact_url
 from health_data_registry.adapters.html import PageTooLarge, parse_html
 from health_data_registry.adapters.tableau import split_chunks
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import is_government_host, load_yaml
 from health_data_registry.sitemaps import PACE_S, BrowserRobots, Pace, Page
+
+if TYPE_CHECKING:
+    from health_data_registry.site_crawl import Inventory
 
 _KEYS: Final = frozenset(
     {
@@ -476,7 +480,7 @@ def _str_map(value: object) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items()}
 
 
-def _write(path: Path, text: str) -> None:
+def write_text(path: Path, text: str) -> None:
     """Swapped in whole, so a run that is cut off never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -485,7 +489,7 @@ def _write(path: Path, text: str) -> None:
 
 
 def _write_json(path: Path, doc: object) -> None:
-    _write(path, json.dumps(doc, indent=1) + "\n")
+    write_text(path, json.dumps(doc, indent=1) + "\n")
 
 
 def write_checkpoint(folder: Path, checkpoint: Checkpoint) -> None:
@@ -507,7 +511,7 @@ def pages_to_open(pages: Sequence[ListedPage], checkpoint: Checkpoint) -> list[L
     return [*new, *changed, *again]
 
 
-def _refusal(err: BaseException) -> bool:
+def is_refusal(err: BaseException) -> bool:
     if not isinstance(err, FetchRefused):
         return False
     return err.code == "blocked" or (err.code in REFUSAL_CODES and err.status in {401, 403, 429})
@@ -520,7 +524,7 @@ def _reason(err: BaseException) -> str:
 
 
 @dataclass
-class _Run:
+class PageRun:
     """One run's state: the limits it keeps, what it did, and ``save``, called after every page load."""
 
     config: Config
@@ -528,7 +532,7 @@ class _Run:
     paced: Pace
     robots: BrowserRobots | None
     checkpoint: Checkpoint
-    save: Callable[[_Run], None] | None = None
+    save: Callable[[PageRun], None] | None = None
     clock: Callable[[], float] = time.monotonic
     opened: list[str] = field(default_factory=list)
     found: list[FoundDashboard] = field(default_factory=list)
@@ -536,7 +540,11 @@ class _Run:
     stopped: set[str] = field(default_factory=set)
     loads: int = 0
     tried: int = 0
+    last_code: str | None = None  # the last failure's refusal code, when it was a refusal
+    last_status: int | None = None
+    last_final: bool = False  # the failure will not change however often it is asked
     stop_at: float = 0.0
+    links: Inventory | None = None
 
     def __post_init__(self) -> None:
         self.stop_at = self.clock() + MAX_RUN_S
@@ -568,10 +576,13 @@ class _Run:
 
     def fail(self, url: str, err: BaseException) -> None:
         reason = _reason(err)
+        self.last_code = getattr(err, "code", None)
+        self.last_status = getattr(err, "status", None)
+        self.last_final = bool(getattr(err, "final", False))
         self.failures.append(PageFailure(url, reason))
         self.checkpoint.failed.pop(url, None)  # to the back of the line
         self.checkpoint.failed[url] = reason
-        if _refusal(err):
+        if is_refusal(err):
             self.stopped.add(_host(url))
         self.saved()
 
@@ -603,6 +614,9 @@ class _Run:
                 continue
             try:
                 self.found.extend(dashboards_on(body, page.loc, self.config))
+                if self.links is not None:
+                    self.saved()  # its dashboards are on disk before the inventory marks it opened
+                    self.links.read(page.loc, body, page.lastmod)
             except Exception as e:  # a page too large to read is recorded; the run continues
                 self.fail(page.loc, e)
                 continue
@@ -623,7 +637,7 @@ def scan(
 ) -> ScanResult:
     """Open queued pages with the browser fetcher: pace, cap, resume, and a reason for every failure."""
     checkpoint = previous or Checkpoint()
-    run = _Run(config, allowed_hosts, pace or Pace(config.pace_s), robots, checkpoint)
+    run = PageRun(config, allowed_hosts, pace or Pace(config.pace_s), robots, checkpoint)
     run.open_pages(pages, fetch)
     return ScanResult(run.opened, run.found, run.failures, checkpoint, tuple(sorted(run.stopped)), run.loads)
 
@@ -634,17 +648,48 @@ def allowed_scan_hosts(config: Config) -> frozenset[str]:
     return frozenset(h for h in wanted if h not in config.skip_hosts and is_government_host(h))
 
 
+class Landed(bytes):
+    """A page's bytes, with the address it was finally read from after any redirect."""
+
+    final_url: str
+
+    def __new__(cls, body: bytes, final_url: str) -> Landed:
+        page = super().__new__(cls, body)
+        page.final_url = final_url
+        return page
+
+
 def browser_fetch_page(
-    allowed_hosts: frozenset[str], *, rendered: bool = True, allow: Callable[[str], bool] | None = None
+    allowed_hosts: frozenset[str],
+    *,
+    rendered: bool = True,
+    allow: Callable[[str], bool] | None = None,
+    keep_page: bool = False,
 ) -> FetchPage:
     """Open one page with browser_fetch: honest user agent, host allowlist, no other client. ``rendered`` gives
     the document after its scripts ran, so a dashboard a script adds is seen; ``allow`` is robots.txt, asked for
     each of the page's own requests."""
 
+    from health_data_registry.link_finder import openable
+
     def fetch(url: str, hosts: frozenset[str]) -> bytes:
         from health_data_registry.browser_fetch import browser_fetch
 
-        got = browser_fetch(url, allowed_hosts=hosts or allowed_hosts, rendered=rendered, allow=allow)
+        if (
+            allow is not None
+        ):  # read now: a robots.txt asked for inside a load would start a browser within one
+            for host in sorted(hosts - {_host(url)}):
+                allow(f"https://{host}/")
+        got = browser_fetch(
+            url,
+            allowed_hosts=hosts or allowed_hosts,
+            rendered=rendered,
+            allow=allow,
+            keep_page_on_stray=keep_page,
+            opens=openable if keep_page else None,
+        )
+        if keep_page and got.page.final_url != url:  # the link finder reads links against it
+            return Landed(got.page.content, got.page.final_url)
         return got.page.content
 
     return fetch
@@ -852,6 +897,13 @@ def merge_index(
     ]
 
 
+def read_failures(path: Path) -> list[PageFailure]:
+    """The last recorded page failures, or none."""
+    if not path.is_file():
+        return []
+    return [PageFailure(**item) for item in json.loads(path.read_text(encoding="utf-8"))]
+
+
 def write_index(folder: Path, records: Sequence[IndexRecord], failures: Sequence[PageFailure]) -> None:
     text = io.StringIO()
     writer = csv.DictWriter(text, fieldnames=list(INDEX_FIELDS))
@@ -859,7 +911,7 @@ def write_index(folder: Path, records: Sequence[IndexRecord], failures: Sequence
     for row in records:
         book = workbook_of(row.dashboard_url) if row.platform == "tableau" else None
         writer.writerow({**row.__dict__, "workbook": book or ""})
-    _write(folder / INDEX_CSV, text.getvalue())
+    write_text(folder / INDEX_CSV, text.getvalue())
     _write_json(folder / INDEX_FAILURES, [f.__dict__ for f in failures])
 
 
@@ -885,7 +937,7 @@ def _tab_queue(
     return [found for _, found in sorted(books.items(), key=order)]
 
 
-def list_tableau_tabs(run: _Run, queue: Sequence[FoundDashboard], fetch: FetchView, today: str) -> None:
+def list_tableau_tabs(run: PageRun, queue: Sequence[FoundDashboard], fetch: FetchView, today: str) -> None:
     """Open each Tableau workbook and record its tabs. Each load counts toward the run's cap. A workbook counts
     as listed only once its tabs are on the record."""
     for item in queue:
@@ -925,12 +977,14 @@ class Report:
     tried: int
     opened: int
     refused: bool
+    links: int | None = None  # None: links aren't recorded
 
     def summary(self) -> str:
-        return (
+        said = (
             f"{self.opened} of {self.tried} page(s) tried were loaded; "
             f"{len(self.records)} dashboard(s) on record"
         )
+        return said if self.links is None else f"{said}; {self.links} link(s) on record"
 
     def problem(self) -> str:
         """Why the run needs a person, or empty. Never quotes a settings value: the log is public."""
@@ -959,6 +1013,8 @@ def weekly_run(
     registry: Any = None,
     pace: Pace | None = None,
     clock: Callable[[], float] = time.monotonic,
+    inventory: Inventory | None = None,
+    backlog: bool = False,
 ) -> Report:
     """One weekly scan: health pages, Tableau tabs, catalog marks, source-index files. Never loads a dashboard.
     The index and then the checkpoint are written after every page, so a run that stops early keeps what it
@@ -972,25 +1028,77 @@ def weekly_run(
     pages = page_list(sitemaps, config)
     allowed = allowed_scan_hosts(config)
     checkpoint = read_checkpoint(previous / INDEX_DIR if previous is not None else None)
+    listed = len(pages)
+    if backlog:  # a day between the weekly scans: nothing already opened or failed is asked again
+        pages = [p for p in pages if p.loc not in checkpoint.scanned and p.loc not in checkpoint.failed]
     prior = read_index_csv(previous / INDEX_CSV) if previous is not None else []
+    left = _left_over(previous)  # dashboards of crawl parts no merge took in
     day = (today or datetime.now(UTC).date()).isoformat()
+    links = inventory or open_inventory(
+        settings, config, out=out, previous=previous, sitemaps=sitemaps, day=day
+    )
 
-    def records(run: _Run) -> list[IndexRecord]:
-        return merge_index(prior, run.found, today=day, registry=registry, config=config)
+    def records(run: PageRun) -> list[IndexRecord]:
+        return merge_index(prior, [*left, *run.found], today=day, registry=registry, config=config)
 
-    def save(run: _Run) -> None:
+    def save(run: PageRun) -> None:
         write_index(out, records(run), run.failures)
         if run.robots is not None:
             _write_json(out / ROBOTS_OVERRIDDEN, run.robots.overridden)
         write_checkpoint(out / INDEX_DIR, run.checkpoint)
 
     record_settings(out, source)
-    run = _Run(config, allowed, pace or Pace(config.pace_s), robots, checkpoint, save, clock)
+    run = PageRun(config, allowed, pace or Pace(config.pace_s), robots, checkpoint, save, clock, links=links)
     run.open_pages(pages, fetch or browser_fetch_page(allowed))
-    queue = _tab_queue(records(run), config, checkpoint)
+    queue = [] if backlog else _tab_queue(records(run), config, checkpoint)
     list_tableau_tabs(run, queue, fetch_view or browser_fetch_view(allowed), day)
     save(run)
-    return Report(records(run), len(pages), run.tried, len(run.opened), bool(run.stopped))
+    count = None
+    if links is not None:
+        links.write_coverage(out)
+        count = links.link_count()
+        links.close()
+    return Report(records(run), listed, run.tried, len(run.opened), bool(run.stopped), count)
+
+
+def _left_over(previous: Path | None) -> list[FoundDashboard]:
+    from health_data_registry.crawl_jobs import found_in
+    from health_data_registry.link_finder import LINKS_DIR
+
+    parts = () if previous is None else sorted((previous / LINKS_DIR / "parts").glob("*/*"))
+    return [FoundDashboard(**item) for part in parts for item in found_in(part)]
+
+
+def open_inventory(
+    settings: Path, config: Config, *, out: Path, previous: Path | None, sitemaps: Path, day: str
+) -> Inventory | None:
+    """The link inventory when the link settings are there, else None."""
+    from health_data_registry import link_finder
+    from health_data_registry.site_crawl import Inventory
+
+    try:
+        links = link_finder.load_settings(settings)
+    except ScanError as e:  # quotes no setting; the command fails at its end
+        print(f"::warning::{e} The dashboard scan runs without it.", file=sys.stderr)
+        return None
+    if links is None:
+        return None
+    inventory = Inventory(links, config, out=out, previous=previous, sitemaps=sitemaps, today=day)
+    if previous is not None:
+        for part in sorted((previous / link_finder.LINKS_DIR / "parts").glob(f"*/*/{link_finder.INVENTORY}")):
+            inventory.merge(part)
+        inventory.refresh(sitemaps)
+    return inventory
+
+
+def _links_unusable(settings: Path) -> bool:
+    from health_data_registry import link_finder
+
+    try:
+        link_finder.load_settings(settings)
+    except ScanError:
+        return True
+    return False
 
 
 def add_arguments(p: Any) -> None:
@@ -1000,9 +1108,27 @@ def add_arguments(p: Any) -> None:
     p.add_argument("--sitemaps", type=Path, required=True, help="local copy of the private sitemaps dataset")
     p.add_argument("--out", type=Path, required=True, help="folder the source-index files are written to")
     p.add_argument("--previous", type=Path, default=None, help="last run's source-index folder, for resume")
+    p.add_argument("--backlog", action="store_true", help="only pages never opened, no Tableau tabs")
 
 
-def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Path | None) -> int:
+def _recording[T](get: Callable[[str, frozenset[str]], T]) -> Callable[[str, frozenset[str]], T]:
+    """``get``, with a refusal written where the jobs' shared record of refusals is kept (STOPS_ENV), so the jobs
+    after this one, and the next run, leave that host alone."""
+    from functools import partial
+
+    from health_data_registry.crawl import REFUSALS
+    from health_data_registry.crawl_jobs import keeping_refusals, record_refusal
+
+    root = os.environ.get(STOPS_ENV, "").strip()
+    if not root:
+        return get
+    REFUSALS.set(partial(record_refusal, Path(root)))  # a refused robots.txt too
+    return keeping_refusals(get, Path(root))
+
+
+def command(
+    root: Path, settings: Path, sitemaps: Path, out: Path, previous: Path | None, backlog: bool = False
+) -> int:
     """0 when the scan did its work; 1, with the reason, when it stopped or needs a person."""
     package = logging.getLogger("health_data_registry")
     level = package.level
@@ -1012,6 +1138,8 @@ def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Pat
 
         registry = load_registry(root)
         config = load_config(settings / private_settings.DASHBOARD_SCAN)
+        day = datetime.now(UTC).date().isoformat()
+        inventory = open_inventory(settings, config, out=out, previous=previous, sitemaps=sitemaps, day=day)
         allowed = allowed_scan_hosts(config)
         paced = Pace(config.pace_s)
         robots = robots_for(
@@ -1026,11 +1154,13 @@ def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Pat
             sitemaps=sitemaps,
             out=out,
             previous=previous,
-            fetch=browser_fetch_page(allowed, allow=robots.allowed),
-            fetch_view=browser_fetch_view(allowed, allow=robots.allowed),
+            fetch=_recording(browser_fetch_page(allowed, allow=robots.allowed)),
+            fetch_view=_recording(browser_fetch_view(allowed, allow=robots.allowed)),
+            backlog=backlog,
             registry=registry,
             robots=robots,
             pace=paced,
+            inventory=inventory,
         )
     except (ScanError, private_settings.SettingsUnavailable) as e:  # neither quotes a setting
         print(f"::error::{e}", file=sys.stderr)
@@ -1041,6 +1171,9 @@ def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Pat
     finally:
         package.setLevel(level)
     print(report.summary())
+    if _links_unusable(settings):
+        print(f"::error::{private_settings.LINK_FINDER} can't be used.", file=sys.stderr)
+        return 1
     if problem := report.problem():
         print(f"::error::{problem}", file=sys.stderr)
         return 1

@@ -379,14 +379,66 @@ GOVERNMENT_HOST_SUFFIXES: tuple[str, ...] = (
     ".mi.us",  # Michigan state and local governments under the .us locality space
     ".state.us",
 )
-# Government bodies whose own domain is not under one of the suffixes above: the named county domains of the
-# Detroit metropolitan area. michigan.gov and detroitmi.gov are listed for the record (they are .gov already).
+# Government bodies whose own domain is not under one of the suffixes above: Michigan's county and district health
+# departments and counties (#1293), each named. michigan.gov and detroitmi.gov are listed for the record (they are
+# .gov already). Being listed doesn't turn robots.txt off: only a reviewed catalog entry's government_host does.
+# The list works this way, chosen in #1295: a host here counts as a government host everywhere
+# (is_government_host). A source on one still needs a catalogued host and a reviewed contract.
 GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "michigan.gov",
     "detroitmi.gov",
     "waynecounty.com",  # Wayne County, Michigan
     "oakgov.com",  # Oakland County, Michigan
     "macombgov.org",  # Macomb County, Michigan
+    "washtenaw.org",  # Washtenaw County Health Department
+    "allegancounty.org",  # Allegan County Health Department
+    "barryeatonhealth.org",  # Barry-Eaton District Health Department
+    "baycounty-mi.gov",  # Bay County Health Department (older address)
+    "bldhd.org",  # Benzie-Leelanau District Health Department
+    "bchdmi.org",  # Berrien County Health Department
+    "bhsj.org",  # Branch-Hillsdale-St. Joseph Community Health Agency
+    "cmdhd.org",  # Central Michigan District Health Department
+    "chippewahd.com",  # Chippewa County Health Department
+    "phdm.org",  # Public Health, Delta and Menominee Counties
+    "didhd.org",  # Dickinson-Iron District Health Department
+    "dhd10.org",  # District Health Department #10
+    "dhd2.org",  # District Health Department #2
+    "dhd4.org",  # District Health Department #4
+    "hchd.us",  # Huron County Health Department
+    "ioniacounty.org",  # Ionia County Health Department
+    "lenaweehealthdepartment.org",  # Lenawee County Health Department
+    "lchd.org",  # Livingston County Health Department
+    "lmasdhd.org",  # LMAS District Health Department
+    "mqthealth.org",  # Marquette County Health Department
+    "mmdhd.org",  # Mid-Michigan District Health Department
+    "muskegonhealth.net",  # Public Health Muskegon County
+    "nwhealth.org",  # Health Department of Northwest Michigan
+    "miottawa.org",  # Ottawa County Department of Public Health
+    "saginawpublichealth.org",  # Saginaw County Health Department
+    "sanilachealth.com",  # Sanilac County Health Department
+    "health.shiawassee.net",  # Shiawassee County Health Department
+    "shiawasseechd.net",  # The same department: health.shiawassee.net redirects here (seen 26 Dec 2026)
+    "stclaircounty.org",  # St. Clair County Health Department
+    "tchd.us",  # Tuscola County Health Department
+    "vbcassdhd.org",  # Van Buren/Cass District Health Department
+    "wuphd.org",  # Western Upper Peninsula Health Department
+    "wupdhd.org",  # The same department's other domain, on its own 2018 assessment (web search, 26 Dec 2026)
+    "health.ingham.org",  # Ingham County Health Department
+    # Michigan cities of about 50,000 people or more (#1293). Evidence for each, from web search results only on
+    # 26 Dec 2026 (no page was opened): pages on the domain carry the city's own City Hall address or departments,
+    # and a directory or encyclopedia entry gives the domain as the city's official site. No county or state page
+    # linking any of them was found.
+    "cityofwarren.org",  # Warren: One City Square on its own pages
+    "a2gov.org",  # Ann Arbor: its own news releases; listed by usgs.gov as the city partner
+    "cityofwestland.com",  # Westland: council agendas and assessment pages
+    "fhgov.com",  # Farmington Hills: resident information pages
+    "cityofflint.com",  # Flint: City Hall, 1101 S. Saginaw St., and department pages
+    "cityofsouthfield.com",  # Southfield: 26000 Evergreen Road
+    "rochesterhills.org",  # Rochester Hills: 1000 Rochester Hills Dr. and the mayor's office
+    "kalamazoocity.org",  # Kalamazoo: 241 W South Street
+    "cityofnovi.org",  # Novi: 45175 Ten Mile Road
+    "cityoftaylor.com",  # Taylor: 23555 Goddard Road
+    "kentwood.us",  # Kentwood: its mayor's office pages
 )
 
 

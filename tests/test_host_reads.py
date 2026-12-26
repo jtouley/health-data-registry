@@ -396,6 +396,9 @@ def test_the_browser_asks_conditionally_and_reads_a_304(monkeypatch: pytest.Monk
         def route(self, pattern: str, handler: Any) -> None:
             self.handler = handler
 
+        def add_init_script(self, script: str) -> None:
+            return None
+
         def route_web_socket(self, pattern: str, handler: Any) -> None:
             return None
 
@@ -411,6 +414,7 @@ def test_the_browser_asks_conditionally_and_reads_a_304(monkeypatch: pytest.Monk
         def goto(self, target: str, **kwargs: Any) -> None:
             request = type("Request", (), {"url": target, "resource_type": "document",
                                            "headers": {"accept": "*/*"},
+                                           "frame": type("Frame", (), {"parent_frame": None})(),
                                            "is_navigation_request": lambda self: True})()  # fmt: skip
             route = type("Route", (), {"request": request, "abort": lambda self: None,
                                        "continue_": lambda self, headers=None: sent.append(headers)})()  # fmt: skip
@@ -437,6 +441,7 @@ def test_the_later_days_wait_for_a_release_that_reads_in_batches() -> None:
 def test_the_jobs_that_read_government_sites_take_turns(sources: Registry) -> None:
     for name, job_id in (("fill-private.yml", "fill"), ("sitemaps.yml", "snapshot"),
                          ("dashboard-scan.yml", "scan"), ("document-watch.yml", "watch"),
+                         ("dashboard-scan.yml", "trial"), ("dashboard-scan.yml", "crawl-shared"),
                          ("live-checks.yml", "live")):  # fmt: skip
         assert workflow_jobs(name)[job_id]["concurrency"] == {
             "group": "publisher-reads",

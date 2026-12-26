@@ -111,3 +111,33 @@ scored as current), so how current a dataset is has to come from the publisher's
   uploads, records why nothing was screened, and the config changes in a pull request of its own.
 - The first weekly run screens again every dataset of the 17 Dec 2026 initial load, whose answers have no question
   fingerprint and were asked other questions.
+
+## Amendment note, 26 Dec 2026: links on health pages, and a trial pull
+
+The maintainer asked, 26 Dec 2026
+([#1293](https://github.com/jtouley/health-data-registry/issues/1293)): "links are buried, so I just want to
+essentially grab every link they have, then run them through say the JEv or Gemini decision API for a probability of
+having health data we care about, then automatically create configs for them and trial pull them". For that, #1295
+allows two things this record didn't ([automation.md](../dev/automation.md#link-finder) has the job):
+
+- **Links and their wording may be sent to the screen.** For a link found on a government health page: its text,
+  the heading above it, the page's title and its address, with session, tracking and key parameters removed.
+  Nothing from inside a linked file and no data row is sent: addresses a pulled file holds are kept in the private
+  inventory and never sent. One request may ask about several links. The job is
+  `dashboard-scan.yml`'s `score`, in the `discovery` environment, to the same host, with the same key. Never the MCP
+  server. The score is a suggestion (hard rule 9).
+- **A trial pull may fetch a found file from a government host before it is catalogued.** One fetch per link, ever,
+  up to the settings' cap and size, with the scan's browser fetcher, robots.txt policy, pace, refusal stop and the
+  jobs' shared record of refusals. The file, its profile and a draft catalog entry, contract and semantic model go
+  to the private ops dataset only. A file read as one row per person is flagged and not drafted. Nothing is loaded,
+  published or used in an answer: that still needs a catalogued host and a reviewed contract.
+
+The same day the maintainer widened it, in their words: "I don't just want the Michigan Health Department data. I
+want to go after every single county and every major city that has data in Michigan. This should be self-growing
+from the links that it thinks might be valuable." How this is built is #1295's choice: the scan follows every page
+of each site in its private settings, and a government site the screen rates as Michigan public health joins on its
+own, with robots.txt obeyed. Health departments and cities whose own domain isn't under a government suffix are
+added to `registry.GOVERNMENT_DOMAINS`, each named. Files on a vendor's host are not fetched: government hosts only.
+
+This widens hard rule 6's narrow exception for finding data: a found file, on a government host, is fetched to see
+what it is.

@@ -15,7 +15,7 @@ our own.
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
-| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 07:07 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
+| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; with link settings, records, scores and trial-pulls their links ([Link finder](#link-finder)); finding one never loads it | Monday 07:07 | Private dataset `jtouley/health-data-registry-ops-source-index`, folders `dashboards/` and `links/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`pages.yml`](../../.github/workflows/pages.yml) | Checks the pages in `site/` (axe accessibility rules in light and dark, no sideways scroll at 320 px, broken links), then on main deploys the committed folder to GitHub Pages. `make docs` writes the pages from [docs/site.yaml](../site.yaml). Gates nothing and is not a required check | Pull requests and pushes to main that change the pages or their checks; by hand | GitHub Pages (once the maintainer sets Settings > Pages > Source to GitHub Actions) |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
@@ -515,6 +515,105 @@ them fetches the file into a folder (`private_settings.py`); the run records its
   opens the issue "Dashboard scan needs attention". What was recorded is uploaded all the same. The log is
   public, so it never quotes a settings value.
 
+### Link finder
+
+Part of `dashboard-scan.yml`, and on only when the private settings dataset holds `link_finder.yaml`
+([ADR 0025](../adr/0025-dataset-discovery.md), note of 26 Dec 2026). Without it the run is the dashboard scan alone.
+
+1. **Every link** (`link_finder.py`, `site_crawl.py`, `crawl_jobs.py`). Every link on every page opened is
+   kept, `mailto:`, `tel:` and `http:` ones too: from `href`, `src`, data attributes and addresses written into
+   the page's scripts, as the page reads after its scripts ran. Session, tracking and key parameters are removed.
+   The `scan` job records the links of the listed health pages, seeds each site and queues what is due. The crawl
+   jobs then go through every page of each site until none is left.
+   - **Jobs:** each site has a `group` in the settings, so it is in exactly one job and its host has one reader in
+     the crawl. The `shared_group` holds the hosts other scheduled jobs also read (`www.michigan.gov`): it crawls
+     in `publisher-reads`, in two turns of at most 60 minutes, so a waiting fill goes in between and never waits
+     longer than for the scan itself. Each other group (at most 6) is a job of its own, side by side, for at most
+     90 minutes. Each job crawls in three parts and saves after each, so a job that dies loses at most its last third;
+     a part no merge took in, its dashboards included, is taken in by the next scan.
+   - **One reader:** a host, with or without `www.`, is in one group only, and a site on a catalogued source's host
+     must be in the shared group. A host resting after a refusal is skipped, and its pages keep their place.
+     `max_pages_per_run` is each crawl job's limit over its thirds and turns. A job takes its sites in turn in proportion to their caps, so their 10-second waits overlap.
+     Pages any job opened that day count against a site's cap, so a cap is a day's cap.
+   - **Merge:** each job uploads its own part; the `merge` job takes in the parts that arrived. A failed job costs
+     only its own sites' progress, which the next run makes up.
+   - **Order:** never-opened before opened before; health and data pages and pages the screen scored high first,
+     news and press releases last.
+   - **Endless pages:** addresses that differ only in numbers or query values share a pattern, capped
+     (`query_cap`, `number_cap`); those past it are set aside and counted by pattern. A path more than 12 folders
+     deep is set aside too.
+   - **What is opened:** only what a person can click (a page's links, not what it loads or names in a script),
+     read against its `<base href>`. Never plugin folders, `xmlrpc.php`, `wp-json`, feeds or image stores; nothing
+     under `/_api/` is opened or kept, nor is a page's redirect into any of these followed. An address that turns out to be a file is listed as one. `www.` and the bare
+     host are one page at one pace. Mail and phone links are counted, not kept.
+   - **Where a page ended up:** links are read against the address after any redirect, and the page is filed there.
+   - **Order** follows the settings' words: `first_words` (publications, reports) ahead, then `health_words`, then
+     the rest, `last_words` last. What is queued is re-ordered when the words change.
+   - **A day's cap** is counted per site on its own, so no tidy, requeue or restart lowers it.
+   - **A server error or timeout** is asked again twice in the same run, 5 and 10 minutes later, then in the next run.
+   - **Redirects** are judged before they are followed: the page's own redirect off its hosts refuses the page; an
+     image's or script's is dropped and the page kept; `http` on an allowed host is asked for by `https`.
+   - **Changes:** a page a sitemap redates is opened again; any other after `recheck_days`.
+   - **Refused:** a refusal from any phase goes to the jobs' shared record of refusals, so nothing asks that host
+     again for 7 days, a 429 included; a crawled site shows it in its coverage and the others go on.
+   - **robots.txt:** obeyed on every host the crawl and the trial ask. A reviewed source's `government_host`
+     override is for reading its known data, and applies only to the listed health pages and Tableau tabs, as before.
+     A page it closes stays in the inventory, marked "closed by robots.txt" and counted in its site's coverage.
+   - **New sites** (`join`): a government host a health page links to, that the screen rates a Michigan public
+     health site, joins on its own, a few a run and no more than `max_joined` in all. Hosts ending as `never` lists
+     don't join, and one added there after joining is left. Other hosts go to a list for a person. A data file on a
+     host the job doesn't open, such as a county's file vendor, is marked for a person in `scored.csv`.
+   - **Schedule:** Mondays, and daily while there are pages never opened. A small `due` job decides that without
+     taking a place in `publisher-reads`. On those other days the scan opens only health pages never opened and no
+     Tableau tab, and the crawl jobs only pages never opened. An address that can't be read is counted as
+     "unreadable" in the coverage and costs nothing else.
+   - **A trial by hand:** `link-crawl --settings DIR --previous OUT --out OUT --hosts STOPS --group 0` crawls with
+     no token and no upload, from the sites' start pages. `--pages KEPT` keeps each page's text there and reads a
+     kept page instead of asking again; `--replay` asks for nothing and leaves a page not kept for a later run, so a
+     change to link reading is tried on a fresh `OUT` first. A scheduled job refuses both.
+2. **Score** (the `score` job, in the `discovery` environment). Rules first: already in the catalog, a social
+   host, the page itself or an image, or navigation (on more than a set share of the pages read). The rest go to
+   the automated screen ADR 0025 names, several links a request, with their text, heading, page title and address
+   only. An answer is asked again only when the model or the questions change. The score is a suggestion for a
+   reviewer (hard rule 9).
+3. **Trial pull** (`link_trial.py`, the `trial` job, in `publisher-reads`). The best new links at or above the
+   cut-off, up to the cap, are each fetched once ever, with the scan's browser fetcher, robots.txt policy and pace,
+   on government hosts only and up to the size cap. A refusal stops the host and is recorded for every job that
+   reads it. The file is read by what its bytes are (CSV, TSV, xlsx, ruled PDF tables, HTML tables, JSON records)
+   and profiled: columns, rows, blanks, periods, places and marks. The row guard reads each table under its header and
+   under each leading row taken as one, so a title can't hide it. A file is called population-level only when all
+   of it was read: more than 10 tables, a hidden sheet or any PDF (only ruled tables are read) is "not checked",
+   flagged when a table shows a person and never drafted. Links written inside any pulled file stay in the
+   private inventory, cleaned like any other, and are never sent to the screen. Each link's turn is saved before it
+   is fetched, so a job that dies never pulls a file twice. A file it
+   reads as one row per person, or whose wording uses a person-level term, is flagged and not drafted; one with no
+   readable table is not checked, so not drafted either. Dashboards are recorded as found and not tried.
+4. **Drafts** (`link_drafts.py`). A draft catalog entry, contract and semantic model, loaded through the
+   registry's own loader before it is kept, status draft and private, with open questions for what only the
+   publisher can say. No model writes any of it. [/add-source](../../.claude/skills/add-source/SKILL.md) starts
+   from it.
+
+- **Where:** the private ops dataset `<owner>/health-data-registry-ops-source-index`, under `links/`:
+  `latest/inventory.sqlite` (every link, the pages it is on, the queue, the joined sites, the patterns set aside),
+  `latest/coverage.json` (per site: pages known, opened, left, failed, set aside, refused, and links by kind),
+  `latest/scored.csv` (each link once, with the rule that set it aside or its score), `latest/trials.csv`,
+  `latest/file_links.csv` (links inside pulled files), `parts/` (the crawl jobs' parts, until merged), `files/`, `trials/` (one report a file) and `drafts/`. The
+  log gives counts only. A site is done when its coverage shows nothing left.
+- **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
+  `nav_min_pages`, `skip_link_hosts`; `sites` (each `host`, `aliases`, `start`, `sitemap` (a name in
+  `dashboard_scan.yaml`), `health` path prefixes, `cap`), `max_pages_per_run`, `recheck_days`, `query_cap`,
+  `number_cap`, `health_words`, `last_words`, `first_words` (optional), `shared_group` (each site and `join` also name a `group`); `join` (`score`, `max_new_per_run`, `max_joined`, `cap`, `suffixes`, `never`);
+  `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
+  `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,
+  `michigan_health`); `trial` (`cutoff`,
+  `max_per_run`, `max_bytes`); and optionally `known_links`, report addresses found by hand.
+- **Reports found by hand:** with `known_links`, each `link-score` run prints how many the recorded links hold and
+  how many score at or above the trial cutoff, and keeps one row per address in `latest/known.csv`.
+- **How good the score is:** run by hand, with the screen's key as `GEMINI_API_KEY`:
+  `health-data-registry link-check --settings DIR [--previous DIR]` scores links whose answer is known
+  (catalogued sources' own, and `eval/plain_links.yaml`) and prints, for each score band, how many lead to data.
+  `--previous` (a copy of the source index) uses the text those links really had.
+
 ### Dataset discovery (`discovery.yml`)
 
 `health-data-registry discover` ([ADR 0025](../adr/0025-dataset-discovery.md), `discovery.py`) lists each portal
@@ -595,7 +694,7 @@ and the run summary give counts and catalogued source ids only.
 ### Private settings
 
 By the maintainer's decision of 23 Dec 2026, the discovery settings (`discovery.yaml`), the sitemap list and the
-dashboard scan's settings (both in `dashboard_scan.yaml`) are not in this repository. They are under `control_plane/` of the private dataset `<owner>/health-data-registry-ops-source-index`,
+dashboard scan's settings (both in `dashboard_scan.yaml`) and the link finder's (`link_finder.yaml`) are not in this repository. They are under `control_plane/` of the private dataset `<owner>/health-data-registry-ops-source-index`,
 and `private_settings.py` reads them: from the folder `HDR_SETTINGS_DIR` (or a command's `--settings`) when set,
 else from the dataset, which must be private. A job that can't have them stops and says why; each run's output
 records the file's sha256 and the dataset commit.
@@ -836,8 +935,8 @@ Settings → Environments, the maintainer creates:
 |---|---|---|---|
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_CRAWL_TOKEN`) for the hand-off bucket and the release gate's dataset, which the publish job reads and writes; `HF_PUBLISH_TOKEN`, if set, is used for the upload to the public dataset only |
-| `discovery` | `discovery.yml` discover | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
-| `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` scan; `golden.yml` golden; `crawl-openalex.yml` lookup | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
+| `discovery` | `discovery.yml` discover; `dashboard-scan.yml` score | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
+| `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` every job but score; `golden.yml` golden; `crawl-openalex.yml` lookup | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
 | `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only); `golive-eval.yml` models, run and export | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and `sealed-test.yml` runs by hand only, and refuses unless its input `confirm` is typed as `decrypt TEST`; every input but `confirm` and `base_commit` has a default, and a confirmed run decrypts TEST and is logged as one use. Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). The model that answers is the config's `ci.answerer_model` (`control_plane/golive.yaml`), read by the workflow; the environment holds no model id (#720) |
 
 Required reviewers can be added to any of them but `crawl` (and `eval`, above); a run then waits for approval, so

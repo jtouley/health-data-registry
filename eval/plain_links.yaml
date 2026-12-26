@@ -1,0 +1,16 @@
+# Links that hold no data, for `health-data-registry link-check` (link_finder.py): made-up addresses, plain words.
+- {text: Contact us, heading: Get in touch, address: "https://www.example.gov/contact"}
+- {text: Privacy policy, heading: Policies, address: "https://www.example.gov/privacy"}
+- {text: Accessibility, heading: Policies, address: "https://www.example.gov/accessibility"}
+- {text: Careers, heading: About us, address: "https://www.example.gov/careers"}
+- {text: News releases, heading: Newsroom, address: "https://www.example.gov/news"}
+- {text: Director's message, heading: About us, address: "https://www.example.gov/about/director"}
+- {text: Wash your hands (poster), heading: Materials, address: "https://www.example.gov/files/handwashing-poster.pdf"}
+- {text: Vaccine consent form, heading: Forms, address: "https://www.example.gov/files/consent-form.pdf"}
+- {text: How to report a case, heading: For providers, address: "https://www.example.gov/providers/reporting"}
+- {text: Find a clinic, heading: Services, address: "https://www.example.gov/clinics"}
+- {text: Grant opportunities, heading: Funding, address: "https://www.example.gov/grants"}
+- {text: Meeting agenda, heading: Advisory committee, address: "https://www.example.gov/files/agenda.pdf"}
+- {text: Frequently asked questions about colds, heading: Learn more, address: "https://www.example.gov/colds/faq"}
+- {text: Subscribe to our newsletter, heading: Stay connected, address: "https://www.example.gov/subscribe"}
+- {text: Site map, heading: Help, address: "https://www.example.gov/sitemap"}

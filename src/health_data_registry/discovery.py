@@ -215,7 +215,7 @@ def _https_url(value: object, where: str) -> str:
     return value
 
 
-def _screen_url(value: object) -> str:
+def screen_url(value: object) -> str:
     url = _https_url(value, "screen.url")
     if (urlsplit(url).hostname or "") not in SCREEN_HOSTS or urlsplit(url).port not in (None, 443):
         raise DiscoveryError(
@@ -231,7 +231,7 @@ def _count(value: object, where: str, *, low: int = 1, high: int = 100_000) -> i
     return value
 
 
-def _question(name: object, raw: object) -> Question:
+def parse_question(name: object, raw: object) -> Question:
     if not isinstance(name, str) or not name.isidentifier() or name != name.lower():
         raise DiscoveryError(f"{CONFIG_PATH}: a question name must be a snake_case word.")
     if name in BASE_COLUMNS or name in TAIL_COLUMNS or name.endswith("_p"):
@@ -364,7 +364,7 @@ def _terms(terms: object) -> tuple[str, ...]:
 def _questions(questions: object) -> tuple[Question, ...]:
     if not isinstance(questions, Mapping) or not questions:
         raise DiscoveryError(f"{CONFIG_PATH}: screen.questions must name one or more questions.")
-    out = tuple(_question(k, v) for k, v in questions.items())
+    out = tuple(parse_question(k, v) for k, v in questions.items())
     if Question("population_level", "noul", PERSON_LEVEL_QUESTION) not in out:
         raise DiscoveryError(
             f"{CONFIG_PATH}: screen.questions must keep population_level as the yes-or-no question fixed in code "
@@ -398,7 +398,7 @@ def _parse_config(source: private_settings.Settings) -> Config:
         catalog_url=_catalog_url(cat["url"]),
         page_size=_count(cat["page_size"], "catalog_api.page_size", high=1000),
         max_pages=_count(cat["max_pages"], "catalog_api.max_pages", high=1000),
-        screen_url=_screen_url(scr["url"]),
+        screen_url=screen_url(scr["url"]),
         model=_model(scr["model"]),
         description_chars=_count(scr["description_chars"], "screen.description_chars", low=100, high=8000),
         max_columns=_count(scr["max_columns"], "screen.max_columns", high=500),
@@ -749,13 +749,13 @@ def _probability(value: object) -> float:
     return round(float(value), 4)
 
 
-def parse_answers(doc: object, config: Config) -> dict[str, Any]:
+def parse_answers(doc: object, questions: Sequence[Question]) -> dict[str, Any]:
     """The screen's answers, one stored value per column (a choice also its probability); anything else refused."""
     answers = doc.get("answers") if isinstance(doc, Mapping) else None
     if not isinstance(answers, Mapping):
         raise ScreenError("no answers in the reply")
     out: dict[str, Any] = {}
-    for q in config.questions:
+    for q in questions:
         a = answers.get(q.name)
         if not isinstance(a, Mapping):
             raise ScreenError(f"no answer to {q.name}")
@@ -776,52 +776,75 @@ def parse_answers(doc: object, config: Config) -> dict[str, Any]:
     return out
 
 
-def screen_one(
-    c: Candidate,
-    config: Config,
+def ask_screen(
+    url: str,
+    body: bytes,
     key: str,
     *,
+    max_retries: int,
+    max_wait_seconds: int,
+    out_of_time: str,
     post: Poster | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     deadline: float | None = None,
-) -> tuple[dict[str, Any], int, bool]:
-    """The screen's answers for one dataset, the tokens it reports using, and whether the description sent was cut.
-    The key goes in a header only. A wait that would end after the run's deadline stops the screen instead, so the
-    run's minutes hold inside the retries too."""
-    post = post or _post(config.screen_host)
-    body, cut = request_body(c, config)
+) -> tuple[Any, int]:
+    """One request to the screen: its reply and the tokens it reports using. The key goes in a header only, to the
+    one host of SCREEN_HOSTS. A wait that would end after the run's deadline stops the screen instead (with
+    ``out_of_time``), so the run's minutes hold inside the retries too."""
+    post = post or _post(urlsplit(screen_url(url)).hostname or "")
     attempt = 0
     while True:
         try:
-            reply = post(config.screen_url, body, {KEY_HEADER: key})
+            return _parse_reply(post(url, body, {KEY_HEADER: key}))
         except fetch.FetchRefused as e:
-            if e.status in (401, 403):
-                raise ScreenStopped(f"{REFUSED_KEY} (status {e.status})") from None
-            if e.status not in fetch.RETRY_AFTER_STATUSES:
-                raise ScreenError(
-                    f"the screen answered {e.code}" + (f" {e.status}" if e.status else "")
-                ) from None
-            if attempt >= config.max_retries:
-                raise ScreenStopped(
-                    f"the screen was still busy (status {e.status}) after {attempt} retries"
-                ) from None
-            wait = e.retry_after if e.retry_after is not None else _backoff(attempt)
-            if wait > config.max_wait_seconds:
-                raise ScreenStopped(f"the screen asked to wait {wait:.0f} s") from None
+            wait = _busy_wait(e, attempt, max_retries, max_wait_seconds)
             if deadline is not None and clock() + wait > deadline:
-                raise ScreenStopped(run_minutes_reached(config)) from None
+                raise ScreenStopped(out_of_time) from None
             sleep(wait)
             attempt += 1
-            continue
-        try:
-            doc = json.loads(reply)
-        except json.JSONDecodeError:
-            raise ScreenError("the reply was not JSON") from None
-        usage = doc.get("usage") if isinstance(doc, Mapping) else None
-        tokens = usage.get("total_tokens") if isinstance(usage, Mapping) else None
-        used = tokens if isinstance(tokens, int) and not isinstance(tokens, bool) else 0
-        return parse_answers(doc, config), used, cut
+
+
+def _busy_wait(e: fetch.FetchRefused, attempt: int, max_retries: int, max_wait_seconds: int) -> float:
+    """How long to wait before asking the screen again; anything but a busy reply within the limits raises."""
+    if e.status in (401, 403):
+        raise ScreenStopped(f"{REFUSED_KEY} (status {e.status})") from None
+    if e.status not in fetch.RETRY_AFTER_STATUSES:
+        raise ScreenError(f"the screen answered {e.code}" + (f" {e.status}" if e.status else "")) from None
+    if attempt >= max_retries:
+        raise ScreenStopped(
+            f"the screen was still busy (status {e.status}) after {attempt} retries"
+        ) from None
+    wait = e.retry_after if e.retry_after is not None else _backoff(attempt)
+    if wait > max_wait_seconds:
+        raise ScreenStopped(f"the screen asked to wait {wait:.0f} s") from None
+    return wait
+
+
+def _parse_reply(reply: bytes) -> tuple[Any, int]:
+    try:
+        doc = json.loads(reply)
+    except json.JSONDecodeError:
+        raise ScreenError("the reply was not JSON") from None
+    usage = doc.get("usage") if isinstance(doc, Mapping) else None
+    tokens = usage.get("total_tokens") if isinstance(usage, Mapping) else None
+    return doc, tokens if isinstance(tokens, int) and not isinstance(tokens, bool) else 0
+
+
+def screen_one(c: Candidate, config: Config, key: str, **how: Any) -> tuple[dict[str, Any], int, bool]:
+    """The screen's answers for one dataset, the tokens it reports using, and whether the description sent was
+    cut. ``how``: ask_screen's post, sleep, clock and deadline."""
+    body, cut = request_body(c, config)
+    doc, used = ask_screen(
+        config.screen_url,
+        body,
+        key,
+        max_retries=config.max_retries,
+        max_wait_seconds=config.max_wait_seconds,
+        out_of_time=run_minutes_reached(config),
+        **how,
+    )
+    return parse_answers(doc, config.questions), used, cut
 
 
 # ---------------------------------------------------------------------------------------------------- one run
@@ -1085,7 +1108,7 @@ def write_run(
     writer.writeheader()
     ranked = sorted(rows, key=lambda r: (-_as_float(r.get("usefulness")), str(r.get("name", ""))))
     for r in ranked:
-        writer.writerow({k: _cell(v) for k, v in r.items()})
+        writer.writerow({k: cell(v) for k, v in r.items()})
     (folder / "scored.csv").write_text(buf.getvalue(), encoding="utf-8")
     (folder / "questions.json").write_text(
         json.dumps(
@@ -1105,7 +1128,15 @@ def write_run(
 _FORMULA_START: Final = ("=", "+", "-", "@", "\t", "\r")
 
 
-def _cell(value: object) -> object:
+def read_csv(path: Path) -> list[dict[str, str]]:
+    """A CSV's rows, or none when there is no file."""
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8", newline="") as f:
+        return [dict(r) for r in csv.DictReader(f)]
+
+
+def cell(value: object) -> object:
     if value is True or value is False:
         return "true" if value else "false"
     if isinstance(value, str) and value.startswith(_FORMULA_START):

@@ -699,7 +699,8 @@ def _scan_workflow() -> dict[str, Any]:
 def test_the_workflows_command_parses(monkeypatch: pytest.MonkeyPatch) -> None:
     steps = {s.get("name"): s for s in _scan_workflow()["jobs"]["scan"]["steps"]}
     line = next(x for x in steps["Scan"]["run"].splitlines() if "health-data-registry dashboard-scan" in x)
-    argv = shlex.split(line.split("health-data-registry ", 1)[1])
+    # The expression at the end is the backlog flag on a day between weekly scans.
+    argv = shlex.split(line.split("health-data-registry ", 1)[1].split(" ${{")[0])
     seen: list[tuple[object, ...]] = []
     monkeypatch.setattr(ds, "command", lambda *a: seen.append(a) or 0)
     assert cli.main(argv) == 0 and len(seen) == 1
@@ -710,7 +711,7 @@ def test_the_workflow_keeps_a_failed_runs_progress_and_ends_in_time() -> None:
     job = doc["jobs"]["scan"]
     steps = {s.get("name"): s for s in job["steps"]}
     assert ds.MAX_RUN_S / 60 < steps["Scan"]["timeout-minutes"] < job["timeout-minutes"]
-    assert steps["Upload to the source index"]["if"] == "${{ !cancelled() }}"
+    assert steps["Upload to the source index"]["if"] == "always()"
     # Scheduled, with the settings fetched before the scan and outside the folder that is uploaded.
     assert doc[True]["schedule"]
     names = list(steps)
