@@ -395,11 +395,16 @@ def test_a_part_that_cannot_be_read_is_kept_aside(tmp_path: Path) -> None:
     assert counts["links on record"] >= 0 and list((tmp_path / "merged" / "links" / "damaged").iterdir())
 
 
-def test_a_run_by_hand_with_no_inventory_starts_from_the_sites_start_pages(tmp_path: Path) -> None:
+def _folder_with(tmp_path: Path, links: dict[str, Any]) -> Path:
     settings = tmp_path / "settings"
     settings.mkdir()
     write_settings(settings)
-    (settings / "link_finder.yaml").write_text(yaml.safe_dump(_grouped()), encoding="utf-8")
+    (settings / "link_finder.yaml").write_text(yaml.safe_dump(links), encoding="utf-8")
+    return settings
+
+
+def test_a_run_by_hand_with_no_inventory_starts_from_the_sites_start_pages(tmp_path: Path) -> None:
+    _folder_with(tmp_path, _grouped())
     asked: list[str] = []
 
     def fetch(url: str, hosts: frozenset[str]) -> bytes:
@@ -413,10 +418,7 @@ def test_a_run_by_hand_with_no_inventory_starts_from_the_sites_start_pages(tmp_p
 def test_the_crawl_command_runs_by_hand_from_an_empty_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    settings, run = tmp_path / "settings", tmp_path / "run"
-    settings.mkdir()
-    write_settings(settings)
-    (settings / "link_finder.yaml").write_text(yaml.safe_dump(_grouped()), encoding="utf-8")
+    settings, run = _folder_with(tmp_path, _grouped()), tmp_path / "run"
     monkeypatch.setattr(ds, "browser_fetch_page", lambda *a, **k: lambda url, hosts: _page("/a"))
     allow_all = SimpleNamespace(allowed=lambda url: True, wait_turn=lambda url: None)
     monkeypatch.setattr(ds, "robots_for", lambda *a: allow_all)
@@ -425,7 +427,7 @@ def test_the_crawl_command_runs_by_hand_from_an_empty_folder(
     monkeypatch.setenv("HDR_HOST_STOPS", str(tmp_path / "hosts"))
     args = Namespace(
         cmd="link-crawl", settings=settings, previous=run, out=run, hosts=tmp_path / "hosts", group=1,
-        minutes=60, backlog=False,
+        minutes=60, backlog=False, pages=None, replay=False,
     )  # fmt: skip
     token = REFUSALS.set(None)
     try:
@@ -433,3 +435,38 @@ def test_the_crawl_command_runs_by_hand_from_an_empty_folder(
     finally:
         REFUSALS.reset(token)
     assert capsys.readouterr().out.strip() == "2 page(s) opened"
+
+
+def test_a_run_by_hand_replays_its_kept_pages_and_asks_only_for_the_rest(tmp_path: Path) -> None:
+    settings, scan = crawl_jobs.settings_in(_folder_with(tmp_path, _grouped()))
+    kept, asked = tmp_path / "kept", []
+
+    def site(url: str, hosts: frozenset[str]) -> bytes:
+        asked.append(url)
+        return _page("/a", "/b") if url == f"{B}/" else _page()
+
+    def crawl(out: str, *, replay: bool) -> int:
+        return crawl_jobs.crawl_part(
+            settings, scan, previous=tmp_path / out, out=tmp_path / out, stops=tmp_path / "stops", number=1,
+            minutes=60, fetch=crawl_jobs.keeping_pages(site, kept, replay=replay), robots=None,
+            pace=Pace(10, sleep=lambda s: None), today="2026-12-26",
+        )  # fmt: skip
+
+    assert crawl("first", replay=False) == 3 and len(asked) == 3
+    next(p for p in kept.iterdir() if p.read_bytes() == _page()).unlink()  # one page was never kept
+    assert crawl("again", replay=True) == 2 and len(asked) == 3
+    assert [state for state, _ in _queued(tmp_path / "again")].count("not saved") == 1
+    assert crawl("again", replay=False) == 1 and len(asked) == 4
+
+
+@pytest.mark.parametrize("on_actions", ["true", ""])
+def test_no_scheduled_job_keeps_or_replays_pages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], on_actions: str
+) -> None:
+    monkeypatch.setenv("GITHUB_ACTIONS", on_actions)
+    args = Namespace(cmd="link-crawl", pages=tmp_path if on_actions else None, replay=not on_actions)
+    assert crawl_jobs.command(ROOT, args) == 1
+    said = capsys.readouterr().err
+    assert ("by hand" if on_actions else "--replay needs --pages") in said
+    workflow = (ROOT / ".github" / "workflows" / "dashboard-scan.yml").read_text(encoding="utf-8")
+    assert "--pages" not in workflow and "--replay" not in workflow

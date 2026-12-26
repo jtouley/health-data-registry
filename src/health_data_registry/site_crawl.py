@@ -351,6 +351,7 @@ class Inventory:
             )
         )
         self.db.execute("INSERT OR IGNORE INTO part_group(name) VALUES (?)", (group,))
+        self.db.execute("UPDATE pages SET state = 'queued' WHERE state = 'not saved'")  # a replay left them
         self.db.commit()
         sites = [s for s in self.sites.values() if s.group == group and not self._refused_lately(s.name)]
         # What an earlier third or turn of this run opened (this job's part says) counts against its pages.
@@ -364,7 +365,11 @@ class Inventory:
             opened += 1
             taken[site.name] += 1
             self.db.execute("UPDATE part_group SET opened = ? WHERE name = ?", (earlier + opened, group))
-            self._open(run, fetch, site, url)
+            if not self._open(run, fetch, site, url):  # not kept, in a replay: it takes no one's turn
+                opened -= 1
+                taken[site.name] -= 1
+                self.db.execute("UPDATE part_group SET opened = ? WHERE name = ?", (earlier + opened, group))
+        self.db.commit()
         return opened
 
     def refresh(self, sitemaps: Path | None) -> None:
@@ -410,8 +415,9 @@ class Inventory:
                 return site, url
         return None
 
-    def _open(self, run: ds.PageRun, fetch: ds.FetchPage, site: Site, url: str) -> None:
-        body = None
+    def _open(self, run: ds.PageRun, fetch: ds.FetchPage, site: Site, url: str) -> bool:
+        """Open one page; False when a replay has no kept copy of it."""
+        body, run.last_code = None, None
         if run.may_open(url):
             body = run.load(url, url, lambda ask, _: fetch(ask, site.hosts))
         if body is not None:
@@ -426,27 +432,34 @@ class Inventory:
             body is None and run.last_code == "host_stopped"
         ):  # another job's refusal: the page keeps its place
             run.stopped.add(urlsplit(url).hostname or "")
-            return
+            return True
+        if body is None and run.last_code == "not_saved":
+            self.db.execute("UPDATE pages SET state = 'not saved' WHERE url = ?", (url,))
+            return False
         if body is None:
-            closed = run.last_code == "robots_disallowed"
-            self.db.execute(
-                "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
-                (
-                    "closed by robots.txt" if closed else "failed",
-                    self.today,
-                    "closed by robots.txt" if closed else run.failures[-1].reason,
-                    url,
-                ),
-            )
-            if urlsplit(url).hostname in run.stopped:  # a refusal: the site waits
-                self.db.execute(
-                    "INSERT INTO sites(site, refused_on) VALUES (?, ?) ON CONFLICT(site) DO UPDATE SET "
-                    "refused_on = excluded.refused_on",
-                    (site.name, self.today),
-                )
-            self.db.commit()
-            return
+            self._not_opened(run, site, url)
+            return True
         run.done(url)
+        return True
+
+    def _not_opened(self, run: ds.PageRun, site: Site, url: str) -> None:
+        closed = run.last_code == "robots_disallowed"
+        self.db.execute(
+            "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
+            (
+                "closed by robots.txt" if closed else "failed",
+                self.today,
+                "closed by robots.txt" if closed else run.failures[-1].reason,
+                url,
+            ),
+        )
+        if urlsplit(url).hostname in run.stopped:  # a refusal: the site waits
+            self.db.execute(
+                "INSERT INTO sites(site, refused_on) VALUES (?, ?) ON CONFLICT(site) DO UPDATE SET "
+                "refused_on = excluded.refused_on",
+                (site.name, self.today),
+            )
+        self.db.commit()
 
     # ------------------------------------------------------------------------------------------------- coverage
 

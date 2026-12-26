@@ -9,6 +9,7 @@ that failed costs only its own progress. Nothing printed names an address or a g
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -69,6 +70,30 @@ def _catalogued_are_shared(settings: lf.Settings, catalogued: frozenset[str]) ->
         hosts = frozenset().union(*(lf.variants(h) for h in (site.host, *site.aliases)))
         if site.group != settings.shared_group and hosts & catalogued:
             raise ds.ScanError("a site on a catalogued source's host must be in the shared crawl group")
+
+
+class NotSaved(Exception):
+    """A replay asked for a page no earlier run kept."""
+
+    code = "not_saved"
+
+
+def keeping_pages(fetch: ds.FetchPage, folder: Path, *, replay: bool) -> ds.FetchPage:
+    """For a run by hand: each page read is kept under ``folder``, and a kept one is read from there, not asked for
+    again. ``replay`` asks for nothing: a page not kept is left for a later run."""
+
+    def one(url: str, hosts: frozenset[str]) -> bytes:
+        kept = folder / hashlib.sha256(url.encode()).hexdigest()
+        if kept.is_file():
+            return kept.read_bytes()
+        if replay:
+            raise NotSaved
+        body = fetch(url, hosts)
+        folder.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(body)
+        return body
+
+    return one
 
 
 def record_refusal(stops: Path, host: str, status: int | None) -> None:
@@ -182,6 +207,8 @@ def add_crawl_arguments(p: Any) -> None:
     p.add_argument("--group", type=int, required=True, help="0: the shared group; then the others in order")
     p.add_argument("--minutes", type=int, default=MAX_MINUTES, help="how long to ask for pages")
     p.add_argument("--backlog", action="store_true", help="only pages never opened")
+    p.add_argument("--pages", type=Path, help="run by hand only: keep each page's text here and reuse it")
+    p.add_argument("--replay", action="store_true", help="with --pages: ask for nothing, read the kept pages")
 
 
 def add_merge_arguments(p: Any) -> None:
@@ -192,8 +219,13 @@ def add_merge_arguments(p: Any) -> None:
 
 
 def _crawl(root: Path, a: Any) -> str:
+    # Page text is publishers' own, kept on the person's machine only: no scheduled job keeps or replays it.
+    if (a.pages or a.replay) and os.environ.get("GITHUB_ACTIONS"):
+        raise ds.ScanError("--pages and --replay are for a run by hand, not for a scheduled job")
+    if a.replay and not a.pages:
+        raise ds.ScanError("--replay needs --pages, the folder of kept pages")
     settings, scan = settings_in(a.settings)
-    pace = Pace(scan.pace_s)
+    pace = Pace(scan.pace_s, sleep=lambda s: None) if a.replay else Pace(scan.pace_s)
     # The hosts of the settings' sites and of those that joined.
     with tempfile.TemporaryDirectory() as scratch:  # writes nothing under --out, which may start empty
         probe = Inventory(
@@ -203,12 +235,17 @@ def _crawl(root: Path, a: Any) -> str:
         probe.close()
     # robots.txt is obeyed on every host here: a reviewed source's override is for reading its known data, not for
     # going through a site.
-    robots = ds.robots_for(allowed, frozenset(), ds.browser_fetch_page(allowed, rendered=False), pace)
+    robots = None
+    if not a.replay:
+        robots = ds.robots_for(allowed, frozenset(), ds.browser_fetch_page(allowed, rendered=False), pace)
+    fetch = ds.browser_fetch_page(allowed, allow=None if robots is None else robots.allowed)
+    if a.pages:
+        fetch = keeping_pages(fetch, a.pages, replay=a.replay)
     os.environ[STOPS_ENV] = str(a.hosts)
     REFUSALS.set(partial(record_refusal, a.hosts))  # a refused robots.txt is recorded too
     opened = crawl_part(
         settings, scan, previous=a.previous, out=a.out, stops=a.hosts, number=a.group, minutes=a.minutes,
-        fetch=ds.browser_fetch_page(allowed, allow=robots.allowed), robots=robots, pace=pace,
+        fetch=fetch, robots=robots, pace=pace,
         today=datetime.now(UTC).date().isoformat(), backlog=a.backlog, catalogued=load_registry(root).hosts,
     )  # fmt: skip
     return f"{opened} page(s) opened"

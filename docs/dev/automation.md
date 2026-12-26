@@ -542,6 +542,10 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
      taking a place in `publisher-reads`. On those other days the scan opens only health pages never opened and no
      Tableau tab, and the crawl jobs only pages never opened. An address that can't be read is counted as
      "unreadable" in the coverage and costs nothing else.
+   - **A trial by hand:** `link-crawl --settings DIR --previous OUT --out OUT --hosts STOPS --group 0` crawls with
+     no token and no upload, from the sites' start pages. `--pages KEPT` keeps each page's text there and reads a
+     kept page instead of asking again; `--replay` asks for nothing and leaves a page not kept for a later run, so a
+     change to link reading is tried on a fresh `OUT` first. A scheduled job refuses both.
 2. **Score** (the `score` job, in the `discovery` environment). Rules first: already in the catalog, a social
    host, the page itself or an image, or navigation (on more than a set share of the pages read). The rest go to
    the automated screen ADR 0025 names, several links a request, with their text, heading, page title and address
