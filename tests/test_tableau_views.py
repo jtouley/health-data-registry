@@ -1,5 +1,5 @@
 """A Tableau view's own settings: the period its title states, the value a filter left at its default has selected,
-and views read once (all on made-up answers)."""
+and views of a filter's past values (all on made-up answers)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 
 from health_data_registry import history
 from health_data_registry.adapters import tableau as tb
-from health_data_registry.registry import CatalogEntry, History, TableauView
+from health_data_registry.registry import CatalogEntry, History, Tableau, TableauView
 from health_data_registry.store import RawFetch
 from tests.tableau_helpers import boot, col, entry, pane, raw
 
@@ -33,9 +33,12 @@ def with_view(**kw: Any) -> CatalogEntry:
     base = entry({"Map": sheets["Map"].layout_hash}, views=("Main",))
     spec = base.source.tableau
     assert spec is not None
-    views = [TableauView.model_validate({**spec.views[0].model_dump(), **kw})]
-    if more := kw.get("_more"):
-        views = more
+    return with_views(base, [TableauView.model_validate({**spec.views[0].model_dump(), **kw})])
+
+
+def with_views(base: CatalogEntry, views: list[TableauView]) -> CatalogEntry:
+    spec = base.source.tableau
+    assert spec is not None
     source = base.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
     return base.model_copy(update={"source": source})
 
@@ -77,7 +80,10 @@ def test_a_reported_filter_that_says_no_one_value_reads_nothing(
 @pytest.mark.parametrize(
     "settings",
     [
-        {"once": True},
+        {"each_past": "Season", "reports": ["Season"]},
+        {"each_past": "Season", "filters": {"Season": ["a"]}},
+        {"each_past": "period"},
+        {"each_past": " "},
         {"reports": ["Season", "Season"]},
         {"reports": ["Season"], "filters": {"Season": ["a"]}},
         {"reports": ["period"]},
@@ -95,92 +101,141 @@ def view(name: str, **kw: Any) -> TableauView:
 
 
 CURRENT = view("Main", reports=["Season"])
-EARLIER = view("Main", filters={"Season": ["2024", "2025"]}, once=True)
+PAST = view("Main", each_past="Season")
 
 
-def test_a_live_read_opens_no_view_read_once() -> None:
-    sheets = tb.read_worksheets(answer())
-    layout = {"Map": sheets["Map"].layout_hash}
-    current = view("Main").model_copy(update={"worksheets": layout})
-    earlier = EARLIER.model_copy(update={"worksheets": layout})
-    base = entry(layout)
-    spec = base.source.tableau
+def test_past_values_need_an_earlier_view_that_reports_the_filter() -> None:
+    with pytest.raises(ValueError, match="earlier view"):
+        Tableau.model_validate({"views": [PAST.model_dump(), CURRENT.model_dump()]})
+
+
+SEASONS = ["2024", "2025", "2026"]
+
+
+def seasons_answer(url: str, current: str = "2026", sheets: bool = True) -> bytes:
+    asked = url.split("Season=")[1].split("&")[0] if "Season=" in url else current
+    listed = tuple(("Season", v, ("Map",), v == asked) for v in sorted({*SEASONS, current}))
+    return boot({"Map": SHEET} if sheets else {"Other": SHEET}, DATA, filters=listed)
+
+
+def past_entry() -> CatalogEntry:
+    layout = {"Map": tb.read_worksheets(answer())["Map"].layout_hash}
+    return with_views(entry(layout), [v.model_copy(update={"worksheets": layout}) for v in (CURRENT, PAST)])
+
+
+def asked_by(e: CatalogEntry, current: str = "2026", **kw: Any) -> list[str]:
+    asked: list[str] = []
+
+    def get(url: str) -> RawFetch:
+        asked.append(url.split("?")[1].split("Season=")[-1] if "Season=" in url else "")
+        return raw(url, seasons_answer(url, current))
+
+    list(tb.pages(e, get, **kw))
+    return asked
+
+
+def held(e: CatalogEntry, *seasons: str) -> CatalogEntry:
+    spec = e.source.tableau
     assert spec is not None
-    source = base.source.model_copy(update={"tableau": spec.model_copy(update={"views": [current, earlier]})})
-    e = base.model_copy(update={"source": source})
+    urls = [tb.view_url(e, "Main", {"Season": s}) for s in seasons]
+    return e.model_copy(update={"source": e.source.model_copy(update={"tableau": spec.holding(urls)})})
+
+
+def test_every_season_the_dashboard_lists_but_its_current_one_is_read() -> None:
+    assert asked_by(past_entry()) == ["", "2024", "2025"]
+
+
+def test_a_season_a_stored_read_fetched_is_not_read_again() -> None:
+    assert asked_by(held(past_entry(), "2024", "2025")) == [""]
+
+
+def test_a_season_that_just_ended_is_read_once_more() -> None:
+    e = held(past_entry(), "2024")
+    assert asked_by(e) == ["", "2025"]
+    assert asked_by(held(e, "2024", "2025"), current="2027") == ["", "2026"]
+
+
+def test_a_live_read_and_the_drift_check_open_no_past_season() -> None:
+    assert asked_by(past_entry(), live=True) == [""]
     asked: list[str] = []
 
     def get(url: str) -> RawFetch:
         asked.append(url)
-        return raw(url, answer())
+        return raw(url, seasons_answer(url))
 
-    list(tb.pages(e, get, live=True))
-    tb.publisher_fields(e, get)
-    assert len(asked) == 2 and not any("Season" in u for u in asked)
+    tb.publisher_fields(past_entry(), get)
+    assert len(asked) == 1
 
 
-def row(season: str, view: str = "Main", cases: str = "1") -> dict[str, str]:
+def test_a_past_season_the_dashboard_draws_no_chart_for_has_no_rows() -> None:
+    def get(url: str) -> RawFetch:
+        return raw(url, seasons_answer(url, sheets="Season=2024" not in url))
+
+    got = [r["Season"] for page in tb.pages(past_entry(), get) for r in page.records]
+    assert set(got) == {"2025", "2026"}
+
+
+def row(season: str | None, view: str = "Main", cases: str = "1") -> dict[str, str | None]:
     return {"view": view, "Season": season, "cases": cases}
 
 
-def test_a_view_read_once_is_read_until_every_value_s_address_was_fetched() -> None:
-    views = [CURRENT, EARLIER]
-    assert history.views_to_read(views, [], address) == views
-    assert history.views_to_read(views, ["Main?Season=2024"], address) == views  # one value still missing
-    assert history.views_to_read(views, ["Main?Season=2024", "Main?Season=2025"], address) == [CURRENT]
-
-
-def test_a_season_read_once_is_not_counted_as_dropped_by_the_dashboard() -> None:
+def test_a_past_season_is_not_counted_as_dropped_by_the_dashboard() -> None:
     week = {**row("2026"), "week": "2"}
     reads = [
         history.Read("2026-01-01", [row("2024"), row("2026"), week]),
         history.Read("2026-01-08", [row("2026", cases="2")]),
     ]
     rule = History(read_every_days=7, key=["view", "Season", "week"], keep="latest_of_each")
-    served = history.serve(rule, reads, [CURRENT, EARLIER])
+    served = history.serve(rule, reads, [CURRENT, PAST])
     assert len(served.rows) == 3
     assert served.dropped == 1  # the 2026 week the page no longer lists; 2024 is only behind the filter
     assert history.serve(rule, reads).dropped == 2
 
 
-def test_a_read_stored_before_a_field_was_written_holds_it_empty() -> None:
+def test_a_read_stored_before_a_field_was_written_holds_it_empty_or_as_declared() -> None:
     rule = History(
-        read_every_days=7, key=["view", "Visit Type"], keep="latest_of_each", added_fields=["Visit Type"]
+        read_every_days=7,
+        key=["view", "Visit Type"],
+        keep="latest_of_each",
+        added_fields=["Visit Type", "Axis"],
+        earlier_values={"Visit Type": "visits"},
     )
     served = history.serve(rule, [history.Read("2026-01-01", [{"view": "Main"}])])
-    assert served.rows[0]["Visit Type"] is None
+    assert (served.rows[0]["Visit Type"], served.rows[0]["Axis"]) == ("visits", None)
 
 
 DATED = History(
-    read_every_days=7, key=["view", "week"], keep="latest_of_each", added_fields=["Season", "Axis"]
+    read_every_days=7,
+    key=["view", "Season", "week"],
+    keep="latest_of_each",
+    added_fields=["Season", "Axis"],
 )
 
 
 @pytest.mark.parametrize(("figure", "revised"), [("1", 0), ("2", 1)])
-def test_a_field_the_registry_began_to_write_is_not_a_revision(figure: str, revised: int) -> None:
+def test_a_row_stored_before_its_season_was_is_one_row_and_only_a_new_figure_revises_it(
+    figure: str, revised: int
+) -> None:
     before = history.Read("2026-01-01", [{"view": "Main", "week": "1", "cases": "1"}])
     after = history.Read(
         "2026-01-08", [{"view": "Main", "week": "1", "cases": figure, "Season": "2026", "Axis": "Percent"}]
     )
-    assert history.serve(DATED, [before, after]).revised == revised
+    served = history.serve(DATED, [before, after])
+    assert [(r["Season"], r["cases"]) for r in served.rows] == [("2026", figure)]
+    assert served.revised == revised
 
 
-def address(name: str, chosen: Any) -> str:
-    return f"{name}?" + "&".join(f"{k}={v}" for k, v in chosen.items())
-
-
-def test_a_season_listed_after_the_page_moved_on_is_read_once_more() -> None:
-    listed = view("Main", filters={"Season": ["2025", "2026"]}, once=True)
-    weekly = ["Main?"]  # the current season's own reads never used the filter
-    assert history.views_to_read([CURRENT, listed], [*weekly, "Main?Season=2025"], address) == [
-        CURRENT,
-        listed,
+@pytest.mark.parametrize("axis", ["Percent", "Share"])
+def test_an_added_field_that_changes_never_revises_a_row(axis: str) -> None:
+    reads = [
+        history.Read(day, [{"view": "Main", "week": "1", "cases": "1", "Season": "2026", "Axis": a}])
+        for day, a in (("2026-01-01", "Percent"), ("2026-01-08", axis))
     ]
-    both = ["Main?Season=2025", "Main?Season=2026"]
-    assert history.views_to_read([CURRENT, listed], both, address) == [CURRENT]
+    assert history.serve(DATED, reads).revised == 0
 
 
-def test_a_season_that_ended_and_is_listed_nowhere_is_named() -> None:
-    stored = [row("2024"), row("2026")]
-    assert history.unlisted([CURRENT, EARLIER], stored, [row("2027")]) == ["2026"]
-    assert history.unlisted([CURRENT, EARLIER], stored, [row("2026")]) == []
+def test_a_week_in_two_seasons_keeps_a_row_for_each() -> None:
+    before = history.Read("2026-01-01", [{"view": "Main", "week": "1", "cases": "1"}])
+    rows = [{"view": "Main", "week": "1", "cases": "1", "Season": s} for s in ("2025", "2026")]
+    served = history.serve(DATED, [before, history.Read("2026-01-08", rows)])
+    assert [r["Season"] for r in served.rows] == ["2025", "2026"]

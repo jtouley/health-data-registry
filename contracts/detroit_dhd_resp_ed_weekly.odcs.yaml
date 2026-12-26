@@ -24,8 +24,8 @@ schema:
     physicalName: detroit_dhd_resp_ed_weekly
     physicalType: table
     logicalType: object
-    description: "One row per diagnosis, week and visit type."
-    dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date x visit type (emergency department visits, hospitalizations)"
+    description: "One row per diagnosis, week, visit type and season."
+    dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date x visit type (emergency department visits, hospitalizations) x season"
     context:
       instructions: "Read one illness in one week for one visit type, or follow one illness over the weeks held. Visits and hospitalizations have different bases."
       constraints:
@@ -100,20 +100,11 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Which visits the share is of, from the chart's axis title: 'Emergency department visits' or 'Hospitalizations'. A read stored before the title was kept was of emergency department visits."
+        description: "Which visits the share is of, from the dashboard's Visit Type filter the row was read with: 'Emergency department visits' or 'Hospitalizations'. A read stored before the filter was set opened on its default, emergency department visits."
         enum: [{value: Emergency department visits}, {value: Hospitalizations}]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: visit_type}
-      - name: visit_type_filter
-        physicalType: VARCHAR
-        logicalType: string
-        required: false
-        description: "The value of the dashboard's Visit Type filter the row was read with, where the read set it."
-        customProperties:
-          - {property: role, value: attribute}
-          - {property: sourceField, value: "Visit Type"}
-          - {property: mayBeEmpty, value: true, description: "Empty on reads stored before the season or visit type was recorded."}
       - name: axis_title
         physicalType: VARCHAR
         logicalType: string
@@ -196,14 +187,14 @@ schema:
         severity: warn
         type: sql
         description: "Every week the dashboard shows has a row for each of the 3 diagnoses. How many weeks it shows changes (7 on 2026-11-24), so no number of rows is asserted."
-        query: "SELECT COUNT(*) FROM (SELECT week_ending, visit_type FROM {object} GROUP BY week_ending, visit_type HAVING COUNT(DISTINCT diagnosis) <> 3)"
+        query: "SELECT COUNT(*) FROM (SELECT week_ending, visit_type FROM {object} GROUP BY week_ending, visit_type, season HAVING COUNT(DISTINCT diagnosis) <> 3)"
         mustBe: 0
       - id: one_row_per_diagnosis_week
         dimension: uniqueness
         severity: error
         type: sql
-        description: "Grain: one row per diagnosis, week and visit type."
-        query: "SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type FROM {object} GROUP BY diagnosis, week_ending, visit_type HAVING COUNT(*) > 1)"
+        description: "Grain: one row per diagnosis, week, visit type and season."
+        query: "SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type, season FROM {object} GROUP BY diagnosis, week_ending, visit_type, season HAVING COUNT(*) > 1)"
         mustBe: 0
       - id: some_shares_present
         dimension: completeness

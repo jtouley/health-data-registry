@@ -20,7 +20,6 @@ Never on a clinician's question: the fill is the maintainer's command (``fill-pr
 
 from __future__ import annotations
 
-import functools
 import re
 import time
 from collections.abc import Callable, Iterable
@@ -32,7 +31,6 @@ from urllib.parse import urlsplit
 
 from health_data_registry import history
 from health_data_registry.access import HostLock, PaceState, PaceStore
-from health_data_registry.adapters import tableau
 from health_data_registry.registry import Dataset
 from health_data_registry.store import RawFetch
 
@@ -194,8 +192,7 @@ def _fill_part(
     from health_data_registry.staging import ContractLayoutRefused
 
     try:
-        records, fetches, person_level = _read_part(_unsettled(lake, ds), get, fields, part)
-        _warn_unlisted(lake, ds, records, summary)
+        records, fetches, person_level = _read_part(_holding(lake, ds), get, fields, part)
         why = _judged(ds, records, fetches, person_level, summary)
     except BatchFull:  # the stored copy stays; a later part may still be read from files already saved
         summary.pending.append(part.name)
@@ -222,27 +219,13 @@ def _stored(lake: Path, ds: Dataset) -> tuple[list[history.Read], set[str]]:
     return reads, {str(page["url"]) for m in manifests for page in m.get("pages") or []}
 
 
-def _unsettled(lake: Path, ds: Dataset) -> Dataset:
-    """``ds`` without the dashboard views read once that the stored reads already fetched (history.views_to_read)."""
+def _holding(lake: Path, ds: Dataset) -> Dataset:
+    """``ds`` told which dashboard pages the stored reads already fetched, so a past value isn't read twice."""
     spec = ds.entry.source.tableau
-    if ds.entry.history is None or spec is None or not any(v.once for v in spec.views):
+    if ds.entry.history is None or spec is None or not any(v.each_past for v in spec.views):
         return ds
     _reads, fetched = _stored(lake, ds)
-    views = history.views_to_read(spec.views, fetched, functools.partial(tableau.view_url, ds.entry))
-    return history.reading(ds, views)
-
-
-def _warn_unlisted(lake: Path, ds: Dataset, records: list[dict[str, Any]], summary: FillSummary) -> None:
-    """Say when a season the dashboard moved on from is in no view read once, so someone lists it."""
-    spec = ds.entry.source.tableau
-    if ds.entry.history is None or spec is None:
-        return
-    reads, _fetched = _stored(lake, ds)
-    if ended := history.unlisted(spec.views, [r for read in reads for r in read.records], records):
-        summary.warnings.append(
-            f"the dashboard no longer opens on {', '.join(ended)}, which no view read once lists; add it to the "
-            "catalog's earlier values so its final figures are read"
-        )
+    return history.holding(ds, fetched)
 
 
 def _judged(

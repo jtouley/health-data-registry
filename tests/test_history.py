@@ -43,6 +43,8 @@ DATED = {
     "detroit_dhd_epi_demographics": 28,
     "detroit_dhd_hiv_annual": 7,
     ED: 7,
+    "detroit_dhd_resp_ed_demographics": 7,
+    "detroit_dhd_resp_immunization": 7,
 }
 
 

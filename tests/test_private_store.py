@@ -885,7 +885,9 @@ DASHBOARDS = (
     "detroit_dhd_covid_deaths_daily",
     "detroit_dhd_covid_demographics",
     "detroit_dhd_epi_annual",
+    "detroit_dhd_resp_ed_demographics",
     "detroit_dhd_resp_ed_weekly",
+    "detroit_dhd_resp_immunization",
     "mdhhs_measles_county",
 )
 

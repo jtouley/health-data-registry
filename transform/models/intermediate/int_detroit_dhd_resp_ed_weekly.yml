@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_detroit_dhd_resp_ed_weekly
-  description: One row per diagnosis, week and visit type.
+  description: One row per diagnosis, week, visit type and season.
   config:
     materialized: view
     contract:
@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_every_diagnosis_every_week
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT week_ending, visit_type FROM {object} GROUP BY week_ending, visit_type
-          HAVING COUNT(DISTINCT diagnosis) <> 3)
+        measure_sql: SELECT COUNT(*) FROM (SELECT week_ending, visit_type FROM {object} GROUP BY week_ending, visit_type,
+          season HAVING COUNT(DISTINCT diagnosis) <> 3)
         condition: measured = 0
       config:
         severity: warn
@@ -44,8 +44,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type FROM {object} GROUP BY diagnosis,
-          week_ending, visit_type HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type, season FROM {object} GROUP
+          BY diagnosis, week_ending, visit_type, season HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -53,7 +53,7 @@ models:
           dimension: uniqueness
           rule: one_row_per_diagnosis_week
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-          checks: 'Grain: one row per diagnosis, week and visit type.'
+          checks: 'Grain: one row per diagnosis, week, visit type and season.'
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_some_shares_present
       arguments:
@@ -169,22 +169,13 @@ models:
       missing_codes: []
   - name: visit_type
     data_type: varchar
-    description: 'Which visits the share is of, from the chart''s axis title: ''Emergency department visits'' or
-      ''Hospitalizations''. A read stored before the title was kept was of emergency department visits.'
+    description: 'Which visits the share is of, from the dashboard''s Visit Type filter the row was read with: ''Emergency
+      department visits'' or ''Hospitalizations''. A read stored before the filter was set opened on its default,
+      emergency department visits.'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: visit_type
-      unit: null
-      codes: []
-      missing_codes: []
-  - name: visit_type_filter
-    data_type: varchar
-    description: The value of the dashboard's Visit Type filter the row was read with, where the read set it.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: Visit Type
       unit: null
       codes: []
       missing_codes: []

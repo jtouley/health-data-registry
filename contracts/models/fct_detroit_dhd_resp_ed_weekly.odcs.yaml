@@ -127,14 +127,6 @@ schema:
     customProperties:
     - property: role
       value: dimension
-  - name: visit_type_filter
-    physicalType: VARCHAR
-    logicalType: string
-    required: false
-    description: The value of the dashboard's Visit Type filter the row was read with, where the read set it.
-    customProperties:
-    - property: role
-      value: attribute
   - name: axis_title
     physicalType: VARCHAR
     logicalType: string

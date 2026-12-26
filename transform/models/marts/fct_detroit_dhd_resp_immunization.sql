@@ -13,6 +13,8 @@ select
   "doses" as "doses",
   "doses_flag" as "doses_flag",
   "season" as "season",
+  "read_date" as "read_date",
+  "revised_after" as "revised_after",
   "is_total_row" as "is_total_row",
   case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
   case when "doses" is not null then 'published' when nullif(trim(cast("doses_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "doses_flag" || ''' in its place, a code the contract quotes no meaning for' end as "doses_status",

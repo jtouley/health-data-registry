@@ -11,7 +11,6 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   CASE WHEN trim("Diagnosis1") <> '' THEN "Diagnosis1" END AS "diagnosis",
   CASE WHEN trim("visit_type") <> '' THEN "visit_type" END AS "visit_type",
-  "Visit Type" AS "visit_type_filter",
   "Y Axis Title" AS "axis_title",
   "Season1" AS "season",
   TRY_CAST(TRY_CAST(NULLIF(trim("WeekEnding Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
@@ -22,4 +21,4 @@ select
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
   "_snapshot_id",
   "_raw_sha256"
-from (SELECT *, CASE WHEN regexp_matches(coalesce("Y Axis Title", ''), '^(?:Percent of All Hospitalizations)$') THEN 'Hospitalizations' WHEN regexp_matches(coalesce("Y Axis Title", ''), '^(?:Percent of All ED Visits)$') THEN 'Emergency department visits' WHEN regexp_matches(coalesce("Y Axis Title", ''), '^(?:)$') AND regexp_matches(coalesce("Visit Type", ''), '^(?:)$') THEN 'Emergency department visits' ELSE NULL END AS "visit_type", CAST(round(TRY_CAST("SUM(Percent)" AS DOUBLE) * 100, 10) AS VARCHAR) AS "percent_shown" FROM {{ source('raw', 'detroit_dhd_resp_ed_weekly') }})
+from (SELECT *, CASE WHEN regexp_matches(coalesce("Visit Type", ''), '^(?:visits)$') THEN 'Emergency department visits' WHEN regexp_matches(coalesce("Visit Type", ''), '^(?:inpt)$') THEN 'Hospitalizations' ELSE NULL END AS "visit_type", CAST(round(TRY_CAST("SUM(Percent)" AS DOUBLE) * 100, 10) AS VARCHAR) AS "percent_shown" FROM {{ source('raw', 'detroit_dhd_resp_ed_weekly') }})

@@ -143,6 +143,31 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) of the stored read the row comes from. A later read that found the dashboard unchanged
+      is noted as a check and stored once. Not a date of illness, vaccination or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: revised_after
+      unit: null
+      codes: []
+      missing_codes: []
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the contract declares that this table has no total rows.'

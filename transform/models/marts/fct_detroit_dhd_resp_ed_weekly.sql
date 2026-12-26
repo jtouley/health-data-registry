@@ -12,7 +12,6 @@ select
   "read_date" as "read_date",
   "revised_after" as "revised_after",
   "visit_type" as "visit_type",
-  "visit_type_filter" as "visit_type_filter",
   "axis_title" as "axis_title",
   "season" as "season",
   "percent" as "percent",

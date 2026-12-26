@@ -3122,11 +3122,11 @@ datasets:
   # detroit_dhd_resp_ed_demographics
   detroit_dhd_resp_ed_demographics:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     # what the live read of detroit_dhd_resp_ed_demographics runs
-    contract_sha256: cb5bc591130e06c289f2aa557d42524375fe9bd340ced941e73989d61f1a92c9
+    contract_sha256: e8fed3f9716b8122e3d6a918d9d12aeb425b1484ebf6beca2ada9cfd0ae96547
     mart_contract: contracts/models/fct_detroit_dhd_resp_ed_demographics.odcs.yaml
-    mart_contract_sha256: 4019999588b27e0eecfd462bf54eb01f12b34716f667386739821c0ddb8c0fc4
+    mart_contract_sha256: ecf4fb153774b3b74242164e93a0d0f4cfa7df878bb545dc526b113d9ae0f85e
     staging_steps_sha256: 64ab3cdaa28688611a7816be677638597031d222739d7b00185496ba8ef7c519
     raw_fields:
     - Demographic1
@@ -3135,6 +3135,8 @@ datasets:
     - SUM(Count) flag
     - Season1
     - Visit Type
+    - hdr_read_date
+    - hdr_revised_after
     - view
     - worksheet
     models:
@@ -3155,11 +3157,12 @@ datasets:
           CASE WHEN trim("Demographic1") <> '' THEN "Demographic1" END AS "demographic",
           CASE WHEN trim("Diagnosis1") <> '' THEN "Diagnosis1" END AS "diagnosis",
           CASE WHEN trim("visit_type_shown") <> '' THEN "visit_type_shown" END AS "visit_type",
-          CASE WHEN trim("Visit Type") <> '' THEN "Visit Type" END AS "visit_type_filter",
           CASE WHEN trim("Season1") <> '' THEN "Season1" END AS "season",
           nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Count)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Count)") END AS DOUBLE), 'inf'), '-inf') AS "share",
           nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_shown"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_shown") END AS DOUBLE), 'inf'), '-inf') AS "percent",
           "SUM(Count) flag" AS "share_flag",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
         from (SELECT *, CASE WHEN regexp_matches(coalesce("Visit Type", ''), '^(?:visits)$') THEN 'Emergency department visits' WHEN regexp_matches(coalesce("Visit Type", ''), '^(?:inpt)$') THEN 'Hospitalizations' ELSE NULL END AS "visit_type_shown", CAST(round(TRY_CAST("SUM(Count)" AS DOUBLE) * 100, 10) AS VARCHAR) AS "percent_shown" FROM "_live_raw_detroit_dhd_resp_ed_demographics")
@@ -3189,9 +3192,10 @@ datasets:
           "share" as "share",
           "share_flag" as "share_flag",
           "visit_type" as "visit_type",
-          "visit_type_filter" as "visit_type_filter",
           "season" as "season",
           "percent" as "percent",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
           "is_total_row" as "is_total_row",
           case when "share" is not null then 'published' when nullif(trim(cast("share_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "share_flag" || ''' in its place, a code the contract quotes no meaning for' end as "share_status",
           case when "percent" is not null then 'published' else 'not published: the publisher''s share for this row is empty' end as "percent_status",
@@ -3223,14 +3227,14 @@ datasets:
         severity: error
         test: not_null
         column: visit_type
-      - id: fct_detroit_dhd_resp_ed_demographics_visit_type_filter_not_null
-        severity: error
-        test: not_null
-        column: visit_type_filter
       - id: fct_detroit_dhd_resp_ed_demographics_season_not_null
         severity: error
         test: not_null
         column: season
+      - id: fct_detroit_dhd_resp_ed_demographics_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_detroit_dhd_resp_ed_demographics_is_total_row_not_null
         severity: error
         test: not_null
@@ -3264,10 +3268,10 @@ datasets:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_version: 0.6.0
     # what the live read of detroit_dhd_resp_ed_weekly runs
-    contract_sha256: 14d2ac17c06cffa180930bd7b2cd7fafd32604e5357774b54f8ce44c23dbf1da
+    contract_sha256: cb88dcc9b21205a8f9059f326a8805c64a319ea8e92daaf20ce3d7eba12581b3
     mart_contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
-    mart_contract_sha256: 182e1242ee5009969329e3650aa149461a8514c4301d2d22ccf1138d992e9226
-    staging_steps_sha256: b73b6540f900fea2ae643c4e875361fb06f7d27d9306c00241dccc9f4d528f10
+    mart_contract_sha256: 7f39f322530c340bc741205403d9306b69e92f1b66a419be63f6796d36dce4cc
+    staging_steps_sha256: dd57fe9ef9a00904db8b02a6adf8e252e99d9a881b78c2720711b5aad24be570
     raw_fields:
     - Diagnosis1
     - SUM(Percent)
@@ -3297,7 +3301,6 @@ datasets:
           CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
           CASE WHEN trim("Diagnosis1") <> '' THEN "Diagnosis1" END AS "diagnosis",
           CASE WHEN trim("visit_type") <> '' THEN "visit_type" END AS "visit_type",
-          "Visit Type" AS "visit_type_filter",
           "Y Axis Title" AS "axis_title",
           "Season1" AS "season",
           TRY_CAST(TRY_CAST(NULLIF(trim("WeekEnding Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
@@ -3308,7 +3311,7 @@ datasets:
           TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
-        from (SELECT *, CASE WHEN regexp_matches(coalesce("Y Axis Title", ''), '^(?:Percent of All Hospitalizations)$') THEN 'Hospitalizations' WHEN regexp_matches(coalesce("Y Axis Title", ''), '^(?:Percent of All ED Visits)$') THEN 'Emergency department visits' WHEN regexp_matches(coalesce("Y Axis Title", ''), '^(?:)$') AND regexp_matches(coalesce("Visit Type", ''), '^(?:)$') THEN 'Emergency department visits' ELSE NULL END AS "visit_type", CAST(round(TRY_CAST("SUM(Percent)" AS DOUBLE) * 100, 10) AS VARCHAR) AS "percent_shown" FROM "_live_raw_detroit_dhd_resp_ed_weekly")
+        from (SELECT *, CASE WHEN regexp_matches(coalesce("Visit Type", ''), '^(?:visits)$') THEN 'Emergency department visits' WHEN regexp_matches(coalesce("Visit Type", ''), '^(?:inpt)$') THEN 'Hospitalizations' ELSE NULL END AS "visit_type", CAST(round(TRY_CAST("SUM(Percent)" AS DOUBLE) * 100, 10) AS VARCHAR) AS "percent_shown" FROM "_live_raw_detroit_dhd_resp_ed_weekly")
     - name: int_detroit_dhd_resp_ed_weekly
       dbt_model: transform/models/intermediate/int_detroit_dhd_resp_ed_weekly.sql
       materialized: view
@@ -3337,7 +3340,6 @@ datasets:
           "read_date" as "read_date",
           "revised_after" as "revised_after",
           "visit_type" as "visit_type",
-          "visit_type_filter" as "visit_type_filter",
           "axis_title" as "axis_title",
           "season" as "season",
           "percent" as "percent",
@@ -3407,11 +3409,11 @@ datasets:
   # detroit_dhd_resp_immunization
   detroit_dhd_resp_immunization:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     # what the live read of detroit_dhd_resp_immunization runs
-    contract_sha256: a5effe5602dd746750360791af6c2f83fa024a5fdeb5fcd43701e146f2a3b574
+    contract_sha256: aa55e369c22ba00e3edbf7e6e7987ca8ec3bc3bd8e95d55c90235aec00420f24
     mart_contract: contracts/models/fct_detroit_dhd_resp_immunization.odcs.yaml
-    mart_contract_sha256: 68c55208af8f30afa9f7aef5b3b150d88b2f822f9704716d70c41491bb4e0a4d
+    mart_contract_sha256: 2ced27e1f1568646542149ed8b1c8566cbc2e169630587d9348fbb2a74fc1436
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - Demographic
@@ -3422,6 +3424,8 @@ datasets:
     - Season
     - Vaccine Type
     - Week End Date
+    - hdr_read_date
+    - hdr_revised_after
     - view
     - worksheet
     models:
@@ -3444,6 +3448,8 @@ datasets:
           "SUM(Cumulative Cvg) flag" AS "coverage_flag",
           CASE WHEN regexp_full_match(trim("SUM(Doses)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(Doses)") AS BIGINT) WHEN regexp_full_match(trim("SUM(Doses)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(Doses)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(Doses)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(Doses)") AS DOUBLE) AS BIGINT) END END AS "doses",
           "SUM(Doses) flag" AS "doses_flag",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
         from "_live_raw_detroit_dhd_resp_immunization"
@@ -3476,6 +3482,8 @@ datasets:
           "doses" as "doses",
           "doses_flag" as "doses_flag",
           "season" as "season",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
           "is_total_row" as "is_total_row",
           case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
           case when "doses" is not null then 'published' when nullif(trim(cast("doses_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "doses_flag" || ''' in its place, a code the contract quotes no meaning for' end as "doses_status",
@@ -3499,6 +3507,10 @@ datasets:
         severity: error
         test: not_null
         column: vaccine
+      - id: fct_detroit_dhd_resp_immunization_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_detroit_dhd_resp_immunization_is_total_row_not_null
         severity: error
         test: not_null

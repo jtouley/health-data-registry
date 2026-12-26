@@ -58,6 +58,8 @@ FLAG_SUFFIX: Final = " flag"
 WORKSHEET_FIELD: Final = "worksheet"
 VIEW_FIELD: Final = "view"
 PERIOD_FIELD: Final = "period"
+# The most past values of one filter read one by one: each is a page load on the publisher's host.
+MAX_PAST: Final = 24
 
 
 class TableauLayoutError(LayoutError):
@@ -562,17 +564,113 @@ def _view_tags(view: TableauView, chosen: Mapping[str, str]) -> dict[str, str]:
 
 
 def _read_every_time(entry: CatalogEntry) -> list[TableauView]:
-    """The views a live read and the drift check open: all but those read once into a source's stored reads."""
+    """The views a live read and the drift check open: all but those of past values (each_past), which only a job
+    that keeps dated reads opens."""
     spec = entry.source.tableau
-    return [v for v in spec.views if not v.once] if spec else []
+    return [v for v in spec.views if v.each_past is None] if spec else []
 
 
 def _views_of(entry: CatalogEntry, live: bool) -> list[TableauView]:
-    """The views one read opens: a live read leaves out those read once."""
+    """The views one read opens: a live read leaves out those of past values."""
     spec = entry.source.tableau
     if spec is None:  # pragma: no cover - the catalog model requires it for this portal
         raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
     return _read_every_time(entry) if live else spec.views
+
+
+# (tab, filter name) -> the filter's values as the dashboard lists them, and the one the page opened on.
+_Choices = dict[tuple[str, str], tuple[list[str], str]]
+
+
+def _note_choices(
+    view: TableauView, body: bytes, reported: Mapping[str, Mapping[str, str]], out: _Choices
+) -> None:
+    """Keep, for each reported filter, its list of values and the one selected, for the views of its past values."""
+    if not view.reports:
+        return
+    filters = list(_filter_lists(split_chunks(body)))
+    current = {name: value for found in reported.values() for name, value in found.items()}
+    for name in view.reports:
+        listed = [
+            str(t["t"][0]["v"])
+            for f in filters
+            if f.get("fieldCaption") == name
+            for t in _get(f, "table", "tuples") or []
+        ]
+        out[view.view, name] = (list(dict.fromkeys(listed)), current[name])
+
+
+def _past_choices(entry: CatalogEntry, view: TableauView, choices: _Choices) -> list[dict[str, str]]:
+    """Each set of filter values an each_past view is read with: every value the dashboard lists but the one it
+    opens on, leaving out the addresses the stored reads already fetched."""
+    spec = entry.source.tableau
+    held = spec.held if spec else frozenset()
+    name = str(view.each_past)
+    if (view.view, name) not in choices:
+        raise TableauLayoutError(f"{entry.id}: the tab {view.view} gave no list of values of {name}")
+    listed, current = choices[view.view, name]
+    if len(listed) > MAX_PAST:
+        raise TableauLayoutError(
+            f"{entry.id}: the filter {name} on the tab {view.view} lists {len(listed)} values, more than the "
+            f"{MAX_PAST} read one by one, so nothing was read"
+        )
+    out = [{**chosen, name: value} for chosen in _choices(view) for value in listed if value != current]
+    return [c for c in out if view_url(entry, view.view, c) not in held]
+
+
+def _each_load(
+    entry: CatalogEntry, views: Sequence[TableauView], choices: _Choices
+) -> Iterator[tuple[TableauView, dict[str, str]]]:
+    """Each page load of a read, in the catalog's order. A past value's loads are worked out when they are reached,
+    from the list an earlier view of the tab gave."""
+    for view in views:
+        for chosen in _choices(view) if view.each_past is None else _past_choices(entry, view, choices):
+            yield view, chosen
+
+
+def _sheet_rows(
+    entry: CatalogEntry,
+    view: TableauView,
+    sheets: Mapping[str, Worksheet],
+    tags: Mapping[str, str],
+    reported: Mapping[str, Mapping[str, str]],
+    wanted: set[str] | None,
+) -> tuple[list[dict[str, Any]], dict[str, str], list[GuardTable]]:
+    """One load's records, the layout hash of each worksheet read, and the tables the row guard reads."""
+    recs: list[dict[str, Any]] = []
+    layout: dict[str, str] = {}
+    tables: list[GuardTable] = []
+    # A past value the dashboard draws no chart at all for has no rows; one chart missing is a redesign.
+    none_sent = view.each_past is not None and not set(view.worksheets) & set(sheets)
+    for ws_name, expected in () if none_sent else view.worksheets.items():
+        ws = sheets.get(ws_name)
+        if ws is None:
+            raise TableauLayoutError(
+                f"{entry.id}: the dashboard view {view.view} no longer has the worksheet {ws_name!r}; "
+                "the catalog entry needs review"
+            )
+        if ws.layout_hash != expected:
+            raise TableauLayoutError(
+                f"{entry.id}: the worksheet {ws_name!r} in view {view.view} was redesigned (its columns are "
+                f"now {', '.join(c.caption for c in ws.columns)}); the contract needs review before it is read"
+            )
+        # The row guard reads each worksheet by its captions: adapters.guard_page, on the tables below.
+        tables.append(GuardTable(f"{view.view}/{ws_name}", ws.captions, ws.by_caption()))
+        layout[f"{view.view}/{ws_name}"] = ws.layout_hash
+        for r in _picked(entry.id, view, ws_name, ws):
+            rec = {
+                **tags,
+                **reported.get(ws_name, {}),
+                WORKSHEET_FIELD: ws_name,
+                **apply_suppressed_by(
+                    r, view.suppressed_by, view.suppression_words, f"{entry.id}: {view.view}/{ws_name}"
+                ),
+            }
+            if wanted is not None:
+                _check_flags_kept(entry.id, f"{view.view}/{ws_name}", rec, wanted)
+                rec = {k: v for k, v in rec.items() if k in wanted}
+            recs.append(rec)
+    return recs, layout, tables
 
 
 def pages(
@@ -587,43 +685,15 @@ def pages(
     (and with the period, where the catalog declares the view's)."""
     left = max_rows
     wanted = set(fields) if fields else None
-    for view, chosen in ((v, c) for v in _views_of(entry, live) for c in _choices(v)):
+    choices: _Choices = {}
+    for view, chosen in _each_load(entry, _views_of(entry, live), choices):
         raw, sheets = _read_view(entry, fetcher, view, chosen)
         _check_declared_captions(entry.id, view, sheets)
         period = _period_tag(entry.id, view, raw.content)
         reported = _reported(entry.id, view, raw.content)
-        recs: list[dict[str, Any]] = []
-        layout: dict[str, str] = {}
-        tables: list[GuardTable] = []
-        for ws_name, expected in view.worksheets.items():
-            ws = sheets.get(ws_name)
-            if ws is None:
-                raise TableauLayoutError(
-                    f"{entry.id}: the dashboard view {view.view} no longer has the worksheet {ws_name!r}; "
-                    "the catalog entry needs review"
-                )
-            if ws.layout_hash != expected:
-                raise TableauLayoutError(
-                    f"{entry.id}: the worksheet {ws_name!r} in view {view.view} was redesigned (its columns are "
-                    f"now {', '.join(c.caption for c in ws.columns)}); the contract needs review before it is read"
-                )
-            # The row guard reads each worksheet by its captions: adapters.guard_page, on the tables below.
-            tables.append(GuardTable(f"{view.view}/{ws_name}", ws.captions, ws.by_caption()))
-            layout[f"{view.view}/{ws_name}"] = ws.layout_hash
-            for r in _picked(entry.id, view, ws_name, ws):
-                rec = {
-                    **_view_tags(view, chosen),
-                    **period,
-                    **reported.get(ws_name, {}),
-                    WORKSHEET_FIELD: ws_name,
-                    **apply_suppressed_by(
-                        r, view.suppressed_by, view.suppression_words, f"{entry.id}: {view.view}/{ws_name}"
-                    ),
-                }
-                if wanted is not None:
-                    _check_flags_kept(entry.id, f"{view.view}/{ws_name}", rec, wanted)
-                    rec = {k: v for k, v in rec.items() if k in wanted}
-                recs.append(rec)
+        _note_choices(view, raw.content, reported, choices)
+        tags = {**_view_tags(view, chosen), **period}
+        recs, layout, tables = _sheet_rows(entry, view, sheets, tags, reported, wanted)
         if left is not None:
             recs, left = recs[: max(0, left)], max(0, left - len(recs))
         yield Page(fetch=raw, records=recs, layout=layout, tables=tuple(tables))

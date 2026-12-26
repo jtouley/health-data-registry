@@ -2,14 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_immunization
 name: Detroit respiratory immunization coverage and doses
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
   purpose: Coverage by age, coverage by week and doses by week from the Respiratory Virus Dashboard Immunization
     tab.
-  usage: Read one vaccine and age group, or one vaccine and week in one season. Never add coverage.
-  limitations: 'A dashboard: the layout hash stops the load if columns change.'
+  usage: "Read one vaccine and age group, or one vaccine and week in one season. Never add coverage. Read from this source's private copy of dated reads of the dashboard, never published; when the copy can't be read, the current season is read live for that answer."
+  limitations: 'A dashboard: an earlier season is read once and a later correction to it isn''t picked up, and the layout hash stops the load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
@@ -201,6 +201,29 @@ schema:
       description: Written only on a suppressed mark.
     - property: flagFor
       value: doses
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: "The date (UTC) of the stored read the row comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, vaccination or visit."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed the row between two stored reads.
   quality:
   - id: grain_unique
     dimension: uniqueness
@@ -259,6 +282,12 @@ customProperties:
   value: false
 - property: citation
   value: City of Detroit Health Department. Detroit respiratory immunization coverage and doses. https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
+- property: tier
+  value: private
+- property: licenceNote
+  value: the Detroit Health Department states no terms of reuse; dated reads are kept in this source's own private store, never published
+- property: attribution
+  value: Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.
 - property: refresh
   value: weekly
 - property: geographyBasis

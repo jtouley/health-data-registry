@@ -36,26 +36,25 @@ source:
   browser: true
   tableau:
     views:
-      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, reports: [Season1]}
+      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {"Visit Type": [visits]}, reports: [Season1]}
       - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {"Visit Type": [inpt]}, reports: [Season1]}
-      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {Season1: ['2019-2020', '2020-2021', '2021-2022', '2022-2023', '2023-2024', '2024-2025', '2025-2026']}, once: true}
-      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {"Visit Type": [inpt], Season1: ['2019-2020', '2020-2021', '2021-2022', '2022-2023', '2023-2024', '2024-2025', '2025-2026']}, once: true}
+      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {"Visit Type": [visits]}, each_past: Season1}
+      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {"Visit Type": [inpt]}, each_past: Season1}
   extensions:
     - name: label_columns
       hook: staging
       args:
         columns:
           visit_type:
-            - {when: {"Y Axis Title": "Percent of All Hospitalizations"}, then: "Hospitalizations"}
-            - {when: {"Y Axis Title": "Percent of All ED Visits"}, then: "Emergency department visits"}
-            - {when: {"Y Axis Title": "", "Visit Type": ""}, then: "Emergency department visits"}
+            - {when: {"Visit Type": "visits"}, then: "Emergency department visits"}
+            - {when: {"Visit Type": "inpt"}, then: "Hospitalizations"}
           percent_shown:
             - {percent_of: "SUM(Percent)"}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
   - "Shares are given as percents, as the dashboard's axis prints them ('Percent of All ED Visits', 'Percent of All Hospitalizations'); the data carry each as a fraction (0.0042 is 0.42%)."
-  - "A share of emergency department visits, or of hospitalizations, not a case count: it moves with how many people come in for anything else."
-  - "The dashboard's Season and Visit Type filters pick what it shows: the current season is read weekly, and each earlier season (from 2019-2020) once, so a later correction to an earlier season isn't picked up. A season that has just ended keeps its last weekly figures until it joins the earlier ones, when it is read once more. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
+  - "A share of emergency department visits, or of hospitalizations, not a case count: it moves with how many people come in or are admitted for anything else."
+  - "The dashboard's Season and Visit Type filters pick what it shows: the current season is read weekly, and each earlier season the Season filter lists once, so a later correction to an earlier season isn't picked up. A season that has just ended is read once more. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
   - "Hospitalization shares are of all hospitalizations, a different base from the emergency department visit shares; don't set one beside the other as the same measure."
   - The dashboard doesn't state which emergency departments are counted, or whether a visit is placed in Detroit by
     the patient's residence or the hospital's address.
@@ -77,8 +76,10 @@ hosting: private
 private_store: records
 history:
   read_every_days: 7
-  key: ["view", "worksheet", "Visit Type", "Diagnosis1", "WeekEnding Date"]
+  key: ["view", "worksheet", "Visit Type", "Season1", "Diagnosis1", "WeekEnding Date"]
   added_fields: ["Visit Type", "Season1", "Y Axis Title"]
+  # Reads stored before the Visit Type filter was set opened on the dashboard's default, emergency department visits.
+  earlier_values: {"Visit Type": "visits"}
   keep: latest_of_each
 contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
 semantic_model: semantic/detroit_dhd_resp_ed_weekly.yaml

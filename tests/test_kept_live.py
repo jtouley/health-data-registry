@@ -23,7 +23,6 @@ import yaml
 from huggingface_hub.utils import filter_repo_objects
 
 from health_data_registry import crawl, deadline, ingest, kept_live, private, tools
-from health_data_registry.adapters import tableau
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
 from health_data_registry.live import LiveTable
@@ -558,91 +557,3 @@ def test_no_live_sources_catalog_text_describes_how_the_registry_stores_or_reads
         if ours.search(text)
     ]
     assert not said
-
-
-IMM = "detroit_dhd_resp_immunization"
-
-
-def _seasons(fetched: str, *seasons: str) -> LiveTable:
-    """A read of the immunization tab holding these seasons' weekly rows (the age chart has none)."""
-    rows = fixture_records(IMM)
-    weekly = [r for r in rows if r["Season"] is not None]
-    records = [r for r in rows if r["Season"] is None] + [{**r, "Season": s} for s in seasons for r in weekly]
-    read = _read(IMM, fetched)
-    entry = registry().get(IMM).entry
-    pages = [tableau.view_url(entry, "Immunization", {"Season": s}) for s in seasons]
-    return replace(read, records=records, manifest=replace(read.manifest, source_urls=pages))
-
-
-def _held_seasons(lake: Path, ds: Any) -> set[str]:
-    copy = kept_live.newest(lake, ds)
-    assert copy is not None
-    rows = (copy.folder / f"{copy.manifest['mart']}.jsonl").read_text(encoding="utf-8").splitlines()
-    return {s for line in rows if (s := json.loads(line)["season"]) is not None}
-
-
-def test_an_earlier_season_read_once_is_carried_into_the_next_copy(tmp_path: Path) -> None:
-    ds = registry().get(IMM)
-    assert kept_live.save(tmp_path, ds, _seasons("2026-12-01T00:00:00+00:00", "2025-2026", "2026-2027"))
-    assert (
-        kept_live.save(tmp_path, ds, _seasons("2026-12-08T00:00:00+00:00", "2026-2027")) is None
-    )  # unchanged
-    later = _seasons("2026-12-15T00:00:00+00:00", "2027-2028")
-    assert kept_live.save(tmp_path, ds, later)
-    assert _held_seasons(tmp_path, ds) == {"2025-2026", "2026-2027", "2027-2028"}
-
-
-def test_a_view_read_once_is_asked_for_only_until_a_copy_holds_it(tmp_path: Path) -> None:
-    ds = registry().get(IMM)
-
-    def once(d: Any) -> list[Any]:
-        return [v for v in d.entry.source.tableau.views if v.filters.get("Season")]
-
-    # No copy: the earlier seasons are read now, so the adapter is told they are not to be skipped.
-    assert [v.once for v in once(kept_live._unheld(tmp_path, ds))] == [False]
-    assert kept_live.save(
-        tmp_path,
-        ds,
-        _seasons("2026-12-01T00:00:00+00:00", "2023-2024", "2024-2025", "2025-2026", "2026-2027"),
-    )
-    assert once(kept_live._unheld(tmp_path, ds)) == []
-
-
-def test_a_copy_whose_rows_were_not_restored_is_never_replaced_without_them(tmp_path: Path) -> None:
-    ds = registry().get(IMM)
-    assert kept_live.save(tmp_path, ds, _seasons("2026-12-01T00:00:00+00:00", "2025-2026"))
-    copy = kept_live.newest(tmp_path, ds)
-    assert copy is not None
-    for path in copy.folder.glob("*.jsonl"):
-        path.unlink()
-    with pytest.raises(kept_live.NotKept, match="weren't restored"):
-        kept_live.save(tmp_path, ds, _seasons("2026-12-08T00:00:00+00:00", "2026-2027"))
-
-
-def test_a_carried_season_keeps_its_own_read_s_provenance(tmp_path: Path) -> None:
-    ds = registry().get(IMM)
-    first = _seasons("2026-12-01T00:00:00+00:00", "2025-2026", "2026-2027")
-    assert kept_live.save(tmp_path, ds, first)
-    later = _seasons("2026-12-15T00:00:00+00:00", "2027-2028")
-    assert kept_live.save(tmp_path, ds, later)
-    copy = kept_live.newest(tmp_path, ds)
-    assert copy is not None
-    m = copy.manifest
-    assert m["raw_sha256"] == [*later.manifest.raw_sha256, *first.manifest.raw_sha256]
-    assert [r["retrieved_at"][:10] for r in m["reads"]] == ["2026-12-15", "2026-12-01"]
-    assert any("earlier seasons are from reads made on 2026-12-01" in note for note in m["notes"])
-
-
-def test_a_week_in_two_seasons_is_answered_with_each_row_s_season(tmp_path: Path) -> None:
-    ds = registry().get(IMM)
-    rows = fixture_records(IMM)
-    week = next(r for r in rows if r["worksheet"] == "Coverage by Week" and r["Vaccine Type"] == "Influenza")
-    records = [*rows, {**week, "Season": "2025-2026", "SUM(Cumulative Cvg)": "44"}]
-    assert kept_live.save(tmp_path, ds, replace(_read(IMM, "2026-12-01T00:00:00+00:00"), records=records))
-    said = str(
-        tools.get_series(
-            registry(), _engine(tmp_path, _down), condition="Influenza immunization coverage",
-            locations=["Detroit"], source_id=IMM,
-        )
-    )  # fmt: skip
-    assert "season: 2025-2026" in said and "season: 2026-2027" in said

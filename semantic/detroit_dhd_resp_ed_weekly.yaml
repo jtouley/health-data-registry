@@ -9,7 +9,7 @@ dimensions:
   - {name: diagnosis, column: diagnosis, type: categorical, non_additive: true, non_additive_reason: "each is a different illness", description: "COVID-19, influenza or RSV: the dashboard classes visits by their discharge diagnoses, from the Michigan Syndromic Surveillance System (dashboard Notes, read 2026-12-01); which diagnosis codes is not stated."}
   - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: false, description: "The Saturday that ends the week the visits are counted in, as the dashboard's weekly axis labels it (Sunday to Saturday weeks; whether they are MMWR weeks is not stated)."}
   - {name: visit_type, column: visit_type, type: categorical, non_additive: true, non_additive_reason: "the two shares have different bases", description: "Emergency department visits or hospitalizations."}
-  - {name: season, column: season, type: categorical, non_additive: false, description: "The dashboard's season."}
+  - {name: season, column: season, type: categorical, non_additive: true, non_additive_reason: "a week at the edge of two seasons has a row in each", description: "The dashboard's season."}
 measures:
   - {name: share_of_ed_visits, column: percent, kind: percent, unit: "percent (0 to 100) of all visits of the type, as the page prints it", description: "Share of all visits of the row's type (emergency department visits or hospitalizations) in the week diagnosed with the illness."}
 metrics:

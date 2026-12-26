@@ -149,16 +149,6 @@ models:
     data_tests:
     - not_null:
         name: fct_detroit_dhd_resp_ed_weekly_visit_type_not_null
-  - name: visit_type_filter
-    data_type: varchar
-    description: The value of the dashboard's Visit Type filter the row was read with, where the read set it.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: visit_type_filter
-      unit: null
-      codes: []
-      missing_codes: []
   - name: axis_title
     data_type: varchar
     description: The chart's axis title, which names the base of the share.

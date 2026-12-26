@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -130,7 +131,7 @@ def test_epi_rates_are_never_summed(catalogue: Registry, tmp_path: Path) -> None
 
 def ed(diagnosis: str, week: str, share: float) -> dict[str, Any]:
     return {"view": "Illness", "worksheet": "Diagnoses by Week", "Diagnosis1": diagnosis, "WeekEnding Date": week,
-            "SUM(Percent)": share, "SUM(Percent) flag": None}  # fmt: skip
+            "SUM(Percent)": share, "SUM(Percent) flag": None, "Visit Type": "visits"}  # fmt: skip
 
 
 def test_ed_shares_are_never_summed(catalogue: Registry, tmp_path: Path) -> None:
@@ -372,24 +373,43 @@ def test_a_coverage_trend_never_runs_across_the_start_of_a_new_season(
     assert all("starts again from near zero when a new season begins" in r["Condition"] for r in rows)
 
 
-def hiv(label: str, value: str) -> dict[str, Any]:
+def hiv(label: str, value: str, year: str = "2023") -> dict[str, Any]:
     return {"view": "HIV", "worksheet": "HIV Line", "Measure Names (alias)": label, "Measure Values": value,
-            "YEAR(Year)": "2023"}  # fmt: skip
+            "YEAR(Year)": year}  # fmt: skip
 
 
-def test_a_question_about_hiv_never_reads_the_death_rate_unasked(catalogue: Registry, tmp_path: Path) -> None:
-    rows = [hiv("Detroit Case Rate", "20.0"), hiv("Detroit Death Rate", "3.0")]
+@pytest.mark.parametrize("source", [None, "detroit_dhd_hiv_annual"])
+def test_a_question_about_hiv_never_reads_the_death_rate_unasked(
+    catalogue: Registry, tmp_path: Path, source: str | None
+) -> None:
+    rows = [hiv("Detroit Case Rate", "20.0", str(y)) for y in (2021, 2022, 2023)]
+    rows += [hiv("Detroit Death Rate", "3.0", str(y)) for y in (2021, 2022, 2023)]
     eng = engine(catalogue, tmp_path, "detroit_dhd_hiv_annual", rows)
+    asks: dict[str, Callable[[str], object]] = {
+        "series": lambda c: tools.get_series(
+            eng.registry, eng, condition=c, locations=["Detroit"], source_id=source
+        ),
+        "rate": lambda c: analysis.get_rate(
+            eng.registry, eng, condition=c, year=2023, locations=["Detroit"], source_id=source
+        ),
+        "trend": lambda c: analysis.get_trend(
+            eng.registry, eng, condition=c, location="Detroit", source_id=source
+        ),
+    }
+    for name, ask in asks.items():
+        said = {
+            c: "\n".join(
+                line for line in str(ask(c)).splitlines() if line and not line.startswith(("#", "Note"))
+            )
+            for c in ("HIV", "HIV deaths")
+        }
+        assert "New HIV diagnosis rate" in said["HIV"], name
+        assert "HIV death rate" not in said["HIV"], name
+        assert "HIV death rate" in said["HIV deaths"], name
+        assert "New HIV diagnosis rate" not in said["HIV deaths"], name
 
-    def said(condition: str) -> str:
-        got = str(tools.get_series(eng.registry, eng, condition=condition, locations=["Detroit"]))
-        return "\n".join(line for line in got.splitlines() if ",detroit_dhd_hiv_annual," in line)
 
-    assert "New HIV diagnosis rate" in said("HIV") and "HIV death rate" not in said("HIV")
-    assert "HIV death rate" in said("HIV deaths") and "New HIV diagnosis rate" not in said("HIV deaths")
-
-
-def test_a_hospitalization_with_no_axis_title_is_never_read_as_an_emergency_visit(
+def test_the_visit_type_comes_from_the_filter_read_never_the_axis_title(
     catalogue: Registry, tmp_path: Path
 ) -> None:
     visit = ed("COVID", "2026-11-14", 0.0042)

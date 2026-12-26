@@ -17,4 +17,4 @@ metrics:
     uncertainty_reason: "The Detroit Health Department's chart gives no confidence interval for these rates."
 series:
   - {condition: HIV, label: "New HIV diagnosis rate (Detroit Health Department)", metric: annual_hiv_rate, measure: rate, filters: {outcome: New diagnoses}, location_dimension: place, time_dimension: year}
-  - {condition: HIV deaths, label: "HIV death rate (Detroit Health Department)", metric: annual_hiv_rate, measure: rate, filters: {outcome: Deaths}, location_dimension: place, time_dimension: year, asked_with: [death, deaths, died, mortality]}
+  - {condition: HIV deaths, label: "HIV death rate (Detroit Health Department)", metric: annual_hiv_rate, measure: rate, filters: {outcome: Deaths}, location_dimension: place, time_dimension: year, asked_with: [death, deaths, died, mortality], offered_when_pinned: true}
