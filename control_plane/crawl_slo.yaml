@@ -27,6 +27,9 @@ workflows:
        shea_abstracts, stihiv_abstracts, stjude_abstracts]
   fill-private.yml:
     job: "Fill {source}"
+    due: "13 9 17 * *"  # the month's window: the later days only carry on what this one left
+    whole_only: true
+    counts: "a batch; a load with more files than one run may ask for takes several days"
     sources: [mdhhs_sti_county, mdhhs_hiv_trends, mdhhs_hiv_trends_2015_2024, mdhhs_sti_trends, mdhhs_sti_trends_2015_2024]
 # Scheduled jobs that pull no source of their own: reported beside the service level, never counted in it.
 checks: [discovery.yml, drift-check.yml, live-checks.yml, sitemaps.yml]
