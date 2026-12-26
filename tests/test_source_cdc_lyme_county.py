@@ -85,7 +85,10 @@ def test_each_era_is_its_own_series_of_case_counts_never_joined(real: tuple[Regi
     # Each era is its own source; another source that prints Lyme case counts (NNDSS's finalized annual Table 2)
     # answers beside them, as cases too, and never joins an era.
     assert {NOW, MID, OLD} <= set(by_source)
-    assert set(by_source) - {NOW, MID, OLD} <= {"cdc_nndss_annual_tables"}, by_source
+    others = set(by_source) - {NOW, MID, OLD, "cdc_nndss_annual_tables"}
+    assert all(x.endswith(("_chd_cd_report", "_ph_cd_report")) for x in others), (
+        by_source
+    )  # a county's own report
     assert all("2022 onward case definition" in x for x in by_source[NOW])
     assert all("2008-2021 case definition" in x for x in by_source[MID])
     # Before 2008 there was no probable case definition, so no confirmed-and-probable series.

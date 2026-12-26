@@ -18,8 +18,9 @@ description:
     diseases. In the report''s words: "*Includes confirmed, probable, suspect cases" and "**Counts subject to change
     after cases are finalized".'
 context:
-  instructions: Reported cases by disease in Muskegon County, Michigan, as its health department prints them. For statewide
-    or CDC figures use the MDHHS or CDC sources, never added to these.
+  instructions: Reported cases by disease in Muskegon County, Michigan, as its health department prints them in its own
+    report. Use it for a question about Muskegon County. For Michigan as a whole or other places use the MDHHS or CDC
+    sources; their counts are never added to or merged with these.
 servers:
 - id: publisher
   server: co.muskegon.mi.us
@@ -36,20 +37,22 @@ schema:
   description: One row per printed line and column of the report.
   dataGranularityDescription: line x column
   context:
-    instructions: Read one disease with period_type year (or part year, said as such). Give the case_status_note with
-      the figure.
+    instructions: One row is one printed line of the report for one column. Read one condition with period_type year,
+      or part year said as such; quarter rows are parts of a part year. Give case_status_note with the figure where there
+      is one, and say when year_basis is not stated. A total line has record_kind total and no condition; a line that
+      is no disease has no condition and is found by printed_label.
     constraints:
     - id: no-rates
-      constraint: Do not call these counts rates or incidence. The report prints no population.
+      constraint: 'Do not call these counts rates or incidence. The report prints no population. (Report: https://co.muskegon.mi.us/DocumentCenter/View/16162)'
     - id: no-adding-departments
-      constraint: Do not add up or rank counties from different health departments' reports without saying that they
-        count different case statuses and periods.
+      constraint: 'Do not add up or rank counties from different health departments'' reports without saying that they
+        count different case statuses and periods. (Report: https://co.muskegon.mi.us/DocumentCenter/View/16162)'
     - id: case-status
-      constraint: Do not give a figure without what the report says it counts, or that it says nothing.
+      constraint: 'Do not give a figure without what the report says it counts, or that it says nothing. (Report: https://co.muskegon.mi.us/DocumentCenter/View/16162)'
     - id: no-adding-totals
-      constraint: Do not add a Subtotal or Totals line to the diseases it totals.
+      constraint: 'Do not add a Subtotal or Totals line to the diseases it totals. (Report: https://co.muskegon.mi.us/DocumentCenter/View/16162)'
     - id: part-year
-      constraint: Do not compare the 2026 column with a full year without saying it is a part year.
+      constraint: 'Do not compare the 2026 column with a full year without saying it is a part year. (Report: https://co.muskegon.mi.us/DocumentCenter/View/16162)'
     verifiedStatements:
     - question: How many cases of Lyme disease did Muskegon County report each year?
     - question: How many chlamydia cases were reported in Muskegon County in 2021?

@@ -16,8 +16,9 @@ description:
     RSV and the shingles line print a figure for 2025 only; the earlier cells are blank. In the report''s words: No case
     status was found in the report''s text.'
 context:
-  instructions: Reported cases by disease in Lapeer County, Michigan, as its health department prints them. For statewide
-    or CDC figures use the MDHHS or CDC sources, never added to these.
+  instructions: Reported cases by disease in Lapeer County, Michigan, as its health department prints them in its own
+    report. Use it for a question about Lapeer County. For Michigan as a whole or other places use the MDHHS or CDC sources;
+    their counts are never added to or merged with these.
 servers:
 - id: publisher
   server: cms5.revize.com
@@ -34,18 +35,23 @@ schema:
   description: One row per printed line and column of the report.
   dataGranularityDescription: line x column
   context:
-    instructions: Read one disease with period_type year (or part year, said as such). Give the case_status_note with
-      the figure.
+    instructions: One row is one printed line of the report for one column. Read one condition with period_type year,
+      or part year said as such; quarter rows are parts of a part year. Give case_status_note with the figure where there
+      is one, and say when year_basis is not stated. A total line has record_kind total and no condition; a line that
+      is no disease has no condition and is found by printed_label.
     constraints:
     - id: no-rates
-      constraint: Do not call these counts rates or incidence. The report prints no population.
+      constraint: 'Do not call these counts rates or incidence. The report prints no population. (Report: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
     - id: no-adding-departments
-      constraint: Do not add up or rank counties from different health departments' reports without saying that they
-        count different case statuses and periods.
+      constraint: 'Do not add up or rank counties from different health departments'' reports without saying that they
+        count different case statuses and periods. (Report: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
     - id: case-status
-      constraint: Do not give a figure without what the report says it counts, or that it says nothing.
+      constraint: 'Do not give a figure without what the report says it counts, or that it says nothing. (Report: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
     - id: no-adding-totals
-      constraint: Do not add a Subtotal or Totals line to the diseases it totals.
+      constraint: 'Do not add a Subtotal or Totals line to the diseases it totals. (Report: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
+    - id: status-not-stated
+      constraint: 'Do not call these counts confirmed or probable cases. No case status was found in the report. (Report:
+        https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
     verifiedStatements:
     - question: How many cases of Lyme disease did Lapeer County report each year?
     - question: How many chlamydia cases were reported in Lapeer County in 2021?
@@ -353,7 +359,7 @@ customProperties:
       - US-26087
       validFrom: 2021
       validTo: 2025
-      basisUrl: https://www.lapeercountymi.gov/Annual%20CD%20Report%20-%202025.pdf
+      basisUrl: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf
       basisQuote: 'LCHD Communicable Disease Annual Report: 2025 (dated March 2026)'
       declaredInVersion: 0.1.0
       declaredAt: '2026-12-26'

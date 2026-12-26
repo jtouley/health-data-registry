@@ -3261,7 +3261,7 @@ datasets:
     contract: contracts/gtraverse_chd_cd_report.odcs.yaml
     contract_version: 0.1.0
     # what the live read of gtraverse_chd_cd_report runs
-    contract_sha256: 302a8d01d6ded374c069d1e069b1cf6341bfb86be3529fad9d3308377782abb3
+    contract_sha256: 9e5a815ff918f81e226d1a3fc224f2a69f590e6f1f19285ffa539ee6c9063f3f
     mart_contract: contracts/models/fct_gtraverse_chd_cd_report.odcs.yaml
     mart_contract_sha256: f37dcd7ae4eb428d96a59ac4595594e4e784114d9fbbb4c2cf096041180d766a
     staging_steps_sha256: 555a24d920e3db51a20df71a9abe47ed8569df324605bb80da8b36b96ecba30d
@@ -3438,7 +3438,7 @@ datasets:
     contract: contracts/ionia_chd_cd_report.odcs.yaml
     contract_version: 0.1.0
     # what the live read of ionia_chd_cd_report runs
-    contract_sha256: 8d43f186e126c540ab6fc31812fa366c52fa650d6135739a9962ba155bdfdac9
+    contract_sha256: 9cda9591ee9a716f9615bc5b92f20fbca29289df7ef0d818b3b631b7e1e52531
     mart_contract: contracts/models/fct_ionia_chd_cd_report.odcs.yaml
     mart_contract_sha256: 85648f10af5c3137f6e14c66898d17bfe1993670f3faab6ada07ebecafa87a00
     staging_steps_sha256: 820ba080468f00b870b1b2b819a0f74ef9050ca5335f93adf89e9a6b21856f6d
@@ -3620,7 +3620,7 @@ datasets:
     contract: contracts/jackson_chd_cd_report.odcs.yaml
     contract_version: 0.1.0
     # what the live read of jackson_chd_cd_report runs
-    contract_sha256: f4c7b67d536f360fb9d4b35c51107e46d352ea1d75947a28441197d91504e425
+    contract_sha256: 51724e9506b0d96abd24baac289c3b52122fed64893aab52a4ebeab55f1dd0e4
     mart_contract: contracts/models/fct_jackson_chd_cd_report.odcs.yaml
     mart_contract_sha256: 6ad93d691497e2fb2b09d2ac2f084d474e3b69fa17c80547b6b5523cce9c97f4
     staging_steps_sha256: e9c630a856b6fb519a441c82c14f9cfe7699cfcc62798e89cf29165dca7281f4
@@ -3797,7 +3797,7 @@ datasets:
     contract: contracts/lapeer_chd_cd_report.odcs.yaml
     contract_version: 0.1.0
     # what the live read of lapeer_chd_cd_report runs
-    contract_sha256: a4b2e785bbd7bafaca5971d781bb4854ca2a76f8d1ab0b088b99b1a4e3e2d59c
+    contract_sha256: d07ab59c9fcbc92f9c2819d1bd4e195a37005cfe37b154ec607bee25d4399efe
     mart_contract: contracts/models/fct_lapeer_chd_cd_report.odcs.yaml
     mart_contract_sha256: 790b2174c55e104c8657738009736b154c8df5b8491a8ce3de9a5dd66c7f42cb
     staging_steps_sha256: 09cdc6e462df8e6a60f0f572433613b70e88bb318c67909e0615212a70100400
@@ -8463,7 +8463,7 @@ datasets:
     contract: contracts/muskegon_ph_cd_report.odcs.yaml
     contract_version: 0.1.0
     # what the live read of muskegon_ph_cd_report runs
-    contract_sha256: 0f4427d8620c33b1b6b437c41363ccccffa6b6f8fe48030b74a7eb9bdfd52d36
+    contract_sha256: 422f4d966f5ce92b9de0312ba1220e242f7ce193215e9f6d1846fd61dfbb6653
     mart_contract: contracts/models/fct_muskegon_ph_cd_report.odcs.yaml
     mart_contract_sha256: b4deb5a85203dd3f0cb51c157769216490983e790c03a4e6d65cb86065633c66
     staging_steps_sha256: 98f53938bb689da63cd14dfac5c582608a7bd6ebbcc714e6a8ab8c9ba59ef586
@@ -8647,7 +8647,7 @@ datasets:
     contract: contracts/stclair_chd_cd_report.odcs.yaml
     contract_version: 0.1.0
     # what the live read of stclair_chd_cd_report runs
-    contract_sha256: 1fc2aaf028940d209c3dfa3c81dccfe9898ac6e45a1bb888cafa638aae71692a
+    contract_sha256: 70ffff8e18efb16ec4ecaf939c15a116ea12d3b85bf0b1ffe26e22a398b291db
     mart_contract: contracts/models/fct_stclair_chd_cd_report.odcs.yaml
     mart_contract_sha256: ac77ab389e936c1f4cf4655f6af75216fdd7a2d4a74c95ccce7554f2e5164d16
     staging_steps_sha256: 721f419b9321d3a77aa3b2dd017f947825d764b318679412bcf764731b98a710

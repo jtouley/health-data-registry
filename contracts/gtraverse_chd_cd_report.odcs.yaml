@@ -17,8 +17,9 @@ description:
     unless specified otherwise. This includes cases marked Active, Completed, Completed Follow-up, New, and Review";
     "2= Only includes cases with diagnostic tests completed by a CLIA-certified provider"; "3= Includes Suspect Cases".'
 context:
-  instructions: Reported cases by disease in Grand Traverse County, Michigan, as its health department prints them. For
-    statewide or CDC figures use the MDHHS or CDC sources, never added to these.
+  instructions: Reported cases by disease in Grand Traverse County, Michigan, as its health department prints them in
+    its own report. Use it for a question about Grand Traverse County. For Michigan as a whole or other places use the
+    MDHHS or CDC sources; their counts are never added to or merged with these.
 servers:
 - id: publisher
   server: gtcountymi.gov
@@ -35,18 +36,23 @@ schema:
   description: One row per printed line and column of the report.
   dataGranularityDescription: line x column
   context:
-    instructions: Read one disease with period_type year (or part year, said as such). Give the case_status_note with
-      the figure.
+    instructions: One row is one printed line of the report for one column. Read one condition with period_type year,
+      or part year said as such; quarter rows are parts of a part year. Give case_status_note with the figure where there
+      is one, and say when year_basis is not stated. A total line has record_kind total and no condition; a line that
+      is no disease has no condition and is found by printed_label.
     constraints:
     - id: no-rates
-      constraint: Do not call these counts rates or incidence. The report prints no population.
+      constraint: 'Do not call these counts rates or incidence. The report prints no population. (Report: https://gtcountymi.gov/DocumentCenter/View/24722)'
     - id: no-adding-departments
-      constraint: Do not add up or rank counties from different health departments' reports without saying that they
-        count different case statuses and periods.
+      constraint: 'Do not add up or rank counties from different health departments'' reports without saying that they
+        count different case statuses and periods. (Report: https://gtcountymi.gov/DocumentCenter/View/24722)'
     - id: case-status
-      constraint: Do not give a figure without what the report says it counts, or that it says nothing.
+      constraint: 'Do not give a figure without what the report says it counts, or that it says nothing. (Report: https://gtcountymi.gov/DocumentCenter/View/24722)'
     - id: no-adding-totals
-      constraint: Do not add a Subtotal or Totals line to the diseases it totals.
+      constraint: 'Do not add a Subtotal or Totals line to the diseases it totals. (Report: https://gtcountymi.gov/DocumentCenter/View/24722)'
+    - id: suspect-rows
+      constraint: 'Do not give the Lyme disease or anaplasmosis figures without saying they include suspect cases. (Report:
+        https://gtcountymi.gov/DocumentCenter/View/24722)'
     verifiedStatements:
     - question: How many cases of Lyme disease did Grand Traverse County report each year?
     - question: How many chlamydia cases were reported in Grand Traverse County in 2021?

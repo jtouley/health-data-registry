@@ -587,8 +587,16 @@ def test_an_analysis_decline_keeps_to_the_source_asked_for(catalogue: Registry, 
     assert out["message"].startswith("cdc_nrevss_positivity doesn't report 'legionellosis'")
     assert "cases figures" not in out["message"]
     assert out["served_elsewhere"] == [
-        "Legionellosis (cdc_nndss_annual_tables)",
-        "Legionellosis (cdc_nndss_weekly)",
+        f"Legionellosis ({source})"
+        for source in (
+            "cdc_nndss_annual_tables",
+            "cdc_nndss_weekly",
+            "gtraverse_chd_cd_report",
+            "ionia_chd_cd_report",
+            "jackson_chd_cd_report",
+            "muskegon_ph_cd_report",
+            "stclair_chd_cd_report",
+        )
     ]
 
 
@@ -606,6 +614,13 @@ def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(c
         "mdhhs_vpd_annual",  # Michigan's own yearly counts
         "cdc_nndss_weekly",
         "cdc_nndss_annual_tables",
+        # county health departments' own yearly counts
+        "gtraverse_chd_cd_report",
+        "ionia_chd_cd_report",
+        "jackson_chd_cd_report",
+        "lapeer_chd_cd_report",
+        "muskegon_ph_cd_report",
+        "stclair_chd_cd_report",
     }
     # A vaccination question gets every catalogued varicella coverage series (kindergarten, young children), and
     # only gated coverage series: never the disease's case counts.

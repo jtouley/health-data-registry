@@ -16,8 +16,9 @@ description:
     footnotes marked **: "This includes CONFIRMED cases only. Cases can be Active, Completed, Completed F/U, New, & Review
     in MDSS." "Does not include cases previously diagnosed and being treated, only new cases during this time frame."'
 context:
-  instructions: Reported cases by disease in Ionia County, Michigan, as its health department prints them. For statewide
-    or CDC figures use the MDHHS or CDC sources, never added to these.
+  instructions: Reported cases by disease in Ionia County, Michigan, as its health department prints them in its own
+    report. Use it for a question about Ionia County. For Michigan as a whole or other places use the MDHHS or CDC sources;
+    their counts are never added to or merged with these.
 servers:
 - id: publisher
   server: ioniacounty.org
@@ -34,18 +35,23 @@ schema:
   description: One row per printed line and column of the report.
   dataGranularityDescription: line x column
   context:
-    instructions: Read one disease with period_type year (or part year, said as such). Give the case_status_note with
-      the figure.
+    instructions: One row is one printed line of the report for one column. Read one condition with period_type year,
+      or part year said as such; quarter rows are parts of a part year. Give case_status_note with the figure where there
+      is one, and say when year_basis is not stated. A total line has record_kind total and no condition; a line that
+      is no disease has no condition and is found by printed_label.
     constraints:
     - id: no-rates
-      constraint: Do not call these counts rates or incidence. The report prints no population.
+      constraint: 'Do not call these counts rates or incidence. The report prints no population. (Report: https://ioniacounty.org/wp-content/uploads/2025/02/Communicable-Disease-5-yr-Annual-Update.pdf)'
     - id: no-adding-departments
-      constraint: Do not add up or rank counties from different health departments' reports without saying that they
-        count different case statuses and periods.
+      constraint: 'Do not add up or rank counties from different health departments'' reports without saying that they
+        count different case statuses and periods. (Report: https://ioniacounty.org/wp-content/uploads/2025/02/Communicable-Disease-5-yr-Annual-Update.pdf)'
     - id: case-status
-      constraint: Do not give a figure without what the report says it counts, or that it says nothing.
+      constraint: 'Do not give a figure without what the report says it counts, or that it says nothing. (Report: https://ioniacounty.org/wp-content/uploads/2025/02/Communicable-Disease-5-yr-Annual-Update.pdf)'
     - id: no-adding-totals
-      constraint: Do not add a Subtotal or Totals line to the diseases it totals.
+      constraint: 'Do not add a Subtotal or Totals line to the diseases it totals. (Report: https://ioniacounty.org/wp-content/uploads/2025/02/Communicable-Disease-5-yr-Annual-Update.pdf)'
+    - id: marked-rows
+      constraint: 'Do not call every row''s count confirmed cases only without saying that the ** footnotes mark the
+        HIV/AIDS and syphilis rows and the report does not say whether they apply to others. (Report: https://ioniacounty.org/wp-content/uploads/2025/02/Communicable-Disease-5-yr-Annual-Update.pdf)'
     verifiedStatements:
     - question: How many cases of Lyme disease did Ionia County report each year?
     - question: How many chlamydia cases were reported in Ionia County in 2020?
