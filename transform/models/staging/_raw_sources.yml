@@ -14620,6 +14620,67 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_vpd_annual
+    description: 'Raw records of Vaccine-preventable disease cases in Michigan, 1995-2025: MDHHS annual summaries
+      as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the
+      lake or a public release. The server reads the publisher''s records from this source''s own private copy,
+      or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
+      every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_vpd_annual.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Disease
+      - cell_text
+      - column_header
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - report_years
+      live_only: true
+    columns:
+    - name: Disease
+      data_type: varchar
+      description: Publisher field Disease, as text; read into printed_label (The table's row label, as printed.)
+    - name: cell_text
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into cell_text
+        (The cell exactly as printed, a count with its remark in parentheses where it has one.)'
+    - name: column_header
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read
+        into column_header (The column''s header, as printed.)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the PDF was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the PDF''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The PDF''s address (metadata the adapter adds).)'
+    - name: report_years
+      data_type: varchar
+      description: Publisher field report_years, as text; read into report_years (The year or years on the report's
+        title, as printed.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: nchs_covid_deaths_age_state
     description: 'Raw records of Provisional COVID-19 Deaths by Sex and Age (discontinued 27 September 2023) as
       the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
