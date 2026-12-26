@@ -689,9 +689,15 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
             crawl.forget()
             raise
 
+    # A crawl of every year that stopped part way left its saved answers: the years it stored are not read again,
+    # whatever size its requests were.
+    resumed = job.years == ALL and bool(crawl.units)
+
     def read(year: int | None) -> Any:
         return keeping(
-            lambda: eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
+            lambda: eutils_harvest.harvest(
+                job.registry, job.lake, job.ds, int(year or 0), get=get, resumed=resumed
+            )
         )
 
     try:

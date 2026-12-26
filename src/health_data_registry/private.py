@@ -387,7 +387,13 @@ def _partitions(folder: Path) -> Iterator[tuple[str, bytes, str, dict[str, Any] 
 
 
 def _records(body: bytes) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in body.decode("utf-8").split("\n") if line.strip()]
+    rows = [json.loads(line) for line in body.decode("utf-8").split("\n") if line.strip()]
+    # One request's address is on every row read from it (up to 1,900 characters for 200 ids): held once.
+    shared: dict[str, str] = {}
+    for row in rows:
+        if isinstance(url := row.get("source_url"), str):
+            row["source_url"] = shared.setdefault(url, url)
+    return rows
 
 
 def history_reads(

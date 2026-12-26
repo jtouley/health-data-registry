@@ -66,8 +66,13 @@ class HarvestSummary:
     other_year: int = 0  # records the search selected whose journal issue is another year's
     missing: int = 0  # ids the search gave that no article record came back for
     complete: bool = False
+    kept: bool = False  # stored whole by the run this one carries on, so no record was asked for
 
     def lines(self) -> list[str]:
+        if self.kept:
+            return [
+                f"{self.source} {self.year}: {self.rows} stored by the run this one carries on, not read again"
+            ]
         out = [
             f"{self.source} {self.year}: {self.selected} selected, {self.rows} stored, {self.other_year} of "
             "another year"
@@ -191,13 +196,35 @@ def _held_elsewhere(lake: Path, ds: Dataset, partition: str) -> dict[str, str]:
     }
 
 
+def _stored_whole(lake: Path, ds: Dataset, partition: str, ids: list[str]) -> int | None:
+    """How many records a year holds, when it was read in full under the term in use and every record its search
+    selects is stored (in it, or in its journal issue's year); else None."""
+    manifest = private.read_manifest(private.area(lake, ds.id), partition)
+    if not manifest or manifest.get("complete") is not True:
+        return None
+    if manifest.get("search") != private.search_digest(ds):
+        return None
+    held = {key[0] for key in private.stored_rows(lake, ds, partition)}
+    return len(held) if set(ids) <= held | set(_held_elsewhere(lake, ds, partition)) else None
+
+
 def harvest(
-    registry: Registry, lake: Path, ds: Dataset, year: int, *, get: Getter | None = None
+    registry: Registry,
+    lake: Path,
+    ds: Dataset,
+    year: int,
+    *,
+    get: Getter | None = None,
+    resumed: bool = False,
 ) -> HarvestSummary:
-    """Read one publication year into the source's private store. See the module doc."""
+    """Read one publication year into the source's private store. See the module doc. ``resumed``: this run carries
+    on a stopped read of every year, so a year already stored whole is not fetched again."""
     pubmed = _Pubmed(registry, lake, ds, get)
     ids = pubmed.ids(eutils.year_term(pubmed.cfg.term, year))
     summary = HarvestSummary(source=ds.id, year=year, selected=len(ids))
+    if resumed and (held := _stored_whole(lake, ds, f"year={year}", ids)) is not None:
+        summary.rows, summary.kept, summary.complete = held, True, True
+        return summary
     name = _collection(ds)
     rows: dict[str, dict[str, Any]] = {}
     for fetch in pubmed.records(ids):

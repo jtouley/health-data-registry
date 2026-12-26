@@ -872,3 +872,63 @@ def test_the_first_line_counts_the_matches_and_only_a_search_with_none_cannot_sa
     )
     assert isinstance(out, dict) and first in out["notes"][0]
     assert ("can't say" in out["notes"][0]) is not bool(out["rows"])
+
+
+def test_a_resumed_read_of_every_year_skips_the_years_stored_whole(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    ds = catalogue.get(SOURCE)
+    records = {"11": (2024, article("11")), "12": (2024, article("12"))}
+    _harvest(catalogue, tmp_path, records)
+    again = FakePubmed(records)
+    summary = eutils_harvest.harvest(catalogue, tmp_path, ds, 2024, get=again, resumed=True)
+    assert (summary.kept, summary.rows, summary.complete) == (True, 2, True)
+    assert not [u for u in again.asked if "efetch" in u]
+    # A record the year now selects and the store lacks: the year is read again.
+    more = FakePubmed(records | {"13": (2024, article("13"))})
+    summary = eutils_harvest.harvest(catalogue, tmp_path, ds, 2024, get=more, resumed=True)
+    assert (summary.kept, summary.rows) == (False, 3)
+
+
+def test_a_year_read_under_an_earlier_term_is_read_again_on_resume(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    records = {"11": (2024, article("11"))}
+    _harvest(catalogue, tmp_path, records)
+    monkeypatch.setattr(private, "search_digest", lambda ds: "a-newer-term")
+    summary = eutils_harvest.harvest(
+        catalogue, tmp_path, catalogue.get(SOURCE), 2024, get=FakePubmed(records), resumed=True
+    )
+    assert not summary.kept
+
+
+def test_an_answer_links_a_record_by_its_own_page(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"11": (2024, article("11", title="Endocarditis due to Bartonella."))})
+    found = _named(
+        tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis", fmt="json")
+    )
+    assert found and all(r["metadata_url"] == r["link"] for r in found)
+
+
+def test_a_stopped_crawl_of_every_year_is_carried_on_without_the_years_it_stored(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[bool] = []
+    real = eutils_harvest.harvest
+
+    def harvest(*args: Any, **kwargs: Any) -> Any:
+        seen.append(kwargs["resumed"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(eutils_harvest, "harvest", harvest)
+    ds = catalogue.get(SOURCE)
+    config = ingestion(catalogue.root)
+    assert config is not None
+    job = ingest.Job(catalogue, tmp_path, ds, config.crawl, years="all", get=FakePubmed({}))
+    crawl = ingest.crawl_of(job, [ds], lambda: None)
+    assert ingest.READERS["harvest"](job, crawl).done
+    assert seen and not any(seen)
+    seen.clear()
+    crawl.units = {"a saved request of a stopped run": {}}
+    assert ingest.READERS["harvest"](job, crawl).done
+    assert seen and all(seen)

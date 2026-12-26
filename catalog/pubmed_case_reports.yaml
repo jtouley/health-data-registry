@@ -49,10 +49,10 @@ source:
     database: pubmed
     also_known_as: [PubMed]
     first_year: 1940
-    # Each row cites the request it was read from, ids and all, so small batches keep that address short in answers.
-    # A much wider term would want larger ones (the most EFetch is asked for is 200).
+    # The most EFetch is asked for at once, so a whole read takes few requests at the 10 s pace. An answer cites each
+    # record by its own PubMed page; the request a row was read from stays in the store and in get_provenance.
     # Changing the term marks every stored year as read in part until it is read again (ingest --years all).
-    records_per_fetch: 20
+    records_per_fetch: 200
     # The whole selection: 79,066 case reports on 25 Dec 2026. To widen to every infection (378,000), first make
     # the store cheaper to search (ADR 0031), and change the title, grain, summary and caveats to match; nothing in code names this selection.
     term: >-

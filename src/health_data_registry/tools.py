@@ -28,6 +28,7 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import coverage, geo
+from health_data_registry.adapters import capabilities
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.conditions import Name
 from health_data_registry.data_findings import every_finding, other_notes, said_of
@@ -8527,7 +8528,7 @@ def find_prior_work(
             _abstract_col(ds, "authors") + ",", _abstract_col(ds, "journal") + ",",
             _abstract_col(ds, licence_col) + ",",
             _abstract_col(ds, "metadata_sources", f"'{ds.entry.source.dataset}'" if papers_source else "NULL") + ",",
-            "retrieved_at, source_url, raw_sha256,", abstract + ",",
+            "retrieved_at,", _record_url_col(ds) + ", raw_sha256,", abstract + ",",
             _abstract_col(ds, "pmid", _abstract_col(ds, "pubmed_pmid")) + ",",
             _abstract_col(ds, "publication_types") + ",",
             _abstract_col(ds, "corrections") + ",",
@@ -8703,6 +8704,12 @@ def find_prior_work(
     if not rows:
         notes.insert(0, none_matched)
     return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
+
+
+def _record_url_col(ds: Dataset) -> str:
+    """The column an answer gives as a record's address. A PubMed record is linked by its own page: its source_url
+    is one request for up to 200 records, kept in the store and listed by get_provenance."""
+    return _q("page_url" if capabilities(ds.entry).selects_by_term else "source_url")
 
 
 def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
