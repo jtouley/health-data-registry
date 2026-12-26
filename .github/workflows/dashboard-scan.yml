@@ -248,6 +248,7 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev --extra browser
       - name: Read the settings, the inventory and the recorded refusals
+        id: read
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |
@@ -262,7 +263,7 @@ jobs:
           uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
       # No token here: this step opens publishers' pages.
       - name: Crawl (1 of 3)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.read.outcome == 'success' }}
         timeout-minutes: 30
         run: |
           from=previous
@@ -277,7 +278,7 @@ jobs:
         run: bash scripts/save_crawl_part.sh
       # No token here: this step opens publishers' pages.
       - name: Crawl (2 of 3)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.read.outcome == 'success' }}
         timeout-minutes: 30
         run: |
           from=run
@@ -290,7 +291,7 @@ jobs:
         run: bash scripts/save_crawl_part.sh
       # No token here: this step opens publishers' pages.
       - name: Crawl (3 of 3)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.read.outcome == 'success' }}
         timeout-minutes: 30
         run: |
           from=run
@@ -335,6 +336,7 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev --extra browser
       - name: Read the settings, the inventory and the recorded refusals
+        id: read
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |
@@ -343,15 +345,19 @@ jobs:
           repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
           uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
           uv run --no-sync hf download "$repo" --repo-type dataset --include "links/latest/*" \
+            --include "links/parts/${GITHUB_RUN_ID}/${{ matrix.group }}/*" \
             --local-dir previous > /dev/null 2>&1 \
             || { echo "::error::The link inventory could not be read."; exit 1; }
           uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
       # No token here: this step opens publishers' pages.
       - name: Crawl (1 of 3)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.read.outcome == 'success' }}
         timeout-minutes: 40
         run: |
           from=previous
+          # A job run again goes on from the part it saved.
+          saved="previous/links/parts/${GITHUB_RUN_ID}/${{ matrix.group }}"
+          if [ -d "$saved" ]; then from="$saved"; fi
           uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "${{ matrix.group }}" --minutes 30 ${{ needs.due.outputs.backlog == 'true' && '--backlog' || '' }}
       - name: Save (1 of 3)
         if: always()
@@ -361,7 +367,7 @@ jobs:
         run: bash scripts/save_crawl_part.sh
       # No token here: this step opens publishers' pages.
       - name: Crawl (2 of 3)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.read.outcome == 'success' }}
         timeout-minutes: 40
         run: |
           from=run
@@ -374,7 +380,7 @@ jobs:
         run: bash scripts/save_crawl_part.sh
       # No token here: this step opens publishers' pages.
       - name: Crawl (3 of 3)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.read.outcome == 'success' }}
         timeout-minutes: 40
         run: |
           from=run
@@ -431,8 +437,9 @@ jobs:
           uv run --no-sync hf upload "$repo" run/dashboards dashboards --repo-type dataset --private \
             --exclude "*.tmp" --commit-message "Link merge ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
             || { echo "::error::The dashboard list could not be uploaded."; exit 1; }
-          # The parts are done with once they are merged.
-          uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private --delete "parts/*" \
+          # This run's parts are done with once they are merged; another run's wait for the next scan.
+          uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
+            --delete "parts/${GITHUB_RUN_ID}/*" \
             --exclude "*.tmp" --commit-message "Link merge ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
             || { echo "::error::The merged inventory could not be uploaded."; exit 1; }
 

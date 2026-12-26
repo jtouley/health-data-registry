@@ -124,6 +124,11 @@ class SiteSettings(Strict):
     group: str = "main"  # the sites one crawl job reads; a site is in exactly one
 
 
+def variants(host: str) -> set[str]:
+    """A host with and without ``www.``: one site, read by one job."""
+    return {host, host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"}
+
+
 class Join(Strict):
     """When a site seen for the first time joins: the screen's answer to michigan_health at or above ``score``,
     linked from a health page, on a government host ending in one of ``suffixes``; other hosts are listed for a
@@ -170,6 +175,15 @@ class Settings(Strict):
     def _few_groups(self) -> Settings:
         if len(self.groups()) > MAX_GROUPS:
             raise ValueError(f"at most {MAX_GROUPS} crawl groups beside the shared one")
+        return self
+
+    @model_validator(mode="after")
+    def _one_group_a_host(self) -> Settings:
+        group: dict[str, str] = {}
+        for site in self.sites:
+            for host in (site.host, *site.aliases):
+                if any(group.setdefault(h, site.group) != site.group for h in variants(host)):
+                    raise ValueError("a host is in two crawl groups: one reader per host")
         return self
 
     @model_validator(mode="after")
@@ -243,7 +257,7 @@ def _address(raw: str, page_url: str) -> tuple[str, str] | None:
     try:
         absolute = urljoin(page_url, raw)
     except ValueError:  # kept as a count (coverage's links by kind), never the text itself
-        return "unreadable:", "unreadable"
+        return f"unreadable:{hashlib.sha256(raw.encode()).hexdigest()[:12]}", "unreadable"
     if absolute.lower().startswith("http://"):  # recorded, never fetched
         return redact_url(absolute), ""
     clean = clean_address(absolute)

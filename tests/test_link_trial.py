@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -155,19 +156,24 @@ def _folders(tmp_path: Path) -> tuple[Path, Path]:
     return settings, tmp_path / "previous"
 
 
+def _offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``link-trial`` as a command, with no request and no 10-second wait."""
+    monkeypatch.setattr(lt, "browser_get", lambda *a: lambda url, hosts: _got(url, CSV))
+    # robots.txt is read by the browser too: a fake one, so nothing is requested.
+    monkeypatch.setattr(ds, "browser_fetch_page", lambda *a, **k: lambda url, hosts: b"")
+    monkeypatch.setattr(lt, "Pace", lambda seconds: Pace(seconds, sleep=lambda s: None))
+    monkeypatch.setenv("HDR_HOST_STOPS", str(tmp_path / "hosts"))
+
+
 def test_the_commands_print_counts_and_never_an_address(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     settings, previous = _folders(tmp_path)
     _scored(previous, [(f"{HOST}/a.csv", "csv", 0.95)])
-    monkeypatch.setattr(lt, "browser_get", lambda *a: lambda url, hosts: _got(url, CSV))
-    # robots.txt is read by the browser too: a fake one, so nothing is requested.
-    monkeypatch.setattr(ds, "browser_fetch_page", lambda *a, **k: lambda url, hosts: b"")
-    # No real 10-second waits, and no whole catalog loaded three times over.
-    monkeypatch.setattr(lt, "Pace", lambda seconds: Pace(seconds, sleep=lambda s: None))
+    _offline(tmp_path, monkeypatch)
+    # No whole catalog loaded three times over.
     monkeypatch.setattr(lf, "load_registry", lambda root: [])
     monkeypatch.delenv(discovery.KEY_ENV, raising=False)
-    monkeypatch.setenv("HDR_HOST_STOPS", str(tmp_path / "hosts"))
     token = REFUSALS.set(None)
     try:
         assert lt.command(settings, previous, tmp_path / "out", tmp_path / "hosts") == 0
@@ -277,3 +283,38 @@ def test_a_refusal_rests_a_host_the_whole_wait_a_429_included(tmp_path: Path) ->
     record_refusal(tmp_path, "www.example.gov", 429)
     until = stopped_until("www.example.gov", root=tmp_path)
     assert until and datetime.fromisoformat(until) - datetime.now(UTC) > timedelta(days=6)
+
+
+def test_a_reserved_link_is_fetched_by_the_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings, previous = _folders(tmp_path)
+    _scored(previous, [(f"{HOST}/a.csv", "csv", 0.95)])
+    hosts: list[frozenset[str]] = []
+    robots = ds.robots_for
+    monkeypatch.setattr(ds, "robots_for", lambda allowed, *a: hosts.append(allowed) or robots(allowed, *a))
+    _offline(tmp_path, monkeypatch)
+    token = REFUSALS.set(None)
+    try:
+        assert lt.command(settings, previous, tmp_path / "out", tmp_path / "hosts", only_reserve=True) == 0
+        assert lt.command(settings, previous, tmp_path / "out", tmp_path / "hosts") == 0
+    finally:
+        REFUSALS.reset(token)
+    assert hosts == [frozenset({"www.example.gov"})]
+    assert [r["status"] for r in discovery.read_csv(tmp_path / "out" / lt.TRIALS_CSV)] == ["read"]
+
+
+def test_the_save_script_stops_when_a_dataset_is_not_private(tmp_path: Path) -> None:
+    uv = tmp_path / "bin" / "uv"
+    uv.parent.mkdir()
+    # A stand-in for uv: it names a dataset, fails the private check, and records any upload.
+    uv.write_text(
+        '#!/bin/sh\ncase "$*" in *assert-private*) exit 1;; *upload*) touch "$SENT";; *) echo repo;; esac\n'
+    )
+    uv.chmod(0o755)
+    (tmp_path / "run" / "links").mkdir(parents=True)
+    env = {
+        "PATH": f"{uv.parent}:/usr/bin:/bin", "SENT": str(tmp_path / "sent"), "PART": "1",
+        "RUNNER_TEMP": str(tmp_path), "GITHUB_RUN_ID": "1",
+    }  # fmt: skip
+    (tmp_path / "save.sh").write_bytes((ROOT / "scripts" / "save_crawl_part.sh").read_bytes())
+    done = subprocess.run(["/bin/bash", "save.sh"], cwd=tmp_path, env=env, capture_output=True, check=False)
+    assert done.returncode != 0 and not (tmp_path / "sent").exists()

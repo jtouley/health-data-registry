@@ -320,3 +320,38 @@ def test_an_address_that_cannot_be_read_is_counted_and_nothing_stops(tmp_path: P
     opened, out, _ = _run(tmp_path, pages, _settings(join=None))
     assert f"{A}/health/two" in opened
     assert _coverage(out)["sites"]["www.example.gov"]["links"]["unreadable"] == 1
+
+
+def _queued(folder: Path) -> list[tuple[str, str]]:
+    with sqlite3.connect(folder / lf.INVENTORY) as db:
+        return db.execute("SELECT state, url FROM pages ORDER BY url").fetchall()
+
+
+def test_a_host_another_job_rests_keeps_its_pages_waiting(tmp_path: Path) -> None:
+    pages = {f"{B}/": _page("/a", "/b")}
+    _, scanned, _ = _run(tmp_path, pages, _grouped(), failing=(1,))
+    crawl_jobs.record_refusal(tmp_path / "stops", "county.example.gov", 429)
+    asked: list[str] = []
+    assert _part(tmp_path, scanned, tmp_path / "part", lambda url, hosts: asked.append(url) or b"") == 0
+    assert not asked and all(
+        state == "queued" for state, url in _queued(tmp_path / "part") if url.startswith(B)
+    )
+
+
+def test_the_runs_page_limit_holds_over_the_thirds_of_a_job(tmp_path: Path) -> None:
+    pages = {f"{B}/": _page(*(f"/{c}" for c in "abcdef"))}
+    links = _grouped() | {"max_pages_per_run": 3}
+    _, scanned, _ = _run(tmp_path, pages, links, failing=(1,))
+
+    def fetch(url: str, hosts: frozenset[str]) -> bytes:
+        return pages.get(url, _page())
+
+    first = _part(tmp_path, scanned, tmp_path / "part", fetch)
+    assert first == 3 and _part(tmp_path, tmp_path / "part", tmp_path / "part", fetch) == 0
+
+
+def test_one_host_is_never_in_two_crawl_groups() -> None:
+    links = _grouped()
+    links["sites"][1]["aliases"] = ["www.example.gov"]
+    with pytest.raises(ValueError, match="one reader per host"):
+        lf.Settings.model_validate(links)

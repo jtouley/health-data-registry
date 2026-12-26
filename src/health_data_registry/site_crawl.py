@@ -16,6 +16,7 @@ import json
 import re
 import shutil
 import sqlite3
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -42,7 +43,7 @@ CREATE INDEX IF NOT EXISTS seen_page ON seen(page_url);
 CREATE TABLE IF NOT EXISTS sites(site TEXT PRIMARY KEY, start TEXT, joined_on TEXT, refused_on TEXT);
 CREATE TABLE IF NOT EXISTS patterns(pattern TEXT PRIMARY KEY, site TEXT, queued INTEGER, set_aside INTEGER);
 CREATE TABLE IF NOT EXISTS for_person(host TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS part_group(name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS part_group(name TEXT PRIMARY KEY, opened INTEGER DEFAULT 0);
 """
 
 # A part's rows: everything it newly found, then how far its own group's sites got.
@@ -51,6 +52,7 @@ _TAKE_ALL: Final = (
     "INSERT OR IGNORE INTO seen SELECT * FROM part.seen",
     "INSERT OR IGNORE INTO pages SELECT * FROM part.pages",
     "INSERT OR IGNORE INTO for_person SELECT * FROM part.for_person",
+    "UPDATE links SET kind = 'file' WHERE url IN (SELECT url FROM part.links WHERE kind = 'file')",
 )
 _TAKE_SITE: Final = (
     "INSERT OR REPLACE INTO pages SELECT * FROM part.pages WHERE site = ?",
@@ -68,10 +70,6 @@ class Site:
     cap: int
     sitemap: str | None = None
     group: str = "main"
-
-
-def _variants(host: str) -> set[str]:
-    return {host, host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"}
 
 
 def pattern_of(url: str) -> str:
@@ -128,7 +126,7 @@ class Inventory:
     def _configured(self) -> dict[str, Site]:
         out: dict[str, Site] = {}
         for s in self.settings.sites:
-            hosts = frozenset(h for x in (s.host, *s.aliases) for h in _variants(x) if self._may_open(h))
+            hosts = frozenset(h for x in (s.host, *s.aliases) for h in lf.variants(x) if self._may_open(h))
             if hosts:
                 out[s.host] = Site(s.host, hosts, tuple(s.start), tuple(s.health), s.cap, s.sitemap, s.group)
         return out
@@ -154,7 +152,7 @@ class Inventory:
         join = self.settings.join
         if join is not None:
             self.sites[name] = Site(
-                name, frozenset(h for h in _variants(name) if self._may_open(h)), (start,), (), join.cap,
+                name, frozenset(h for h in lf.variants(name) if self._may_open(h)), (start,), (), join.cap,
                 group=join.group,
             )  # fmt: skip
 
@@ -282,7 +280,7 @@ class Inventory:
         before = (date.fromisoformat(self.today) - timedelta(days=self.settings.recheck_days)).isoformat()
         self.db.execute(
             "UPDATE pages SET state = 'queued' WHERE state IN ('opened', 'failed', 'closed by robots.txt') AND opened_on <= ? "
-            "AND (lastmod IS NULL OR state = 'failed')",
+            "AND (lastmod IS NULL OR state IN ('failed', 'closed by robots.txt'))",
             (before,),
         )
 
@@ -351,24 +349,43 @@ class Inventory:
                 ).fetchall()
             )
         )
-        self.db.execute("INSERT OR IGNORE INTO part_group VALUES (?)", (group,))
+        self.db.execute("INSERT OR IGNORE INTO part_group(name) VALUES (?)", (group,))
         self.db.commit()
         sites = [s for s in self.sites.values() if s.group == group and not self._refused_lately(s.name)]
+        # What an earlier third or turn of this run opened (this job's part says) counts against its pages.
+        earlier = self.db.execute("SELECT opened FROM part_group WHERE name = ?", (group,)).fetchone()[0]
         opened = 0
-        while opened < self.settings.max_pages_per_run and run.clock() < run.stop_at:
+        while earlier + opened < self.settings.max_pages_per_run and run.clock() < run.stop_at:
             turn = self._turn(run, sites, taken, backlog)
             if turn is None:
                 break
             site, url = turn
             opened += 1
             taken[site.name] += 1
+            self.db.execute("UPDATE part_group SET opened = ? WHERE name = ?", (earlier + opened, group))
             self._open(run, fetch, site, url)
         return opened
+
+    def refresh(self, sitemaps: Path | None) -> None:
+        """Queue again what this run's start pages, sitemaps and recheck days ask for, after parts are taken in."""
+        for site in list(self.sites.values()):
+            self._seed(site, sitemaps)
+        self._reopen()
+        self.db.commit()
 
     def merge(self, part: Path) -> None:
         """Take in one crawl job's part: every link and newly queued page it found, and how far its own group's
         sites got. A part that never arrives leaves those sites as they were and costs nothing else."""
-        self.db.execute("ATTACH DATABASE ? AS part", (str(part),))
+        try:
+            self.db.execute("ATTACH DATABASE ? AS part", (str(part),))
+            self._take()
+        except sqlite3.DatabaseError:  # one damaged part costs only itself
+            self.db.rollback()
+            print("::warning::A crawl job's part can't be read and was left out.", file=sys.stderr)
+        if any(name == "part" for _, name, _ in self.db.execute("PRAGMA database_list")):
+            self.db.execute("DETACH DATABASE part")
+
+    def _take(self) -> None:
         groups = {g for (g,) in self.db.execute("SELECT name FROM part.part_group")}
         own = [s.name for s in self.sites.values() if s.group in groups]
         for everything in _TAKE_ALL:
@@ -377,7 +394,6 @@ class Inventory:
             for theirs in _TAKE_SITE:
                 self.db.execute(theirs, (name,))
         self.db.commit()
-        self.db.execute("DETACH DATABASE part")
 
     def _turn(
         self, run: ds.PageRun, sites: list[Site], taken: Counter[str], backlog: bool
@@ -400,6 +416,11 @@ class Inventory:
             except Exception as e:  # a page too large to read is recorded; the run continues
                 run.fail(url, e)
                 body = None
+        if (
+            body is None and run.last_code == "host_stopped"
+        ):  # another job's refusal: the page keeps its place
+            run.stopped.add(urlsplit(url).hostname or "")
+            return
         if body is None:
             closed = run.last_code == "robots_disallowed"
             self.db.execute(
@@ -420,6 +441,7 @@ class Inventory:
             self.db.commit()
             return
         run.done(url)
+        run.saved()
 
     # ------------------------------------------------------------------------------------------------- coverage
 

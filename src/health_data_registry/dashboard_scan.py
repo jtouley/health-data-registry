@@ -996,13 +996,14 @@ def weekly_run(
     if backlog:  # a day between the weekly scans: nothing already opened or failed is asked again
         pages = [p for p in pages if p.loc not in checkpoint.scanned and p.loc not in checkpoint.failed]
     prior = read_index_csv(previous / INDEX_CSV) if previous is not None else []
+    left = _left_over(previous)  # dashboards of crawl parts no merge took in
     day = (today or datetime.now(UTC).date()).isoformat()
     links = inventory or open_inventory(
         settings, config, out=out, previous=previous, sitemaps=sitemaps, day=day
     )
 
     def records(run: PageRun) -> list[IndexRecord]:
-        return merge_index(prior, run.found, today=day, registry=registry, config=config)
+        return merge_index(prior, [*left, *run.found], today=day, registry=registry, config=config)
 
     def save(run: PageRun) -> None:
         write_index(out, records(run), run.failures)
@@ -1024,6 +1025,14 @@ def weekly_run(
     return Report(records(run), listed, run.tried, len(run.opened), bool(run.stopped), count)
 
 
+def _left_over(previous: Path | None) -> list[FoundDashboard]:
+    from health_data_registry.crawl_jobs import found_in
+    from health_data_registry.link_finder import LINKS_DIR
+
+    parts = () if previous is None else sorted((previous / LINKS_DIR / "parts").glob("*/*"))
+    return [FoundDashboard(**item) for part in parts for item in found_in(part)]
+
+
 def open_inventory(
     settings: Path, config: Config, *, out: Path, previous: Path | None, sitemaps: Path, day: str
 ) -> Inventory | None:
@@ -1042,6 +1051,7 @@ def open_inventory(
     if previous is not None:
         for part in sorted((previous / link_finder.LINKS_DIR / "parts").glob(f"*/*/{link_finder.INVENTORY}")):
             inventory.merge(part)
+        inventory.refresh(sitemaps)
     return inventory
 
 

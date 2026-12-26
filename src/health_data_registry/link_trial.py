@@ -256,7 +256,9 @@ def _run(settings: Path, previous: Path, out: Path, hosts: Path) -> dict[str, in
         raise ds.ScanError(f"there is no {private_settings.LINK_FINDER} in the settings folder")
     scan = ds.load_config(settings / private_settings.DASHBOARD_SCAN)
     pace = Pace(scan.pace_s)
-    wanted = frozenset(urlsplit(r["url"]).hostname or "" for r in candidates(previous, links.trial.cutoff))
+    today = datetime.now(UTC).date().isoformat()
+    # The hosts of the links this run takes, those --reserve already listed in trials.csv included.
+    wanted = frozenset(urlsplit(r["url"]).hostname or "" for r in _queue(previous, links, scan, today)[1])
     wanted = frozenset(h for h in wanted if is_government_host(h) and h not in scan.skip_hosts)
     # robots.txt is obeyed: a found file is not a reviewed source.
     robots = ds.robots_for(wanted, frozenset(), ds.browser_fetch_page(wanted, rendered=False), pace)
@@ -264,7 +266,7 @@ def _run(settings: Path, previous: Path, out: Path, hosts: Path) -> dict[str, in
     REFUSALS.set(partial(record_refusal, hosts))  # a refused robots.txt is recorded too
     return trial(
         previous, out, links, scan, stops=hosts, robots=robots, pace=pace,
-        get=browser_get(links.trial.max_bytes, robots.allowed), today=datetime.now(UTC).date().isoformat(),
+        get=browser_get(links.trial.max_bytes, robots.allowed), today=today,
     )  # fmt: skip
 
 

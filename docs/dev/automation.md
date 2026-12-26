@@ -516,7 +516,10 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
      in `publisher-reads`, in two turns of at most 60 minutes, so a waiting fill goes in between and never waits
      longer than for the scan itself. Each other group (at most 6) is a job of its own, side by side, for at most
      90 minutes. Each job crawls in three parts and saves after each, so a job that dies loses at most its last third;
-     a part no merge took in is taken in by the next scan. A job takes its sites in turn in proportion to their caps, so their 10-second waits overlap.
+     a part no merge took in, its dashboards included, is taken in by the next scan.
+   - **One reader:** a host, with or without `www.`, is in one group only, and a site on a catalogued source's host
+     must be in the shared group. A host resting after a refusal is skipped, and its pages keep their place.
+     `max_pages_per_run` is each crawl job's limit over its thirds and turns. A job takes its sites in turn in proportion to their caps, so their 10-second waits overlap.
      Pages any job opened that day count against a site's cap, so a cap is a day's cap.
    - **Merge:** each job uploads its own part; the `merge` job takes in the parts that arrived. A failed job costs
      only its own sites' progress, which the next run makes up.

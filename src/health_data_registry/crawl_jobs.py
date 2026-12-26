@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import link_finder as lf
 from health_data_registry import private_settings
-from health_data_registry.access import STOPS_ENV, record_stop
+from health_data_registry.access import STOPS_ENV, record_stop, stopped_until
 from health_data_registry.crawl import REFUSALS
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import load_registry
@@ -54,11 +54,20 @@ def group_name(settings: lf.Settings, number: int) -> str:
 
 def matrix(settings: lf.Settings) -> dict[str, str]:
     """The workflow's outputs: whether the shared group has sites, and the other groups' numbers."""
-    shared = any(s.group == settings.shared_group for s in settings.sites)
+    joined = settings.join is not None and settings.join.group == settings.shared_group
+    shared = joined or any(s.group == settings.shared_group for s in settings.sites)
     return {
         "shared": "true" if shared else "false",
         "groups": json.dumps(list(range(1, len(settings.groups()) + 1))),
     }
+
+
+def _catalogued_are_shared(settings: lf.Settings, catalogued: frozenset[str]) -> None:
+    """A site on a host a catalogued source is read from must be in the shared group: one reader per host."""
+    for site in settings.sites:
+        hosts = frozenset().union(*(lf.variants(h) for h in (site.host, *site.aliases)))
+        if site.group != settings.shared_group and hosts & catalogued:
+            raise ds.ScanError("a site on a catalogued source's host must be in the shared crawl group")
 
 
 def record_refusal(stops: Path, host: str, status: int | None) -> None:
@@ -95,22 +104,32 @@ def crawl_part(
     today: str,
     clock: Callable[[], float] = time.monotonic,
     backlog: bool = False,
+    catalogued: frozenset[str] = frozenset(),
 ) -> int:
     """One job's share of the crawl, written under ``out``; the pages opened."""
     inventory = Inventory(
         settings, scan, out=out, previous=previous, sitemaps=None, today=today, crawling=True
     )
-    run = ds.PageRun(scan, inventory.hosts(), pace, robots, ds.Checkpoint(), clock=clock)
+    before = found_in(previous)
+
+    def save(run: ds.PageRun) -> None:  # after each page: a killed job loses no dashboard of an opened page
+        ds.write_text(out / FOUND, json.dumps([*before, *map(asdict, run.found)]) + "\n")
+
+    run = ds.PageRun(scan, inventory.hosts(), pace, robots, ds.Checkpoint(), save, clock=clock)
     run.stop_at = clock() + min(minutes, MAX_MINUTES) * 60
-    before = _found(previous)
     name = group_name(settings, number)
+    save(run)
+    # A host resting after any job's refusal isn't asked, and a host scheduled jobs read is left to the shared
+    # group, which takes turns with them.
+    run.stopped.update(h for h in inventory.hosts() if stopped_until(h, root=stops))
+    if name != settings.shared_group:
+        run.stopped.update(catalogued)
     opened = inventory.crawl(run, keeping_refusals(fetch, stops), name, backlog=backlog)
     inventory.close()
-    ds.write_text(out / FOUND, json.dumps([*before, *map(asdict, run.found)]) + "\n")
     return opened
 
 
-def _found(folder: Path) -> list[dict[str, str]]:
+def found_in(folder: Path) -> list[dict[str, str]]:
     path = folder / FOUND
     if not path.is_file():
         return []
@@ -138,7 +157,7 @@ def merge_parts(
         folder = parts / str(number)
         if (folder / lf.INVENTORY).is_file():
             inventory.merge(folder / lf.INVENTORY)
-            found += [ds.FoundDashboard(**item) for item in _found(folder)]
+            found += [ds.FoundDashboard(**item) for item in found_in(folder)]
             merged += 1
     inventory.write_coverage(out)
     links = inventory.link_count()
@@ -185,7 +204,7 @@ def _crawl(root: Path, a: Any) -> str:
     opened = crawl_part(
         settings, scan, previous=a.previous, out=a.out, stops=a.hosts, number=a.group, minutes=a.minutes,
         fetch=ds.browser_fetch_page(allowed, allow=robots.allowed), robots=robots, pace=pace,
-        today=datetime.now(UTC).date().isoformat(), backlog=a.backlog,
+        today=datetime.now(UTC).date().isoformat(), backlog=a.backlog, catalogued=load_registry(root).hosts,
     )  # fmt: skip
     return f"{opened} page(s) opened"
 
@@ -204,7 +223,9 @@ def command(root: Path, a: Any) -> int:
     with private_settings.quiet_logs():
         try:
             if a.cmd == "link-groups":
-                said = "\n".join(f"{k}={v}" for k, v in matrix(settings_in(a.settings)[0]).items())
+                links = settings_in(a.settings)[0]
+                _catalogued_are_shared(links, load_registry(root).hosts)
+                said = "\n".join(f"{k}={v}" for k, v in matrix(links).items())
             else:
                 said = (_crawl if a.cmd == "link-crawl" else _merge)(root, a)
         except (ds.ScanError, private_settings.SettingsUnavailable) as e:
