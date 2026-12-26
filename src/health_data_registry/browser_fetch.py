@@ -64,7 +64,7 @@ import os
 import re
 import time
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -616,10 +616,8 @@ class _Redirects:
             try:
                 method, extra = self._verdict(event) or (method, extra)
             finally:  # a check that fails leaves the step unsent, never waiting
-                try:
+                with suppress(Exception):  # the page closed first, so nothing is sent
                     session.send(method, {"requestId": event["requestId"], **extra})
-                except Exception:  # noqa: BLE001 - the page closed first, so nothing is sent
-                    logger.info("browser fetch: a request's page closed before it was answered")
 
         session.on("Fetch.requestPaused", paused)
         session.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]})
