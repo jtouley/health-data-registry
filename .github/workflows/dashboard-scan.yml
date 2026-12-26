@@ -189,8 +189,9 @@ jobs:
             --exclude "*.tmp" --commit-message "Dashboard scan ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
             || { echo "::error::The refusal record could not be uploaded."; exit 1; }
 
+      # A cancelled run keeps what it read too: the scan writes its record after every page.
       - name: Upload to the source index
-        if: ${{ !cancelled() }}
+        if: always()
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |
@@ -302,7 +303,7 @@ jobs:
         run: bash scripts/save_crawl_part.sh
 
   crawl:
-    name: Crawl group ${{ matrix.group }}
+    name: Crawl a group of sites
     needs: [due, scan]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.scan.outputs.links == 'true' && needs.scan.outputs.groups != '[]' }}
     strategy:

@@ -711,7 +711,7 @@ def test_the_workflow_keeps_a_failed_runs_progress_and_ends_in_time() -> None:
     job = doc["jobs"]["scan"]
     steps = {s.get("name"): s for s in job["steps"]}
     assert ds.MAX_RUN_S / 60 < steps["Scan"]["timeout-minutes"] < job["timeout-minutes"]
-    assert steps["Upload to the source index"]["if"] == "${{ !cancelled() }}"
+    assert steps["Upload to the source index"]["if"] == "always()"
     # Scheduled, with the settings fetched before the scan and outside the folder that is uploaded.
     assert doc[True]["schedule"]
     names = list(steps)
