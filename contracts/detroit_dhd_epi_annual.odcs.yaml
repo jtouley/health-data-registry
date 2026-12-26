@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_epi_annual
 name: Detroit and Michigan annual cases and rates (Detroit Health Department Epidemiology Dashboard)
-version: 0.5.0
+version: 0.5.1
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu", description: "Dashboard read (fetched 2026-11-24)"}
     - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources", description: "The dashboard's Notes/Resources tab (fetched 2026-11-24; its text was not reviewed, see openQuestions)"}
+context:
+  instructions: "Annual case counts and case rates for Detroit and for Michigan, from the Detroit Health Department's Epidemiology Dashboard: tuberculosis, chlamydia, hepatitis C, and primary and secondary, late and congenital syphilis."
 servers:
   - id: detroit_tableau
     server: codtableau.detroitmi.gov
@@ -25,6 +27,27 @@ schema:
     logicalType: object
     description: "One row per condition worksheet, place and year."
     dataGranularityDescription: "condition (worksheet) x place (Detroit, Michigan) x calendar year"
+    context:
+      instructions: "Read one condition, place and calendar year, or follow one condition in one place over the years shown. The worksheet names the condition. Set Detroit and Michigan side by side; Michigan includes Detroit. A count marked suppressed is empty, not zero. read_date is when the dashboard was read, not a date of illness."
+      constraints:
+        - id: michigan-includes-detroit
+          constraint: "Do not add Detroit's figures to Michigan's without saying that Michigan already includes Detroit, so the sum counts Detroit twice."
+        - id: rates-not-added
+          constraint: "Do not add rates across years, conditions or places without saying that the sum is not a rate."
+        - id: denominator-not-stated
+          constraint: "Do not give a rate as per 100,000 people or births, or set it beside another source's rate, without saying that the dashboard's data do not state the denominator."
+        - id: case-definition
+          constraint: "Do not call these cases confirmed or probable without saying that the dashboard's data state no case definition or case status."
+        - id: hepatitis-c-type
+          constraint: "Do not call the hepatitis C figures acute or chronic without saying that the dashboard's data do not say which is counted."
+        - id: residence
+          constraint: "Do not say that these are cases among Detroit or Michigan residents without saying that the dashboard does not state how a case is placed."
+        - id: small-counts
+          constraint: "Do not call a change between years with few cases a trend without saying that a few cases more or fewer can produce it."
+      verifiedStatements:
+        - question: "How have tuberculosis cases in Detroit changed by year?"
+        - question: "How does Detroit's chlamydia case rate compare with Michigan's, year by year?"
+        - question: "How many congenital syphilis cases did Detroit count each year?"
     customProperties:
       - property: totalRows
         value: none

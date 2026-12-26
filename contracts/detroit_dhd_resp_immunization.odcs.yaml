@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_immunization
 name: Detroit respiratory immunization coverage and doses
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Respiratory virus immunization coverage by age group and by week, and doses by week, from the Immunization tab of the city's respiratory virus dashboard. Coverage covers influenza, COVID-19, RSV in adults and the RSV antibody for infants."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -28,6 +30,27 @@ schema:
   logicalType: object
   description: One row per chart, vaccine, and age group or week.
   dataGranularityDescription: worksheet x vaccine x age group or week
+  context:
+    instructions: "Read one product and age group, or one product and week. Coverage is cumulative, in percent from 0 to 100. Doses are counts of doses in the week. RSV-50+ is the adult RSV vaccine and RSV-Infant is the infant RSV antibody."
+    constraints:
+      - id: coverage-not-added
+        constraint: "Do not add coverage across weeks, age groups or products without saying that the sum is not a coverage figure."
+      - id: whose-coverage
+        constraint: "Do not give a figure as coverage or doses of Detroit residents without saying that the dashboard does not say whether people are counted by where they live."
+      - id: overlapping-ages
+        constraint: "Do not compare or combine the age groups 50 through 64 and 50 through 74 without saying that they overlap."
+      - id: doses-not-people
+        constraint: "Do not give a count of doses as a number of people without saying that the figure counts doses."
+      - id: age-has-no-week
+        constraint: "Do not give a week or date for coverage by age without saying that the chart gives none on its rows."
+      - id: infant-antibody
+        constraint: "Do not call the infant RSV figure vaccine coverage without saying that the product is an antibody."
+      - id: no-race-ethnicity
+        constraint: "Do not answer about coverage by race or ethnicity from this source without saying that it has no such breakdown."
+    verifiedStatements:
+      - question: "How has influenza immunization coverage in Detroit changed by week?"
+      - question: "What is COVID-19 immunization coverage in Detroit by age group?"
+      - question: "How many RSV doses were given each week, as the Detroit dashboard shows them?"
   customProperties:
   - property: conformedDimensions
     value:
@@ -265,3 +288,5 @@ customProperties:
   - Age bands on Coverage by Age overlap (50 through 64 and 50 through 74). Confirm what each band counts
     before comparing them.
   - 'Licence: no terms of use are stated.'
+  - 'Cumulative coverage: from which date does it count?'
+  - Are the week-ending dates on the weekly charts MMWR weeks?
