@@ -11678,6 +11678,124 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: detroit_dhd_epi_demographics
+    description: 'Raw records of Detroit HIV, sexually transmitted infection, hepatitis and tuberculosis cases by
+      age, sex, race and ethnicity (Detroit Health Department Epidemiology Dashboard) as the adapter hands them
+      on, every value as text: the columns staging reads, as the publisher laid them out; staging reshapes them
+      (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release.
+      The server reads the publisher''s records from this source''s own private copy, or from the publisher for
+      a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture
+      lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
+      in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_epi_demographics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(Count Suppressed) (alias)
+      - AGG(Count Suppressed) flag
+      - AGG(Counts) (alias)
+      - AGG(Counts) flag
+      - Age Range
+      - CNT(Disease Type) (alias)
+      - Category (alias)
+      - Hispanic_Ethnicity (group) (alias)
+      - Race (group) (alias)
+      - 'SUM(Total) #2 (alias)'
+      - SUM(Total) (alias)
+      - Sex1 (alias)
+      - hdr_read_date
+      - hdr_revised_after
+      - period
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(Count Suppressed) (alias)
+      data_type: varchar
+      description: 'Publisher field AGG(Count Suppressed) (alias), as text: read for what the row''s labels stand
+        for, and kept as sent (label_columns), into cases (Cases in the group over the period.)'
+    - name: AGG(Count Suppressed) flag
+      data_type: varchar
+      description: Publisher field AGG(Count Suppressed) flag, as text; read into cases_flag (The age chart's suppression
+        mark for the count, as shown ('<6'); empty when the count is shown.)
+    - name: AGG(Counts) (alias)
+      data_type: varchar
+      description: 'Publisher field AGG(Counts) (alias), as text: read for what the row''s labels stand for, and
+        kept as sent (label_columns), into cases (Cases in the group over the period.)'
+    - name: AGG(Counts) flag
+      data_type: varchar
+      description: Publisher field AGG(Counts) flag, as text; read into share_flag (The same mark beside the share
+        of a suppressed count, so no share is given for it.)
+    - name: Age Range
+      data_type: varchar
+      description: 'Publisher field Age Range, as text: read for what the row''s labels stand for, and kept as sent
+        (label_columns), into group_label (The group as the chart labels it; ''All'' is the chart''s own total of
+        the cases it splits (race, ethnicity and sex charts of tabs other than HIV).)'
+    - name: CNT(Disease Type) (alias)
+      data_type: varchar
+      description: 'Publisher field CNT(Disease Type) (alias), as text: read for what the row''s labels stand for,
+        and kept as sent (label_columns), into share (The group''s share of the cases the chart splits, as a fraction
+        from 0 to 1, as published.)'
+    - name: Category (alias)
+      data_type: varchar
+      description: 'Publisher field Category (alias), as text: read for what the row''s labels stand for, and kept
+        as sent (label_columns), into group_label (The group as the chart labels it; ''All'' is the chart''s own
+        total of the cases it splits (race, ethnicity and sex charts of tabs other than HIV).)'
+    - name: Hispanic_Ethnicity (group) (alias)
+      data_type: varchar
+      description: 'Publisher field Hispanic_Ethnicity (group) (alias), as text: read for what the row''s labels
+        stand for, and kept as sent (label_columns), into group_label (The group as the chart labels it; ''All''
+        is the chart''s own total of the cases it splits (race, ethnicity and sex charts of tabs other than HIV).)'
+    - name: Race (group) (alias)
+      data_type: varchar
+      description: 'Publisher field Race (group) (alias), as text: read for what the row''s labels stand for, and
+        kept as sent (label_columns), into group_label (The group as the chart labels it; ''All'' is the chart''s
+        own total of the cases it splits (race, ethnicity and sex charts of tabs other than HIV).)'
+    - name: 'SUM(Total) #2 (alias)'
+      data_type: varchar
+      description: 'Publisher field SUM(Total) #2 (alias), as text: read for what the row''s labels stand for, and
+        kept as sent (label_columns), into share (The group''s share of the cases the chart splits, as a fraction
+        from 0 to 1, as published.)'
+    - name: SUM(Total) (alias)
+      data_type: varchar
+      description: 'Publisher field SUM(Total) (alias), as text: read for what the row''s labels stand for, and
+        kept as sent (label_columns), into cases (Cases in the group over the period.)'
+    - name: Sex1 (alias)
+      data_type: varchar
+      description: 'Publisher field Sex1 (alias), as text: read for what the row''s labels stand for, and kept as
+        sent (label_columns), into group_label (The group as the chart labels it; ''All'' is the chart''s own total
+        of the cases it splits (race, ethnicity and sex charts of tabs other than HIV).)'
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (When the publisher changed
+        this row between reads: the date of the last read that showed the earlier figure.)'
+    - name: period
+      data_type: varchar
+      description: Publisher field period, as text; read into period_covered (The years the figure counts together,
+        from the tab's title (e.g. 2019-2024). Empty for HIV, whose tab states none.)
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from; for
+        provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: detroit_dhd_hiv_annual
     description: 'Raw records of Detroit and Michigan yearly rates of new HIV diagnoses and HIV deaths (Detroit
       Health Department Epidemiology Dashboard) as the adapter hands them on, every value as text: the columns staging

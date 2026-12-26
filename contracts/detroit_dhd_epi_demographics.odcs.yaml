@@ -1,0 +1,255 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_epi_demographics
+name: Detroit cases by age, sex, race and ethnicity (Detroit Health Department Epidemiology Dashboard)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Detroit cases of tuberculosis, chlamydia, gonorrhea, hepatitis B and C, syphilis and HIV by age, sex, race and ethnicity, as the Detroit Health Department's Epidemiology Dashboard charts them, over several years together."
+  usage: "Read one condition and one breakdown. Say the period the figures count together. Read from this source's private copy of dated reads of the dashboard; when the copy can't be read, the dashboard is read live for that answer."
+  limitations: "A dashboard, not a dataset: what a chart means is in its title and the tab's footnote, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu", description: "Dashboard read (read 2026-12-26)"}
+context:
+  instructions: "One row is one group of one breakdown of one condition in Detroit, over all the years in period_covered. For yearly Detroit and Michigan totals use detroit_dhd_epi_annual (HIV rates: detroit_dhd_hiv_annual)."
+  constraints:
+    - id: not-one-year
+      constraint: "Do not give a figure as one year's: it counts all the years in period_covered together."
+    - id: splits-not-added
+      constraint: "Do not add rows of different breakdowns: each splits the same cases."
+    - id: suppressed-not-zero
+      constraint: "Do not give a number, or zero, for a count marked '<6'."
+    - id: not-a-rate
+      constraint: "Do not turn a share into a rate: no population for a group is given."
+  verifiedStatements:
+    - question: "How are Detroit's gonorrhea cases split by age?"
+    - question: "What share of Detroit's hepatitis C cases are in women?"
+servers:
+  - id: detroit_tableau
+    server: codtableau.detroitmi.gov
+    type: api
+    location: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340
+    description: "Tableau Server guest views (one per tab), read in a browser; the data come from each view's bootstrapSession answer (adapters/tableau.py)."
+schema:
+  - name: detroit_dhd_epi_demographics
+    physicalName: detroit_dhd_epi_demographics
+    physicalType: table
+    logicalType: object
+    description: "One row per condition, breakdown and group."
+    dataGranularityDescription: "condition x breakdown x group, over the period the tab states"
+    customProperties:
+      - property: totalRows
+        value: group_label = 'All'
+        description: "The race, ethnicity and sex charts carry their own total of the cases they split; never add it to the groups."
+      - {property: tableShape, value: frequency_table}
+      - property: conformedDimensions
+        description: "Every row is the City of Detroit (dim_place US-26163/detroit)."
+        value:
+          place:
+            match: fixed
+            fixed: {key: US-26163/detroit, level: city}
+      - property: idDimensions
+        value:
+          condition: condition
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: null
+          provisionalFlag: null
+        description: "The tab names the condition. The period is a range of years, kept as text."
+    properties:
+      - name: view
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The dashboard tab the row was read from; for provenance."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "view"}
+      - name: worksheet
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The chart the row was read from; for provenance."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "worksheet"}
+      - name: condition
+        primaryKey: true
+        primaryKeyPosition: 1
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The disease the tab is about."
+        enum: [{value: Tuberculosis}, {value: Chlamydia}, {value: Gonorrhea}, {value: Hepatitis B}, {value: Hepatitis C}, {value: Primary and secondary syphilis}, {value: Latent syphilis}, {value: Congenital syphilis}, {value: HIV}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "condition"}
+      - name: breakdown
+        primaryKey: true
+        primaryKeyPosition: 2
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the chart splits the cases by: age, sex, race, ethnicity, or race_ethnicity (the HIV tab's one chart of both)."
+        enum: [{value: age}, {value: sex}, {value: race}, {value: ethnicity}, {value: race_ethnicity}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "breakdown"}
+      - name: group_label
+        primaryKey: true
+        primaryKeyPosition: 3
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The group as the chart labels it; 'All' is the chart's own total of the cases it splits (race, ethnicity and sex charts of tabs other than HIV)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "group_label"}
+      - name: period_covered
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The years the figure counts together, from the tab's title (e.g. 2019-2024). Empty for HIV, whose tab states none."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "period"}
+          - {property: mayBeEmpty, value: true, description: "Empty for the HIV tab."}
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Cases in the group over the period."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "cases_shown"}
+          - {property: unit, value: "cases"}
+      - name: share
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The group's share of the cases the chart splits, as a fraction from 0 to 1, as published."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "share_shown"}
+          - {property: unit, value: "proportion (0 to 1) as published; the dashboard shows it as a percent"}
+      - name: cases_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The age chart's suppression mark for the count, as shown ('<6'); empty when the count is shown."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGG(Count Suppressed) flag"}
+          - {property: mayBeEmpty, value: true, description: "Written only on a mark the age chart shows suppressed."}
+          - {property: flagFor, value: cases}
+          - {property: flagCodes, value: {"<6": "fewer than 6 cases: the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
+      - name: share_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The same mark beside the share of a suppressed count, so no share is given for it."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGG(Counts) flag"}
+          - {property: mayBeEmpty, value: true, description: "Written only on a mark the age chart shows suppressed."}
+          - {property: flagFor, value: share}
+          - {property: flagCodes, value: {"<6": "the count is suppressed, so its share is left empty"}, description: "Known codes, list may not be complete."}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "hdr_read_date"}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "hdr_revised_after"}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
+    quality:
+      - id: one_row_per_group
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one row per condition, breakdown and group."
+        query: "SELECT COUNT(*) FROM (SELECT condition, breakdown, group_label FROM {object} GROUP BY condition, breakdown, group_label HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: empty_count_only_where_flagged
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A count is empty only where the chart marks it suppressed."
+        query: "SELECT COUNT(*) FROM {object} WHERE cases IS NULL AND cases_flag IS NULL"
+        mustBe: 0
+      - id: no_share_where_suppressed
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A suppressed count carries no share either."
+        query: "SELECT COUNT(*) FROM {object} WHERE cases_flag IS NOT NULL AND share IS NOT NULL"
+        mustBe: 0
+      - id: share_in_range
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "A share lies from 0 to 1."
+        query: "SELECT COUNT(*) FROM {object} WHERE share < 0 OR share > 1"
+        mustBe: 0
+      - id: some_counts_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Fill rate: at least one row carries a count."
+        query: "SELECT COUNT(*) FROM {object} WHERE cases IS NOT NULL"
+        mustBeGreaterThan: 0
+customProperties:
+  - {property: licence, value: no-terms-stated}
+  - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'the Detroit Health Department states no terms of reuse; the maintainer decided on 23 Dec 2026 to keep a private copy, never published'}
+  - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
+  - {property: citation, value: "City of Detroit Health Department. Epidemiology Dashboard. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu"}
+  - {property: refresh, value: annual}
+  - {property: geographyBasis, value: "residence: the Notes/Resources tab says a person first reported to live in Detroit is removed once their address is updated (read 2026-12-26)"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated beyond the age charts' suppression mark '<6'."}}
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/TB?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: aa13221f9e20638a7d04e286766f6d01ce94db53f6ef11b1eb7468e3bc3d7be6
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/Chlamydia?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: 1f0b837ff5ee06e00ecc64e1a848e4c9a01c91b95a056060573477b8c92b8ffd
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/Gonorrhea?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: cad26fbd515ac6d50b3f33f6d845843b67f0623b372713b97314b2368b75b397
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HepB?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: 43dfd549c7ae055ded90fd3ce10003c75c76914f1f8f3ea9e6377edda5cda41b
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HepC?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: b932f3f1879cf8aa3d76413a332a46668eef8df7b34873b72c90f89ff8497ec6
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/Syphilis-PS?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: 7396044f5a24f97a906847f8bbfc4c686f6cfd285e548e887b65f3d2b8a86ba8
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/Syphilis-L?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: 9fbf191b8ea4deba87da0efaf3df31b8f16bc6f7041020ecc50f1bd36e0d148f
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/Syphilis-C?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: 9ebeaa776a644e32844806daa3567ee25f849fd235bc25691c28c36c29aa39c4
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: 1207eebb8f3740594ff0cd738cf5787d60dd5ca3f6e43eff2b7b81bc0deccef4
+  - property: openQuestions
+    value:
+      - "Which years the HIV tab's age, sex, race and ethnicity charts count: the tab states none, and its age chart's total differs from its sex and race charts' totals."
+      - "Whether the age charts' own counts leave out cases of unknown age."
+      - "Licence: no terms of use are stated. Storage decided: maintainer, 23 Dec 2026 (private store, never published)."

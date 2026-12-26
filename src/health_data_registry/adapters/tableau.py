@@ -40,6 +40,7 @@ from urllib.parse import quote
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry, TableauView
+from health_data_registry.source_config import compile_pattern
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
 # Tableau names an aggregated field after its aggregation: "SUM(Cases)", "AGG(Count Suppressed)", "CNT(Id)".
@@ -482,6 +483,64 @@ def _check_shows(
             )
 
 
+def _dashboard_texts(node: Any) -> Iterator[str]:
+    """Every text box the dashboard draws (its titles and notes), as plain text."""
+    if isinstance(node, Mapping):
+        if isinstance(box := node.get("dashboardText"), Mapping) and isinstance(box.get("caption"), str):
+            yield box["caption"]
+        for value in node.values():
+            yield from _dashboard_texts(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _dashboard_texts(value)
+
+
+def _period_tag(dataset: str, view: TableauView, body: bytes) -> dict[str, str]:
+    """The period the dashboard's own title states (``period_text``), read fresh on every load, so a title that
+    moves on is what the rows say. No title matching, or two that differ, reads nothing."""
+    if view.period_text is None:
+        return {}
+    pattern = compile_pattern(view.period_text)
+    found = {
+        m.group(1).strip()
+        for text in _dashboard_texts(split_chunks(body))
+        if (m := pattern.fullmatch(" ".join(text.split())))
+    }
+    if len(found) != 1:
+        raise TableauLayoutError(
+            f"{dataset}: the tab {view.view} has {len(found)} periods matching the catalog entry's period_text, so "
+            "nothing was read; check the title on the tab"
+        )
+    return {PERIOD_FIELD: found.pop()}
+
+
+def _reported(dataset: str, view: TableauView, body: bytes) -> dict[str, dict[str, str]]:
+    """For each worksheet, the value each ``reports`` filter has selected, from the dashboard's own filter list."""
+    out: dict[str, dict[str, str]] = {}
+    if not view.reports:
+        return out
+    filters = list(_filter_lists(split_chunks(body)))
+    for name in view.reports:
+        picked = [(f, _selected(f)) for f in filters if f.get("fieldCaption") == name]
+        chosen = set().union(*(selected for _f, selected in picked)) if picked else set()
+        if len(chosen) != 1:
+            raise TableauLayoutError(
+                f"{dataset}: the tab {view.view} has {len(chosen)} values of {name} selected, so which one its "
+                "figures are for isn't known and nothing was read"
+            )
+        value = chosen.pop()
+        for found, selected in picked:
+            if selected:
+                for sheet in found.get("targetSheets") or []:
+                    out.setdefault(str(sheet), {})[name] = value
+    if missing := sorted(set(view.worksheets) - set(out)):
+        raise TableauLayoutError(
+            f"{dataset}: no filter of the tab {view.view} named in reports applies to {', '.join(missing)}; the "
+            "catalog entry needs review"
+        )
+    return out
+
+
 def _picked(dataset: str, view: TableauView, ws_name: str, ws: Worksheet) -> list[dict[str, Any]]:
     """The worksheet's marks the catalog entry reads (all of them unless ``only_marks`` names the worksheet)."""
     rule = view.only_marks.get(ws_name)
@@ -502,8 +561,19 @@ def _view_tags(view: TableauView, chosen: Mapping[str, str]) -> dict[str, str]:
     return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {}), **chosen}
 
 
+def _read_every_time(entry: CatalogEntry) -> list[TableauView]:
+    """The views a live read and the drift check open: all but those read once into a source's stored reads."""
+    spec = entry.source.tableau
+    return [v for v in spec.views if not v.once] if spec else []
+
+
 def pages(
-    entry: CatalogEntry, fetcher: Fetcher, *, max_rows: int | None = None, fields: list[str] | None = None
+    entry: CatalogEntry,
+    fetcher: Fetcher,
+    *,
+    max_rows: int | None = None,
+    fields: list[str] | None = None,
+    live: bool = False,
 ) -> Iterator[Page]:
     """One page per catalogued view: the declared worksheets' records, each tagged with view and worksheet
     (and with the period, where the catalog declares the view's)."""
@@ -512,9 +582,12 @@ def pages(
         raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
     left = max_rows
     wanted = set(fields) if fields else None
-    for view, chosen in ((v, c) for v in spec.views for c in _choices(v)):
+    views = _read_every_time(entry) if live else spec.views
+    for view, chosen in ((v, c) for v in views for c in _choices(v)):
         raw, sheets = _read_view(entry, fetcher, view, chosen)
         _check_declared_captions(entry.id, view, sheets)
+        period = _period_tag(entry.id, view, raw.content)
+        reported = _reported(entry.id, view, raw.content)
         recs: list[dict[str, Any]] = []
         layout: dict[str, str] = {}
         tables: list[GuardTable] = []
@@ -536,6 +609,8 @@ def pages(
             for r in _picked(entry.id, view, ws_name, ws):
                 rec = {
                     **_view_tags(view, chosen),
+                    **period,
+                    **reported.get(ws_name, {}),
                     WORKSHEET_FIELD: ws_name,
                     **apply_suppressed_by(
                         r, view.suppressed_by, view.suppression_words, f"{entry.id}: {view.view}/{ws_name}"
@@ -559,13 +634,13 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     field suppressed, so a contract may read it before any marker has appeared.
     """
     out = {VIEW_FIELD, WORKSHEET_FIELD}
-    spec = entry.source.tableau
-    for view in spec.views if spec else []:
+    for view in _read_every_time(entry):
         _raw, sheets = _read_view(entry, fetcher, view, _choices(view)[0])
         for ws_name in view.worksheets:
             if ws_name in sheets:
                 out |= set(sheets[ws_name].fields)
                 out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
         out |= {f + FLAG_SUFFIX for pair in view.suppressed_by.items() for f in pair}
-        out |= set(_view_tags(view, _choices(view)[0]))
+        out |= set(_view_tags(view, _choices(view)[0])) | set(view.reports)
+        out |= {PERIOD_FIELD} if view.period_text is not None else set()
     return out

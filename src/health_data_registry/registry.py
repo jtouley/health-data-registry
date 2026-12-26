@@ -49,6 +49,7 @@ from health_data_registry.source_config import (
     SocrataConfig,
     Strict,
     TypeName,
+    safe_pattern,
     scope_pattern,
 )
 
@@ -274,16 +275,35 @@ class TableauView(_Strict):
     # Which of a worksheet's marks are read: worksheet -> field -> the value it holds, or null for any value. A
     # map draws each place once per layer, and a table may print its totals beside its rows.
     only_marks: Annotated[dict[str, dict[str, str | None]], LATER] = {}
+    # Figures the publisher doesn't revise, read until a stored read holds them and never again (an earlier season):
+    # the scheduled read of a source with `history` then leaves the view out, and a live read never opens it.
+    once: Annotated[bool, LATER] = False
+    # Filters whose selected value the adapter writes on each row of the worksheets they apply to, from the
+    # dashboard's own filter list, for a filter left at its default (the season the page opens on).
+    reports: Annotated[tuple[str, ...], LATER] = ()
+    # A pattern with one group, matched whole against the dashboard's own text boxes (a title such as
+    # "TB Trends 2019-2025"): what the group holds is written on each row as "period". Exactly one value must match.
+    period_text: Annotated[str | None, LATER] = None
 
     @model_validator(mode="after")
     def _selection(self) -> TableauView:
         # Each combination of values is one page load on the publisher's host.
         if len(self.filters) > 3 or math.prod(len(v) for v in self.filters.values()) > 24:
             raise ValueError("filters take at most 3 filters and 24 combinations of their values")
-        if reserved := sorted({"view", "worksheet", "period"} & set(self.filters)):
+        if reserved := sorted({"view", "worksheet", "period"} & {*self.filters, *self.reports}):
             raise ValueError(
                 f"filters can't be named {reserved[0]}: the adapter writes that field on every row"
             )
+        if both := sorted(set(self.filters) & set(self.reports)):
+            raise ValueError(f"reports names {both[0]}, which filters already writes")
+        if any(not n.strip() or len(n) > 100 for n in self.reports) or len(set(self.reports)) != len(self.reports):
+            raise ValueError("reports lists filter names, each once")
+        if self.once and not self.filters:
+            raise ValueError("a view read once names the values it reads in filters")
+        if self.period_text is not None:
+            if self.period is not None:
+                raise ValueError("a view declares period or period_text, not both")
+            safe_pattern(self.period_text, groups=1)
         for name, values in self.filters.items():
             if (
                 not name.strip()

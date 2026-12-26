@@ -76,8 +76,10 @@ def boot(
     *,
     zones: tuple[str, ...] = (),
     filters: tuple[tuple[str, str, tuple[str, ...]], ...] = (),
+    titles: tuple[str, ...] = (),
 ) -> bytes:
-    """A made-up bootstrapSession answer. ``filters``: (field, selected value, the worksheets it applies to)."""
+    """A made-up bootstrapSession answer. ``filters``: (field, selected value, the worksheets it applies to);
+    ``titles``: the text boxes the dashboard draws."""
     first = {
         "sheetName": "TB",
         "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
@@ -98,6 +100,8 @@ def boot(
             {"fieldCaption": f, "targetSheets": list(on), "table": {"tuples": [{"s": True, "t": [{"v": v}]}]}}
             for f, v, on in filters
         ])  # fmt: skip
+    if titles:
+        second["text"] = [{"dashboardText": {"caption": t}} for t in titles]
     out = ""
     for chunk in (first, second):
         text = json.dumps(chunk)

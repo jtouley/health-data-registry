@@ -40,6 +40,8 @@ DATED = {
     "detroit_dhd_covid_deaths_daily": 7,
     "detroit_dhd_covid_demographics": 7,
     "detroit_dhd_epi_annual": 7,
+    "detroit_dhd_epi_demographics": 28,
+    "detroit_dhd_hiv_annual": 7,
     ED: 7,
 }
 

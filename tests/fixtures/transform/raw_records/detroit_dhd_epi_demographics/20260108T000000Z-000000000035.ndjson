@@ -1,0 +1,11 @@
+{"view": "Gonorrhea", "worksheet": "Gonorrhea Age", "Age Range": "20-29", "AGG(Count Suppressed) (alias)": "40", "AGG(Counts) (alias)": "0.4", "hdr_read_date": "2026-01-08", "hdr_revised_after": null, "period": "2019-2024"}
+{"view": "Gonorrhea", "worksheet": "Gonorrhea Age", "Age Range": "80 +", "AGG(Count Suppressed) (alias)": null, "AGG(Counts) (alias)": null, "AGG(Count Suppressed) flag": "<6", "AGG(Counts) flag": "<6", "hdr_read_date": "2026-01-08", "hdr_revised_after": null, "period": "2019-2024"}
+{"view": "Gonorrhea", "worksheet": "Gonorrhea Sex", "Sex1 (alias)": "Female", "AGG(Counts) (alias)": "30", "CNT(Disease Type) (alias)": "0.3", "hdr_read_date": "2026-01-08", "hdr_revised_after": null, "period": "2019-2024"}
+{"view": "Gonorrhea", "worksheet": "Gonorrhea Sex", "AGG(Counts) (alias)": "100", "hdr_read_date": "2026-01-08", "hdr_revised_after": null, "period": "2019-2024"}
+{"view": "Gonorrhea", "worksheet": "Gonorrhea Race", "Race (group) (alias)": "Caucasian", "AGG(Counts) (alias)": "30", "CNT(Disease Type) (alias)": "0.3", "hdr_read_date": "2026-01-08", "hdr_revised_after": null, "period": "2019-2024"}
+{"view": "Gonorrhea", "worksheet": "Gonorrhea Race", "AGG(Counts) (alias)": "100", "hdr_read_date": "2026-01-08", "hdr_revised_after": null, "period": "2019-2024"}
+{"view": "Gonorrhea", "worksheet": "Gonorrhea Ethnicity", "Hispanic_Ethnicity (group) (alias)": "Hispanic or Latino", "AGG(Counts) (alias)": "30", "CNT(Disease Type) (alias)": "0.3", "hdr_read_date": "2026-01-08", "hdr_revised_after": null, "period": "2019-2024"}
+{"view": "Gonorrhea", "worksheet": "Gonorrhea Ethnicity", "AGG(Counts) (alias)": "100", "hdr_read_date": "2026-01-08", "hdr_revised_after": null, "period": "2019-2024"}
+{"view": "HIV", "worksheet": "HIVage", "Category (alias)": "20-29", "SUM(Total) (alias)": "20", "SUM(Total) #2 (alias)": "0.5", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}
+{"view": "HIV", "worksheet": "HIVrace", "Category (alias)": "White", "SUM(Total) (alias)": "10", "SUM(Total) #2 (alias)": "0.25", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}
+{"view": "HIV", "worksheet": "HIVsex", "Category (alias)": "Male", "SUM(Total) (alias)": "30", "SUM(Total) #2 (alias)": "0.75", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}
