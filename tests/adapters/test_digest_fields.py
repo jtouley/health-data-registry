@@ -115,6 +115,10 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
         "suppression_marks",
         "trailing_total",
     },
+    # new with cells: titled; no source without it can reach them
+    "PdfTitled": {"furniture", "headings", "label_below", "tables"},
+    "PdfTitledOutcome": {"estimate", "interval", "name"},
+    "PdfTitledTable": {"blocks", "pages", "report", "rows", "table", "title"},
     "PostRequest": {"bodies", "encoding", "method", "params"},
     "PrintedField": {"field", "pattern", "row"},
     "QueryYears": {"echo_field", "first", "last", "param"},

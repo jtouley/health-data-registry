@@ -1590,10 +1590,10 @@ class PdfTableSpec(Strict):
 
     cells: Literal["geometry", "ruled", "lines", "titled"] = "geometry"
     lines: PdfLines | None = None
-    titled: PdfTitled | None = None
+    titled: Annotated[PdfTitled | None, LATER] = None
     # titled only: don't read characters painted white (pdf_tables.read_pdf), per report item page: for a report
     # that hides leftover text that way
-    skip_white_text: list[str] = Field(default_factory=list)
+    skip_white_text: Annotated[list[str], LATER] = Field(default_factory=list)
     group_header: str | None = "Group"
     label_header: str = "Disease"
     suppression_marks: list[str] = Field(default_factory=lambda: ["*"])

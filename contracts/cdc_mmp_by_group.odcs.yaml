@@ -522,6 +522,12 @@ schema:
       value: estimate_number
     - property: unit
       value: '% (or score)'
+    - property: measureMeaning
+      value:
+        is: CDC's weighted survey estimate of the percentage of U.S. adults with diagnosed HIV, in one population group, with
+          the outcome during one June-to-May data collection cycle (Medical Monitoring Project), or a median HIV stigma score.
+        isNot: Not a count or rate of people with HIV, not a figure about the general population, and not a calendar-year
+          figure; the unweighted count beside it is survey respondents.
   - name: estimate_text
     physicalType: VARCHAR
     logicalType: string
