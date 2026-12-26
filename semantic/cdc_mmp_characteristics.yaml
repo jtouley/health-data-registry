@@ -1,0 +1,268 @@
+dataset: cdc_mmp_characteristics
+version: 0.1.0
+dimensions:
+- name: year
+  column: cycle_year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year the June-to-May data collection cycle began.
+- name: place
+  column: geography
+  type: categorical
+  non_additive: true
+  non_additive_reason: the estimates are for the United States only
+  description: The United States.
+- name: cycle
+  column: cycle
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: The data collection cycle, as the report's cover prints it.
+  per_figure: true
+  said_always: true
+- name: respondents
+  column: count_text
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: 'CDC''s ''No.'': an unweighted number of survey respondents (those giving the answer, or those a median score is of), as printed; not a number of people with HIV.'
+  per_figure: true
+  said_always: true
+- name: mark
+  column: estimate_mark
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: 'CDC''s mark: ''*'' read with caution, a dash withheld.'
+  per_figure: true
+- name: item
+  column: item
+  type: categorical
+  non_additive: true
+  non_additive_reason: each item is a different figure
+  description: The headline item.
+- name: base
+  column: population_base
+  type: categorical
+  non_additive: true
+  non_additive_reason: the two bases are different populations
+  description: All adults, or sexually active adults.
+- name: answer
+  column: row_label
+  type: categorical
+  non_additive: true
+  non_additive_reason: answers of one item are not added here
+  description: The answer as CDC prints it.
+  per_figure: true
+measures:
+- name: percent
+  column: estimate
+  kind: percent
+  unit: '%'
+  description: CDC's weighted percentage of the population with the outcome.
+- name: percent_lower
+  column: interval_low
+  kind: lower_bound
+  unit: '%'
+  description: Lower end of CDC's 95% interval.
+- name: percent_upper
+  column: interval_high
+  kind: upper_bound
+  unit: '%'
+  description: Upper end of CDC's 95% interval.
+metrics:
+- name: item_percent
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV giving one headline answer, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - population_base = 'All adults'
+  - item IS NOT NULL
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+series:
+- condition: HIV
+  label: 'Adults with diagnosed HIV: current cigarette smoking (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: current_cigarette_smoking
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - smoking
+  - smoke
+  - cigarette
+  - tobacco
+- condition: HIV
+  label: 'Adults with diagnosed HIV: electronic cigarette or vaping use in the past 30 days (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: e_cigarette_use_past_30_days
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - e-cigarette
+  - vaping
+  - electronic cigarette
+- condition: HIV
+  label: 'Adults with diagnosed HIV: binge drinking in the past 30 days (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: binge_drinking_past_30_days
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - binge
+  - binge drinking
+  - alcohol
+- condition: HIV
+  label: 'Adults with diagnosed HIV: use of any noninjection drugs in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: noninjection_drug_use_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - noninjection drug
+  - drug use
+- condition: HIV
+  label: 'Adults with diagnosed HIV: use of any injection drugs in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: injection_drug_use_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - injection drug
+  - injecting
+- condition: HIV
+  label: 'Adults with diagnosed HIV: major depression in the past 2 weeks (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: major_depression
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - depression
+  - depressed
+- condition: HIV
+  label: 'Adults with diagnosed HIV: physical violence by a romantic or sexual partner in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: partner_violence_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - partner violence
+  - intimate partner
+- condition: HIV
+  label: 'Adults with diagnosed HIV: being threatened or forced to have unwanted sex in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: forced_sex_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - forced sex
+  - sexual violence
+- condition: HIV
+  label: 'Adults with diagnosed HIV: being retained in care over the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: retained_in_care_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - retained in care
+  - retention
+- condition: HIV
+  label: 'Adults with diagnosed HIV: missing at least one HIV care visit in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: missed_care_visit_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - missed visit
+  - missed care
+- condition: HIV
+  label: 'Adults with diagnosed HIV: a prescription of ART in the past 12 months (medical record) (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: prescribed_art_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - prescribed art
+  - art prescription
+- condition: HIV
+  label: 'Adults with diagnosed HIV: a flu shot in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: influenza_vaccination_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - flu shot
+  - influenza
+- condition: HIV
+  label: 'Adults with diagnosed HIV: sustained viral suppression over the past 12 months (medical record) (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: sustained_viral_suppression
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - viral suppression
+  - suppressed
+  - viral load
+- condition: HIV
+  label: 'Adults with diagnosed HIV: a test for all of gonorrhea, chlamydia and syphilis in the past 12 months (medical record) (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: all_three_sti_tests_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - sti test
+  - std test
+  - screening
+  - syphilis test
+- condition: HIV
+  label: 'Adults with diagnosed HIV: homelessness at any time in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: homeless_past_12_months
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - homeless
+  - homelessness
+- condition: HIV
+  label: 'Adults with diagnosed HIV: being transgender (share of all adults with diagnosed HIV) (%), United States (CDC Medical Monitoring Project)'
+  metric: item_percent
+  measure: percent
+  filters:
+    item: transgender
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - transgender

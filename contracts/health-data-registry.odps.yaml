@@ -489,6 +489,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_mmp_characteristics
+    description: 'CDC''s Medical Monitoring Project, 2015-2022 cycles, all adults with diagnosed HIV: demographics, housing and income, HIV stage and viral suppression, care and ART, STI testing, emergency and hospital use, depression and anxiety, smoking, alcohol and drug use, partner violence and prevention services.'
+    type: tables
+    version: 0.1.0
+    contractId: cdc_mmp_characteristics
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_mmp_services
     description: 'CDC''s Medical Monitoring Project, 2015-2022 cycles: the percentage of U.S. adults with diagnosed HIV who received, or needed but did not receive, services such as dental care, HIV case management, mental health care, food, transportation and shelter or housing.'
     type: tables

@@ -1570,9 +1570,12 @@ class PdfTitled(Strict):
     headings: str
     label_below: str | None = None
     furniture: str | None = None
-    tables: list[PdfTitledTable] = Field(min_length=1, max_length=100)
+    # A heading over headings ("Reasons for never taking ART"): every row after it, up to the next or the table's last row,
+    # carries it too.
+    groups: Annotated[str | None, LATER] = None
+    tables: list[PdfTitledTable] = Field(min_length=1, max_length=200)
 
-    @field_validator("headings", "label_below", "furniture")
+    @field_validator("headings", "label_below", "furniture", "groups")
     @classmethod
     def _patterns(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)

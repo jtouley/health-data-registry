@@ -1,0 +1,1175 @@
+id: cdc_mmp_characteristics
+title: Medical Monitoring Project (adults with diagnosed HIV), characteristics, care and behaviors
+summary: "CDC's Medical Monitoring Project, 2015-2022 cycles, all adults with diagnosed HIV: demographics, housing and income, HIV stage and viral suppression, care and ART, STI testing, emergency and hospital use, depression and anxiety, smoking, alcohol and drug use, partner violence and prevention services."
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+years: {start: 2015, end: 2022}
+geography: [nation]
+shape: rate_table
+grain: "One row is one printed answer under one item of one table in one cycle: an unweighted count, a weighted percentage and its 95% interval. Table 5 prints each answer twice, for all adults and for sexually active adults."
+refresh: irregular
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Behavioral and Clinical Characteristics of Persons with Diagnosed HIV Infection, Medical Monitoring Project, United States. HIV Surveillance Special Report. CDC Stacks (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: pdf_table
+  host: stacks.cdc.gov
+  dataset: mmp-surveillance-special-reports-characteristics
+  landing_url: https://stacks.cdc.gov/view/cdc/159149
+  api_url: https://stacks.cdc.gov/view/cdc/159149
+  government_host: true
+  scope_paths:
+    - "/view/cdc/[0-9]+"
+    - "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+  pdf_table:
+    index_link_pattern: "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+    max_documents: 12
+    layout: long
+    max_pdf_bytes: 30000000
+    max_pdf_pages: 100
+    item_pages:
+      - https://stacks.cdc.gov/view/cdc/159149
+      - https://stacks.cdc.gov/view/cdc/149083
+      - https://stacks.cdc.gov/view/cdc/124117
+      - https://stacks.cdc.gov/view/cdc/110355
+      - https://stacks.cdc.gov/view/cdc/94009
+      - https://stacks.cdc.gov/view/cdc/94010
+      - https://stacks.cdc.gov/view/cdc/94011
+      - https://stacks.cdc.gov/view/cdc/94012
+    table:
+      cells: titled
+      # The 2015-2018 PDFs hold a ".0" painted white after some printed estimates: not read.
+      skip_white_text: [https://stacks.cdc.gov/view/cdc/94009, https://stacks.cdc.gov/view/cdc/94010, https://stacks.cdc.gov/view/cdc/94011, https://stacks.cdc.gov/view/cdc/94012]
+      titled:
+        headings: "Was slapped, punched, shoved, kicked, choked, or otherwise physically hurt by a romantic or sexual partner, past 12 month ?s(?: ?[a-z])?|2/29/24, 12:44 PM Tables \\| No\\. 32 \\| Special Reports \\| HIV Surveillance \\| Reports \\| Resource Library \\| HIV/AIDS \\| CD ?C(?: ?[a-z])?|Was slapped, punched, shoved, kicked, choked, or otherwise physically hurt by a romantic or sexual partner, past 1 ?2(?: ?[a-z])?|Health insurance or coverage for care or medications \\(including Ryan White HIV/AIDS Program \\[RWHAP\\] assistance\\) ?,(?: ?[a-z])?|Was ever slapped, punched, shoved, kicked, choked, or otherwise physically hurt by a romantic or sexual partne ?r(?: ?[a-z])?|Talked to an outreach worker, counselor, or prevention program worker about how to prevent HIV or other STD ?s(?: ?[a-z])?|One-on-one HIV/STD risk-reduction conversation with outreach worker, counselor, or prevention program worke ?r(?: ?[a-z])?|Was threatened with harm or physically forced to have unwanted vaginal, anal, or oral sex, past 12 month ?s(?: ?[a-z])?|One-on-one HIV/STD risk-reduction conversation with physician, nurse, or other health care worke ?r(?: ?[a-z])?|Talked to a physician, nurse, or other health care worker about how to prevent HIV or other STD ?s(?: ?[a-z])?|Had a problem getting a prescription, a re(?:fi|\\x00)ll, insurance coverage, or paying for HIV medicine ?s(?: ?[a-z])?|Was ever threatened with harm or physically forced to have unwanted vaginal, anal, or oral se ?x(?: ?[a-z])?|Attended an organized HIV/STD risk-reduction session involving a small group of peopl ?e(?: ?[a-z])?|Received free condoms, not counting those given by a friend, relative, or sex partne ?r(?: ?[a-z])?|Reasons for not currently taking ART, among those persons with a history of ART use ?d(?: ?[a-z])?|Type of health insurance or coverage for antiretroviral medications, past 12 month ?s(?: ?[a-z])?|How well did you do at taking your HIV medicines in the way you were supposed to ?\\?(?: ?[a-z])?|Prescription tranquilizers \\(e\\.g\\., Valium, Ativan, Xanax, downers, nerve pills\\) ?f(?: ?[a-z])?|Prescription tranquilizers \\(e\\.g\\., Valium, Ativan, Xanax, downers, nerve pills\\) ?e(?: ?[a-z])?|Type of health insurance or coverage for care or medications, past 12 months ?m(?: ?[a-z])?|Type of health insurance or coverage for care or medications, past 12 months ?j(?: ?[a-z])?|Club drugs \\(e\\.g\\., Ecstasy or X, ketamine or Special K, GHB or Liquid Ecstasy ?\\)(?: ?[a-z])?|Health insurance or coverage for antiretroviral medications, past 12 months ?g(?: ?[a-z])?|Type of health insurance or coverage for care or medications, past 12 month ?s(?: ?[a-z])?|Frequency of current cigars, cigarillos, or little (?:fi|\\x00)ltered cigars smokin ?g(?: ?[a-z])?|How often did you take your HIV medicines in the way you were supposed to ?\\?(?: ?[a-z])?|Health insurance or coverage for care or medications \\(including Ryan Whit ?e(?: ?[a-z])?|How many days did you miss at least 1 dose of any of your HIV medicines ?\\?(?: ?[a-z])?|Moved in with other people because of (?:fi|\\x00)nancial problems, past 12 month ?s(?: ?[a-z])?|Prescription opioids \\(e\\.g\\., oxycodone, hydrocodone, Vicodin, Percocet\\) ?e(?: ?[a-z])?|Prescription opioids \\(e\\.g\\., oxycodone, hydrocodone, Vicodin, Percocet\\) ?f(?: ?[a-z])?|Reasons for last missed ART dose among persons who ever missed a dose ?d(?: ?[a-z])?|Health insurance or coverage for care or medications, past 12 months ?j(?: ?[a-z])?|Health insurance or coverage for care or medications, past 12 months ?g(?: ?[a-z])?|Type of health insurance or coverage for medications, past 12 month ?s(?: ?[a-z])?|Reasons for last missed ART dose among those who ever missed a dose ?d(?: ?[a-z])?|Smoked ≥ 50 cigars, cigarillos, or little (?:fi|\\x00)ltered cigars \\(lifetime ?\\)(?: ?[a-z])?|Received Social Security Disability Insurance \\(SSDI\\), past 12 month ?s(?: ?[a-z])?|Smoked ≥50 cigars, cigarillos, or little (?:fi|\\x00)ltered cigars \\(lifetime ?\\)(?: ?[a-z])?|Had a problem getting a prescription or a re(?:fi|\\x00)ll for HIV medicine ?s(?: ?[a-z])?|Combined household income \\(U\\.S\\.\\$\\) during previous calendar year ?k(?: ?[a-z])?|Health care provider never discussed restarting ART with perso ?n(?: ?[a-z])?|Prescription opioids \\(e\\.g\\., OxyContin, oxycodone, hydrocodone ?\\)(?: ?[a-z])?|Person thinks ART would make him/her feel sick or harm him/he ?r(?: ?[a-z])?|Health insurance or coverage for medications, past 12 months ?g(?: ?[a-z])?|Cigars, cigarillos, or little (?:fi|\\x00)ltered cigars smoking statu ?s(?: ?[a-z])?|Health care provider said person should not start taking AR ?T(?: ?[a-z])?|Health care provider never discussed taking ART with perso ?n(?: ?[a-z])?|Received Supplemental Security Income \\(SSI\\), past 12 month ?s(?: ?[a-z])?|Electronic cigarette or other vaping device smoking status ?d(?: ?[a-z])?|Symptoms of moderate or severe depression \\(PHQ-8 score ≥10 ?\\)(?: ?[a-z])?|Person thinks ART would make them feel sick or harm the ?m(?: ?[a-z])?|Went without food due to lack of money, past 12 month ?s(?: ?[a-z])?|Methamphetamine \\(e\\.g\\., crystal meth, tina, crank, ice ?\\)(?: ?[a-z])?|HIV/AIDS Program \\[RWHAP\\] assistance\\), past 12 months ?m(?: ?[a-z])?|Household income with respect to poverty guidelines ?l(?: ?[a-z])?|Health care provider said person should not take AR ?T(?: ?[a-z])?|Person decided not to take ART for some other reaso ?n(?: ?[a-z])?|Symptoms of depression, based on DSM-IV criteria ?d(?: ?[a-z])?|In the hospital or too sick to take HIV medicine ?s(?: ?[a-z])?|Unstable housing or homelessness, past 12 months ?h(?: ?[a-z])?|Moderate or severe depression \\(PHQ-8 score ≥ 10 ?\\)(?: ?[a-z])?|How often were you troubled by ART side e(?:ff|\\x00| )ects ?\\?(?: ?[a-z])?|Change in your daily routine or were out of tow ?n(?: ?[a-z])?|In the hospital or too sick to take HIV medicin ?e(?: ?[a-z])?|Moderate or severe depression \\(PHQ-8 score ≥10 ?\\)(?: ?[a-z])?|Received in(?:fl|\\x00)uenza vaccination, past 12 month ?s(?: ?[a-z])?|Received outpatient HIV care, past 24 months ?d(?: ?[a-z])?|Unstable housing at any time, past 12 months ?f(?: ?[a-z])?|Received outpatient HIV care, past 12 months ?d(?: ?[a-z])?|Prescribed MAC prophylaxis, past 12 months ?h(?: ?[a-z])?|Prescribed PCP prophylaxis, past 12 months ?g(?: ?[a-z])?|Lowest CD4 count \\(cells/µL\\), past 12 month ?s(?: ?[a-z])?|Change in daily routine or were out of tow ?n(?: ?[a-z])?|Tricare/CHAMPUS or Veterans Administratio ?n(?: ?[a-z])?|Amphetamine \\(e\\.g\\., speed, bennies, uppers ?\\)(?: ?[a-z])?|Missed ≥ 1 HIV care visits, past 12 month ?s(?: ?[a-z])?|Missed ≥1 HIV care visits, past 12 month ?s(?: ?[a-z])?|Symptoms of moderate or severe depressio ?n(?: ?[a-z])?|Symptoms of generalized anxiety disorder ?e(?: ?[a-z])?|Combined yearly household income \\(U\\.S\\.\\$\\) ?h(?: ?[a-z])?|Heroin or opium that is smoked or snorte ?d(?: ?[a-z])?|Combined yearly household income \\(U\\.S\\.\\$\\) ?k(?: ?[a-z])?|Number of visits to emergency departmen ?t(?: ?[a-z])?|Had side e(?:ff|\\x00| )ects from your HIV medicine ?s(?: ?[a-z])?|Papanicolaou \\(Pap\\) test, past 12 month ?s(?: ?[a-z])?|Combined yearly household income \\(US\\$\\) ?k(?: ?[a-z])?|Person doesn’t believe he/she needs AR ?T(?: ?[a-z])?|Incarcerated > 24 hours, past 12 month ?s(?: ?[a-z])?|Papanicolaou \\(Pap\\) test, past 3 years ?d(?: ?[a-z])?|Did not feel like taking HIV medicine ?s(?: ?[a-z])?|Incarcerated >24 hours, past 12 month ?s(?: ?[a-z])?|Frequency of current cigarette smokin ?g(?: ?[a-z])?|Had a problem paying for HIV medicine ?s(?: ?[a-z])?|Person did not believe they needed AR ?T(?: ?[a-z])?|Con(?:fi|\\x00)dence in completing health form ?s(?: ?[a-z])?|Number of times moved, past 12 month ?s(?: ?[a-z])?|Homeless at any time, past 12 months ?f(?: ?[a-z])?|Homeless at any time, past 12 months ?g(?: ?[a-z])?|Depression based on DSM-IV criteria ?d(?: ?[a-z])?|Evicted from housing, past 12 month ?s(?: ?[a-z])?|Geometric mean CD4 count \\(cells/µL ?\\)(?: ?[a-z])?|Electronic cigarette smoking statu ?s(?: ?[a-z])?|Smoked ≥ 100 cigarettes \\(lifetime ?\\)(?: ?[a-z])?|Gonorrhea, chlamydia, and syphili ?s(?: ?[a-z])?|Ever received outpatient HIV care ?d(?: ?[a-z])?|ART adherence in the past 30 day ?s(?: ?[a-z])?|Cocaine that is smoked or snorte ?d(?: ?[a-z])?|Reasons for last missed ART dose ?d(?: ?[a-z])?|Smoked ≥100 cigarettes \\(lifetime ?\\)(?: ?[a-z])?|Retained in care, past 12 months ?e(?: ?[a-z])?|Retained in care, past 24 months ?e(?: ?[a-z])?|Time since HIV diagnosis \\(years\\) ?d(?: ?[a-z])?|Age at time of interview \\(years ?\\)(?: ?[a-z])?|Time since HIV diagnosis \\(years ?\\)(?: ?[a-z])?|Prescribed ART, past 12 months ?f(?: ?[a-z])?|Measures of housing instabilit ?y(?: ?[a-z])?|Use of any noninjection drugs ?d(?: ?[a-z])?|Heroin and cocaine \\(speedball ?\\)(?: ?[a-z])?|Fell asleep early or overslep ?t(?: ?[a-z])?|HIV infection stage 3 \\(AIDS\\) ?d(?: ?[a-z])?|Time since HIV diagnosis \\(yr ?\\)(?: ?[a-z])?|Felt depressed or overwhelme ?d(?: ?[a-z])?|Country or territory of birt ?h(?: ?[a-z])?|Reasons for never taking ART ?d(?: ?[a-z])?|Binge drinking, past 30 days ?e(?: ?[a-z])?|Social determinants of healt ?h(?: ?[a-z])?|HIV infection stage 3 \\(AIDS\\) ?e(?: ?[a-z])?|Age at time of interview \\(yr ?\\)(?: ?[a-z])?|Number of hospital admission ?s(?: ?[a-z])?|Perception of general healt ?h(?: ?[a-z])?|Forgot to take HIV medicine ?s(?: ?[a-z])?|Social and community contex ?t(?: ?[a-z])?|Pregnant since HIV diagnosi ?s(?: ?[a-z])?|Money or insurance problem ?s(?: ?[a-z])?|Sustained viral suppressio ?n(?: ?[a-z])?|Ryan White HIV/AIDS Progra ?m(?: ?[a-z])?|Demographic characteristic ?s(?: ?[a-z])?|Was drinking or using drug ?s(?: ?[a-z])?|Use of any injection drug ?s(?: ?[a-z])?|Private health insurance ?n(?: ?[a-z])?|Noninjection drugs used ?d(?: ?[a-z])?|Cigarette smoking statu ?s(?: ?[a-z])?|Private health insuranc ?e(?: ?[a-z])?|Frequency of alcohol us ?e(?: ?[a-z])?|Other public insurance ?o(?: ?[a-z])?|Insurance type unknown ?l(?: ?[a-z])?|Insurance type unknown ?p(?: ?[a-z])?|Insurance type unknown ?h(?: ?[a-z])?|Hunger/food insecurity ?i(?: ?[a-z])?|Other public insurance ?k(?: ?[a-z])?|Health-related factor ?s(?: ?[a-z])?|Other public insuranc ?e(?: ?[a-z])?|Educational attainmen ?t(?: ?[a-z])?|Amyl nitrite \\(poppers ?\\)(?: ?[a-z])?|Received free condom ?s(?: ?[a-z])?|Currently taking AR ?T(?: ?[a-z])?|Injection drugs use ?d(?: ?[a-z])?|Poverty guidelines ?i(?: ?[a-z])?|Poverty guidelines ?l(?: ?[a-z])?|\\(PHQ-8 score ≥ 10 ?\\)(?: ?[a-z])?|Employment status ?g(?: ?[a-z])?|Economic stabilit ?y(?: ?[a-z])?|Employment status ?j(?: ?[a-z])?|Sexual orientatio ?n(?: ?[a-z])?|Viral suppressio ?n(?: ?[a-z])?|Self-rated healt ?h(?: ?[a-z])?|Any alcohol use ?d(?: ?[a-z])?|RWHAP assistanc ?e(?: ?[a-z])?|Any disability ?m(?: ?[a-z])?|Any disability ?i(?: ?[a-z])?|past 12 months ?m(?: ?[a-z])?|Quality of lif ?e(?: ?[a-z])?|Any disability ?r(?: ?[a-z])?|Race/ethnicit ?y(?: ?[a-z])?|Ever taken AR ?T(?: ?[a-z])?|Marijuana ?e(?: ?[a-z])?|Gonorrhea ?e(?: ?[a-z])?|Chlamydia ?f(?: ?[a-z])?|Uninsured ?q(?: ?[a-z])?|Ryan Whit ?e(?: ?[a-z])?|Syphilis ?g(?: ?[a-z])?|Marijuan ?a(?: ?[a-z])?|Educatio ?n(?: ?[a-z])?|Medicar ?e(?: ?[a-z])?|Medicai ?d(?: ?[a-z])?|Anxiety ?e(?: ?[a-z])?|Cocain ?e(?: ?[a-z])?|Gende ?r(?: ?[a-z])?|Heroi ?n(?: ?[a-z])?|Crac ?k(?: ?[a-z])?| ?(?: ?[a-z])?|Reasons for not currently taking ART, among those persons with a history of ART us ?e(?: ?[a-z])?|Prescription tranquilizers \\(e\\.g\\., Valium, Ativan, Xanax, downers, nerve pills ?\\)(?: ?[a-z])?|Prescription tranquilizers \\(e\\.g\\., Valium, Ativan, Xanax, downers, nerve pills ?\\)(?: ?[a-z])?|Type of health insurance or coverage for care or medications, past 12 month ?s(?: ?[a-z])?|Type of health insurance or coverage for care or medications, past 12 month ?s(?: ?[a-z])?|Health insurance or coverage for antiretroviral medications, past 12 month ?s(?: ?[a-z])?|Health insurance or coverage for care or medications \\(including Ryan Whi ?t(?: ?[a-z])?|Prescription opioids \\(e\\.g\\., oxycodone, hydrocodone, Vicodin, Percocet ?\\)(?: ?[a-z])?|Prescription opioids \\(e\\.g\\., oxycodone, hydrocodone, Vicodin, Percocet ?\\)(?: ?[a-z])?|Reasons for last missed ART dose among persons who ever missed a dos ?e(?: ?[a-z])?|Health insurance or coverage for care or medications, past 12 month ?s(?: ?[a-z])?|Health insurance or coverage for care or medications, past 12 month ?s(?: ?[a-z])?|Reasons for last missed ART dose among those who ever missed a dos ?e(?: ?[a-z])?|Health insurance or coverage for medications, past 12 month ?s(?: ?[a-z])?|Electronic cigarette or other vaping device smoking statu ?s(?: ?[a-z])?|Person thinks ART would make them feel sick or harm th ?e(?: ?[a-z])?|HIV/AIDS Program \\[RWHAP\\] assistance\\), past 12 month ?s(?: ?[a-z])?|Household income with respect to poverty guideline ?s(?: ?[a-z])?|Unstable housing or homelessness, past 12 month ?s(?: ?[a-z])?|Received outpatient HIV care, past 24 month ?s(?: ?[a-z])?|Unstable housing at any time, past 12 month ?s(?: ?[a-z])?|Received outpatient HIV care, past 12 month ?s(?: ?[a-z])?|Prescribed MAC prophylaxis, past 12 month ?s(?: ?[a-z])?|Prescribed PCP prophylaxis, past 12 month ?s(?: ?[a-z])?|Combined yearly household income \\(U\\.S\\.\\$ ?\\)(?: ?[a-z])?|Heroin or opium that is smoked or snort ?e(?: ?[a-z])?|Combined yearly household income \\(U\\.S\\.\\$ ?\\)(?: ?[a-z])?|Combined yearly household income \\(US\\$ ?\\)(?: ?[a-z])?|Papanicolaou \\(Pap\\) test, past 3 year ?s(?: ?[a-z])?|Homeless at any time, past 12 month ?s(?: ?[a-z])?|Homeless at any time, past 12 month ?s(?: ?[a-z])?|Ever received outpatient HIV car ?e(?: ?[a-z])?|Cocaine that is smoked or snort ?e(?: ?[a-z])?|Reasons for last missed ART dos ?e(?: ?[a-z])?|Retained in care, past 12 month ?s(?: ?[a-z])?|Retained in care, past 24 month ?s(?: ?[a-z])?|Time since HIV diagnosis \\(years ?\\)(?: ?[a-z])?|Prescribed ART, past 12 month ?s(?: ?[a-z])?|Use of any noninjection drug ?s(?: ?[a-z])?|HIV infection stage 3 \\(AIDS ?\\)(?: ?[a-z])?|Felt depressed or overwhelm ?e(?: ?[a-z])?|Country or territory of bir ?t(?: ?[a-z])?|Binge drinking, past 30 day ?s(?: ?[a-z])?|Social determinants of heal ?t(?: ?[a-z])?|HIV infection stage 3 \\(AIDS ?\\)(?: ?[a-z])?|Perception of general heal ?t(?: ?[a-z])?|Noninjection drugs use ?d(?: ?[a-z])?|Frequency of alcohol u ?s(?: ?[a-z])?|Other public insuranc ?e(?: ?[a-z])?|Injection drugs us ?e(?: ?[a-z])?|Poverty guideline ?s(?: ?[a-z])?|Poverty guideline ?s(?: ?[a-z])?|Employment statu ?s(?: ?[a-z])?|Employment statu ?s(?: ?[a-z])?|Self-rated heal ?t(?: ?[a-z])?|Any alcohol us ?e(?: ?[a-z])?|past 12 month ?s(?: ?[a-z])?|Ryan Whi ?t(?: ?[a-z])?|Syphili ?s(?: ?[a-z])?"
+        groups: "Reasons for (?:never|not currently) taking ART.*"
+        furniture: "[0-9]+/[0-9]+/[0-9]+, .*|https://.*|HIV Surveillance Special Report.*|Table [0-9]+\\. .*|.*\\(cont\\)|HIV infection by selected characteristics.*"
+        tables:
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [31, 32, 33]
+            table: Table 2
+            title: "Selected characteristics, including"
+            rows: 86
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [34]
+            table: Table 3
+            title: "Time since HIV"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [35]
+            table: Table 4
+            title: "Receipt of HIV"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [36]
+            table: Table 5
+            title: "Sexually transmitted infection"
+            rows: 9
+            blocks:
+              -
+                - {name: "Total population", estimate: "percent", interval: "95% CI"}
+                - {name: "Sexually active", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [37]
+            table: Table 6
+            title: "Emergency department visits"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [38]
+            table: Table 7
+            title: "Antiretroviral therapy (ART)"
+            rows: 25
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [39]
+            table: Table 8
+            title: "Antiretroviral therapy (ART)"
+            rows: 43
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [42]
+            table: Table 10
+            title: "Symptoms of depression"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [43]
+            table: Table 11
+            title: "Tobacco and electronic"
+            rows: 23
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [44]
+            table: Table 12
+            title: "Alcohol use during"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [45]
+            table: Table 13
+            title: "Noninjection drug use"
+            rows: 21
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [46]
+            table: Table 14
+            title: "Injection drug use"
+            rows: 13
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [47]
+            table: Table 15
+            title: "Receipt of Papanicolaou"
+            rows: 5
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [52]
+            table: Table 20
+            title: "Prevalence of physical"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [53]
+            table: Table 21
+            title: "Prevention services received"
+            rows: 7
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [48, 49, 50, 51]
+            table: Table 2
+            title: "Selected characteristics, including"
+            rows: 86
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [52, 53]
+            table: Table 3
+            title: "Time since HIV"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [53, 54]
+            table: Table 4
+            title: "Receipt of HIV"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [54, 55]
+            table: Table 5
+            title: "Sexually transmitted infection"
+            rows: 9
+            blocks:
+              -
+                - {name: "Total population", estimate: "percent", interval: "95% CI"}
+                - {name: "Sexually active", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [54, 55]
+            table: Table 6
+            title: "Emergency department visits"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [55, 56]
+            table: Table 7
+            title: "Antiretroviral therapy (ART)"
+            rows: 25
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [56, 57, 58]
+            table: Table 8
+            title: "Antiretroviral therapy (ART)"
+            rows: 43
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [60, 61]
+            table: Table 10
+            title: "Symptoms of depression"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [61, 62]
+            table: Table 11
+            title: "Tobacco and electronic"
+            rows: 23
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [62, 63]
+            table: Table 12
+            title: "Alcohol use during"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [63, 64]
+            table: Table 13
+            title: "Noninjection drug use"
+            rows: 21
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [64, 65]
+            table: Table 14
+            title: "Injection drug use"
+            rows: 13
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [65]
+            table: Table 15
+            title: "Receipt of Papanicolaou"
+            rows: 5
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [70, 71]
+            table: Table 20
+            title: "Prevalence of physical"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [71, 72]
+            table: Table 21
+            title: "Prevention services received"
+            rows: 7
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [22, 23, 24]
+            table: Table 2
+            title: "Selected characteristics, including"
+            rows: 85
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [25]
+            table: Table 3
+            title: "Stage of disease,"
+            rows: 16
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [26]
+            table: Table 4
+            title: "Receipt of HIV"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [27]
+            table: Table 5
+            title: "Sexually transmitted infection"
+            rows: 9
+            blocks:
+              -
+                - {name: "Total population", estimate: "percent", interval: "95% CI"}
+                - {name: "Sexually active", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [28]
+            table: Table 6
+            title: "Emergency department visits"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [29]
+            table: Table 7
+            title: "Antiretroviral therapy (ART)"
+            rows: 29
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [30]
+            table: Table 8
+            title: "Antiretroviral therapy (ART)"
+            rows: 43
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [32]
+            table: Table 10
+            title: "Symptoms of depression"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [33]
+            table: Table 11
+            title: "Tobacco and electronic"
+            rows: 23
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [34]
+            table: Table 12
+            title: "Alcohol use during"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [35]
+            table: Table 13
+            title: "Noninjection drug use"
+            rows: 21
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [36]
+            table: Table 14
+            title: "Injection drug use"
+            rows: 15
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [37]
+            table: Table 15
+            title: "Receipt of Papanicolaou"
+            rows: 5
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [42]
+            table: Table 20
+            title: "Prevalence of physical"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [43]
+            table: Table 21
+            title: "Prevention services received"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [23, 24, 25]
+            table: Table 2
+            title: "Selected characteristics of"
+            rows: 83
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [26]
+            table: Table 3
+            title: "Stage of disease,"
+            rows: 16
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [27]
+            table: Table 4
+            title: "Receipt of HIV"
+            rows: 17
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [28]
+            table: Table 5
+            title: "Sexually transmitted disease"
+            rows: 9
+            blocks:
+              -
+                - {name: "Total population", estimate: "percent", interval: "95% CI"}
+                - {name: "Sexually active", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [29]
+            table: Table 6
+            title: "Emergency department visits"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [30]
+            table: Table 7
+            title: "Antiretroviral therapy (ART)"
+            rows: 29
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [31]
+            table: Table 8
+            title: "Antiretroviral therapy (ART)"
+            rows: 43
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [33]
+            table: Table 10
+            title: "Depression and anxiety"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [34]
+            table: Table 11
+            title: "Tobacco and electronic"
+            rows: 23
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [35]
+            table: Table 12
+            title: "Alcohol use during"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [36]
+            table: Table 13
+            title: "Noninjection drug use"
+            rows: 21
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [37]
+            table: Table 14
+            title: "Injection drug use"
+            rows: 15
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [38]
+            table: Table 15
+            title: "Gynecological care and"
+            rows: 5
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [43]
+            table: Table 20
+            title: "Physical violence by"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [44]
+            table: Table 21
+            title: "Prevention services received"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [10, 11, 12]
+            table: Table 2
+            title: "Persons with diagnosed"
+            rows: 83
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [13]
+            table: Table 3
+            title: "Stage of disease,"
+            rows: 16
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [14]
+            table: Table 4
+            title: "Receipt and quality"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [15]
+            table: Table 5
+            title: "Sexually transmitted disease"
+            rows: 9
+            blocks:
+              -
+                - {name: "Total population", estimate: "percent", interval: "95% CI"}
+                - {name: "Sexually active", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [16]
+            table: Table 6
+            title: "Emergency department visits"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [17]
+            table: Table 7
+            title: "Antiretroviral therapy (ART)"
+            rows: 29
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [18]
+            table: Table 8
+            title: "Antiretroviral therapy (ART)"
+            rows: 43
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [20]
+            table: Table 10
+            title: "Depression and anxiety"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [21]
+            table: Table 11
+            title: "Tobacco and electronic"
+            rows: 23
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [22]
+            table: Table 12
+            title: "Alcohol use during"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [23]
+            table: Table 13
+            title: "Noninjection drug use"
+            rows: 21
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [24]
+            table: Table 14
+            title: "Injection drug use"
+            rows: 15
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [25]
+            table: Table 15
+            title: "Gynecological care and"
+            rows: 5
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [30]
+            table: Table 20
+            title: "Intimate partner violence"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [31]
+            table: Table 21
+            title: "Prevention services received"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [10, 11]
+            table: Table 2
+            title: "Persons living with"
+            rows: 71
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [12]
+            table: Table 3
+            title: "Stage of disease,"
+            rows: 16
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [13]
+            table: Table 4
+            title: "Receipt and quality"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [14]
+            table: Table 5
+            title: "Sexually transmitted disease"
+            rows: 9
+            blocks:
+              -
+                - {name: "Total population", estimate: "percent", interval: "95% CI"}
+                - {name: "Sexually active", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [15]
+            table: Table 6
+            title: "Emergency department visits"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [16]
+            table: Table 7
+            title: "Antiretroviral therapy (ART)"
+            rows: 29
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [17]
+            table: Table 8
+            title: "Antiretroviral therapy (ART)"
+            rows: 41
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [19]
+            table: Table 10
+            title: "Depression and anxiety"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [20]
+            table: Table 11
+            title: "Tobacco and electronic"
+            rows: 23
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [21]
+            table: Table 12
+            title: "Alcohol use during"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [22]
+            table: Table 13
+            title: "Noninjection drug use"
+            rows: 21
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [23]
+            table: Table 14
+            title: "Injection drug use"
+            rows: 15
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [24]
+            table: Table 15
+            title: "Gynecological care and"
+            rows: 5
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [29]
+            table: Table 20
+            title: "Intimate partner violence"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [30]
+            table: Table 21
+            title: "Prevention services received"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [10, 11]
+            table: Table 2
+            title: "Persons living with"
+            rows: 71
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [12]
+            table: Table 3
+            title: "Stage of disease,"
+            rows: 16
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [13]
+            table: Table 4
+            title: "Receipt and quality"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [14]
+            table: Table 5
+            title: "Sexually transmitted disease"
+            rows: 9
+            blocks:
+              -
+                - {name: "Total population", estimate: "percent", interval: "95% CI"}
+                - {name: "Sexually active", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [15]
+            table: Table 6
+            title: "Emergency department and"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [16]
+            table: Table 7
+            title: "Antiretroviral therapy (ART)"
+            rows: 29
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [17]
+            table: Table 8
+            title: "Antiretroviral therapy (ART)"
+            rows: 41
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [19]
+            table: Table 10
+            title: "Depression and anxiety"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [20]
+            table: Table 11
+            title: "Tobacco and electronic"
+            rows: 23
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [21]
+            table: Table 12
+            title: "Alcohol use during"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [22]
+            table: Table 13
+            title: "Noninjection drug use"
+            rows: 21
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [23]
+            table: Table 14
+            title: "Injection drug use"
+            rows: 15
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [24]
+            table: Table 15
+            title: "Gynecological care and"
+            rows: 5
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [29]
+            table: Table 20
+            title: "Intimate partner violence"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [30]
+            table: Table 21
+            title: "Prevention services received"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [10, 11]
+            table: Table 2
+            title: "Characteristics of participants"
+            rows: 71
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [12]
+            table: Table 3
+            title: "Stage of disease,"
+            rows: 16
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [13]
+            table: Table 4
+            title: "Access to, and"
+            rows: 19
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [14]
+            table: Table 5
+            title: "Sexually transmitted disease"
+            rows: 9
+            blocks:
+              -
+                - {name: "Total population", estimate: "percent", interval: "95% CI"}
+                - {name: "Sexually active", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [15]
+            table: Table 6
+            title: "Emergency department and"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [16]
+            table: Table 7
+            title: "Antiretroviral therapy (ART)"
+            rows: 29
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [17]
+            table: Table 8
+            title: "Antiretroviral therapy (ART)"
+            rows: 41
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [19]
+            table: Table 10
+            title: "Depression and anxiety"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [20]
+            table: Table 11
+            title: "Tobacco and electronic"
+            rows: 23
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [21]
+            table: Table 12
+            title: "Alcohol use during"
+            rows: 10
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [22]
+            table: Table 13
+            title: "Noninjection drug use"
+            rows: 21
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [23]
+            table: Table 14
+            title: "Injection drug use"
+            rows: 15
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [24]
+            table: Table 15
+            title: "Gynecological care and"
+            rows: 5
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [29]
+            table: Table 20
+            title: "Intimate partner violence"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [30]
+            table: Table 21
+            title: "Prevention services received"
+            rows: 9
+            blocks:
+              -
+                - {name: "%", estimate: "percent", interval: "95% CI"}
+  extensions:
+    - name: printed_line
+      hook: parse
+      args:
+        fields:
+          cycle: .*((?:19|20)[0-9][0-9] Cycle \(June (?:19|20)[0-9][0-9]–May (?:19|20)[0-9][0-9]\)).*
+          cycle_year: .*((?:19|20)[0-9][0-9]) Cycle \(June (?:19|20)[0-9][0-9]–May (?:19|20)[0-9][0-9]\).*
+    - name: label_columns
+      hook: staging
+      args:
+        columns:
+          item:
+          - when:
+              table_number: Table 11
+              row_group: Cigarette smoking status
+              row_label: Current smoker
+            then: current_cigarette_smoking
+          - when:
+              table_number: Table 11
+              row_group: Electronic cigarette.* smoking status.*
+              row_label: Used (electronic cigarettes )?in the past 30 days
+            then: e_cigarette_use_past_30_days
+          - when:
+              table_number: Table 12
+              row_group: Binge drinking, past 30 days ?e?
+              row_label: 'Yes'
+            then: binge_drinking_past_30_days
+          - when:
+              table_number: Table 13
+              row_group: Use of any noninjection drugs ?d?
+              row_label: 'Yes'
+            then: noninjection_drug_use_past_12_months
+          - when:
+              table_number: Table 14
+              row_group: Use of any injection drugs
+              row_label: 'Yes'
+            then: injection_drug_use_past_12_months
+          - when:
+              table_number: Table 10
+              row_group: (Depression based on|Symptoms of depression, based on) DSM-IV criteria ?d?
+              row_label: Major depression
+            then: major_depression
+          - when:
+              table_number: Table 20
+              row_group: Was slapped, punched.*
+              row_label: (months )?Yes
+            then: partner_violence_past_12_months
+          - when:
+              table_number: Table 20
+              row_group: Was threatened with harm.*past 12.*
+              row_label: 'Yes'
+            then: forced_sex_past_12_months
+          - when:
+              table_number: Table 4
+              row_group: Retained in care, past 12 months ?e?
+              row_label: 'Yes'
+            then: retained_in_care_past_12_months
+          - when:
+              table_number: Table 4
+              row_group: Missed (≥ ?1) HIV care visits, past 12 months
+              row_label: 'Yes'
+            then: missed_care_visit_past_12_months
+          - when:
+              table_number: Table 4
+              row_group: Prescribed ART, past 12 months ?f?
+              row_label: 'Yes'
+            then: prescribed_art_past_12_months
+          - when:
+              table_number: Table 4
+              row_group: Received influenza vaccination, past 12 months
+              row_label: 'Yes'
+            then: influenza_vaccination_past_12_months
+          - when:
+              table_number: Table 3
+              row_group: Sustained viral suppression
+              row_label: 'Yes'
+            then: sustained_viral_suppression
+          - when:
+              table_number: Table 5
+              row_group: Gonorrhea, chlamydia, and syphilis
+              row_label: Yes, received all 3 tests
+            then: all_three_sti_tests_past_12_months
+          - when:
+              table_number: Table 2
+              row_group: Homeless at any time, past 12 months ?[fg]?
+              row_label: 'Yes'
+            then: homeless_past_12_months
+          - when:
+              table_number: Table 2
+              row_group: Gender
+              row_label: Transgender( persons)? ?[de]?
+            then: transgender
+          population_base:
+          - when:
+              outcome: '%|Total population'
+            then: All adults
+          - when:
+              outcome: Sexually active
+            then: Sexually active adults
+          geography:
+          - when:
+              table_number: Table .*
+            then: United States
+          estimate_number:
+          - when:
+              estimate_text: ([0-9]+(?:\.[0-9]+)?)\*?
+            from: estimate_text
+            then: \1
+          estimate_mark:
+          - when:
+              estimate_text: '[0-9.]+(\*)'
+            from: estimate_text
+            then: \1
+          - when:
+              interval_text: '[^*]+(\*)'
+            from: interval_text
+            then: \1
+          - when:
+              estimate_text: ([—–])
+            from: estimate_text
+            then: \1
+          interval_low:
+          - when:
+              interval_text: ([0-9]+(?:\.[0-9]+)?)–([0-9]+(?:\.[0-9]+)?)\*?
+            from: interval_text
+            then: \1
+          interval_high:
+          - when:
+              interval_text: ([0-9]+(?:\.[0-9]+)?)–([0-9]+(?:\.[0-9]+)?)\*?
+            from: interval_text
+            then: \2
+contract: contracts/cdc_mmp_characteristics.odcs.yaml
+semantic_model: semantic/cdc_mmp_characteristics.yaml
+status: draft
+hosting: public
+codebook_url: https://stacks.cdc.gov/view/cdc/159149
+caveats:
+  - "All adults 18 and over with diagnosed HIV together (CDC's Medical Monitoring Project): these tables are not split by gender, age, race/ethnicity or sexual orientation; cdc_mmp_by_group splits some outcomes."
+  - "Not the general population, and not people whose HIV is undiagnosed. Each cycle runs June to May; the year shown is the year the cycle began."
+  - "CDC words and defines items differently between reports (smoking, depression, anxiety, gender, employment among them): compare years only after reading each report's wording, kept in row_group and row_label."
+  - "CDC's 'No.' is the unweighted count of respondents, not a number of people with HIV. A dash means CDC withheld an unstable estimate; '*' means read it with caution. Suppression rules differ between reports."
+gbd:
+  location_column: geography
+  causes:
+    - {condition: "HIV", cause: "HIV/AIDS", pathogen: null}
+conditions:
+  dimension: null
+  source: "Every table is of adults with diagnosed HIV infection (the report's title: 'Persons with Diagnosed HIV Infection')."
+  labels:
+    - "HIV"
+  aliases: []

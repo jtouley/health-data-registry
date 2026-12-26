@@ -4391,6 +4391,130 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_mmp_characteristics
+    description: 'Raw records of Medical Monitoring Project (adults with diagnosed HIV), characteristics, care and
+      behaviors as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid
+      them out; staging reshapes them (label_columns). Only the full load the dataset''s LATEST pointer names is
+      read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_mmp_characteristics.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - count_text
+      - cycle
+      - cycle_year
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - estimate_text
+      - estimate_type
+      - group_heading
+      - heading_printed
+      - interval_text
+      - interval_type
+      - outcome
+      - page_number
+      - row_group
+      - row_label
+      - row_number
+      - table_number
+      - table_title
+      - unplaced_text
+      live_only: false
+    columns:
+    - name: count_text
+      data_type: varchar
+      description: 'Publisher field count_text, as text; read into unweighted_count (CDC''s ''No.'': the unweighted
+        number of survey respondents giving the answer. It is not a number of people with HIV in the United States,
+        and no rate or case count comes from it. Empty where CDC printed a dash or nothing; on the Total row it
+        counts every respondent.); count_text (CDC''s ''No.'' cell exactly as printed.)'
+    - name: cycle
+      data_type: varchar
+      description: Publisher field cycle, as text; read into cycle (The data collection cycle as the report's cover
+        prints it, such as '2022 Cycle (June 2022–May 2023)'.)
+    - name: cycle_year
+      data_type: varchar
+      description: Publisher field cycle_year, as text; read into cycle_year (The calendar year the cycle began
+        in, read from the report's own cover ('2015 Cycle (June 2015–May 2016)'). A cycle runs June to May and is
+        not a calendar year.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the PDF was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the PDF''s bytes as CDC Stacks sent them.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The report PDF on CDC Stacks.)'
+    - name: estimate_text
+      data_type: varchar
+      description: Publisher field estimate_text, as text; read into estimate_text (The estimate cell exactly as
+        printed, '*' and dashes included.)
+    - name: estimate_type
+      data_type: varchar
+      description: 'Publisher field estimate_type, as text; read into estimate_type (''percent'': a weighted percentage.)'
+    - name: group_heading
+      data_type: varchar
+      description: Publisher field group_heading, as text; read into group_heading (The heading above the item's
+        heading, where CDC nests them (Table 7's two 'Reasons for ... ART' lists, which repeat the same items).)
+    - name: heading_printed
+      data_type: varchar
+      description: Publisher field heading_printed, as text; read into heading_printed (CDC's own header words over
+        the outcome's three columns, in reading order, footnote letters included. 'outcome' and 'measure' are this
+        registry's names for it, not CDC's.)
+    - name: interval_text
+      data_type: varchar
+      description: Publisher field interval_text, as text; read into interval_text (The interval cell exactly as
+        printed.)
+    - name: interval_type
+      data_type: varchar
+      description: Publisher field interval_type, as text; read into interval_type ('95% CI' in every report.)
+    - name: outcome
+      data_type: varchar
+      description: 'Publisher field outcome, as text; read into outcome (The declared name of the columns: ''%''
+        where a table has one set of columns, ''Total population'' and ''Sexually active'' in Table 5.)'
+    - name: page_number
+      data_type: varchar
+      description: Publisher field page_number, as text; read into page_number (The PDF page the row was read from.)
+    - name: row_group
+      data_type: varchar
+      description: Publisher field row_group, as text; read into row_group (The heading over the answers, as printed,
+        footnote letters kept (the item the answers are about).)
+    - name: row_label
+      data_type: varchar
+      description: Publisher field row_label, as text; read into row_label (The answer as printed (for example 'Yes',
+        'No', 'Current smoker', 'Total'). Where a heading wraps in a print, its end can open the label.)
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The row's place in the reading of
+        its report (tables in the catalog's order).)
+    - name: table_number
+      data_type: varchar
+      description: Publisher field table_number, as text; read into table_number (The table the row was read from,
+        as its caption numbers it.)
+    - name: table_title
+      data_type: varchar
+      description: Publisher field table_title, as text; read into table_title (Words of the table's caption, as
+        the catalog declares them and the reader found them.)
+    - name: unplaced_text
+      data_type: varchar
+      description: 'Publisher field unplaced_text, as text; read into unplaced_text (What of this row the reader
+        couldn''t place: words as printed, or why (no label, no values, no heading). Empty on a row read whole.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_mmp_services
     description: 'Raw records of Medical Monitoring Project (adults with diagnosed HIV), needs for services as the
       adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out; staging
