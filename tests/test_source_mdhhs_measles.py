@@ -54,7 +54,7 @@ def test_a_rule_fails_on_the_rows_it_guards_against(
 
 
 def test_the_statewide_figures_come_from_the_worksheet_that_shows_each(tmp_path: Path) -> None:
-    """The deaths worksheet also carries a hospitalization sum, which is not the hospitalized count."""
+    """Each statewide figure is read from its own worksheet's own field."""
     eng = engine(registry(), tmp_path, STATE, fixture_records(STATE))
     got = eng.query_sql(f"SELECT worksheet, figure_count FROM {STATE} ORDER BY ALL")["rows"]
     assert got == [["Case count", 50], ["County table", 20], ["Death count", 0], ["Hospitalized count", 5]]

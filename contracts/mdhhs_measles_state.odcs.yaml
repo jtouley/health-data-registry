@@ -209,6 +209,5 @@ customProperties:
 - property: openQuestions
   value:
   - The year picker offers 2025 and 2026 (read 2026-12-26). A 2027 entry needs the catalog to list 2027.
-  - The Death count worksheet also carries a hospitalization sum that is not the hospitalized count; it is not read.
   - 'Licence: michigan.gov''s policies forbid copying without written permission; storage decided by the maintainer
     on 23 Dec 2026 (private store, never published). MDHHS''s written permission has not been sought.'

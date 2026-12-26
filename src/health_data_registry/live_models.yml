@@ -4584,7 +4584,7 @@ datasets:
     contract: contracts/mdhhs_measles_state.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_state runs
-    contract_sha256: 73e498186969af8d0826509fa33b774435f7b2076a28cad3642180cc9b0c7587
+    contract_sha256: 6909e8aa9ee69c50c93e6b0df8615a2a98597f1f93bc24e3c4d87590044d8dd6
     mart_contract: contracts/models/fct_mdhhs_measles_state.odcs.yaml
     mart_contract_sha256: 93691501e4f6a1202938d87188cfa168f09b0d73ea9e1e6d627b52368009680e
     staging_steps_sha256: 4469da950d49d2acca64ff6cbe5060dacf7fd5b087dac8335bbfd7ac12abb420
