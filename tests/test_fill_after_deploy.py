@@ -1,46 +1,69 @@
-"""After a Space deploy, fill-private.yml fills the private stores the new release no longer reads (#1273), judged by
-the rule the server reads a copy by (ADR 0026)."""
+"""After a Space deploy, fill-private.yml reads again only the private copies the served release doesn't read (#1273),
+judged from what is stored by the rule an answer reads it by (ADR 0026).
+
+Synthetic pages and records only; every store here is a temporary folder.
+"""
 
 from __future__ import annotations
 
-import copy
-from collections.abc import Callable
-from dataclasses import replace
+import json
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import ingest
+import pytest
+
+from health_data_registry import ingest, private
+from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
+from tests.adapters.helpers import Site, fetch_of
+from tests.mdhhs_pdf_helpers import fixture_records
 from tests.workflows_helpers import workflow_jobs
 
-ROOT = Path(__file__).resolve().parents[1]
 DS = "mdhhs_hiv_trends"
 
 
-def _changed(reg: Registry, change: Callable[[dict[str, Any]], None]) -> Registry:
-    """The registry as it would be had DS's contract changed by `change` since HEAD."""
-    ds = reg.get(DS)
-    raw = copy.deepcopy(dict(ds.contract.raw))
-    change(raw)
-    now = replace(ds, contract=replace(ds.contract, raw=raw))
-    return replace(reg, datasets={**reg.datasets, DS: now})
+def _store(catalogue: Registry, lake: Path) -> Path:
+    """The source's one partition, as a fill leaves it; its manifest."""
+    records = fixture_records(DS)
+    url = "https://www.michigan.gov/report.pdf"
+    private.write_records(lake, catalogue.get(DS), "all", records, [fetch_of(url, b"x")])
+    return private.area(lake, DS) / "all.manifest.json"
 
 
-def test_only_a_source_whose_copy_is_no_longer_read_is_filled(catalogue: Registry) -> None:
-    names = ingest.jobs(catalogue, "fill", scheduled=True)
-    assert DS in names
-    assert ingest.unread_since(catalogue, names, "HEAD") == []
-    words = _changed(catalogue, lambda raw: raw["description"].update(purpose="Other words."))
-    assert ingest.unread_since(words, names, "HEAD") == []
-    fields = _changed(catalogue, lambda raw: raw["schema"][0].update(physicalName="another_table"))
-    assert ingest.unread_since(fields, names, "HEAD") == [DS]
-
-
-def test_a_source_with_no_contract_at_the_earlier_release_is_filled(catalogue: Registry) -> None:
+def test_a_partition_the_server_would_not_read_counts_as_unread(catalogue: Registry, tmp_path: Path) -> None:
     ds = catalogue.get(DS)
-    entry = ds.entry.model_copy(update={"contract": "contracts/not_there_then.odcs.yaml"})
-    new = replace(catalogue, datasets={**catalogue.datasets, DS: replace(ds, entry=entry)})
-    assert ingest.unread_since(new, [DS], "HEAD") == [DS]
+    assert private.unread_partitions(tmp_path, ds) == ["all"]  # nothing stored
+    manifest = _store(catalogue, tmp_path)
+    assert private.unread_partitions(tmp_path, ds) == []
+    saved = json.loads(manifest.read_text(encoding="utf-8"))
+    manifest.write_text(json.dumps({**saved, "contract_version": "999.0.0", "contract_sha256": "0" * 64}))
+    assert private.unread_partitions(tmp_path, ds) == ["all"]  # saved for a contract this code doesn't know
+
+
+class _Hub:
+    """The private datasets, with nothing to restore or send: the test's lake already holds the store."""
+
+    def repo_info(self, repo_id: str, **kwargs: Any) -> Any:
+        return type("Info", (), {"private": True, "sha": "0" * 40})()
+
+    def snapshot_download(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+    def upload_folder(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+
+def test_a_copy_that_is_all_read_is_not_asked_for_again(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "someone")
+    config = ingestion(catalogue.root)
+    assert config is not None
+    _store(catalogue, tmp_path)
+    site = Site({})
+    job = ingest.Job(catalogue, tmp_path, catalogue.get(DS), config.crawl, unread=True, get=site)
+    assert ingest.ingest(job, api=_Hub()) == 0
+    assert site.calls == []
 
 
 def _step(name: str, job: str, step_id: str) -> dict[str, Any]:
@@ -48,24 +71,32 @@ def _step(name: str, job: str, step_id: str) -> dict[str, Any]:
     return dict(step)
 
 
-def test_the_fill_takes_the_served_release_as_keep_live_does() -> None:
-    """Word for word keep-live.yml's step, whose behaviour tests/test_kept_live.py runs."""
+def test_every_fill_takes_the_served_release_as_keep_live_does() -> None:
+    """Word for word keep-live.yml's steps, whose behaviour tests/test_kept_live.py runs."""
     fill, keep = (
         _step("fill-private.yml", "plan", "release"),
         _step("keep-live.yml", "plan", "release"),
     )
-    assert fill["run"] == keep["run"] and fill["env"] == keep["env"] and fill["if"] == "inputs.release"
+    assert fill["run"] == keep["run"] and fill["env"] == keep["env"] and "if" not in fill
+    listed = _step("keep-live.yml", "plan", "list")["run"]
+    assert _step("fill-private.yml", "plan", "list")["run"] == listed.replace(
+        "ingest-jobs keep", "ingest-jobs fill --scheduled"
+    )
     jobs = workflow_jobs("fill-private.yml")
     assert jobs["plan"]["outputs"]["commit"] == "${{ steps.release.outputs.commit }}"
     (checkout,) = [s for s in jobs["fill"]["steps"] if "actions/checkout" in s.get("uses", "")]
     assert checkout["with"]["ref"] == "${{ needs.plan.outputs.commit }}"
-    assert '--since "$since"' in _step("fill-private.yml", "plan", "list")["run"]
+    assert jobs["fill"]["strategy"]["max-parallel"] == 1
+    assert jobs["fill"]["steps"][-1]["env"]["UNREAD"] == "${{ inputs.release && '--unread' || '' }}"
 
 
-def test_each_space_deploy_starts_the_fill() -> None:
+def test_each_space_deploy_starts_the_fill_and_a_failed_one_is_reported() -> None:
     (step,) = [
         s
         for s in workflow_jobs("deploy-space.yml")["keep-live"]["steps"]
         if "fill-private.yml" in s.get("run", "")
     ]
     assert '--ref main -f release="$TAG"' in step["run"] and step["if"] == "${{ !cancelled() }}"
+    report = workflow_jobs("fill-private.yml")["report-failure"]
+    assert report["needs"] == ["plan", "fill"] and report["if"] == "${{ failure() && inputs.release }}"
+    assert report["permissions"] == {"contents": "read", "issues": "write"}

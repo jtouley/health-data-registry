@@ -11,10 +11,12 @@
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails with a
 # note in its summary.
 #
-# A copy is read while every change to its contract since it was saved is metadata (ADR 0026). After a Space deploy,
-# deploy-space.yml starts this with the new `release`: it waits for the server to run that release, takes its code, and
-# fills only the sources whose copy that code no longer reads since the release before it. Not on a merge to main:
-# the server runs a release, and could not read a copy saved for a contract it doesn't have yet.
+# The hosted server runs a release, not main, and reads a copy only under a contract that release knows (the same
+# version, or an earlier one differing in wording alone, ADR 0026). So every run takes the served release's code, as
+# keep-live.yml does: `plan` asks the running server its version (/healthz), checks that the tag's commit is on main,
+# and every job checks that commit out. A source main no longer lists is not read. deploy-space.yml starts this after
+# each deploy with the new `release`: `plan` waits for the server to come up on it, and each job reads its source only
+# when the stored copy has a partition that release doesn't read.
 #
 # The dashboards read in dated snapshots (catalog `history`) are filled by fill-dashboards.yml.
 # The DOI conference abstracts are harvested by crawl-doi.yml.
@@ -29,17 +31,22 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: "Fill only what this release no longer reads, once the server runs it (deploy-space.yml sets it)."
+        description: "Wait for the server to run this release, then fill only copies it doesn't read (deploy-space.yml)."
         type: string
 
 permissions:
   contents: read
 
+# One run at a time, so an older release's run never writes beside a newer one's. A waiting run is replaced by a later.
+concurrency:
+  group: fill-private
+  cancel-in-progress: false
+
 jobs:
   plan:
     name: List the private stores to fill
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90 # the wait for a deploy can take 80
     outputs:
       sources: ${{ steps.list.outputs.sources }}
       commit: ${{ steps.release.outputs.commit }}
@@ -47,9 +54,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install main's dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: List main's private stores
+        id: main
+        run: uv run --no-sync health-data-registry ingest-jobs fill --scheduled >> "$GITHUB_OUTPUT"
       - name: Find the release the hosted server runs
         id: release
-        if: inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ inputs.release }}
@@ -84,8 +100,7 @@ jobs:
           echo "::notice::Saving copies with the code of $tag, which the hosted server runs."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.release.outputs.commit || github.sha }}
-          fetch-depth: 0 # the release before this one
+          ref: ${{ steps.release.outputs.commit }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -94,14 +109,15 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
-      - name: List the catalog's sources
+      # The release's list, without any source main has since removed.
+      - name: List the sources to fill
         id: list
         env:
-          RELEASE: ${{ inputs.release }}
+          MAIN: ${{ steps.main.outputs.sources }}
         run: |
-          since=""
-          if [ -n "$RELEASE" ]; then since="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 'HEAD^')"; fi
-          uv run --no-sync health-data-registry ingest-jobs fill --scheduled ${since:+--since "$since"} >> "$GITHUB_OUTPUT"
+          released=$(uv run --no-sync health-data-registry ingest-jobs fill --scheduled)
+          jq -cn --argjson main "$MAIN" --argjson released "${released#sources=}" \
+            '"sources=" + ($released - ($released - $main) | tojson)' -r >> "$GITHUB_OUTPUT"
 
   fill:
     name: Fill ${{ matrix.source }}
@@ -117,6 +133,7 @@ jobs:
       cancel-in-progress: false
     strategy:
       fail-fast: false
+      max-parallel: 1 # several sources share a host and each job paces only itself, so one at a time
       matrix:
         source: ${{ fromJSON(needs.plan.outputs.sources) }}
     env:
@@ -140,4 +157,33 @@ jobs:
         env:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
-        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${KEEP:+"$KEEP"}
+          UNREAD: ${{ inputs.release && '--unread' || '' }}
+        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${UNREAD:+"$UNREAD"} ${KEEP:+"$KEEP"}
+
+  # A release the server now runs may not read a copy until its fill passes, and the weekly crawl report counts an
+  # earlier run of the month as that pull, so a failed fill after a deploy opens an issue of its own.
+  report-failure:
+    name: Open or update the fill-failure issue
+    needs: [plan, fill]
+    if: ${{ failure() && inputs.release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # the shared alert script
+      issues: write # open or comment on the failure issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/alert_issue.sh
+          sparse-checkout-cone-mode: false
+      - name: Open or comment on the fill-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "Private-store fill after a deploy failed"
+          LABELS: "type: ci,area: hosted,priority: p1"
+        run: |
+          scripts/alert_issue.sh "The fill after a Space deploy failed: $RUN_URL
+
+          Some private copies may not be read until it passes: re-run its failed jobs." "Failed again: $RUN_URL"

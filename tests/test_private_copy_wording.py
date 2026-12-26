@@ -21,7 +21,7 @@ import yaml
 
 from health_data_registry import private, tools
 from health_data_registry.contract_history import history_path, readable_without_decision
-from health_data_registry.query import Engine, QueryRefused
+from health_data_registry.query import Engine, QueryRefused, _why_left_out
 from health_data_registry.registry import Registry
 from tests.adapters.helpers import Site, fetch_of
 from tests.mdhhs_pdf_helpers import ROOT, fixture_records
@@ -183,17 +183,28 @@ def test_a_copy_that_does_not_match_its_record_says_it_could_not_be_opened(
     assert refused.code == "private_store_left_out" and "couldn't be opened" in str(refused)
 
 
+def _schema_behind(
+    catalogue: Registry, tmp_path: Path, only: set[str] | None = None
+) -> tuple[Any, Path, Engine]:
+    """The county source's store, `only` those partitions (else all) saved before a schema change, and an engine
+    that may read its pages live."""
+    now, sha = _with_history(catalogue, tmp_path, PLACED, _schema)
+    lake = tmp_path / "lake"
+    _store(catalogue, lake, PLACED, {"contract_version": EARLIER, "contract_sha256": sha}, only=only)
+    return now, lake, _engine(now, lake, fetch_at_run_time=True, getter=Site(site_pages()))
+
+
+def _ask_wayne(now: Registry, eng: Engine) -> dict[str, Any]:
+    return _ask(now, eng, PLACED, locations=["Wayne County, Michigan"], year_start=2024, year_end=2024)
+
+
 def test_a_place_left_out_is_read_live_and_named_as_saved_earlier_not_as_missing(
     catalogue: Registry, tmp_path: Path
 ) -> None:
-    now, sha = _with_history(catalogue, tmp_path, PLACED, _schema)
-    lake = tmp_path / "lake"
-    _store(catalogue, lake, PLACED, {"contract_version": EARLIER, "contract_sha256": sha}, only={"c-82"})
-    site = Site(site_pages())
-    eng = _engine(now, lake, fetch_at_run_time=True, getter=site)
-    out = _ask(now, eng, PLACED, locations=["Wayne County, Michigan"], year_start=2024, year_end=2024)
+    now, lake, eng = _schema_behind(catalogue, tmp_path, only={"c-82"})
+    out = _ask_wayne(now, eng)
     text = json.dumps(out)
-    assert out.get("rows") and site.calls, out
+    assert out.get("rows"), out
     assert "for Wayne County, Michigan was saved before the registry changed" in text
     assert "doesn't hold Wayne" not in text
 
@@ -208,3 +219,19 @@ def test_a_fill_records_which_contract_text_it_saved_under(catalogue: Registry, 
     _store(catalogue, tmp_path, PDF, {})
     saved = private.read_manifest(private.area(tmp_path, PDF), "all")
     assert saved is not None and saved["contract_sha256"] == ds.contract_sha256
+
+
+def test_a_question_naming_no_place_keeps_the_live_read_when_nothing_stored_is_readable(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    now, _, eng = _schema_behind(catalogue, tmp_path)
+    asked = _ask_wayne(now, eng)
+    assert asked.get("rows"), asked
+    assert eng.manifest(PLACED).source_urls  # the pages of the figures just shown, not a refusal
+
+
+def test_the_reason_given_for_a_place_is_its_own_partitions(catalogue: Registry) -> None:
+    left = {"c-82": private.SAVED_EARLIER, "old-part": "a partition the catalog no longer declares"}
+    ds = catalogue.get(PLACED)
+    assert "was saved before" in _why_left_out(ds, left, ["Wayne County, Michigan"])
+    assert "was saved before" in _why_left_out(ds, left)

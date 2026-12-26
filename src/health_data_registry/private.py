@@ -872,6 +872,16 @@ def _records_kept(ds: Dataset) -> Keep:
     return keep
 
 
+def unread_partitions(lake: Path, ds: Dataset) -> list[str]:
+    """The declared partitions of a store of records that the server would not answer from as this machine holds it:
+    not stored, or left out by the same rule an answer reads by (_records_kept)."""
+    from health_data_registry.private_fill import parts
+
+    _, manifests, _ = _read_folder(area(lake, ds.id), _records_kept(ds))
+    read = {str(m.get("partition")) for m in manifests}
+    return [p.name for p in parts(ds) if p.name not in read]
+
+
 def require_private_repo(repo_id: str, api: Any) -> str | None:
     """Refuse a hub dataset that isn't private; return the commit it is at now, so a read can be pinned to it."""
     info = api.repo_info(repo_id, repo_type="dataset")

@@ -235,13 +235,10 @@ def ingest_command(registry: Registry, a: argparse.Namespace) -> int:
     from health_data_registry import ingest
 
     if a.cmd == "ingest-jobs":
-        names = ingest.jobs(registry, a.kind, scheduled=a.scheduled)
-        if a.since:
-            names = ingest.unread_since(registry, names, a.since)
-        print(f"sources={json.dumps(names)}")
+        print(f"sources={json.dumps(ingest.jobs(registry, a.kind, scheduled=a.scheduled))}")
         return 0
     return ingest.command(registry, lake_root(), a.dataset, years=a.years, scheduled=a.scheduled,
-                          store=not a.no_store, max_requests=a.max_requests)  # fmt: skip
+                          store=not a.no_store, max_requests=a.max_requests, unread=a.unread)  # fmt: skip
 
 
 def _outside_odcs(root: Path) -> bool:
@@ -1238,13 +1235,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
     ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard", "keep"])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
-    ij.add_argument(
-        "--since", metavar="REF", help="only sources whose copy saved under REF's contract is no longer read"
-    )
     ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
     ig.add_argument("dataset")
     ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
     ig.add_argument("--scheduled", action="store_true", help="read a dashboard only when it is due")
+    ig.add_argument(
+        "--unread",
+        action="store_true",
+        help="read a store of records only when its stored copy isn't all read",
+    )
     ig.add_argument(
         "--max-requests",
         type=int,

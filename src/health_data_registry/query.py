@@ -1712,11 +1712,15 @@ def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
     )
 
 
-def _why_left_out(left_out: Mapping[str, str]) -> str:
-    """Why a private copy of the publisher's tables wasn't used, in words that follow "The private copy ..."."""
+def _why_left_out(ds: Dataset, left_out: Mapping[str, str], places: Collection[str] | None = None) -> str:
+    """Why a private copy of the publisher's tables wasn't used, in words that follow "The private copy ...": of the
+    partitions of `places`, else of those the catalog declares (of all left out when it declares none of them)."""
     from health_data_registry import private
+    from health_data_registry.private_fill import parts
 
-    if set(left_out.values()) == {private.SAVED_EARLIER}:
+    wanted = {p.name for p in parts(ds) if places is None or (p.place or p.name) in places}
+    reasons = {why for name, why in left_out.items() if name in wanted} or set(left_out.values())
+    if reasons == {private.SAVED_EARLIER}:
         return "was saved before the registry changed how it reads these tables"
     return "couldn't be opened"
 
@@ -1726,7 +1730,7 @@ def _copy_left_out(ds: Dataset, left_out: Mapping[str, str]) -> QueryRefused:
     e = ds.entry
     return QueryRefused(
         "private_store_left_out",
-        f"The registry's private copy of {e.title} {_why_left_out(left_out)}, so no figures are shown from it until "
+        f"The registry's private copy of {e.title} {_why_left_out(ds, left_out)}, so no figures are shown from it until "
         f"the tables have been read again from {e.publisher}.",
         f"Open the tables on the publisher's page, {e.source.landing_url}, or ask suggest_datasets which other "
         "sources cover the question.",
@@ -2762,7 +2766,8 @@ class Engine:
         return (
             ds.entry.tier == "private"
             and ds.entry.models_in_memory
-            and ds.id in self._private_parts
+            # A store that holds nothing readable answers nothing: a live read held for places stays.
+            and bool(self._private_parts.get(ds.id))
             and not self._lacking_places(ds)
         )
 
@@ -2806,7 +2811,9 @@ class Engine:
         unread = set(_part_places(ds, left))
         why = []
         if earlier := [p for p in lacking if p in unread]:
-            why.append(f"The private copy of {ds.entry.title} for {', '.join(earlier)} {_why_left_out(left)}")
+            why.append(
+                f"The private copy of {ds.entry.title} for {', '.join(earlier)} {_why_left_out(ds, left, earlier)}"
+            )
         if absent := [p for p in lacking if p not in unread]:
             why.append(f"The private copy of {ds.entry.title} doesn't hold {', '.join(absent)} yet")
         return (

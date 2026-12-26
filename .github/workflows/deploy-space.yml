@@ -16,9 +16,9 @@
 # as defence in depth.
 #
 # After a deploy, keep-live starts keep-live.yml on main, which saves the live sources' tables with this release's code,
-# and fill-private.yml, which fills the private stores this release no longer reads.
+# and fill-private.yml, which fills the private stores this release doesn't read.
 #
-# A failed verify, deploy or keep-live start on a release tag opens, or comments on, the one open "Space deploy failed" issue
+# A failed verify, deploy, keep-live or fill-private start on a release tag opens, or comments on, the one open "Space deploy failed" issue
 # (report-failure, the only job with issues: write).
 #
 # Secrets: HF_TOKEN (HF_SPACE_TOKEN, if set, overrides it with a token limited to the Space), set only on the
@@ -129,7 +129,7 @@ jobs:
   # The saved tables of the sources read live are readable only by the models they were built with, so they are
   # built again for the release just deployed (keep-live.yml, from main).
   keep-live:
-    name: Save the live sources' tables for this release
+    name: Start the saved tables and private copies for this release
     needs: deploy
     if: needs.deploy.outputs.deployed == 'true'
     runs-on: ubuntu-latest

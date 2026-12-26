@@ -10,7 +10,7 @@ our own.
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily and after each Space deploy; each source when due | One private dataset, a folder per source |
-| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time), and after a Space deploy for the sources the new release no longer reads | One private dataset per source |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time), and after a Space deploy for the copies the new release doesn't read | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
@@ -384,13 +384,16 @@ beside the checkpoint. The server reads the store (local first, then the private
 it in memory on each question, so the fill is the only steady reader of the publisher. A stored place is read while
 every change to the contract since it was saved is metadata
 ([ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)); after any other change it is left out, and the answer
-says it was saved before the way the tables are read changed. So after each Space deploy (`deploy-space.yml` starts
-it, with the release's tag) the job waits for the server to run that release, takes its code and fills only the
-sources whose copy it no longer reads since the release before (`ingest-jobs fill --since`). It does not run on a
-merge to `main`: the server runs a release, and could not read a copy saved for a contract it doesn't have yet. A question about a place
+says it was saved before the way the tables are read changed. So every run, monthly and by hand included, takes the
+code of the release the hosted server runs, not main: a copy saved for a contract the server doesn't have yet could
+not be read. A source main no longer lists is not read; any other change to how a source is read applies from the
+next release. After each Space deploy (`deploy-space.yml` starts it, with the release's tag) the job waits for the
+server to run that release, and reads a source only when its stored copy has a partition that release doesn't read,
+or lacks one (`ingest --unread`). A fill after a deploy that fails opens an issue. Sources are filled one at a time,
+and one run at a time. A question about a place
 the store doesn't hold yet, or any place when the store can't be reached, is read live for that answer only and
-says so; with no live read possible, the answer says so and points to the publisher's own tables. The fill runs at
-night in US time; the hosted server's rare live reads of the same host (a missing place, or MDHHS's measles
+says so; with no live read possible, the answer says so and points to the publisher's own tables. The monthly fill runs at
+night in US time, and the fill after a deploy at whatever hour that is; the hosted server's rare live reads of the same host (a missing place, or MDHHS's measles
 dashboard) are paced in that server's memory, not by the fill's lock, so the two can overlap.
 
 ### Sitemap snapshots (`sitemaps.yml`)
