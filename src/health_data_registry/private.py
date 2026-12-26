@@ -671,6 +671,11 @@ def search_digest(ds: Dataset) -> str | None:
     return None if term is None else hashlib.sha256(" ".join(term.split()).encode()).hexdigest()[:16]
 
 
+# The elements of a record the E-utilities harvest keeps (adapters/eutils.py, _record). Raise it when one is added: a
+# year stored under an earlier shape counts as read in part, and the next run reads it again.
+RECORD_SHAPE: Final = "2"
+
+
 def read_under_older(ds: Dataset, manifest: Mapping[str, Any]) -> bool:
     """Whether a partition of a source read by search term was read before its term changed, or before the harvest
     kept the record elements it keeps now: such a year is not read in full. The shape is apart from the term's digest,
@@ -678,8 +683,6 @@ def read_under_older(ds: Dataset, manifest: Mapping[str, Any]) -> bool:
     now = search_digest(ds)
     if now is None:
         return False
-    from health_data_registry.adapters.eutils import RECORD_SHAPE
-
     return manifest.get("search") != now or manifest.get("shape") != RECORD_SHAPE
 
 

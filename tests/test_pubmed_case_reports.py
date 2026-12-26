@@ -1025,5 +1025,5 @@ def test_a_year_stored_in_an_earlier_shape_is_read_in_part_and_read_again(
     _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
     ds = catalogue.get(SOURCE)
     assert eutils_harvest.outdated_years(tmp_path, ds) == []
-    monkeypatch.setattr(eutils, "RECORD_SHAPE", "a-later-shape")
+    monkeypatch.setattr(private, "RECORD_SHAPE", "a-later-shape")
     assert eutils_harvest.outdated_years(tmp_path, ds) == [2024]

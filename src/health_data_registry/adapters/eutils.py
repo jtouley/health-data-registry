@@ -35,9 +35,6 @@ from health_data_registry.adapters import LayoutError
 # Every record with a notice a reader must see: retracted (the publication type, or a linked retraction notice), an
 # expression of concern or an erratum (PubMed's filters).
 NOTICE_TERM = '("Retracted Publication"[pt] OR hasretractionin OR hasexpressionofconcernin OR haserratumin)'
-# The elements of a record the harvest keeps (_record). Raise it when one is added: a year stored under an earlier
-# shape counts as read in part, and the next run reads it again.
-RECORD_SHAPE = "2"
 _CREATED_FROM, _CREATED_UNTIL = date(1900, 1, 1), date(3000, 1, 1)
 
 
