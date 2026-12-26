@@ -1,6 +1,6 @@
 ### Changed
 
-- The private-store jobs read one publisher site with one job at a time, in small batches, and don't download a file
-  they already hold.
-- After a refusal from a site, none of those jobs asks it again until the wait set in the catalog is over; the last
-  good copies stay.
+- The private-store fill reads one publisher site with one job at a time, in small batches, and doesn't download a
+  file it already holds.
+- After a refusal from a site, the private-store jobs don't ask it again until the wait is over; the last good copies
+  stay.
