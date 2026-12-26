@@ -83,7 +83,7 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.registry import load_yaml
 from health_data_registry.sql_quoting import quote_ident as _q
-from health_data_registry.store import Manifest, latest_snapshot, snapshot_dir
+from health_data_registry.store import Manifest, latest_snapshot, sha256_file, snapshot_dir
 
 if TYPE_CHECKING:
     from health_data_registry.registry import CatalogEntry
@@ -429,15 +429,30 @@ def _value(v: object, t: str) -> str:
     return f"CAST({_lit(str(v))} AS VARCHAR)"
 
 
+def _match_settings_sql(root: Path, pinned: dict[str, Any] | None) -> str:
+    """The abstract-to-paper rule's settings (openalex_match): the maintainer's file, or no row."""
+    from health_data_registry import openalex_match
+
+    config = root / openalex_match.CONFIG_PATH
+    held = sha256_file(config) if config.is_file() else None
+    if pinned is not None and pinned.get(openalex_match.TABLE) != held:
+        raise PinnedLoadRefused(
+            f"{openalex_match.CONFIG_PATH} is not the one the build pinned, so it was not read; pin the build again"
+        )
+    return openalex_match.sql(root)
+
+
 def control_plane_sql(root: Path, table: str, pinned: dict[str, Any] | None = None) -> str:
     """The SQL for one control-plane export: the events the server's own checks passed, as literals (no file is
     read by DuckDB); no rows when the export is empty or absent. Raises DecisionError when the export fails, and
     with a pin's `pinned` exports PinnedLoadRefused when its sha256 is not the pinned one."""
     from dataclasses import asdict
 
-    from health_data_registry import decisions
+    from health_data_registry import decisions, openalex_match
     from health_data_registry.contract_changes import load_config
 
+    if table == openalex_match.TABLE:
+        return _match_settings_sql(root, pinned)
     if table != decisions.EXPORT_ID:
         raise ValueError(f"control_plane.{table} is not a control-plane export this plugin knows")
     where = decisions.export_dir(root)

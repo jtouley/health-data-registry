@@ -889,7 +889,8 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
         raise IngestRefused(f"stopped on an unexpected {type(e).__name__}") from None
     said = summary.lines()
     if summary.stopped:
-        crawl.complete()  # every saved answer is in the store, so the next run starts from the store alone
+        # Every saved answer is in the store, but for the pages of a walk not read to its end.
+        crawl.keep_only(summary.unfinished) if summary.unfinished else crawl.complete()
         return Run(False, [*said[:-1], _partial(f"{job.ds.id}: {said[-1]}")], paused=True)
     return Run(True, said)
 

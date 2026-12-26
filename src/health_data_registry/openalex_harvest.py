@@ -179,6 +179,9 @@ class Summary:
     unread: int = 0  # works that came back and couldn't be read: not stored, kept in the raw answer
     spent_usd: float = 0.0  # in the last 24 hours, by every run
     stopped: str | None = None  # why ids are left for a later run
+    authors_due: int = 0  # abstracts' first authors, each for one year, whose later works are to be asked
+    authors_asked: int = 0
+    unfinished: list[str] = field(default_factory=list)  # pages saved of a walk not read to its end
     said: list[str] = field(default_factory=list)
 
     def lines(self) -> list[str]:
@@ -186,17 +189,79 @@ class Summary:
             *self.said,
             f"{self.source}: {self.asked} of {self.due} ids due were asked, {self.found} with a work, "
             f"{self.works} works stored, {self.requests} requests",
+            f"{self.source}: the later works of {self.authors_asked} of {self.authors_due} first authors due "
+            "were asked",
             f"spent in the last 24 hours: ${self.spent_usd:.4f}",
         ]
         if self.resumed:
-            out.insert(-2, f"{self.resumed} ids stored from answers already saved, with nothing asked")
+            out.insert(-3, f"{self.resumed} ids stored from answers already saved, with nothing asked")
         if self.unread:
             out.append(
                 f"::warning::{self.source}: {self.unread} works couldn't be read; their answers are kept"
             )
         if self.stopped:
-            out.append(f"{self.due - self.asked} ids are left for the next run: {self.stopped}")
+            left = self.due - self.asked
+            authors = self.authors_due - self.authors_asked
+            out.append(f"{left} ids and {authors} first authors are left for the next run: {self.stopped}")
         return out
+
+
+def _provenance(got: RawFetch) -> dict[str, str]:
+    return {
+        "source_url": got.url,
+        "raw_sha256": got.sha256,
+        "retrieved_at": got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds"),
+    }
+
+
+def first_authors(registry: Registry, lake: Path, ds: Dataset) -> dict[int, list[str]]:
+    """{year of the abstract's record: the first authors of the abstracts found that year}, from the stores."""
+    works_store, lookups_store = stores(registry, ds)
+    lookups = _held(lake, lookups_store)
+    works = _held(lake, works_store)
+    found: dict[int, set[str]] = {}
+    for key in _abstract_works(registry, lake, ds, lookups):
+        work = works.get((key,))
+        if work is None or not str(work.get("publication_year") or "").isdigit():
+            continue
+        first = {author for position, author in openalex.authors_of(work) if position == "first"}
+        found.setdefault(int(work["publication_year"]), set()).update(first)
+    return {year: sorted(authors) for year, authors in sorted(found.items()) if authors}
+
+
+def _abstract_works(
+    registry: Registry, lake: Path, ds: Dataset, lookups: Mapping[tuple[str, ...], Mapping[str, Any]]
+) -> list[str]:
+    """The works found for the records of the seeds that are abstracts (follow_on)."""
+    out: list[str] = []
+    for seed in config(ds).seeds:
+        if seed.follow_on:
+            for row in _held(lake, registry.get(seed.source)).values():
+                value = openalex.askable(seed.id, row.get(seed.column))
+                looked = lookups.get((f"{seed.id}:{value}",)) if value else None
+                out += json.loads(looked["work_ids"]) if looked else []
+    return out
+
+
+def _follow_on(run: _Run, registry: Registry, ds: Dataset, now: datetime) -> None:
+    """Ask for the later works of each abstract's first author: those never asked, or due again."""
+    run.store()  # the abstracts' own records, which name their authors
+    due = (now - timedelta(days=run.cfg.recheck_days)).isoformat(timespec="seconds")
+    lookups = _held(run.lake, run.lookups)
+    groups = []
+    for year, authors in first_authors(registry, run.lake, ds).items():
+        ask = [
+            a
+            for a in authors
+            if (row := lookups.get((f"author:{a}@{year}",))) is None or row["retrieved_at"] < due
+        ]
+        size = run.cfg.authors_per_request
+        groups += [(year, ask[i : i + size]) for i in range(0, len(ask), size)]
+    run.summary.authors_due = sum(len(authors) for _year, authors in groups)
+    for i, (year, authors) in enumerate(groups, 1):
+        run.walk(year, authors)
+        if i % run.flush_every == 0:
+            run.store()
 
 
 class _Stop(Exception):
@@ -279,13 +344,9 @@ class _Run:
         has = getattr(self.get, "has", None)
         return bool(has and has(url))
 
-    def ask(self, kind: str, values: Sequence[str], *, saved_only: bool = False) -> None:
-        """One request for these ids, stored with what each found. An answer that can't be shared out among them
-        (a work found by another of its DOIs, or more works than a page holds) is asked for again in halves."""
-        url = self.url(kind, values)
+    def answer(self, url: str) -> tuple[RawFetch, int, list[Any]]:
+        """One works request's answer, saved or sent: how many match, and the works of this page."""
         paid = not self.held(url)
-        if paid and saved_only:
-            return
         if paid:
             self._may_ask()
         got = self.get(url)
@@ -301,6 +362,15 @@ class _Run:
             if cost > self.cfg.request_cost_usd:
                 self.ledger.spending(cost - self.cfg.request_cost_usd)
             self._left -= cost
+        return got, count, works
+
+    def ask(self, kind: str, values: Sequence[str], *, saved_only: bool = False) -> None:
+        """One request for these ids, stored with what each found. An answer that can't be shared out among them
+        (a work found by another of its DOIs, or more works than a page holds) is asked for again in halves."""
+        url = self.url(kind, values)
+        if saved_only and not self.held(url):
+            return
+        got, count, works = self.answer(url)
         per_id, unplaced = _shared_out(kind, values, count, works)
         if unplaced and len(values) > 1:
             middle = len(values) // 2
@@ -310,39 +380,70 @@ class _Run:
         self._keep(kind, per_id, got)
 
     def _keep(self, kind: str, per_id: Mapping[str, list[Any]], got: RawFetch) -> None:
-        provenance = {
-            "source_url": got.url,
-            "raw_sha256": got.sha256,
-            "retrieved_at": got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds"),
-        }
         for value, works in per_id.items():
             asked = f"{kind}:{value}"
-            stored: list[str] = []
-            unread: list[dict[str, str]] = []
-            for work in works:
-                try:
-                    key, row = self._row(work)
-                except (openalex.OpenAlexLayoutError, KeyError, TypeError, AttributeError) as e:
-                    # Set aside with why, kept in the raw answer and never guessed; asked again when the id is due.
-                    why = getattr(e, "what", "a field in a shape that isn't read")
-                    unread.append(set_aside(json.dumps(work, sort_keys=True), why))
-                    continue
-                stored.append(key)
-                self.new_works[key] = {**row, **provenance}
-            self.new_lookups[asked] = {
-                "asked_id": asked,
-                "works_found": str(len(works)),
-                "works_unread": str(len(unread)),
-                "unread": json.dumps(unread, sort_keys=True),
-                "work_ids": json.dumps(sorted(stored)),
-                **provenance,
-            }
+            unread = self._record(asked, [(work, got) for work in works], got)
             if asked not in self.done:
-                self.summary.unread += len(unread)
+                self.summary.unread += unread
             self.done.add(asked)
             if works:
                 self.found.add(asked)
         self.summary.asked, self.summary.found = len(self.done), len(self.found)
+
+    def _record(self, asked: str, works: Sequence[tuple[Any, RawFetch]], first: RawFetch) -> int:
+        """Store one id's works, each with the answer it came in, and the lookup itself with the first answer;
+        how many couldn't be read."""
+        stored: list[str] = []
+        unread: list[dict[str, str]] = []
+        for work, got in works:
+            try:
+                key, row = self._row(work)
+            except (openalex.OpenAlexLayoutError, KeyError, TypeError, AttributeError) as e:
+                # Set aside with why, kept in the raw answer and never guessed; asked again when the id is due.
+                why = getattr(e, "what", "a field in a shape that isn't read")
+                unread.append(set_aside(json.dumps(work, sort_keys=True), why))
+                continue
+            stored.append(key)
+            self.new_works[key] = {**row, **_provenance(got)}
+        self.new_lookups[asked] = {
+            "asked_id": asked,
+            "works_found": str(len(works)),
+            "works_unread": str(len(unread)),
+            "unread": json.dumps(unread, sort_keys=True),
+            "work_ids": json.dumps(sorted(set(stored))),
+            **_provenance(first),
+        }
+        return len(unread)
+
+    def walk(self, year: int, authors: Sequence[str]) -> None:
+        """Every page of the later works of these authors of abstracts of ``year``, then stored per author. Nothing
+        of a walk is stored until its last page is read; a walk stopped partway keeps its pages for the next run."""
+        first, last = f"{year - 1}-01-01", f"{year + self.cfg.follow_on_years}-12-31"
+        cursor: str | None = "*"
+        seen: set[str] = set()
+        pages: list[tuple[str, RawFetch, list[Any]]] = []
+        try:
+            while cursor is not None:
+                if cursor in seen:
+                    raise openalex.OpenAlexLayoutError("pages that come round again")
+                seen.add(cursor)
+                url = openalex.author_works_url(self.base, authors, first, last, self.cfg.select, cursor)
+                got, _count, works = self.answer(url)
+                pages.append((url, got, works))
+                cursor = openalex.next_cursor(got.content)
+        except BaseException:
+            self.summary.unfinished = [url for url, _got, _works in pages]
+            raise
+        self.summary.unfinished = []
+        mine: dict[str, list[tuple[Any, RawFetch]]] = {author: [] for author in authors}
+        for _url, got, works in pages:
+            for work in works:
+                for _position, author in openalex.authors_of(work):
+                    if author in mine:
+                        mine[author].append((work, got))
+        for author, found in mine.items():
+            self.summary.unread += self._record(f"author:{author}@{year}", found, pages[0][1])
+            self.summary.authors_asked += 1
 
     def _row(self, work: Any) -> tuple[str, dict[str, Any]]:
         key = openalex.work_key(work["id"])
@@ -412,6 +513,7 @@ def harvest(
                 run.ask(kind, batch)
                 if i % flush_every == 0:
                     run.store()
+        _follow_on(run, registry, ds, now or datetime.now(UTC))
     except _Stop as e:
         summary.stopped = str(e)
     finally:
@@ -425,7 +527,8 @@ def _resume(run: _Run, saved: Sequence[str]) -> None:
     """Store what answers saved by a stopped run hold. Nothing is sent: an id whose answer wasn't saved (half of a
     batch asked again in halves) is left to be asked with the others."""
     for url in saved:
-        if "filter=" in url and run.held(url):
+        # A walk's pages (cursor=) are read by the walk itself, which needs all of them.
+        if "filter=" in url and "cursor=" not in url and run.held(url):
             run.ask(*openalex.asked_of(url), saved_only=True)
     run.store()
     run.summary.resumed = len(run.done)

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_openalex_lookups.odcs.yaml
     contract_id: fct_openalex_lookups
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     primary_key: &id001
     - asked_id
     conformed_dimensions:
@@ -35,7 +35,8 @@ models:
   columns:
   - name: asked_id
     data_type: varchar
-    description: The id asked, as doi:<doi> (lower case, no address) or pmid:<digits>.
+    description: 'What was asked: doi:<doi> (lower case, no address) or pmid:<digits> for a record; author:<author
+      id>@<year> for the later works of the first author of an abstract of that year.'
     meta:
       logical_type: string
       physical_type: VARCHAR

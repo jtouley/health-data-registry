@@ -42,6 +42,20 @@ handing off to OpenAlex's own connector.
    they cost is already counted: spending is recorded and sent home 50 requests ahead.
 9. **Private, never released.** OpenAlex's data is CC0, but which records were looked up follows private stores.
 
+## The abstract-to-paper match (26 December 2026)
+
+- **Candidates** are the works of the abstract's first author (OpenAlex's author id), from the year before the year of
+  the abstract's record to three years after, asked a page at a time, one request for several authors. A walk of
+  pages stopped partway keeps its pages and is stored only when whole.
+- **The rule** is SQL over the two stores (`int_openalex_works_follow_on_candidates`, private tier): words the two
+  titles share, the abstract's authors also on the work (family name and first initial), whether the first author is
+  the same, and the days between. Every candidate is kept with these. Other abstracts, and works OpenAlex types as
+  conference abstracts, are not candidates. No model reads a title.
+- **The thresholds** are the maintainer's, in `control_plane/openalex_match.yaml`, in a change of its own with the
+  measured error and miss rates beside them. Without the file no candidate is marked likely or unlikely.
+- A match is called a likely follow-on paper, never a confirmed one. A record with no DOI (CROI) is not matched;
+  matching those by title is a later step.
+
 ## Consequences
 
 - A record is asked for again every `recheck_days`, so citation counts and retractions are up to that old.

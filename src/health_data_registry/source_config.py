@@ -1877,6 +1877,8 @@ class OpenAlexSeed(Strict):
     source: str = Field(pattern=r"^[a-z][a-z0-9_]{1,62}$")
     column: str = Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")
     id: Literal["doi", "pmid"]
+    # Its records are meeting abstracts: their first authors' later works are looked up too.
+    follow_on: Annotated[bool, LATER] = False
 
 
 class OpenAlexConfig(Strict):
@@ -1897,6 +1899,9 @@ class OpenAlexConfig(Strict):
     # One filter request; never below OpenAlex's stated price, or failed requests would count as almost free.
     request_cost_usd: float = Field(default=0.0001, ge=0.0001, lt=0.01, allow_inf_nan=False)
     recheck_days: int = Field(default=90, ge=1, le=3650)  # a record is asked for again after this
+    # How many years after an abstract's own year its first author's works are asked for.
+    follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
+    authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
 
     @model_validator(mode="after")
     def _fills_or_is_filled(self) -> OpenAlexConfig:

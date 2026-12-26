@@ -19991,7 +19991,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/openalex_lookups.odcs.yaml
       load: snapshot
       load_key: []
@@ -20012,8 +20012,9 @@ sources:
     columns:
     - name: asked_id
       data_type: varchar
-      description: Publisher field asked_id, as text; read into asked_id (The id asked, as doi:<doi> (lower case,
-        no address) or pmid:<digits>.)
+      description: 'Publisher field asked_id, as text; read into asked_id (What was asked: doi:<doi> (lower case,
+        no address) or pmid:<digits> for a record; author:<author id>@<year> for the later works of the first author
+        of an abstract of that year.)'
     - name: raw_sha256
       data_type: varchar
       description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that response as received;
@@ -20057,7 +20058,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/openalex_works.odcs.yaml
       load: snapshot
       load_key: []

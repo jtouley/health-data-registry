@@ -87,7 +87,7 @@ from typing import Any, cast
 
 import yaml
 
-from health_data_registry import geo
+from health_data_registry import geo, openalex_match
 from health_data_registry.adapters.extensions import mmwr_week_ending
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
@@ -227,6 +227,7 @@ def live_model_names(registry: Registry, models: Sequence[tuple[Path, Contract]]
             *(p for p, _m in live_model_files(registry, ds, models)),
             *period_models(ds),
             *pair_models(ds),
+            *follow_on_models(ds),
         ]
         if path.suffix == ".sql"
     }
@@ -4434,6 +4435,39 @@ def pair_models(ds: Dataset) -> dict[Path, str]:
     return out
 
 
+def follow_on_models(ds: Dataset) -> dict[Path, str]:
+    """int_<id>_follow_on_candidates, for a source whose entry asks for first authors' later works (openalex_match,
+    ADR 0032): its SQL, over the source's works and its lookups store, and its enforced schema."""
+    config = ds.entry.source.config()
+    if not any(seed.follow_on for seed in getattr(config, "seeds", [])):
+        return {}
+    name = f"int_{ds.id}_follow_on_candidates"
+    lookups = f"int_{getattr(config, 'lookups', None)}"
+    header = HEADER.format(src=ds.entry.contract)
+    sql = (
+        f"-- {header}\n"
+        "-- One row per abstract record and later work of its first author, with its score and the reasons.\n"
+        + openalex_match.candidates_sql(f"int_{ds.id}", lookups)
+    )
+    keys = ["abstract_work_id", "work_id"]
+    entry = {
+        "name": name,
+        "description": "Each later work of a held abstract's first author, scored against the abstract (ADR 0032). "
+        "A candidate is not a confirmed follow-on paper, and no candidate means none found in OpenAlex as of the "
+        "date asked, not that the abstract was never published.",
+        "config": {"contract": {"enforced": True}, "tags": ["intermediate", PRIVATE_TAG]},
+        "meta": {"contract": ds.entry.contract, "primary_key": keys},
+        "data_tests": [
+            {"one_row_per_key": {"name": f"{name}_one_row_per_pair", "arguments": {"columns": keys}}}
+        ],
+        "columns": [{"name": n, "data_type": t, "description": d} for n, t, d in openalex_match.COLUMNS],
+    }
+    return {
+        INTERMEDIATE_DIR / f"{name}.sql": _with_config(sql, PRIVATE_CONFIG),
+        INTERMEDIATE_DIR / f"{name}.yml": _dump(header, {"version": 2, "models": [entry]}),
+    }
+
+
 def _accepted(name: str, values: list[Any], quote: bool, severity: str) -> dict[str, Any]:
     test: dict[str, Any] = {"name": name, "arguments": {"values": values, "quote": quote}}
     if severity != "error":
@@ -4960,7 +4994,7 @@ def private_model_names(registry: Registry) -> set[str]:
     names |= {
         path.stem
         for ds in private_tier(registry)
-        for path in [*period_models(ds), *pair_models(ds)]
+        for path in [*period_models(ds), *pair_models(ds), *follow_on_models(ds)]
         if path.suffix == ".sql"
     }
     names |= {c.id for _p, c in model_contracts(registry.root) if is_private_model(c)}
@@ -4978,6 +5012,7 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
         out.update(period_models(ds))
         out.update(pair_models(ds))
+        out.update(follow_on_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
     from health_data_registry.mart_contract import with_default_marts  # it imports this module
 
