@@ -20,12 +20,12 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from itertools import product
 from typing import Any, Final
 
-from health_data_registry.registry import History, TableauView
+from health_data_registry.registry import Dataset, History, TableauView
 
 READ_DATE: Final = "hdr_read_date"
 REVISED_AFTER: Final = "hdr_revised_after"
@@ -105,11 +105,16 @@ def is_settled(tableau: Sequence[TableauView], record: Record) -> bool:
 def views_to_read(tableau: Sequence[TableauView], records: Sequence[Record]) -> list[TableauView]:
     """The views a scheduled read opens: all but each view read once whose every filter value the stored reads
     already hold."""
-    return [
-        v
-        for v in tableau
-        if not v.once or not _combos(v) <= {_read_as(v, tableau, r) for r in records}
-    ]
+    return [v for v in tableau if not v.once or not _combos(v) <= {_read_as(v, tableau, r) for r in records}]
+
+
+def reading(ds: Dataset, views: list[TableauView]) -> Dataset:
+    """``ds`` with its dashboard read through these views alone: what one read of it opens."""
+    spec = ds.entry.source.tableau
+    if spec is None:
+        return ds
+    source = ds.entry.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
+    return replace(ds, entry=ds.entry.model_copy(update={"source": source}))
 
 
 def last_checked(reads: Sequence[Read]) -> str | None:

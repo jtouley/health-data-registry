@@ -107,7 +107,12 @@ def _lit(value: str) -> str:
 
 def input_fields(args: Args) -> list[str]:
     return sorted(
-        {f for rules in args.columns.values() for r in rules for f in (*r.when, *filter(None, [r.percent_of]))}
+        {
+            f
+            for rules in args.columns.values()
+            for r in rules
+            for f in (*r.when, *filter(None, [r.percent_of]))
+        }
     )
 
 

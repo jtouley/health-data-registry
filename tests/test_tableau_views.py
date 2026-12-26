@@ -152,6 +152,8 @@ def test_a_sibling_view_s_rows_do_not_count_as_the_default_view_s() -> None:
 
 
 def test_a_read_stored_before_a_field_was_written_holds_it_empty() -> None:
-    rule = History(read_every_days=7, key=["view", "Visit Type"], keep="latest_of_each", added_fields=["Visit Type"])
+    rule = History(
+        read_every_days=7, key=["view", "Visit Type"], keep="latest_of_each", added_fields=["Visit Type"]
+    )
     served = history.serve(rule, [history.Read("2026-01-01", [{"view": "Main"}])])
     assert served.rows[0]["Visit Type"] is None

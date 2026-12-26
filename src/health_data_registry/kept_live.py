@@ -23,7 +23,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -139,7 +139,9 @@ def _once_columns(ds: Dataset) -> dict[str, str]:
 def _rows_of(copy: SavedCopy, name: str) -> list[dict[str, Any]]:
     path = copy.folder / f"{name}.jsonl"
     if not path.is_file():  # never save a new copy without the earlier seasons this one holds
-        raise NotKept(f"the saved copy's {name} rows weren't restored, so earlier figures couldn't be carried over")
+        raise NotKept(
+            f"the saved copy's {name} rows weren't restored, so earlier figures couldn't be carried over"
+        )
     body = path.read_bytes()
     if hashlib.sha256(body).hexdigest() != copy.manifest["tables"][name]["sha256"]:
         raise NotKept(f"the saved copy's {name} rows don't match its manifest")
@@ -173,11 +175,8 @@ def _unheld(lake: Path, ds: Dataset) -> Dataset:
             {"view": r.get(view), **{f: r.get(c) for f, c in columns.items()}}
             for r in _rows_of(held, _mart_name(ds))
         ]
-    views = [
-        v.model_copy(update={"once": False}) for v in history.views_to_read(spec.views, records)
-    ]
-    source = ds.entry.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
-    return replace(ds, entry=ds.entry.model_copy(update={"source": source}))
+    views = [v.model_copy(update={"once": False}) for v in history.views_to_read(spec.views, records)]
+    return history.reading(ds, views)
 
 
 def save(lake: Path, ds: Dataset, table: LiveTable) -> str | None:

@@ -296,7 +296,9 @@ class TableauView(_Strict):
             )
         if both := sorted(set(self.filters) & set(self.reports)):
             raise ValueError(f"reports names {both[0]}, which filters already writes")
-        if any(not n.strip() or len(n) > 100 for n in self.reports) or len(set(self.reports)) != len(self.reports):
+        if any(not n.strip() or len(n) > 100 for n in self.reports) or len(set(self.reports)) != len(
+            self.reports
+        ):
             raise ValueError("reports lists filter names, each once")
         if self.once and not self.filters:
             raise ValueError("a view read once names the values it reads in filters")

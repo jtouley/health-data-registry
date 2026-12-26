@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -220,8 +220,7 @@ def _unsettled(lake: Path, ds: Dataset) -> Dataset:
         return ds
     reads, _, _ = private.history_reads(private.area(lake, ds.id), ds)
     views = history.views_to_read(spec.views, [r for read in reads for r in read.records])
-    source = ds.entry.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
-    return replace(ds, entry=ds.entry.model_copy(update={"source": source}))
+    return history.reading(ds, views)
 
 
 def _judged(

@@ -592,11 +592,11 @@ def test_changed_models_carry_a_new_version() -> None:
     assert reg.get("cdc_nndss_weekly").semantic.version == "0.8.0"
     # 0.2.0: declared time grain; detroit_dhd_epi_annual 0.2.1: a sum with a suppressed row gives the reported
     # rows' sum (#226)
-    assert (
-        reg.get("detroit_dhd_epi_annual").semantic.version == "0.3.0"
-    )  # 0.3.0: the rate's unit and the latent syphilis label, from the footnotes
+    # 0.3.0: the rate's unit and the latent syphilis label, from the footnotes; 0.4.0: gonorrhea and hepatitis B
+    assert reg.get("detroit_dhd_epi_annual").semantic.version == "0.4.0"
     # 0.3.0: its shares are Detroit's (place_is)
-    assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.3.1"
+    # 0.5.0: hospitalizations, earlier seasons, and shares served as the page's percents
+    assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.5.0"
 
 
 PCT = SEMANTIC.replace(

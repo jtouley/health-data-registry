@@ -580,7 +580,9 @@ def _held_seasons(lake: Path, ds: Any) -> set[str]:
 def test_an_earlier_season_read_once_is_carried_into_the_next_copy(tmp_path: Path) -> None:
     ds = registry().get(IMM)
     assert kept_live.save(tmp_path, ds, _seasons("2026-12-01T00:00:00+00:00", "2025-2026", "2026-2027"))
-    assert kept_live.save(tmp_path, ds, _seasons("2026-12-08T00:00:00+00:00", "2026-2027")) is None  # unchanged
+    assert (
+        kept_live.save(tmp_path, ds, _seasons("2026-12-08T00:00:00+00:00", "2026-2027")) is None
+    )  # unchanged
     later = _seasons("2026-12-15T00:00:00+00:00", "2027-2028")
     assert kept_live.save(tmp_path, ds, later)
     assert _held_seasons(tmp_path, ds) == {"2025-2026", "2026-2027", "2027-2028"}
@@ -595,7 +597,9 @@ def test_a_view_read_once_is_asked_for_only_until_a_copy_holds_it(tmp_path: Path
     # No copy: the earlier seasons are read now, so the adapter is told they are not to be skipped.
     assert [v.once for v in once(kept_live._unheld(tmp_path, ds))] == [False]
     assert kept_live.save(
-        tmp_path, ds, _seasons("2026-12-01T00:00:00+00:00", "2023-2024", "2024-2025", "2025-2026", "2026-2027")
+        tmp_path,
+        ds,
+        _seasons("2026-12-01T00:00:00+00:00", "2023-2024", "2024-2025", "2025-2026", "2026-2027"),
     )
     assert once(kept_live._unheld(tmp_path, ds)) == []
 

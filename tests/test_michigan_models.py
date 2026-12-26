@@ -148,11 +148,14 @@ def test_ed_shares_are_never_summed(catalogue: Registry, tmp_path: Path) -> None
     both = eng.query_metric(
         "detroit_dhd_resp_ed_weekly", "weekly_share_of_ed_visits", group_by=["week_ending"]
     )
-    assert sorted(r[1] for r in both["rows"] if str(r[0]) == "2026-11-14") == [0.003, 0.0042]
+    assert sorted(r[1] for r in both["rows"] if str(r[0]) == "2026-11-14") == [
+        0.3,
+        0.42,
+    ]  # percents, as the page prints them
     assert "never added up or averaged" in both["method"]
     out = eng.query_metric("detroit_dhd_resp_ed_weekly", "weekly_share_of_ed_visits",
                            filters={"diagnosis": "COVID"}, group_by=["week_ending"])  # fmt: skip
-    assert [r[1] for r in out["rows"]] == [0.004, 0.0042]
+    assert [r[1] for r in out["rows"]] == [0.4, 0.42]
 
 
 # --------------------------------------------------------------------------------------------- measles
