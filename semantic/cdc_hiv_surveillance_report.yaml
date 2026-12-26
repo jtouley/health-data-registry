@@ -5,7 +5,7 @@ dataset: cdc_hiv_surveillance_report
 # living with HIV (asked_with), so a plain HIV question never reads a prevalence count as new diagnoses. CDC's own
 # rates per 100,000 are series of their own (measure rate), so the rate tools read CDC's figure, not a rate made here
 # on another denominator. Prevalence is dated by its year-end, read from the title apart from the diagnosis year.
-# 0.2.0 (#1302): no GBD figure beside diagnoses (the maintainer's approval of 26 Dec 2026). Evidence, CDC NHSS: "a diagnosis of HIV infection regardless of stage of disease".
+# 0.2.0 (#1302): no GBD figure beside diagnoses (the maintainer's approval of 26 Dec 2026). Evidence, CDC NHSS: "a diagnosis of HIV infection regardless of stage of disease". Also none beside people living with HIV, for now.
 version: 0.2.0
 dimensions:
   - {name: area, column: area, type: categorical, non_additive: true, non_additive_reason: "CDC's Subtotal and Total rows sit beside the areas they total", description: "A state, DC, a U.S. territory or freely associated state, or CDC's Subtotal or Total."}
@@ -66,6 +66,7 @@ series:
     measure: cases
     location_dimension: area
     time_dimension: year_end
+    no_gbd_measure: "counts people living with diagnosed HIV at the end of the year, not new infections, so no GBD figure is offered for it."
     asked_with: ["prevalence", "living with", "persons living", "people living"]
   - condition: "HIV prevalence"
     label: "Persons living with diagnosed HIV at year-end per 100,000, all ages (CDC's own rate, NHSS, 2024; preliminary death data)"
@@ -73,4 +74,5 @@ series:
     measure: rate
     location_dimension: area
     time_dimension: year_end
+    no_gbd_measure: "is a rate of people living with diagnosed HIV at the end of the year, not of new infections, so no GBD figure is offered for it."
     asked_with: ["prevalence", "living with", "persons living", "people living"]
