@@ -46,7 +46,9 @@ handing off to OpenAlex's own connector.
 
 - **Candidates** are the works of the abstract's first author (OpenAlex's author id), from the year before the year of
   the abstract's record to three years after, asked a page at a time, one request for several authors. A walk of
-  pages stopped partway keeps its pages and is stored only when whole.
+  pages stopped partway keeps its pages, is taken up first by the next run, and is stored only when whole: one that
+  gives fewer works than OpenAlex counted records nothing. Where a work doesn't name a searched author (its list cut
+  at 100, or a merged id), the authors are halved until each is asked alone.
 - **The rule** is SQL over the two stores (`int_openalex_works_follow_on_candidates`, private tier): words the two
   titles share, the abstract's authors also on the work (family name and first initial), whether the first author is
   the same, and the days between. Every candidate is kept with these. Other abstracts, and works OpenAlex types as

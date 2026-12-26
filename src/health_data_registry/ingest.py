@@ -158,6 +158,7 @@ class Storage:
     stores: list[str]  # member source ids
     state: str  # the dataset that holds the crawl state
     reads: list[str] = field(default_factory=list)  # other sources' stores the run reads and never writes
+    named_raw: bool = False  # restore only the saved answers a checkpoint names, never every one ever saved
 
     def _repo(self, repo_id: str) -> str:
         return naming.assert_private(self.api, repo_id)  # before every read and write
@@ -170,12 +171,9 @@ class Storage:
 
     def restore(self) -> None:
         """The crawl state with the saved bytes its checkpoints name, so a restart asks for nothing twice."""
-        self.api.snapshot_download(
-            self._repo(self.state),
-            repo_type="dataset",
-            local_dir=self.lake,
-            allow_patterns=[*STATE_FILES, *self._raw()],
-        )
+        self._state([*STATE_FILES, *([] if self.named_raw else self._raw())])
+        if self.named_raw and (named := self._named_raw()):
+            self._state(named)
         for source_id in [*self.stores, *self.reads]:
             self.api.snapshot_download(
                 self._store_repo(source_id),
@@ -183,6 +181,20 @@ class Storage:
                 local_dir=private.area(self.lake, source_id),
                 allow_patterns=[*STORE_FILES, PAGE_RECORDS],
             )
+
+    def _state(self, allow: list[str]) -> None:
+        self.api.snapshot_download(
+            self._repo(self.state), repo_type="dataset", local_dir=self.lake, allow_patterns=allow
+        )
+
+    def _named_raw(self) -> list[str]:
+        units = self.lake / "crawl_state" / "units"
+        shas = {
+            unit["sha256"]
+            for path in units.glob("*/*.json")
+            for unit in _read_json(path).get("units", {}).values()
+        }
+        return [f"private/{s}/{private.RAW_DIR}/{sha}" for s in self.stores for sha in sorted(shas)]
 
     def _upload(self, repo: str, folder: Path, allow: list[str], ignore: list[str]) -> None:
         self.api.upload_folder(
@@ -213,7 +225,9 @@ class Storage:
 
 def storage(api: Any, lake: Path, ds: Dataset, stores: Sequence[Dataset], cfg: Crawling) -> Storage:
     job = cfg.state_datasets.get(ds.id) or f"ingest-{naming.source_slug(ds.id)}"
-    return Storage(api, lake, [m.id for m in stores], naming.ops_dataset(job, naming.private_owner()))
+    state = naming.ops_dataset(job, naming.private_owner())
+    # A lookup's answers are replayed only for units not yet stored, and pages of works are large.
+    return Storage(api, lake, [m.id for m in stores], state, named_raw=kind_of(ds) == "lookup")
 
 
 def _read_json(path: Path) -> dict[str, Any]:

@@ -1909,6 +1909,9 @@ class OpenAlexConfig(Strict):
             raise ValueError("give seeds, lookups and select, or only store_of")
         if self.store_of is not None and (self.seeds or self.lookups or self.select):
             raise ValueError("a store filled by another source declares only store_of")
+        # The match reads every work found by DOI as an abstract's, so where any is followed on, all are.
+        if any(s.follow_on for s in self.seeds) and not all(s.follow_on for s in self.seeds if s.id == "doi"):
+            raise ValueError("follow_on: give it to every doi seed or to none")
         return self
 
 

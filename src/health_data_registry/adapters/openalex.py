@@ -100,6 +100,12 @@ def author_works_url(
     return f"{base.rstrip('/')}/works?{query}"
 
 
+def walk_of(url: str) -> tuple[int, tuple[str, ...]]:
+    """(the abstracts' year, the authors) of one page address ``author_works_url`` made."""
+    authors, first, _last = parse_qs(urlsplit(url).query)["filter"][0].split(",")
+    return int(first.partition(":")[2][:4]) + 1, tuple(authors.partition(":")[2].split("|"))
+
+
 def next_cursor(content: bytes) -> str | None:
     """Where the next page starts; None after the last."""
     body = _json(content, "not JSON")

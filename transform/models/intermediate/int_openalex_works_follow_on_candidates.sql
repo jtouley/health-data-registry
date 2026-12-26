@@ -35,18 +35,24 @@ named as (
     work_id,
     one.author_position as position,
     regexp_extract(one.author.id, '(A[0-9]+)$', 1) as author_key,
-    strip_accents(lower(trim(one.raw_author_name))) as name
+    regexp_replace(regexp_replace(regexp_replace(trim(coalesce(one.raw_author_name, '')), '(\s*,\s*((m\.?d|ph\.?d|d\.?o|m\.?p\.?h|m\.?b\.?b\.?s|mbchb|m\.?sc?|b\.?sc?|pharm\.?d|dr\.?p\.?h|d\.?v\.?m|r\.?n|facp|fidsa)\.?|(jr|sr|ii|iii|iv)\.?))+\s*$', '', 'i'), '\s+(jr|sr|ii|iii|iv)\.?$', '', 'i'), '^(\S+\s+.*\S)\s+(MD|M\.D\.|PhD|Ph\.D\.|MPH|MBBS|PharmD|DrPH)$', '\1') as printed
   from (select work_id, unnest(authors) as one from works)
 ),
--- family name and first initial, from "Family, Given" or "Given Family"
+-- family name and first initial, from "Family, Given", "Given Family" or "Family AB"
 people as (
   select
     work_id,
     position,
     author_key,
     case
-      when contains(name, ',') then trim(split_part(name, ',', 1)) || ' ' || left(trim(split_part(name, ',', 2)), 1)
-      else regexp_extract(name, '([^ ]+)$', 1) || ' ' || left(name, 1)
+      when contains(printed, ',') then
+        regexp_extract(strip_accents(lower(trim(split_part(printed, ',', 1)))), '([^ ]+)$', 1)
+        || ' ' || left(strip_accents(lower(trim(split_part(printed, ',', 2)))), 1)
+      when regexp_full_match(printed, '.*\S\s+[A-Z]{1,2}') then
+        regexp_extract(strip_accents(lower(printed)), '([^ ]+)\s+[a-z]{1,2}$', 1)
+        || ' ' || left(regexp_extract(strip_accents(lower(printed)), '([^ ]+)$', 1), 1)
+      else
+        regexp_extract(strip_accents(lower(printed)), '([^ ]+)$', 1) || ' ' || left(strip_accents(lower(printed)), 1)
     end as name_key
   from named
 ),
@@ -118,7 +124,8 @@ scored as (
 )
 select
   scored.*,
-  -- Empty while the maintainer has given no settings, and where a date is missing.
+  -- Empty while the maintainer has given no settings. Where a date is missing: false if another test fails, else
+  -- empty.
   case
     when settings.days_after is not null then
       scored.first_author_same

@@ -143,9 +143,9 @@ def configs(root: Path, base: str) -> list[ChangeConfig]:
 def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) -> list[str]:
     """The change-class config, the owner-decision export, the go-live config and run export, the tag rules
     (control_plane/research_tags.yaml), the live checks' config (control_plane/live_checks.yaml), the mutation
-    run's sizing (control_plane/mutation.toml) ingestion's limits (control_plane/ingestion.yaml) and the abstract-to-paper thresholds
-    (control_plane/openalex_match.yaml) each change only
-    in a pull request of their own."""
+    run's sizing (control_plane/mutation.toml), ingestion's limits (control_plane/ingestion.yaml) and the
+    abstract-to-paper thresholds (control_plane/openalex_match.yaml) each change only in a pull request of their
+    own."""
     from health_data_registry import decisions, golive, research_tags
 
     paths = sorted({p for _, p in changed})
@@ -418,6 +418,7 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
             LIVE_CHECKS_CONFIG.as_posix(): show(root, commit, LIVE_CHECKS_CONFIG.as_posix()) is not None,
             MUTATION_CONFIG.as_posix(): show(root, commit, MUTATION_CONFIG.as_posix()) is not None,
             INGESTION_CONFIG.as_posix(): show(root, commit, INGESTION_CONFIG.as_posix()) is not None,
+            MATCH_CONFIG.as_posix(): show(root, commit, MATCH_CONFIG.as_posix()) is not None,
         },
     )
     before = decisions.parse_events(base_export.decode("utf-8")) if base_export is not None else ()

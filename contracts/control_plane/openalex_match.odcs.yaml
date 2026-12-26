@@ -7,7 +7,7 @@ status: draft
 domain: research_landscape
 description:
   purpose: The maintainer's thresholds for marking a candidate paper as a likely follow-on of a meeting abstract (ADR 0032, hard rule 16).
-  usage: Read by int_openalex_follow_on_candidates in the private dbt tier. One row, or none while no settings are given, and then no candidate is marked either way.
+  usage: Read by int_openalex_works_follow_on_candidates in the private dbt tier. One row, or none while no settings are given, and then no candidate is marked either way.
   limitations: A likely follow-on is never a confirmed one. The thresholds are to be read with the error and miss rates measured for them.
 servers:
   - id: control_plane

@@ -26,6 +26,7 @@ from health_data_registry.adapters import openalex
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import OpenAlexConfig
 from health_data_registry.store import RawFetch
+from tests.ingest_helpers import FakeHub
 from tests.openalex_helpers import answer, asked, rate_limit, work
 
 REPO = Path(__file__).resolve().parents[1]
@@ -641,7 +642,7 @@ class Pages(Fake):
             paper = work(int(author[1:]) * 10 + (page != "*"), title="A later paper")
             paper["authorships"][0]["author"]["id"] = f"https://openalex.org/{author}"
             later.append(paper)
-        return answer(later, cursor="next" if page == "*" else None)
+        return answer(later, count=2 * len(ids), cursor="next" if page == "*" else None)
 
     def __call__(self, url: str) -> RawFetch:
         if self.stop_at is not None and "cursor=next" in url:
@@ -676,15 +677,20 @@ def test_each_abstracts_first_author_is_asked_for_later_works(seed_lake: Path) -
     assert _run(seed_lake, again).authors_due == 0 and not again.urls
 
 
-@pytest.mark.parametrize("how", ["daily limit", "publisher error"])
-def test_a_walk_stopped_between_pages_asks_no_page_twice(
-    seed_lake: Path, tmp_path_factory: pytest.TempPathFactory, how: str
-) -> None:
+def _unbroken(seed_lake: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Pages, int]:
+    """(a second lake run without a stop, what it was asked, how many of those were for records)."""
     whole = tmp_path_factory.mktemp("whole")
     shutil.copytree(seed_lake / "private", whole / "private")
     unbroken = Pages()
     assert ingest.ingest(_job(whole, unbroken)) == 0
-    records = sum("cursor=" not in u for u in unbroken.urls)
+    return whole, unbroken, sum("cursor=" not in u for u in unbroken.urls)
+
+
+@pytest.mark.parametrize("how", ["daily limit", "publisher error"])
+def test_a_walk_stopped_between_pages_asks_no_page_twice(
+    seed_lake: Path, tmp_path_factory: pytest.TempPathFactory, how: str
+) -> None:
+    whole, unbroken, records = _unbroken(seed_lake, tmp_path_factory)
     assert len(unbroken.urls) - records >= 2  # two pages a walk
 
     if how == "daily limit":
@@ -699,6 +705,98 @@ def test_a_walk_stopped_between_pages_asks_no_page_twice(
     _goes_on(seed_lake, whole, Pages(), first, unbroken)
 
 
+class Bad(Pages):
+    """Pages whose second one can't be followed."""
+
+    def __init__(self, how: str) -> None:
+        super().__init__()
+        self.how = how
+
+    def authors(self, url: str) -> bytes:
+        body = json.loads(super().authors(url))
+        if "cursor=next" not in url:
+            return json.dumps(body).encode()
+        if self.how == "no cursor":
+            del body["meta"]["next_cursor"]
+        else:
+            body["meta"]["next_cursor"] = "next"
+        return json.dumps(body).encode()
+
+
+@pytest.mark.parametrize("how", ["no cursor", "the same page again"])
+def test_a_walk_that_cannot_be_followed_is_asked_again(seed_lake: Path, how: str) -> None:
+    assert ingest.ingest(_job(seed_lake, Bad(how))) == 1
+    again = Pages()
+    assert ingest.ingest(_job(seed_lake, again)) == 0
+    assert any("cursor=%2A" in u or "cursor=*" in u for u in again.urls) and _authors(seed_lake)
+
+
+def test_a_walk_with_fewer_works_than_counted_records_nothing(seed_lake: Path) -> None:
+    class Short(Fake):
+        def authors(self, url: str) -> bytes:
+            return answer([], count=3)
+
+    got = _run(seed_lake, Short(Pages().works))
+    assert got.short == got.authors_due and got.authors_asked == 0 and not _authors(seed_lake)
+    assert any("fewer later works" in line for line in got.lines())
+
+
+def test_works_that_name_no_searched_author_are_asked_for_one_author_at_a_time(seed_lake: Path) -> None:
+    """A list cut at 100, or a merged id: the work can't be given to one of several authors."""
+
+    class Unnamed(Fake):
+        def authors(self, url: str) -> bytes:
+            ids = parse_qs(urlsplit(url).query)["filter"][0].split(",")[0].partition(":")[2].split("|")
+            return answer([work(int(a[1:]) * 10, title="A later paper") for a in ids])
+
+    get = Unnamed(Pages().works)
+    got = _run(seed_lake, get)
+    assert got.authors_asked == got.authors_due == len(_authors(seed_lake)) > 1
+    assert all(r["works_found"] == "1" for r in _authors(seed_lake))
+
+
+def test_a_saved_walk_outlives_a_run_that_stops_before_it(
+    seed_lake: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    whole, unbroken, records = _unbroken(seed_lake, tmp_path_factory)
+    first = Pages()
+    assert ingest.ingest(_job(seed_lake, first, limit=(records + 1) * 0.0001)) == 0
+    # A new record is due and the day's limit is reached: the run stops before it gets to the walk.
+    seed = harvest.seed_stores(REGISTRY, WORKS)[0]
+    path = next((seed_lake / "private" / seed).glob("*.jsonl"))
+    row = json.loads(path.read_text().splitlines()[0])
+    path.write_text(path.read_text() + json.dumps({**row, "doi": "10.9999/new", "record_id": "new"}) + "\n")
+    stopped = Pages()
+    assert ingest.ingest(_job(seed_lake, stopped, limit=(records + 1) * 0.0001)) == 0 and not stopped.urls
+    _a_day_later(seed_lake)
+    third = Pages()
+    assert ingest.ingest(_job(seed_lake, third)) == 0
+    saved = next(u for u in first.urls if "cursor=" in u)
+    assert saved not in third.urls
+
+
+@pytest.mark.parametrize(
+    ("printed", "key"),
+    [
+        ("Jane Doe", "doe j"),
+        ("Doe, Jane", "doe j"),
+        ("Jane Doe, MD, MPH", "doe j"),
+        ("Jane Doe MD", "doe j"),
+        ("Doe JA", "doe j"),
+        ("J.A. Doe", "doe j"),
+        ("John Smith Jr.", "smith j"),
+        ("Smith, John, III", "smith j"),
+        ("Maria de la Cruz", "cruz m"),
+        ("de la Cruz, Maria", "cruz m"),
+        ("Zoë Müller", "muller z"),
+    ],
+)
+def test_the_name_key_is_the_same_however_a_name_is_printed(printed: str, key: str) -> None:
+    printed_as = openalex_match.PRINTED.replace("one.raw_author_name", "?")
+    query = f"select {openalex_match.NAME_KEY} from (select {printed_as} as printed)"
+    assert duckdb.execute(query, [printed]).fetchall() == [(key,)]
+
+
 def test_without_settings_the_rule_has_no_row_and_with_them_one(tmp_path: Path) -> None:
     empty = duckdb.sql(openalex_match.sql(tmp_path)).fetchall()
     assert empty == [] and openalex_match.load(tmp_path) is None
@@ -709,7 +807,9 @@ def test_without_settings_the_rule_has_no_row_and_with_them_one(tmp_path: Path) 
     assert duckdb.sql(openalex_match.sql(tmp_path)).fetchall() == [(180, 1095, 0.5, 0.25)]
 
 
-@pytest.mark.parametrize("bad", ["min_title_overlap: 2", "min_title_overlap: .nan", "extra: 1"])
+@pytest.mark.parametrize(
+    "bad", ["min_title_overlap: 2", "min_title_overlap: .nan", "min_shared_authors: 0", "extra: 1"]
+)
 def test_settings_that_make_no_sense_are_refused(tmp_path: Path, bad: str) -> None:
     given = "days_before: 1\ndays_after: 1\nmin_title_overlap: 0.5\nmin_shared_authors: 0.5\n"
     name = bad.split(":")[0]
@@ -724,3 +824,18 @@ def test_a_build_pinned_without_the_settings_refuses_ones_added_since(tmp_path: 
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="pin the build again"):
         dbt_raw.control_plane_sql(tmp_path, openalex_match.TABLE, {openalex_match.TABLE: "0" * 64})
     assert dbt_raw.control_plane_sql(tmp_path, openalex_match.TABLE, {openalex_match.TABLE: None})
+
+
+def test_a_restore_brings_only_the_saved_answers_a_checkpoint_names(tmp_path: Path) -> None:
+    """Every answer ever saved stays in the private state; a run downloads only those it may replay."""
+    hub = FakeHub()
+    stores = harvest.stores(REGISTRY, WORKS)
+    held = ingest.storage(hub, tmp_path, WORKS, stores, _job(tmp_path, Fake()).cfg)
+    units = {"source": "openalex_works", "units": {"u": {"sha256": "a" * 64}}}
+    hub.repos[held.state] = {
+        "crawl_state/units/openalex_works/x.json": json.dumps(units).encode(),
+        f"private/openalex_works/raw/{'a' * 64}": b"named",
+        f"private/openalex_works/raw/{'b' * 64}": b"not named",
+    }
+    held.restore()
+    assert [p.name for p in (tmp_path / "private" / "openalex_works" / "raw").iterdir()] == ["a" * 64]

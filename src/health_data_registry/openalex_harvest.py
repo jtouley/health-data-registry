@@ -30,6 +30,7 @@ from typing import Any, Final, Protocol
 from health_data_registry import private
 from health_data_registry.access import RequestBudget
 from health_data_registry.adapters import openalex, set_aside
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.source_config import OpenAlexConfig
 from health_data_registry.store import FetchLog, RawFetch
@@ -45,6 +46,8 @@ _ANY_RETRIES: Final = 1_000
 # Spending is counted in the shared record this many requests ahead, and sent home, before the first of them goes:
 # a run that is lost has then counted more than it spent, never less. What it didn't use is given back at its end.
 _AHEAD: Final = 50
+# What a publisher answers a cursor it no longer takes: the pages that led to it are asked again from the start.
+_CURSOR_REFUSED: Final = frozenset({400, 404, 410})
 
 
 class HarvestRefused(ValueError):
@@ -182,6 +185,7 @@ class Summary:
     authors_due: int = 0  # abstracts' first authors, each for one year, whose later works are to be asked
     authors_asked: int = 0
     unfinished: list[str] = field(default_factory=list)  # pages saved of a walk not read to its end
+    short: int = 0  # first authors whose walk gave fewer works than it counted: not recorded, asked again
     said: list[str] = field(default_factory=list)
     held: list[str] = field(default_factory=list)  # what every run so far holds for the records, in counts
 
@@ -200,6 +204,11 @@ class Summary:
         if self.unread:
             out.append(
                 f"::warning::{self.source}: {self.unread} works couldn't be read; their answers are kept"
+            )
+        if self.short:
+            out.append(
+                f"::warning::{self.source}: OpenAlex gave fewer later works than it counted for {self.short} "
+                "first authors; nothing is recorded for them, and they are asked again"
             )
         if self.stopped:
             left = self.due - self.asked
@@ -246,24 +255,42 @@ def _abstract_works(
 
 
 def _follow_on(run: _Run, registry: Registry, ds: Dataset, now: datetime) -> None:
-    """Ask for the later works of each abstract's first author: those never asked, or due again."""
+    """Ask for the later works of each abstract's first author: those never asked, or due again. A walk an earlier
+    run left partway comes first, with the same authors, so its saved pages are used."""
     run.store()  # the abstracts' own records, which name their authors
     due = (now - timedelta(days=run.cfg.recheck_days)).isoformat(timespec="seconds")
     lookups = _held(run.lake, run.lookups)
-    groups = []
-    for year, authors in first_authors(registry, run.lake, ds).items():
-        ask = [
-            a
-            for a in authors
-            if (row := lookups.get((f"author:{a}@{year}",))) is None or row["retrieved_at"] < due
-        ]
-        size = run.cfg.authors_per_request
-        groups += [(year, ask[i : i + size]) for i in range(0, len(ask), size)]
+
+    def is_due(year: int, author: str) -> bool:
+        row = lookups.get((f"author:{author}@{year}",))
+        return row is None or row["retrieved_at"] < due
+
+    groups = _left_partway(run.summary.unfinished, is_due)
+    run.summary.unfinished = [u for u in run.summary.unfinished if openalex.walk_of(u) in groups]
+    taken = {(year, author) for year, authors in groups for author in authors}
+    size = run.cfg.authors_per_request
+    for year, theirs in first_authors(registry, run.lake, ds).items():
+        ask = [a for a in theirs if (year, a) not in taken and is_due(year, a)]
+        groups += [(year, tuple(ask[i : i + size])) for i in range(0, len(ask), size)]
     run.summary.authors_due = sum(len(authors) for _year, authors in groups)
     for i, (year, authors) in enumerate(groups, 1):
         run.walk(year, authors)
         if i % run.flush_every == 0:
             run.store()
+
+
+def _left_partway(
+    saved: Sequence[str], is_due: Callable[[int, str], bool]
+) -> list[tuple[int, tuple[str, ...]]]:
+    """The groups of the saved walk pages still to be read: those with an author still due, and not a half of
+    another one (its walk halves it again)."""
+    found = dict.fromkeys(openalex.walk_of(url) for url in saved)
+    return [
+        (year, authors)
+        for year, authors in found
+        if any(is_due(year, a) for a in authors)
+        and not any(y == year and set(authors) < set(other) for y, other in found)
+    ]
 
 
 def held_counts(registry: Registry, lake: Path, ds: Dataset) -> list[str]:
@@ -304,6 +331,13 @@ def _shared_out(
         else:
             unplaced = True
     return per_id, unplaced
+
+
+def _hides_an_author(work: Any, authors: Sequence[str]) -> bool:
+    """Whether one of ``authors`` may be on ``work`` without its list saying so."""
+    if work.get("is_authors_truncated") is True:
+        return True
+    return not {a for _position, a in openalex.authors_of(work)} & set(authors)
 
 
 class _Run:
@@ -438,35 +472,68 @@ class _Run:
         }
         return len(unread)
 
-    def walk(self, year: int, authors: Sequence[str]) -> None:
+    def walk(self, year: int, authors: tuple[str, ...]) -> None:
         """Every page of the later works of these authors of abstracts of ``year``, then stored per author. Nothing
-        of a walk is stored until its last page is read; a walk stopped partway keeps its pages for the next run."""
+        of a walk is stored until its last page is read; a walk stopped partway keeps its pages for the next run.
+
+        A work that names none of the authors asked (its list cut at 100, or an id OpenAlex has since merged) can't
+        be given to one, so the group is halved until it holds one author, whose works they all are."""
+        pages = self._pages(year, authors)
+        read = [(work, got) for _url, got, _count, works in pages for work in works]
+        if len(read) < pages[-1][2]:
+            self.summary.short += len(authors)
+        elif len(authors) > 1 and any(_hides_an_author(work, authors) for work, _got in read):
+            middle = len(authors) // 2
+            self.walk(year, authors[:middle])
+            self.walk(year, authors[middle:])
+        else:
+            for author in authors:
+                mine = [
+                    (work, got)
+                    for work, got in read
+                    if len(authors) == 1 or author in {a for _position, a in openalex.authors_of(work)}
+                ]
+                self.summary.unread += self._record(f"author:{author}@{year}", mine, pages[0][1])
+                self.summary.authors_asked += 1
+        # Only now: until then a run that goes on must read these pages again.
+        self.summary.unfinished = [
+            u for u in self.summary.unfinished if openalex.walk_of(u) != (year, authors)
+        ]
+
+    def _pages(self, year: int, authors: tuple[str, ...]) -> list[tuple[str, RawFetch, int, list[Any]]]:
+        """(address, answer, how many works match, this page's works) of each page of one walk. A walk that can't be
+        followed drops its saved pages, or every later run would replay it and fail the same way."""
         first, last = f"{year - 1}-01-01", f"{year + self.cfg.follow_on_years}-12-31"
         cursor: str | None = "*"
         seen: set[str] = set()
-        pages: list[tuple[str, RawFetch, list[Any]]] = []
-        try:
-            while cursor is not None:
-                if cursor in seen:
-                    raise openalex.OpenAlexLayoutError("pages that come round again")
-                seen.add(cursor)
-                url = openalex.author_works_url(self.base, authors, first, last, self.cfg.select, cursor)
-                got, _count, works = self.answer(url)
-                pages.append((url, got, works))
+        pages: list[tuple[str, RawFetch, int, list[Any]]] = []
+        while cursor is not None:
+            url = openalex.author_works_url(self.base, authors, first, last, self.cfg.select, cursor)
+            seen.add(cursor)
+            try:
+                got, count, works = self.answer(url)
+            except FetchRefused as e:
+                if e.status in _CURSOR_REFUSED:
+                    self._drop([p[0] for p in pages], "OpenAlex refused the page after it")
+                raise
+            pages.append((url, got, count, works))
+            if url not in self.summary.unfinished:
+                self.summary.unfinished.append(url)
+            try:
                 cursor = openalex.next_cursor(got.content)
-        except BaseException:
-            self.summary.unfinished = [url for url, _got, _works in pages]
-            raise
-        self.summary.unfinished = []
-        mine: dict[str, list[tuple[Any, RawFetch]]] = {author: [] for author in authors}
-        for _url, got, works in pages:
-            for work in works:
-                for _position, author in openalex.authors_of(work):
-                    if author in mine:
-                        mine[author].append((work, got))
-        for author, found in mine.items():
-            self.summary.unread += self._record(f"author:{author}@{year}", found, pages[0][1])
-            self.summary.authors_asked += 1
+                # A page holds 100 works, so more pages than the count allows, or one again, never ends.
+                if cursor is not None and (cursor in seen or len(pages) > count // 100 + 1):
+                    raise openalex.OpenAlexLayoutError("pages that don't come to an end")
+            except openalex.OpenAlexLayoutError as e:
+                self._drop([p[0] for p in pages], e.what)
+                raise
+        return pages
+
+    def _drop(self, urls: Sequence[str], why: str) -> None:
+        if unanswered := getattr(self.get, "unanswered", None):
+            for url in urls:
+                if self.held(url):
+                    unanswered(url, why)
 
     def _row(self, work: Any) -> tuple[str, dict[str, Any]]:
         key = openalex.work_key(work["id"])
@@ -520,6 +587,8 @@ def harvest(
     stops the run."""
     cfg = config(ds)
     summary = Summary(source=ds.id)
+    # Saved pages of walks are kept until their walk is stored, wherever this run stops.
+    summary.unfinished = [url for url in saved if "cursor=" in url]
     ids, summary.said = seeds(registry, lake, ds)
     if not any(ids.values()):
         raise HarvestRefused(f"{ds.id}: the seed stores hold no id, so nothing was asked")
