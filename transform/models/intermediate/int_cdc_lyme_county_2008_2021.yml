@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_lyme_county_2008_2021.odcs.yaml
     contract_id: cdc_lyme_county_2008_2021
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   data_tests:
   - odcs_check:
       name: cdc_lyme_county_2008_2021_has_rows

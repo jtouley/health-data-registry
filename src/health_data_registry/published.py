@@ -1874,6 +1874,11 @@ def _changes_inside(changes: Sequence[tuple[int, str]], points: Sequence[Point],
     """The years a case definition changed within these figures' years (a week by its MMWR year; a year, or a span's
     middle, as _definition_parts reads it)."""
     years = [y for p in points if (y := p.when.calendar_year if weekly else p.when.year) is not None]
+    return years_inside(changes, years)
+
+
+def years_inside(changes: Sequence[tuple[int, str]], years: Sequence[float]) -> set[int]:
+    """The dated changes that fall between these years: after the first and at or before the last."""
     return {y for y, _ in changes if years and min(years) < y <= max(years)}
 
 

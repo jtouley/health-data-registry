@@ -20,8 +20,8 @@ description:
     or are separate series), never add weekly counts into a year, and never add a total row to the rows it sums. Case
     counts, ABCs figures and vaccination coverage are different measures, never combined, divided or ranked.
   limitations: 'Coverage is for kindergartners only so far: adult coverage is loaded but is not a port of this product
-    yet (#283). The ABCs figures cover its surveillance areas, not any one state (whether the ABCs counts are those
-    areas'' or US estimates is not stated). No counties, and no cities beyond the ones a port''s source reports, so
+    yet (#283). The ABCs figures cover its surveillance areas, not any one state (the 2020 to 2024
+    case and death counts are CDC''s national estimates; for other years CDC does not say). No counties, and no cities beyond the ones a port''s source reports, so
     Detroit is not here. Every contract is a draft until the maintainer reviews it.'
 tags:
 - infectious-disease
@@ -38,13 +38,13 @@ inputPorts:
     version: 0.2.1
     contractId: fct_cdc_schoolvaxview_kindergarten
   - name: fct_cdc_abcs_pneumococcal
-    version: 0.4.0
+    version: 0.5.0
     contractId: fct_cdc_abcs_pneumococcal
   - name: fct_cdc_abcs_haemophilus_influenzae
-    version: 0.4.0
+    version: 0.5.0
     contractId: fct_cdc_abcs_haemophilus_influenzae
   - name: fct_cdc_abcs_meningococcal
-    version: 0.4.0
+    version: 0.5.0
     contractId: fct_cdc_abcs_meningococcal
 # END generated ports
 outputPorts:
@@ -69,23 +69,23 @@ outputPorts:
   contractId: vpd_kindergarten_coverage
 - name: vpd_abcs_pneumococcal
   description: 'Invasive pneumococcal disease by year in CDC''s ABCs surveillance areas: rates, serotype rates,
-    counts, syndromes and antibiotic resistance, as CDC published them. Whether the counts are the areas'' or US
-    estimates is not stated.'
+    counts, syndromes and antibiotic resistance, as CDC published them. The 2020 to 2024 case
+    and death counts are CDC''s national estimates; for other years CDC does not say.'
   type: tables
-  version: 0.1.0
+  version: 0.2.0
   contractId: vpd_abcs_pneumococcal
 - name: vpd_abcs_haemophilus_influenzae
   description: 'Invasive Haemophilus influenzae disease by year from CDC''s ABCs: rates, serotype rates, counts
     and syndromes, as CDC published them. Rates are for the surveillance areas, not any one state.'
   type: tables
-  version: 0.1.0
+  version: 0.2.0
   contractId: vpd_abcs_haemophilus_influenzae
 - name: vpd_abcs_meningococcal
   description: 'Invasive meningococcal disease by year from CDC''s ABCs: rates, serogroup rates, counts and syndromes,
     as CDC published them, never a figure for any one state. CDC prints one NNDSS row (NNDSS Total cases) beside the
     ABCs counts; the two are never compared.'
   type: tables
-  version: 0.1.0
+  version: 0.2.0
   contractId: vpd_abcs_meningococcal
 customProperties:
 - property: question

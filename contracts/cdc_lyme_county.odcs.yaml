@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_lyme_county
 name: "Lyme disease public use aggregated data with geography, 2022 onward"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -12,8 +12,38 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/x5j9-wybp", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x5j9-wybp.json", description: "Socrata metadata: dataset description, Data Limitations, Glossary/Methodology (data suppression), column descriptions and licence, read 2026-11-25"}
-    - {type: businessDefinition, url: "https://ndc.services.cdc.gov/conditions/lyme-disease/", description: "Lyme disease surveillance case definitions by year, linked from the dataset description (not fetched; see openQuestions)"}
-    - {type: businessDefinition, url: "https://www.cdc.gov/mmwr/volumes/73/wr/mm7306a1.htm", description: "MMWR on the 2022 case definition change, linked from the dataset description (not fetched)"}
+    - {type: businessDefinition, url: "https://ndc.services.cdc.gov/case-definitions/lyme-disease-2022/", description: "CDC's Lyme disease 2022 case definition (CSTE position statement 21-ID-05): case classification in high-incidence and low-incidence jurisdictions, and the high-incidence jurisdictions at the time, read 2026-12-25"}
+    - {type: businessDefinition, url: "https://ndc.services.cdc.gov/conditions/lyme-disease/", description: "CDC's list of Lyme disease surveillance case definitions, titled 1995, 1996, 2008, 2011, 2017 and 2022, linked from the dataset description, read 2026-12-25"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/mmwr/volumes/73/wr/mm7306a1.htm", description: "MMWR on the 2022 case definition change, linked from the dataset description (not read: www.cdc.gov refused the request on 2026-12-25)"}
+context:
+  instructions: "Lyme disease cases from 2022, under the case definition that lets high-incidence states report on laboratory evidence alone. Keep these years apart from CDC's earlier Lyme tables."
+  constraints:
+    - id: eras-not-one-trend
+      constraint: "Do not set these counts beside 2008 to 2021 or 1992 to 2007 in one trend or comparison without saying what changed: CDC split the tables where the case definitions changed, and from 2022 high-incidence states report on laboratory evidence alone."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x5j9-wybp.json"}
+    - id: confirmed-only-misses-high-incidence
+      constraint: "Do not give a confirmed-only count without saying that high-incidence states have no confirmed classification under the 2022 case definition, so their cases are mostly counted as probable."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://ndc.services.cdc.gov/case-definitions/lyme-disease-2022/"}
+    - id: states-classify-differently
+      constraint: "Do not compare or rank states without saying that high-incidence and low-incidence states classify cases by different criteria from 2022."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://ndc.services.cdc.gov/case-definitions/lyme-disease-2022/"}
+    - id: suppressed-is-not-zero
+      constraint: "Do not read Suppressed as zero or as a place. CDC withheld that label to protect privacy, and the row's cases are still counted."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x5j9-wybp.json"}
+    - id: state-not-from-county
+      constraint: "Do not put a row whose state is Unknown or Suppressed into a state from its county code."
+    - id: counts-are-not-rates
+      constraint: "Do not call a count a rate or an incidence. The table has no population."
+    - id: reported-cases-only
+      constraint: "Do not read a count as every case. CDC says not every case is reported, and a sudden change may reflect how a state captures cases."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x5j9-wybp.json"}
+    - id: connecticut-counties
+      constraint: "Do not compare Connecticut counties across 2022 and 2023 without saying that the county codes change to planning regions from 2023."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +56,15 @@ schema:
     logicalType: object
     description: "Frequency table: one count of Lyme disease cases per year, county of residence, case status, sex and age group."
     dataGranularityDescription: "year x state x county FIPS x case status x sex x age group"
+    context:
+      instructions: "One row is a group of cases by year, county of residence, case status, sex and age group. Add rows for a county, state or the nation within one year."
+      constraints:
+        - id: add-frequency-not-rows
+          constraint: "Do not count rows as cases. Add the frequency column."
+      verifiedStatements:
+        - question: "How many Lyme disease cases were reported for Michigan residents in 2023?"
+        - question: "Which counties in my state reported the most Lyme disease cases in the latest year?"
+        - question: "How many Lyme disease cases in children and teenagers aged 0 to 19 were reported in Pennsylvania?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x5j9-wybp.json"}
     customProperties:
@@ -201,9 +240,10 @@ customProperties:
   - {property: licenceSource, value: "Socrata metadata license field, read 2026-11-25: 'Public Domain U.S. Government', terms https://www.usa.gov/government-works."}
   - {property: citation, value: "Centers for Disease Control and Prevention, Division of Vector-Borne Diseases. Lyme disease public use aggregated data with geography, 2022 onward. https://data.cdc.gov/d/x5j9-wybp. Accessed on <date>."}
   - {property: refresh, value: annual}
-  - property: caseDefinitionYearsUnrecorded
-    value: "The CSTE Lyme disease case definition may have changed within 2022 onward, and which definition applies to each year is on CDC's case definition page, not in the data (an open question)"
-    description: "Read by get_trend: with no dated caseDefinitions, a trend over these years says it may cross a definition change instead of assuming one definition. Replace with caseDefinitions once a maintainer has read CDC's case definition page."
+  - property: caseDefinitions
+    value:
+      - {condition: "Lyme disease", effectiveYear: 2022, definition: "CSTE position statement 21-ID-05 (CDC's Lyme disease 2022 case definition, https://ndc.services.cdc.gov/case-definitions/lyme-disease-2022/): in high-incidence jurisdictions a case meeting confirmatory laboratory evidence is Probable, with no clinical information needed, and there is no Confirmed classification; low-incidence jurisdictions still need clinical criteria"}
+    description: "The one change CDC dates for these years. Dataset description (https://data.cdc.gov/api/views/x5j9-wybp.json, read 2026-12-25): 'In 2022, states with a high incidence of Lyme disease started reporting cases based on laboratory evidence alone without requirement for a clinical investigation, precluding comparison with historical data'. The 2022 case definition (https://ndc.services.cdc.gov/case-definitions/lyme-disease-2022/, read 2026-12-25) gives high-incidence jurisdictions Confirmed: 'N/A', and says: 'High-incidence jurisdictions are those that have had an average Lyme disease incidence of >=10 confirmed cases/100,000 population for a period of three consecutive years. At the time of CSTE position statement 21-ID-05 (spring 2021), those jurisdictions were: Connecticut, Delaware, Maine, Maryland, Massachusetts, Minnesota, New Hampshire, New Jersey, New York, Pennsylvania, Rhode Island, Vermont, Virginia, West Virginia, Wisconsin, and the District of Columbia'. It adds that a low-incidence jurisdiction that reaches that level 'should permanently switch reporting criteria', so the list can grow. get_trend reads this entry and names the change."
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
@@ -215,9 +255,9 @@ customProperties:
       description: "Glossary/Methodology: cells are suppressed for low frequency (fewer than 5 Lyme disease records with the same combination of county, state, sex and age group); the suppressed values are re-coded 'suppressed' and the records are never removed. The count is kept; only the label is withheld."
   - property: openQuestions
     value:
-      - "Required keys: year, state, fips, case_status, sex and age_cat_yrs are declared required because every row had all six on 2026-11-25; the publisher does not say they are never blank. A blank one stops the staging build (not-null constraint) until a maintainer reviews it."
-      - "Case definition: which CSTE Lyme disease case definition applies to 2022 and later (and when the 2022 high-incidence-state rule applies, state by state) is on CDC's case definition page and in MMWR 73(6), not in the data. Add as caseDefinitions after a maintainer reads them."
-      - "Which states are high-incidence states reporting on laboratory evidence alone from 2022? Not in the data; needed before any state is compared with another."
-      - "State and county are withheld independently: on 2026-11-25, 60 rows (484 cases) have state 'Unknown' but a county FIPS code (for example 26005, a Michigan county), and all 11 rows with state 'Suppressed' have no county. Which state do the first group count toward? Read as published, a state's figure adds only rows whose state column names it, so these cases count only in the national total; the state is never taken from the FIPS code without a reviewed declaration (hard rule 1)."
+      - "Required keys: year, state, fips, case_status, sex and age_cat_yrs are declared required. On 2026-12-25 none of them was null or an empty string in any of the 5,045 rows (https://data.cdc.gov/resource/x5j9-wybp.json). That is what the data held that day; CDC does not say they are never blank. A blank one stops the staging build (not-null constraint) until a maintainer reviews it."
+      - "High-incidence jurisdictions: CDC's 2022 case definition lists those of spring 2021 (in caseDefinitions) and says others switch permanently once they qualify. Which have switched since, and from which year? Needed before a later year is compared across states."
+      - "On 2026-12-25 the spring 2021 high-incidence jurisdictions had 127 Confirmed cases (58 rows) for 2022 and none for 2023, although the 2022 definition gives them no Confirmed classification. Why does 2022 hold any? CDC does not say in what was read."
+      - "State and county are withheld independently: on 2026-11-25, 60 rows (484 cases) have state 'Unknown' but a county FIPS code (for example 26005, a Michigan county), and all 11 rows with state 'Suppressed' have no county. Which state do the first group count toward? Read as published, a state's figure adds only rows whose state column names it, so these cases count only in the national total; the state is never taken from the FIPS code without a reviewed declaration (hard rule 1). Decided on 2026-12-25 in the lead session (session_01TipAHLZan3wdSdyhFTcNzr): they stay in the national total only, because CDC marks the state unknown, and an answer for 2022 says so. Open for CDC: why has it no state for these rows?"
       - "Revisions: CDC updates the table annually after verification. Are earlier years in this table revised when a new year is added?"
       - "GBD: GBD 2023 has no Lyme disease cause (IHME connector lookup, 2026-11-25). A maintainer confirms that no GBD cause is mapped."

@@ -13,7 +13,7 @@ select
   'Clostridioides difficile infection' as "condition",
   'year' as "period_grain",
   'CDC gives no confidence interval for this figure' as "interval_note",
-  case when "yearname" < 2018 then 'rates this year are published to up to 2 decimals' when "yearname" < 2022 then 'rates this year are published to 1 decimal' when "yearname" < 2023 then 'rates this year are published as whole numbers' else 'how finely CDC rounds this year''s rates has not been checked' end as "rate_precision_note",
+  case when regexp_full_match(cast("topic" as varchar), '(?i)number of cases|strain type') then 'this row is not a case rate' when (regexp_full_match(cast("topic" as varchar), '(?i)case rates.*') and "yearname" < 2018) then 'rates this year are published to up to 2 decimals' when (regexp_full_match(cast("topic" as varchar), '(?i)case rates.*') and "yearname" < 2022) then 'rates this year are published to 1 decimal' when (regexp_full_match(cast("topic" as varchar), '(?i)case rates.*') and "yearname" < 2023) then 'rates this year are published as whole numbers' when regexp_full_match(cast("topic" as varchar), '(?i)case rates.*') then 'how finely CDC rounds this year''s rates has not been checked' else 'whether this row is a case rate is not known: its topic is new' end as "rate_precision_note",
   'the Emerging Infections Program catchment areas combined: not a national estimate and not by state' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256"

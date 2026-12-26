@@ -608,9 +608,9 @@ datasets:
   # cdc_nwss_h5
   cdc_nwss_h5:
     contract: contracts/cdc_nwss_h5.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     # what the live read of cdc_nwss_h5 runs
-    contract_sha256: 2242d219420f82f45c283fa78e64afa9aebac5ba744ae6d3dc449f842b1660bd
+    contract_sha256: 79165b2d81c6c3f6d02bda1e17a4929acf4ad78ac04ae22851daa0fd9fa00dbe
     mart_contract: contracts/models/fct_cdc_nwss_h5.odcs.yaml
     mart_contract_sha256: c337d318cbb42ae7ae314663ee31e37650b5f606c0f6fb2703528174dd5361d8
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -783,9 +783,9 @@ datasets:
   # cdc_nwss_measles
   cdc_nwss_measles:
     contract: contracts/cdc_nwss_measles.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     # what the live read of cdc_nwss_measles runs
-    contract_sha256: 102ad6f3c1da64b17c0194f9963b3deb29b461b41e4a283ee7f4668b8bf594b3
+    contract_sha256: deb121b511b86b9239b4eda36235e6ca8020d66a2e728b587afdb9dbd36ea29d
     mart_contract: contracts/models/fct_cdc_nwss_measles.odcs.yaml
     mart_contract_sha256: fb1a40f09e0bf8f1a19b223f79ef007ccb7549880d93a22c2d39ea00fdacc54a
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -958,9 +958,9 @@ datasets:
   # cdc_nwss_mpox
   cdc_nwss_mpox:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     # what the live read of cdc_nwss_mpox runs
-    contract_sha256: 045e0bab14d1c8376b81ecd416f76f69f707c2cfd40c87a05ae9802f9ba52632
+    contract_sha256: edce5ad3b011cf5d7fc1197d704a603bc14105c3ddef718f8148e1e934d0978c
     mart_contract: contracts/models/fct_cdc_nwss_mpox.odcs.yaml
     mart_contract_sha256: cde6b9d3a7fe6840247bd46e9de832c66720b9343fed42882ccf53c48be8e453
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde

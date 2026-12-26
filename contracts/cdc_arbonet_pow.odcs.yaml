@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_pow
 name: "ArboNET Powassan virus disease: human cases by state of residence and year, 2004-2025"
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,31 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/powassan/data-maps/historic-data.html", description: "CDC's historic data page: what ArboNET is, what 'All disease cases' includes, the limitations of ArboNET data and the finalization date (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/powassan/statistics-data/final-pages/data-visuals/explore-human-data.json", description: "The page's dashboard config: the state map that reads this file, its title and its filters (Type of case, Year) (read 2026-12-11)"}
+context:
+  instructions: "Human Powassan virus disease cases reported to ArboNET by state of residence, 2004 to 2025, finalized as of September 16, 2026. All disease cases and neuroinvasive disease cases are two types of case. This virus has few cases a year."
+  constraints:
+    - id: types-not-added
+      constraint: "Do not add neuroinvasive cases to all disease cases. All disease cases already include them."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/powassan/data-maps/historic-data.html"}
+    - id: period-rows-not-added
+      constraint: "Do not add the 2004-2025 rows to the yearly rows, or read one as a single year."
+    - id: all-cases-not-compared
+      constraint: "Do not compare places or years, or read a trend, from all disease cases without saying that CDC says non-neuroinvasive disease is under-reported and should not be used for those comparisons."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/powassan/data-maps/historic-data.html"}
+    - id: residence-not-exposure
+      constraint: "Do not read the state as where the person was infected. It is where the patient lives."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/powassan/data-maps/historic-data.html"}
+    - id: missing-is-not-zero
+      constraint: "Do not read a missing state or year as zero cases. CDC prints no zero rows and does not say what a missing one means."
+    - id: cases-not-infections
+      constraint: "Do not read a count as the number of infections or deaths. Many infections are mild or have no symptoms and are never reported."
+    - id: rates-are-computed
+      constraint: "Do not call a rate CDC's. CDC publishes no state incidence in this file."
+    - id: rates-rest-on-few-cases
+      constraint: "Do not give a rate or a year-to-year change for this virus without saying that it rests on very few cases."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -24,6 +49,18 @@ schema:
     logicalType: object
     description: "One row per type of case x year (or the cumulative 2004-2025 period) x state of residence with at least one case: 294 rows over 19 places (the states) on 2026-12-11. Read from CDC's CSV as published; the adapter adds the file's address, fingerprint and fetch time."
     dataGranularityDescription: "type of case x year x state"
+    context:
+      instructions: "Choose one type of case, then read one state and year. A row whose year is 2004-2025 is CDC's total for the whole period."
+      constraints:
+        - id: map-band-not-the-count
+          constraint: "Do not give the map band (1 to 3, 4 to 6, 7 to 10 and >10) in place of the count."
+        - id: no-season-or-month
+          constraint: "Do not read a season or a month from these rows. They are yearly."
+        - id: year-basis-unstated
+          constraint: "Do not call the year the year of illness onset without saying that CDC does not state it for this file."
+      verifiedStatements:
+        - question: "Has Powassan virus neuroinvasive disease been reported in Michigan residents, and in which years?"
+        - question: "How many Powassan neuroinvasive disease cases were reported by state in 2025?"
     customProperties:
       - property: totalRows
         value: "year LIKE '%-%'"

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
     contract_id: cdc_abcs_group_a_strep
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: []
   columns:
   - name: year
@@ -50,7 +50,7 @@ models:
     description: 'What the figure measures: Case rates, Death rates or Syndromes (rates per 100,000), Number of
       cases and deaths (counts), an emm type (emm 1 to emm 92) or Other (the share of typed isolates of that emm
       type, or of all other types), or Antibiotic resistance (the share of isolates not susceptible to an antibiotic
-      as CDC reports it, resistant or nonsusceptible not established; or the number of isolates).'
+      as CDC reports it, CDC doesn''t say whether that means resistant or nonsusceptible; or the number of isolates).'
     meta:
       logical_type: string
       physical_type: VARCHAR

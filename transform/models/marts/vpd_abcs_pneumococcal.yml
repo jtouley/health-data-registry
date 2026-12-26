@@ -14,13 +14,13 @@ models:
   meta:
     contract: contracts/models/vpd_abcs_pneumococcal.odcs.yaml
     contract_id: vpd_abcs_pneumococcal
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     primary_key: []
     conformed_dimensions:
       place:
-        none: The rates and shares cover the ABCs surveillance areas pooled, with no state values; a count of cases,
-          deaths or survivals is the areas' or CDC's US estimate, not stated which (#683), as coverage_note says
-          on each row (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet (#223).
+        none: The rates cover the ABCs surveillance areas pooled, with no state values, and the counts' area differs
+          by year (national estimates in 2020 to 2024, not stated before) (place, place_level, coverage_note); dim_place
+          has no key for the ABCs catchment yet (#223).
       condition:
         column: bacterium
         keyedBy: label
@@ -194,9 +194,9 @@ models:
         name: vpd_abcs_pneumococcal_is_total_row_not_null
   - name: unit_note
     data_type: varchar
-    description: 'What isn''t established about the row''s unit, on every row: a figure labelled Percent is published
-      from 0 to 1, so its scale is open; every other row''s unit is as CDC labels it. It qualifies the row and changes
-      no value.'
+    description: 'What to know about the row''s unit, on every row: a figure labelled Percent is a share of 1 (0.5
+      is 50%) in the topics CDC''s reports print as percents; every other row''s unit is as CDC labels it. It qualifies
+      the row and changes no value.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -212,9 +212,10 @@ models:
     description: 'Where the figure comes from. A rate, a share or a number of isolates: the ABCs surveillance areas,
       CDC''s Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (which
       counties are in the areas each year is not in the data). A count of cases, deaths or survivals (topic Number
-      of Cases and Deaths): the ABCs surveillance areas or the United States, CDC does not say which. Any other
-      row (none in the source contract''s full-table checks): not stated, pointing to coverage_note, and a warning
-      test counts such rows.'
+      of Cases and Deaths): the ABCs surveillance areas or the United States, CDC does not say which, except the
+      case and death counts of 2020 to 2024, which CDC''s annual reports print as national estimates: the United
+      States. Any other row (none in the source contract''s full-table checks): not stated, pointing to coverage_note,
+      and a warning test counts such rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -229,8 +230,9 @@ models:
     data_type: varchar
     description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate, a share or
       a number of isolates, never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance
-      sites or the nation (CDC does not say which)'' for a count of cases, deaths or survivals. Not stated, pointing
-      to coverage_note, for any row the coverage note does not yet describe.'
+      sites or the nation (CDC does not say which)'' for a count of cases, deaths or survivals, except the case
+      and death counts of 2020 to 2024: ''nation''. Not stated, pointing to coverage_note, for any row the coverage
+      note does not yet describe.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -244,13 +246,14 @@ models:
   - name: coverage_note
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
-      or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC''s estimate
-      for the United States is not stated. A figure labelled Percent: a share of cases or isolates from ABCs, not
-      by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit
-      Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state,
-      with whether the rates are crude for the areas or projected not established. Any other row (none in the source
-      contract''s full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such
-      rows.'
+      or survivals (topic Number of Cases and Deaths): the 2020 to 2024 case and death counts are CDC''s national
+      estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated
+      whether a count is for the surveillance areas or the United States. A figure labelled Percent: a share of
+      cases or isolates from ABCs, not by state. A number of isolates (Counts in the view Number of isolates): from
+      ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties in
+      some states pooled, not by state, as CDC''s 2020 to 2024 reports give them; for earlier years CDC''s table
+      doesn''t say which areas they are for. Any other row (none in the source contract''s full-table checks) gets
+      a neutral note pointing to its own labels, and a warning test counts such rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR

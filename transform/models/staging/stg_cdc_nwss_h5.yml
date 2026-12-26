@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nwss_h5.odcs.yaml
     contract_id: cdc_nwss_h5
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     primary_key: &id001
     - sample_id
     - site
@@ -231,7 +231,8 @@ models:
   - name: pcr_target_detect
     data_type: varchar
     description: 'Whether the target was detected in the sample: ''yes'' or ''no'', calculated after gene target
-      aggregation (column description).'
+      aggregation (column description). The data dictionary sets ''yes'' by producer: at or above the limit of detection
+      (lod_sewage) for State_Territory, and at any concentration above 0 for WastewaterSCAN and CDC_Verily.'
     meta:
       logical_type: string
       physical_type: VARCHAR

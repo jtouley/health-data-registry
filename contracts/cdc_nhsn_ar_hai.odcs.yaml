@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_ar_hai
 name: National Healthcare Safety Network - Antimicrobial Resistance (2011-2025)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,15 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/7wz3-n6um.json", description: "Socrata metadata with column descriptions"}
     - {type: businessDefinition, url: "https://arpsp.cdc.gov/resources/AR_DataMethodology_2026.pdf", description: "Glossary/Methodology named in the dataset metadata (listed there with http://)"}
     - {type: businessDefinition, url: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf", description: "Phenotype definitions named in the phenotype column description"}
+context:
+  instructions: "Antimicrobial resistance among isolates from three healthcare-associated infections (CLABSI, CAUTI, SSI) reported to NHSN, pooled by year and geography."
+  constraints:
+    - id: hai-isolates-only
+      constraint: "Do not report these as resistance among all infections or all clinical isolates in a place."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/7wz3-n6um.json"}
+    - id: place-basis-not-stated
+      constraint: "Do not present a state's figure as its residents' without saying CDC does not state whether place is the facility or the patient's home."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +35,31 @@ schema:
     logicalType: object
     description: "One row per year x geography x phenotype x HAI type x age x sex x teaching status x hospital size x facility type x procedure x unit type. Each stratifier includes an 'All ...' margin value."
     dataGranularityDescription: "year x geography x phenotype x 8 stratifiers (each with an 'All' margin)"
+    context:
+      instructions: "Read one year and phenotype with every other column set to one value, its 'All ...' margin or a specific one. For the United States use source 'national'."
+      constraints:
+        - id: percents-not-combined
+          constraint: "Do not add or average percents resistant. An 'All ...' row is CDC's own figure for the group."
+        - id: margins-not-added
+          constraint: "Do not add an 'All ...' row to the rows it already covers."
+        - id: empty-is-not-zero
+          constraint: "Do not read an empty percent or count as zero. Percent and resistant count are shown only when at least 20 isolates were tested."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/7wz3-n6um.json"}
+        - id: phenotypes-overlap
+          constraint: "Do not add phenotypes together. CRE includes the carbapenem-resistant E. coli, Klebsiella and Enterobacter shown on their own."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf"}
+        - id: state-united-states-rows
+          constraint: "Do not read a row with source 'state' and geography 'United States' as the national figure."
+        - id: missing-bound-at-100
+          constraint: "Do not fill in a confidence bound CDC left empty without saying it is not CDC's. Some rows at 100% resistant have no upper bound."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://arpsp.cdc.gov/resources/AR_DataMethodology_2026.pdf"}
+      verifiedStatements:
+        - question: "What percent of Klebsiella isolates from healthcare-associated infections in my state were carbapenem-resistant?"
+        - question: "How has the methicillin-resistant percent of S. aureus from central line infections changed in the United States?"
+        - question: "How does my state's vancomycin-resistant Enterococcus faecium percent compare with the United States?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/7wz3-n6um.json"}
     customProperties:
@@ -238,7 +272,7 @@ schema:
             dimension: completeness
             severity: warn
             type: sql
-            description: "Some percents resistant come without both 95% confidence bounds, as CDC published them: CDC's rows at 100% resistant carry a lower bound and no upper bound. For those rows, quote the percent with the bound CDC gives, or check CDC's page (CDC's column descriptions give the bounds only with a calculated percent)."
+            description: "Some percents resistant come without both 95% confidence bounds, as CDC published them: most of CDC's rows at 100% resistant carry a lower bound and no upper bound (66 of 72 on 2026-12-25; the other 6 carry an upper bound of 100.0). For a row without a bound, quote the percent with the bound CDC gives, or check CDC's page (CDC's column descriptions give the bounds only with a calculated percent)."
             query: "SELECT COUNT(*) FROM {object} WHERE percent_resistant IS NOT NULL AND (lower_confidence_interval IS NULL OR upper_confidence_interval IS NULL)"
             mustBe: 0
           - id: interval_column_not_empty_where_percent
@@ -307,7 +341,7 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading (only rows new or changed since the last load) waits for a reviewed row key and the publisher's update field."
-  - {property: geographyBasis, value: "unresolved: the dataset doesn't say whether places are by facility location or patient residence (see openQuestions), so comparisons with residence-based figures are blocked"}
+  - {property: geographyBasis, value: "unresolved: the dataset doesn't say whether places are by facility location or patient residence (see openQuestions), so set them beside residence-based figures with care"}
   - {property: unreliableRule, value: {kind: publisher_suppressed, threshold: 20, description: "Publisher: resistant counts and percent resistant are shown only when at least 20 isolates were tested; smaller cells are empty (column descriptions of isolates_resistant and percent_resistant)."}}
   - property: openQuestions
     value:
@@ -321,7 +355,7 @@ customProperties:
       - "GBD 2023 has no bloodstream or urinary tract infection cause; HAI phenotypes are paired with 'Other infectious diseases' plus the pathogen, which is coarse. Enterococcus and coagulase-negative staphylococci have no GBD 2023 pathogen. Maintainer to confirm the crosswalk."
       - "Case definitions: which NHSN Patient Safety Component manual year (CLABSI, CAUTI, SSI definitions) applies to each data year, and which phenotype definition version? Not in the data; add as caseDefinitions after a maintainer reads the arpsp.cdc.gov PDFs."
       - "Are any years provisional (e.g. the latest year)? No flag is published."
-      - "Upper bound at 100%: on 2026-12-02, all 66 rows with percent resistant 100.0 (of 2,627,313) had a lower bound and no upper bound (rows at 0% carry a lower bound of 0). CDC's column descriptions say the bounds come only with a calculated percent, and the methodology PDF (January 2026) says they come from a mid-P exact test; neither says every calculated percent has both, or why the upper bound is empty at 100%. Is it CDC's convention for 100% (where the exact upper bound is 100), or a gap? Kept empty, as published: the row shows the lower bound and no upper bound, and interval_filled_where_percent, a warning, counts such rows in the answer's caveats. An all-empty bound column is held back by interval_column_not_empty_where_percent, an error."
+      - "Upper bound at 100%: on 2026-12-25 (count queries on https://data.cdc.gov/resource/7wz3-n6um.json; CDC last updated the rows on 2026-11-18), 579,631 of 2,627,313 rows had a percent resistant and 72 of them had 100.0. 66 of the 72 had a lower bound and no upper bound. The other 6 carried an upper bound of 100.0 (lower bound 86.1): United States rows with 20 tested and 20 resistant (Vancomycin-resistant Enterococcus faecium 2021, 4 rows; Fluoroquinolone-resistant MRSA 2024, 2 rows). No row below 100% lacked a bound, and every row at 0% carried a lower bound of 0. CDC's column descriptions say the bounds come only with a calculated percent, and the methodology PDF (January 2026) says they come from a mid-P exact test; neither says why most rows at 100% have no upper bound. An empty upper bound at 100% is therefore not a consistent rule in CDC's data. Is it a gap? Question for CDC (the dataset metadata's contact is nhsn@cdc.gov). Kept empty, as published: the row shows the lower bound and no upper bound, and interval_filled_where_percent, a warning, counts such rows in the answer's caveats. An all-empty bound column is held back by interval_column_not_empty_where_percent, an error."
   - property: evidence
     value:
       - retrieved_at: "2026-12-01"

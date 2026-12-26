@@ -38,9 +38,9 @@ RECORDS = [
      "viewby2": "Hib"},
     {"year": "2023", "value": "0.1", "units": RATE, "bacteria": BUG, "topic": "Serotypes", "viewby": "a through f",
      "viewby2": "Hib"},
-    {"year": "2023", "value": "8000", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
+    {"year": "2023", "value": "8070", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
      "viewby": "ALL", "viewby2": "Total cases"},
-    {"year": "2023", "value": "850", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
+    {"year": "2023", "value": "770", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
      "viewby": "ALL", "viewby2": "Number of deaths"},
     {"year": "2023", "value": "0.431", "units": PCT, "bacteria": BUG, "topic": "Syndromes", "viewby": "ALL",
      "viewby2": "Bacteremia with pneumonia"},
@@ -98,7 +98,7 @@ def test_rate_and_count_are_each_read_from_one_published_cell(real: tuple[Regist
     # States is an open question, and a series must name its place.
     assert "hi_case_rate" in found
     assert not {"hi_cases", "hi_deaths"} & set(found)
-    for metric, want in (("hi_case_rate", [(2022, 1.8), (2023, 2.4)]), ("hi_cases", [(2023, 8000)])):
+    for metric, want in (("hi_case_rate", [(2022, 1.8), (2023, 2.4)]), ("hi_cases", [(2023, 8070)])):
         out = eng.query_metric(DS, metric, group_by=["year"])
         assert "sum(" not in out["sql"], metric
         at = {c: i for i, c in enumerate(out["columns"])}

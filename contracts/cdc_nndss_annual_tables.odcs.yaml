@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_annual_tables
 name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -60,8 +60,10 @@ schema:
             places:
               'U.S. Residents, excluding U.S. Territories': {key: USA, level: nation}
               'New York City': {key: US-36/nyc, level: city}
+              'Commonwealth of Northern Mariana Islands': {key: US-69}
+              'U.S. Virgin Islands': {key: US-78}
           time: {year: table_year}
-        description: "A reporting area by printed name. Census regions, Total, territories totals and New York excluding New York City are queued."
+        description: "A reporting area by printed name. Commonwealth of Northern Mariana Islands and U.S. Virgin Islands are printed under U.S. Territories, and are the same two territories cdc_nndss_weekly declares under those names. Census regions, Total, territories totals and New York excluding New York City are queued."
       - property: idDimensions
         value:
           condition: condition

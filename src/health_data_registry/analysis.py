@@ -506,14 +506,25 @@ def _open_definition_notes(ds: Dataset, years: Sequence[int]) -> list[str]:
     ]
 
 
-def _case_definition_note(ds: Dataset, changes: Sequence[tuple[int, str]]) -> str:
-    """What a trend's fit assumes about the case definition: split at each recorded change; one fit that may
-    cross changes the contract says it can't date yet (caseDefinitionYearsUnrecorded); or, with neither, one
-    definition throughout."""
+def _case_definition_note(ds: Dataset, changes: Sequence[tuple[int, str]], years: Sequence[int]) -> str:
+    """What a trend over `years` assumes about the case definition: split at each recorded change that falls after
+    the first of them and at or before the last, or, with none inside, under the latest change at or before the
+    first; one fit that may cross changes the contract says it can't date yet (caseDefinitionYearsUnrecorded); or,
+    with neither, one definition throughout. Empty when every recorded change is later than these years."""
     if changes:
+        first = min(years, default=0)
+        inside = sorted(published.years_inside(changes, years))
+        if inside:
+            return (
+                f"{ds.id}: the case definition changed in {', '.join(map(str, inside))}; the trend is split "
+                "there and the parts are never joined."
+            )
+        before = [y for y, _ in changes if y <= first]
         return (
-            f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is split "
-            "there and the parts are never joined."
+            f"{ds.id}: the case definition changed in {max(before)}, and every year fitted uses that definition, "
+            "so the trend is not split."
+            if before
+            else ""
         )
     unrecorded = str(contract_property(ds, "caseDefinitionYearsUnrecorded") or "").strip()
     if unrecorded:
@@ -2194,6 +2205,7 @@ def _get_trend_counts(
                 continue
             used.append(ds)
             conditions.setdefault(ds.id, set()).add(s.condition)
+            usable: list[int] = []
             read[(ds.id, s.label)] = _obs_figures(got)
             years_read += [(ds, s, o.place, o.year) for o in got]
             for observation, told, sub in _trend_series(ds, got):
@@ -2231,6 +2243,7 @@ def _get_trend_counts(
                         and not o.not_total
                         and not _in_progress(o.status)
                     ]
+                    usable += [o.year for o in pts]
                     part = partial_area(ds, s, seg[0].raw_place)
                     if part and on_rates:
                         notes.append(
@@ -2295,13 +2308,8 @@ def _get_trend_counts(
                     notes += not_shown
                     fitted.append(Read(ds, s, frozenset(o.year for o in pts)))
                     notes += years_fitted_note(ds, s.label + told, pts[0].place, [o.year for o in pts])
-            if changes:
-                notes.append(
-                    f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is "
-                    "split there and the parts are never joined."
-                )
-            elif contract_property(ds, "caseDefinitionYearsUnrecorded"):
-                notes.append(_case_definition_note(ds, changes))
+            if changes or contract_property(ds, "caseDefinitionYearsUnrecorded"):
+                notes += filter(None, [_case_definition_note(ds, changes, usable)])
             else:
                 undeclared.setdefault(ds.id, (ds, set()))[1].update(o.year for o in got)
         notes += _source_notes(engine, used, conditions)

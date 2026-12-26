@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_respnet
 name: Fact - RESP-NET hospitalization rates and clinical data
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -111,6 +111,7 @@ schema:
             equals: Season
           then: season
         otherwise: as published (see period_kind)
+        otherwiseWarns: true
   - name: site
     physicalType: VARCHAR
     logicalType: string

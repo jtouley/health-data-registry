@@ -10,14 +10,32 @@ from (values
     -- bashh_abstracts
     , ('bashh_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast('2017' as bigint), 'world', cast(null as varchar))
     -- end of bashh_abstracts
+    -- cdc_abcs_group_a_strep
+    , ('cdc_abcs_group_a_strep', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('1997' as bigint), cast(null as bigint), 'surveillance_sites', cast(null as varchar))
+    -- end of cdc_abcs_group_a_strep
+    -- cdc_abcs_group_b_strep
+    , ('cdc_abcs_group_b_strep', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('1997' as bigint), cast(null as bigint), 'surveillance_sites', cast(null as varchar))
+    -- end of cdc_abcs_group_b_strep
+    -- cdc_abcs_haemophilus_influenzae
+    , ('cdc_abcs_haemophilus_influenzae', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('1997' as bigint), cast(null as bigint), 'surveillance_sites', cast(null as varchar))
+    -- end of cdc_abcs_haemophilus_influenzae
+    -- cdc_abcs_meningococcal
+    , ('cdc_abcs_meningococcal', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('1997' as bigint), cast(null as bigint), 'surveillance_sites', cast(null as varchar))
+    -- end of cdc_abcs_meningococcal
+    -- cdc_abcs_pneumococcal
+    , ('cdc_abcs_pneumococcal', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('1997' as bigint), cast(null as bigint), 'surveillance_sites', cast(null as varchar))
+    -- end of cdc_abcs_pneumococcal
+    -- cdc_haicviz_candidemia
+    , ('cdc_haicviz_candidemia', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'catchment_population', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('2009' as bigint), cast('2019' as bigint), 'surveillance_sites', cast(null as varchar))
+    -- end of cdc_haicviz_candidemia
     -- cdc_haicviz_cdi
-    , ('cdc_haicviz_cdi', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'catchment_population', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.0', cast(null as varchar), cast(null as date), cast('2011' as bigint), cast('2022' as bigint), 'surveillance_sites', cast(null as varchar))
+    , ('cdc_haicviz_cdi', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'catchment_population', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.1', cast(null as varchar), cast(null as date), cast('2011' as bigint), cast('2022' as bigint), 'surveillance_sites', cast(null as varchar))
     -- end of cdc_haicviz_cdi
     -- cdc_haicviz_isa
-    , ('cdc_haicviz_isa', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('2005' as bigint), cast(null as bigint), 'nation', cast(null as varchar))
+    , ('cdc_haicviz_isa', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.1', cast(null as varchar), cast(null as date), cast('2005' as bigint), cast(null as bigint), 'nation', cast(null as varchar))
     -- end of cdc_haicviz_isa
     -- cdc_haicviz_mugsi
-    , ('cdc_haicviz_mugsi', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast(null as bigint), 'nation', cast(null as varchar))
+    , ('cdc_haicviz_mugsi', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.1', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast(null as bigint), 'nation', cast(null as varchar))
     -- end of cdc_haicviz_mugsi
     -- cdc_nndss_weekly
     , ('cdc_nndss_weekly', 'USA', cast('2022' as bigint), cast(null as bigint), 'full', 'not_stated', 'year', 'whole', cast(null as varchar), 'https://data.cdc.gov/resource/x9gk-5huc.json', 'Structural, checked live 2026-11-27: every year 2022-2026 has the same 70 reporting areas, among them each of the 50 states, DISTRICT OF COLUMBIA and US RESIDENTS (U.S. Residents from 2025); for Legionellosis 2024 week 52 the 51 state and DC rows plus New York City (7012 + 249) equal US RESIDENTS (7261), checked 2026-11-24.', '0.9.0', '0.4.0', cast('2026-11-27' as date), cast('2022' as bigint), cast(null as bigint), 'nation region state city', 'the US RESIDENTS row: residents of the 50 states, DC and New York City; each territory, US TERRITORIES combined and NON-US RESIDENTS are separate rows, and TOTAL adds all three')

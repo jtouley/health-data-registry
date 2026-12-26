@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_foodnet_annual
 name: "FoodNet Fast annual summaries: enteric infections and incidence, FoodNet sites, 1996-2024"
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary", description: "FoodNet Fast's Annual summaries page: the tables' titles, abbreviations and footnotes quoted here (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/", description: "FoodNet Fast's Pathogen Surveillance page: the Campylobacter 2024 and Cryptosporidium 2018 notes, the test-method definition and the note on what the summary data do not account for (read 2026-12-11)"}
+context:
+  instructions: "CDC's published yearly infections and incidence in the FoodNet surveillance sites. These are not state or national figures."
 servers:
   - id: wwwn_cdc_gov
     server: wwwn.cdc.gov
@@ -24,6 +26,42 @@ schema:
     logicalType: object
     description: "Three of FoodNet Fast's annual summary tables in one long table, one JSON document per year (1996-2024): every record of PathogenCaseCounts (one per pathogen: all sites together), PathogenBySite (one per pathogen and site) and PathogenByAge (one per pathogen and age group), each with the table it came from (summary_table) and the document's year (Year), both added by the adapter."
     dataGranularityDescription: "summary table x year x pathogen x site (site table) x age group (age table)"
+    context:
+      instructions: "Choose the table with summary_table: PathogenCaseCounts for all sites and ages, PathogenBySite for one site, PathogenByAge for one age group. Match the pathogen with and without its <i> tags."
+      constraints:
+        - id: sites-are-not-the-nation
+          constraint: "Do not call a FoodNet figure a state's or the United States' figure. It covers the surveillance sites only."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary"}
+        - id: total-row-not-re-added
+          constraint: "Do not add site or age rows to the PathogenCaseCounts row. That row is already the total."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary"}
+        - id: rows-not-pooled
+          constraint: "Do not add pathogens, sites or age groups without saying that the sum is not a figure CDC published."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary"}
+        - id: campylobacter-2024
+          constraint: "Do not compare Campylobacter from 2024 with earlier years without saying that from 2024 only culture-diagnosed infections are counted."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary"}
+        - id: sites-and-testing-changed
+          constraint: "Do not read a change across years as a change in disease without saying that the sites changed (5 in 1996, 10 from 2004) and that the summaries do not account for changes in diagnostics."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/"}
+        - id: missing-row-is-unknown
+          constraint: "Do not read a pathogen, site or age group with no row as 0 infections. CDC does not say what a missing row means."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary"}
+        - id: incidence-is-crude
+          constraint: "Do not call the incidence age-adjusted, or give it an interval. It is crude and CDC publishes none."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wwwn.cdc.gov/FoodNetFast/PathogenSurveillance/AnnualSummary"}
+      verifiedStatements:
+        - question: "What was the incidence of Salmonella infection in the FoodNet sites in 2024?"
+        - question: "How has STEC incidence changed across years in the FoodNet sites?"
+        - question: "Which age group had the highest Campylobacter incidence in a year?"
+        - question: "How many patients with Listeria in the FoodNet sites were hospitalized or died in a year?"
     customProperties:
       - property: totalRows
         value: "summary_table = 'PathogenCaseCounts'"

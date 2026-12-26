@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nwss_wval.odcs.yaml
     contract_id: fct_cdc_nwss_wval
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     primary_key: &id001
     - site
     - pathogen
@@ -118,7 +118,8 @@ models:
   - name: data_source
     data_type: varchar
     description: Which programs supplied the site's data, as written (State_Territory, CDC_Verily, CDC_Biobot, WastewaterSCAN;
-      comma-separated when more than one). WastewaterSCAN's terms aren't established in the source contract.
+      comma-separated when more than one). The source contract's licenceSource and licenceNote hold the licence
+      facts.
     meta:
       logical_type: string
       physical_type: VARCHAR

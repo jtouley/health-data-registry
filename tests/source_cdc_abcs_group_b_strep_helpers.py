@@ -24,7 +24,7 @@ RECORDS = [
      "viewby2": "Total cases"},
     {"year": "2018", "value": "1800", "units": COUNT, "bacteria": OLD, "topic": CASES, "viewby": "Overall",
      "viewby2": "Number of deaths"},
-    {"year": "2020", "value": "29000", "units": COUNT, "bacteria": NEW, "topic": CASES, "viewby": "ALL",
+    {"year": "2020", "value": "29540", "units": COUNT, "bacteria": NEW, "topic": CASES, "viewby": "ALL",
      "viewby2": "Total cases"},
     {"year": "2020", "value": "0.25", "units": PCT, "bacteria": NEW, "topic": "Syndromes", "viewby": "Overall",
      "viewby2": "Bacteremia without focus"},

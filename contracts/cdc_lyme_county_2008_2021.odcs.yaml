@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_lyme_county_2008_2021
 name: "Lyme disease public use aggregated data with geography, 2008-2021"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -12,8 +12,31 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/qtbi-xd4i", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qtbi-xd4i.json", description: "Socrata metadata: dataset description, Data Limitations, Glossary/Methodology (data suppression), column descriptions and licence, read 2026-11-25"}
-    - {type: businessDefinition, url: "https://ndc.services.cdc.gov/conditions/lyme-disease/", description: "Lyme disease surveillance case definitions by year, linked from the dataset description (not fetched; see openQuestions)"}
-    - {type: businessDefinition, url: "https://www.cdc.gov/mmwr/volumes/73/wr/mm7306a1.htm", description: "MMWR on the 2022 case definition change, linked from the dataset description (not fetched)"}
+    - {type: businessDefinition, url: "https://ndc.services.cdc.gov/conditions/lyme-disease/", description: "CDC's list of Lyme disease surveillance case definitions, titled 1995, 1996, 2008, 2011, 2017 and 2022, linked from the dataset description, read 2026-12-25"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/mmwr/volumes/73/wr/mm7306a1.htm", description: "MMWR on the 2022 case definition change, linked from the dataset description (not read: www.cdc.gov refused the request on 2026-12-25)"}
+context:
+  instructions: "Lyme disease cases for 2008 to 2021, confirmed and probable. The middle of CDC's three Lyme tables. Keep these years apart from the other two."
+  constraints:
+    - id: eras-not-one-trend
+      constraint: "Do not set these counts beside 2022 onward or 1992 to 2007 in one trend or comparison without saying what changed: CDC split the tables where the case definitions changed, and a probable case definition was included from 2008 and high-incidence states report on laboratory evidence alone from 2022."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qtbi-xd4i.json"}
+    - id: definitions-within-era
+      constraint: "Do not give a trend within 2008 to 2021 without saying that CDC lists case definitions titled 2011 and 2017 and the contract has no year in which states started using them."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://ndc.services.cdc.gov/conditions/lyme-disease/"}
+    - id: suppressed-is-not-zero
+      constraint: "Do not read Suppressed as zero or as a place. CDC withheld that label to protect privacy, and the row's cases are still counted."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qtbi-xd4i.json"}
+    - id: state-not-from-county
+      constraint: "Do not put a row whose state is Unknown or Suppressed into a state from its county code."
+    - id: counts-are-not-rates
+      constraint: "Do not call a count a rate or an incidence. The table has no population."
+    - id: reported-cases-only
+      constraint: "Do not read a count as every case. CDC says not every case is reported, and a sudden change may reflect how a state captures cases."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qtbi-xd4i.json"}
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +49,14 @@ schema:
     logicalType: object
     description: "Frequency table: one count of Lyme disease cases per year, county of residence, case status, sex and age group."
     dataGranularityDescription: "year x state x county FIPS x case status x sex x age group"
+    context:
+      instructions: "One row is a group of cases by year, county of residence, case status, sex and age group. Add rows for a county, state or the nation within one year."
+      constraints:
+        - id: add-frequency-not-rows
+          constraint: "Do not count rows as cases. Add the frequency column."
+      verifiedStatements:
+        - question: "How many Lyme disease cases were reported for Michigan residents each year from 2008 to 2021?"
+        - question: "What share of my state's reported Lyme disease cases were probable rather than confirmed?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qtbi-xd4i.json"}
     customProperties:
@@ -202,8 +233,8 @@ customProperties:
   - {property: citation, value: "Centers for Disease Control and Prevention, Division of Vector-Borne Diseases. Lyme disease public use aggregated data with geography, 2008-2021. https://data.cdc.gov/d/qtbi-xd4i. Accessed on <date>."}
   - {property: refresh, value: annual}
   - property: caseDefinitionYearsUnrecorded
-    value: "The CSTE Lyme disease case definition may have changed within 2008 to 2021, and which definition applies to each year is on CDC's case definition page, not in the data (an open question)"
-    description: "Read by get_trend: with no dated caseDefinitions, a trend over these years says it may cross a definition change instead of assuming one definition. Replace with caseDefinitions once a maintainer has read CDC's case definition page."
+    value: "CDC lists Lyme disease case definitions titled 2008, 2011 and 2017 for these years. CDC says a probable definition was included from 2008, but does not say on the pages read from which year states used the 2011 and 2017 definitions"
+    description: "Read by get_trend: it says this beside a trend, so one line fitted across these years is not taken as one definition. No caseDefinitions entry: a definition's title year is not CDC saying when it took effect. Dataset description (https://data.cdc.gov/api/views/qtbi-xd4i.json, read 2026-12-25): 'Different surveillance case definitions have been in effect over time' and 'In 2008, a probable case definition was included in public health surveillance for the first time'. CDC's list (https://ndc.services.cdc.gov/conditions/lyme-disease/, read 2026-12-25) names the definitions by year and gives no effective date."
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
@@ -215,8 +246,8 @@ customProperties:
       description: "Glossary/Methodology: cells are suppressed for low frequency (fewer than 5 Lyme disease records with the same combination of county, state, sex and age group); the suppressed values are re-coded 'suppressed' and the records are never removed. The count is kept; only the label is withheld."
   - property: openQuestions
     value:
-      - "Required keys: year, state, fips, case_status, sex and age_cat_yrs are declared required because every row had all six on 2026-11-25; the publisher does not say they are never blank. A blank one stops the staging build (not-null constraint) until a maintainer reviews it."
-      - "Case definition: which CSTE Lyme disease case definitions apply to each year 2008 to 2021 is on CDC's case definition page, not in the data. Add as caseDefinitions after a maintainer reads them."
+      - "Required keys: year, state, fips, case_status, sex and age_cat_yrs are declared required. On 2026-12-25 none of them was null or an empty string in any of the 40,468 rows (https://data.cdc.gov/resource/qtbi-xd4i.json). That is what the data held that day; CDC does not say they are never blank. A blank one stops the staging build (not-null constraint) until a maintainer reviews it."
+      - "Case definition: from which year did states use the 2011 (10-ID-06) and 2017 (16-ID-10) Lyme disease case definitions? CDC's list and definition pages, read 2026-12-25, give each definition a title year and no effective date. Add as caseDefinitions once a CDC statement or a maintainer's declaration gives the years."
       - "Which high-incidence states used other surveillance methods whose data were not reportable to CDC before 2022, and in which years (dataset Data Limitations)? Needed before any state is compared across years."
       - "State and county are withheld independently. On 2026-11-25 every row with a suppressed or unknown state also has a suppressed or unknown county (83 suppressed-state rows, 561 cases), so these count only in the national total."
       - "Revisions: CDC updates the table annually after verification. Are earlier years in this table revised when a new year is added?"
