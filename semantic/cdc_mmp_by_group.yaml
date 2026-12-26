@@ -1,0 +1,542 @@
+dataset: cdc_mmp_by_group
+version: 0.1.0
+dimensions:
+- name: year
+  column: cycle_year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year the June-to-May data collection cycle began.
+- name: place
+  column: geography
+  type: categorical
+  non_additive: true
+  non_additive_reason: the estimates are for the United States only
+  description: The United States.
+- name: cycle
+  column: cycle
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: The cycle as CDC prints it.
+  per_figure: true
+  said_always: true
+- name: respondents
+  column: count_text
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: 'CDC''s ''No.'': the unweighted number of survey respondents with the outcome, as printed; not a number of people with HIV.'
+  per_figure: true
+  said_always: true
+- name: mark
+  column: estimate_mark
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: 'CDC''s mark: ''*'' read with caution, a dash withheld.'
+  per_figure: true
+- name: gender
+  column: gender
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside the gender groups
+  description: CDC's gender word for the row, or All.
+- name: age
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside the age groups, and age bands overlap between tables
+  description: CDC's age group, or All.
+- name: race
+  column: race_ethnicity
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside the groups
+  description: CDC's race/ethnicity group, or All.
+- name: orientation
+  column: sexual_orientation
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside the groups
+  description: CDC's sexual orientation group, or All.
+- name: priority
+  column: priority_population
+  type: categorical
+  non_additive: true
+  non_additive_reason: priority populations overlap each other and the other groups
+  description: A National HIV/AIDS Strategy priority population, or All.
+- name: measure
+  column: measure
+  type: categorical
+  non_additive: true
+  non_additive_reason: each outcome is a different figure
+  description: The outcome.
+measures:
+- name: percent
+  column: estimate
+  kind: percent
+  unit: '%'
+  description: CDC's weighted percentage of the population with the outcome.
+- name: percent_lower
+  column: interval_low
+  kind: lower_bound
+  unit: '%'
+  description: Lower end of CDC's 95% interval.
+- name: percent_upper
+  column: interval_high
+  kind: upper_bound
+  unit: '%'
+  description: Upper end of CDC's 95% interval.
+- name: score
+  column: estimate
+  kind: estimate
+  unit: median score, 0 (no stigma) to 100 (high stigma)
+  description: CDC's weighted median HIV stigma score.
+- name: score_lower
+  column: interval_low
+  kind: lower_bound
+  unit: median score, 0 (no stigma) to 100 (high stigma)
+  description: 'Lower end of the printed range: a 95% interval, or the lower quartile for 2015-2018.'
+- name: score_upper
+  column: interval_high
+  kind: upper_bound
+  unit: median score, 0 (no stigma) to 100 (high stigma)
+  description: 'Upper end of the printed range: a 95% interval, or the upper quartile for 2015-2018.'
+metrics:
+- name: art_prescription
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with a prescription of ART, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'art_prescription'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: art_dose_adherence
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with 100% ART dose adherence in the past 30 days, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'art_dose_adherence'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: sustained_viral_suppression
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with sustained viral suppression over the past 12 months, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'sustained_viral_suppression'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: cd4_200_or_more
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with a geometric mean CD4 count of 200 or more, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'cd4_200_or_more'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: good_self_rated_health
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with good or better self-rated health, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'good_self_rated_health'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: unmet_need_mental_health
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with unmet need for mental health services (among those who needed them), as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'unmet_need_mental_health'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: unstable_housing_or_homelessness
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with unstable housing or homelessness in the past 12 months (2021 and 2022 cycles), as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'unstable_housing_or_homelessness'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: homeless_in_care
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with homelessness in the past 12 months, among those who received HIV care (2015-2020 cycles), as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'homeless_in_care'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: homeless
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with homelessness among all adults (2020 cycle), as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'homeless'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: unemployment
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with unemployment at the time of interview (2021 and 2022 cycles; 2022 does not count those unable to work), as published, with
+    its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'unemployment'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: food_insecurity
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with hunger or food insecurity in the past 12 months (2021 and 2022 cycles), as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'food_insecurity'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: high_risk_sex
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with high-risk sex, as the 2015-2018 reports define it, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'high_risk_sex'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: sex_without_prevention
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with sex without using an HIV prevention strategy (2019 and 2020 cycles), as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'sex_without_prevention'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: hiv_stigma_2015_2018
+  description: CDC MMP median HIV stigma score, 0 to 100, 2015-2018 cycles (the range is CDC's interquartile range, not a confidence interval), among U.S. adults with diagnosed HIV, as published.
+  measure: score
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'hiv_stigma_2015_2018'
+  uncertainty:
+    lower: score_lower
+    upper: score_upper
+- name: hiv_stigma
+  description: CDC MMP median HIV stigma score since diagnosis, 0 to 100, 2019 and 2020 cycles (95% interval), among U.S. adults with diagnosed HIV, as published.
+  measure: score
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'hiv_stigma'
+  uncertainty:
+    lower: score_lower
+    upper: score_upper
+- name: stigma_past_12_months
+  description: CDC MMP median HIV stigma score for the past 12 months, 0 to 100, 2019-2022 cycles (95% interval), among U.S. adults with diagnosed HIV, as published.
+  measure: score
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'stigma_past_12_months'
+  uncertainty:
+    lower: score_lower
+    upper: score_upper
+series:
+- condition: HIV
+  label: 'Adults with diagnosed HIV: a prescription of ART (%), United States (CDC Medical Monitoring Project)'
+  metric: art_prescription
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - art
+  - antiretroviral
+  - treatment
+  - prescription
+  - prescribed
+- condition: HIV
+  label: 'Adults with diagnosed HIV: 100% ART dose adherence in the past 30 days (%), United States (CDC Medical Monitoring Project)'
+  metric: art_dose_adherence
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - adherence
+  - adherent
+  - doses
+  - missed doses
+- condition: HIV
+  label: 'Adults with diagnosed HIV: sustained viral suppression over the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: sustained_viral_suppression
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - viral suppression
+  - suppressed
+  - viral load
+  - sustained
+- condition: HIV
+  label: 'Adults with diagnosed HIV: a geometric mean CD4 count of 200 or more (%), United States (CDC Medical Monitoring Project)'
+  metric: cd4_200_or_more
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - cd4
+- condition: HIV
+  label: 'Adults with diagnosed HIV: good or better self-rated health (%), United States (CDC Medical Monitoring Project)'
+  metric: good_self_rated_health
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - self-rated health
+  - quality of life
+- condition: HIV
+  label: 'Adults with diagnosed HIV: unmet need for mental health services (among those who needed them) (%), United States (CDC Medical Monitoring Project)'
+  metric: unmet_need_mental_health
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - mental health
+  - unmet need
+  - unmet needs
+- condition: HIV
+  label: 'Adults with diagnosed HIV: unstable housing or homelessness in the past 12 months (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: unstable_housing_or_homelessness
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - housing
+  - unstable housing
+  - homeless
+  - homelessness
+- condition: HIV
+  label: 'Adults with diagnosed HIV: homelessness in the past 12 months, among those who received HIV care (2015-2020 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: homeless_in_care
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - homeless
+  - homelessness
+  - housing
+- condition: HIV
+  label: 'Adults with diagnosed HIV: homelessness among all adults (2020 cycle) (%), United States (CDC Medical Monitoring Project)'
+  metric: homeless
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - homeless
+  - homelessness
+  - housing
+- condition: HIV
+  label: 'Adults with diagnosed HIV: unemployment at the time of interview (2021 and 2022 cycles; 2022 does not count those unable to work) (%), United States (CDC Medical Monitoring Project)'
+  metric: unemployment
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - unemployment
+  - unemployed
+  - job
+- condition: HIV
+  label: 'Adults with diagnosed HIV: hunger or food insecurity in the past 12 months (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: food_insecurity
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - food
+  - hunger
+  - food insecurity
+- condition: HIV
+  label: 'Adults with diagnosed HIV: high-risk sex, as the 2015-2018 reports define it (%), United States (CDC Medical Monitoring Project)'
+  metric: high_risk_sex
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - high-risk sex
+  - sexual risk
+- condition: HIV
+  label: 'Adults with diagnosed HIV: sex without using an HIV prevention strategy (2019 and 2020 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: sex_without_prevention
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - prevention strategy
+  - condom
+  - sex
+- condition: HIV
+  label: 'Adults with diagnosed HIV: median HIV stigma score, 0 to 100, 2015-2018 cycles (the range is CDC''s interquartile range, not a confidence interval), United States (CDC Medical Monitoring Project)'
+  metric: hiv_stigma_2015_2018
+  measure: estimate
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - stigma
+- condition: HIV
+  label: 'Adults with diagnosed HIV: median HIV stigma score since diagnosis, 0 to 100, 2019 and 2020 cycles (95% interval), United States (CDC Medical Monitoring Project)'
+  metric: hiv_stigma
+  measure: estimate
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - stigma
+- condition: HIV
+  label: 'Adults with diagnosed HIV: median HIV stigma score for the past 12 months, 0 to 100, 2019-2022 cycles (95% interval), United States (CDC Medical Monitoring Project)'
+  metric: stigma_past_12_months
+  measure: estimate
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - stigma
+breakdowns:
+- by: sex
+  dimension: gender
+  label: '{label}, gender: {value}'
+  source: the reports' own gender words
+  label_groups:
+    Male: male
+    Female: female
+    Cisgender male: male
+    Cisgender female: female
+    Cisgender men: male
+    Cisgender women: female
+    Transgender: transgender
+    Transgender persons: transgender
+    Transgender women: transgender woman
+- by: age_group
+  dimension: age
+  label: '{label}, ages {value}'
+  source: the reports' own age groups
+- by: race_ethnicity
+  dimension: race
+  label: '{label}, race/ethnicity: {value}'
+  source: the reports' own race/ethnicity groups

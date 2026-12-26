@@ -52,6 +52,8 @@ subgroup_words:
     # CDC's own gender identity categories (cdc_atlasplus_hiv_historic), matched only when asked in these words.
     transgender woman: [transgender women, trans woman, trans women]
     transgender man: [transgender men, trans man, trans men]
+    # CDC's Medical Monitoring Project prints transgender people as one group (cdc_mmp_by_group).
+    transgender: [transgender, transgender people, transgender persons, trans people]
   # Race and ethnicity: only other spellings of one and the same group, never a wider or narrower one. Each source
   # keeps its own labels and groups (hard rule 1): "Black" is not "Black, NH" (one counts Hispanic Black people,
   # the other doesn't), "White" is not "White, NH", and "Black only, non-Hispanic" (one race alone) is not

@@ -116,3 +116,10 @@ register(
         host_is_publisher=False, build_command="health-data-registry harvest-doi {conference} --year <year>",
     )
 )  # fmt: skip
+register(
+    AdapterType(
+        "openalex", CONFIG_MODELS["openalex"], None, None, checks_layout_on_read=True, runner="harvest",
+        looks_up_stores=True, follows_redirects=False, bearer=("api.openalex.org", "OPENALEX_API_KEY"),
+        build_command="health-data-registry ingest {source}",
+    )
+)  # fmt: skip

@@ -156,6 +156,11 @@ where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."fips"
 union all
+select 'cdc_mmp_by_group' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_mmp_by_group_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
 select 'cdc_nhsn_admission_levels' as dataset, cast(src."jurisdiction" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nhsn_admission_levels_place_keys') }} as src
 where src."jurisdiction" is not null and src.place_key is null

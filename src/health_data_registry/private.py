@@ -580,6 +580,21 @@ def _write_manifest(folder: Path, partition: str, manifest: Mapping[str, Any]) -
     tmp.replace(_manifest_path(folder, partition))
 
 
+def _keys_elsewhere(folder: Path, target: Path, keys: tuple[str, ...]) -> dict[tuple[str, ...], str]:
+    """The partition of each key stored outside ``target``. Reading them all is the slow part of a write."""
+    return {
+        _key(r, keys): p.name.removesuffix(".jsonl")
+        for p in sorted(folder.glob("*.jsonl"))
+        if p != target
+        for r in _read_partition(p)
+    }
+
+
+def _carried(before: Mapping[str, Any] | None, **said: str | None) -> dict[str, Any]:
+    """A manifest's marks of how it was read: as said now, else as the one before recorded them."""
+    return {k: v for k, given in said.items() if (v := given or (before or {}).get(k))}
+
+
 def write_rows(
     lake: Path,
     ds: Dataset,
@@ -591,6 +606,7 @@ def write_rows(
     moving: bool = False,
     search: str | None = None,
     shape: str | None = None,
+    keyed_partitions: bool = False,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
@@ -602,7 +618,9 @@ def write_rows(
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
     contract and harvester versions: its sha256 is the partition's version. ``search`` names what the source's
     search selected when the partition was last read through (search_digest), whether or not every record came
-    back; None keeps the one already recorded. ``shape`` does the same for the record elements kept (read_under_older).
+    back; None keeps the one already recorded. ``shape`` does the same for the record elements kept
+    (read_under_older). ``keyed_partitions``: the caller's partition is a function of the key, so no other partition
+    can hold it and they aren't read.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -621,12 +639,8 @@ def write_rows(
     current: dict[tuple[str, ...], dict[str, Any]] = {} if replace else dict(held)
     new = [_clean(ds, row) for row in rows]
     # The other partitions are read only for a key new to this one: reading them all is the slow part.
-    elsewhere = {
-        _key(r, keys): p.name.removesuffix(".jsonl")
-        for p in (sorted(folder.glob("*.jsonl")) if any(_key(r, keys) not in held for r in new) else [])
-        if p != target
-        for r in _read_partition(p)
-    }
+    added = not keyed_partitions and any(_key(r, keys) not in held for r in new)
+    elsewhere = _keys_elsewhere(folder, target, keys) if added else {}
     clash = sorted({k for r in new if (k := _key(r, keys)) in elsewhere})
     if clash and not moving:  # moving: the caller takes the key out of its old partition after this write
         raise PrivateRefused(
@@ -649,10 +663,7 @@ def write_rows(
         "harvester_version": __version__,
         "store": "rows",
     }
-    if searched := search or (before or {}).get("search"):
-        manifest["search"] = searched
-    if shaped := shape or (before or {}).get("shape"):
-        manifest["shape"] = shaped
+    manifest |= _carried(before, search=search, shape=shape)
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
     tmp.chmod(0o600)

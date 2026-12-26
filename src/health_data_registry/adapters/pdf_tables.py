@@ -679,6 +679,7 @@ def read_pdf(
     max_ruled_objects: int = MAX_RULED_OBJECTS,
     char_spacing: bool = False,
     skip_white_text: bool = False,
+    only_pages: frozenset[int] | None = None,
 ) -> list[PageGeometry]:
     """Word boxes and horizontal borders for every page (the only function that touches pdfplumber).
 
@@ -693,6 +694,9 @@ def read_pdf(
     With ``skip_white_text``, characters painted white are not read: for a report that hides text that way (a
     second copy of a label, left over in the spreadsheet it was made from). Only for a report with no white text on
     a dark background, which would be read by a person.
+
+    With ``only_pages``, only those pages (from 1) are read, for a long report whose tables are declared by page;
+    a declared page the PDF doesn't have is refused.
 
     The PDF is untrusted: one past MAX_PDF_BYTES or MAX_PDF_PAGES, or still parsing after `max_parse_s`, is
     refused, and anything the PDF library raises becomes a LayoutError, never a bare third-party exception.
@@ -709,11 +713,19 @@ def read_pdf(
             max_ruled_objects,
             char_spacing,
             skip_white_text,
+            only_pages=only_pages,
         )
     except PdfLayoutError:
         raise
     except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
         raise PdfLayoutError(f"the PDF could not be read ({type(e).__name__})") from e
+
+
+def _wanted_pages(pages: Sequence[Any], only: frozenset[int] | None) -> list[tuple[int, Any]]:
+    """(page number from 1, page) of each page to read; a declared page the PDF doesn't have is refused."""
+    if only is not None and (missing := sorted(p for p in only if p > len(pages))):
+        raise PdfLayoutError(f"the PDF has no page {missing[0]}; it has {len(pages)}")
+    return [(i, page) for i, page in enumerate(pages, start=1) if only is None or i in only]
 
 
 def _read_pdf(
@@ -725,6 +737,8 @@ def _read_pdf(
     max_ruled_objects: int = MAX_RULED_OBJECTS,
     char_spacing: bool = False,
     skip_white_text: bool = False,
+    *,
+    only_pages: frozenset[int] | None = None,
 ) -> list[PageGeometry]:
     import io
 
@@ -734,7 +748,7 @@ def _read_pdf(
     with pdfplumber.open(io.BytesIO(content)) as pdf:
         if len(pdf.pages) > max_pages:
             raise PdfLayoutError(f"the PDF has {len(pdf.pages)} pages, more than a report ({max_pages})")
-        for i, page in enumerate(pdf.pages, start=1):
+        for i, page in _wanted_pages(pdf.pages, only_pages):
             if clock() > deadline:
                 raise PdfLayoutError(f"the PDF took too long to read (stopped before page {i})")
             if char_spacing:
