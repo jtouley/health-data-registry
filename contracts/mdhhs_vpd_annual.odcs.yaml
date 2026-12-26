@@ -374,6 +374,18 @@ customProperties:
 - property: attribution
   value: Data from the Michigan Department of Health and Human Services (MDHHS), under michigan.gov's terms (https://www.michigan.gov/som/footer/policies),
     which forbid copying without the State's written permission.
+- property: caseDefinitions
+  description: Changes in what is counted that MDHHS's report text states.
+  value:
+  - condition: Mumps
+    effectiveYear: 2008
+    definition: 'MDHHS''s 2008 report: "Suspect" is a new classification for mumps in the 2008 revision of the CSTE and CDC
+      case definition.'
+  - condition: Varicella
+    effectiveYear: 2005
+    definition: 'MDHHS''s 2006 report: Michigan implemented individual case reporting for varicella in September 2005; before
+      that, surveillance was based on aggregate weekly case counts from schools, day-care centers and providers, and 2006
+      was the first complete year of individual case-based data.'
 - property: unreliableRule
   value:
     kind: none

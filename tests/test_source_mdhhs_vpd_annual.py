@@ -3,13 +3,15 @@ from a private store of made-up cells in the reports' layout (hard rule 5; the t
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import analysis, private, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
+from tests.adapters.helpers import fetch_of
 from tests.mdhhs_pdf_helpers import ROOT, fixture_records, private_engine, quality_of
 
 DS = "mdhhs_vpd_annual"
@@ -97,3 +99,25 @@ def test_a_count_of_some_ages_is_never_divided_by_everyone() -> None:
     assert ages["Haemophilus influenzae invasive disease, under 5 years"] == 4
     assert ages["Streptococcus pneumoniae invasive disease, under 5 years"] == 4
     assert ages["Pertussis"] is None
+
+
+def test_a_row_and_a_trend_say_the_definition_changed(tmp_path: Path) -> None:
+    records = fixture_records(DS)
+    mumps = next(r for r in records if r["Disease"] == "Mumps" and r["column_header"] == "Total Cases 2003")
+    added = [  # made-up counts on both sides of the 2008 change
+        {**mumps, "column_header": f"Total Cases {y}", "cell_text": str(y - 1900), "report_years": "2010"}
+        for y in (2004, 2005, 2006, 2008, 2009, 2010)
+    ]
+    reg = load_registry(ROOT)
+    private.write_records(
+        tmp_path, reg.get(DS), "all", [*records, *added], [fetch_of(mumps["document_url"], DS.encode())]
+    )
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    rows = {r["year"]: str(r) for r in _rows(eng, "Mumps")}
+    assert "new classification for mumps" in rows[2019]
+    assert "new classification for mumps" not in rows[2003]
+    trend = analysis.get_trend(
+        reg, eng, condition="Mumps", location="Michigan", year_start=2002, year_end=2010, source_id=DS,
+        fit_on="counts", fmt="json",
+    )  # fmt: skip
+    assert "the case definition changed in 2008" in str(trend)

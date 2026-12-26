@@ -7017,7 +7017,7 @@ datasets:
     contract: contracts/mdhhs_vpd_annual.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_vpd_annual runs
-    contract_sha256: 683cdaf4135c71b4b86a2f679ce710b91cf8733d24020026f4521574c6c89ab1
+    contract_sha256: 366f3af94a63dfc1992dc5addb0a31177ff96d29d6eb774ced97876e77221c35
     mart_contract: contracts/models/fct_mdhhs_vpd_annual.odcs.yaml
     mart_contract_sha256: ea46ccfaa9a3caf9299a900d596ba194e05e75dead8311ea71d34293dd2ffcf3
     staging_steps_sha256: 4c2a59fca93d85f893073a37cdb567f916f2fb3b89149107b2790d36c0d4b843
