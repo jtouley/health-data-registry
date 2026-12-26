@@ -157,7 +157,9 @@ def test_a_copy_saved_before_any_other_change_is_left_out_and_says_why(
     refused = _refusal(eng, PDF)
     assert refused.code == "private_store_left_out"
     assert "was saved before the registry changed how it reads these tables" in str(refused)
-    assert "https://www.michigan.gov/" in refused.next_step and "suggest_datasets" in refused.next_step
+    assert (
+        now.get(PDF).entry.source.landing_url in refused.next_step and "suggest_datasets" in refused.next_step
+    )
     said = f"{refused} {refused.next_step}".lower()
     assert not re.search(r"version|sha256|hash|\bcheck|turned off", said), said
     answer = _ask(now, eng, PDF)
