@@ -1,0 +1,234 @@
+# MDHHS's Vaccine Preventable Disease Annual Summaries: one PDF a year, each with a table of case counts.
+# Asked for by the maintainer on 26 December 2026 (everything on MDHHS's Immunization Data and Statistics page, #1278).
+# Read 2026-12-26 from that page: 27 report links. Loaded here: the 22 reports from 1996 on that MDHHS still serves and
+# that print a table. Not loaded: the 1995 report (no table; the 1996 report prints 1995), and the 2015-2018 report
+# links, which answer with MDHHS's own "page not found" page, so 2015-2017 are in no report held. The 2005 link opens
+# the 2004 report; the 2006 report prints 2005.
+id: mdhhs_vpd_annual
+title: 'Vaccine-preventable disease cases in Michigan, 1995-2025: MDHHS annual summaries'
+summary: "Michigan's yearly case counts of pertussis, mumps, measles, rubella, tetanus, varicella and other vaccine-preventable diseases, from MDHHS's annual summaries. Private copy, never published (michigan.gov's terms forbid copying)."
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS), Division of Immunization
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 1995
+  end: 2025
+geography:
+- state
+shape: surveillance_series
+grain: 'One row is one printed figure of one report''s table: one disease, one calendar period (all cases it counts, or cases
+  under age 5) and the report that printed it. A period printed by two reports has a row from each.'
+refresh: annual
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Summary of Vaccine Preventable Diseases Reported to the Michigan
+  Department of Health and Human Services (annual reports). https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/vaccine-preventable-disease-annual-summaries
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+  publisher: Michigan Department of Health and Human Services
+source:
+  type: pdf_table
+  host: www.michigan.gov
+  dataset: vaccine-preventable-disease-annual-summaries
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/vaccine-preventable-disease-annual-summaries
+  api_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/vaccine-preventable-disease-annual-summaries
+  government_host: true
+  browser: true
+  min_interval_s: 10
+  # Small batches, and the whole host is left alone for a week after a refusal (ingest.py).
+  fetching:
+    files_per_run: 20
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 6
+    # Each file link carries the site's revision id, which changes when the file is published again.
+    version_params: [rev]
+  scope_paths:
+  - /mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/vaccine-preventable-disease-annual-summaries
+  - /mdhhs/-/media/Project/Websites/mdhhs/(?:Adult-and-Childrens-Services|Folder4)/.*\.pdf
+  - /-/media/Project/Websites/mdhhs/Adult-and-Childrens-Services/.*\.pdf
+  pdf_table:
+    # The reports with a table. 11_VPDSUM1995.pdf (no table) and the Folder1, Folder2 and Folder3 addresses of the
+    # 2015-2018 reports (page not found) are left out by the pattern.
+    index_link_pattern: '(?:/mdhhs)?/-/media/Project/Websites/mdhhs/(?:Adult-and-Childrens-Services|Folder4)/.*/(?:10_|[1-9]|2009_|042512_|051614_)?(?:VPD|Vpd|vpd)[A-Za-z0-9_]*\.pdf'
+    max_documents: 30
+    layout: long
+    table:
+      cells: ruled
+      group_header: null
+      label_header: Disease
+      # "--" in the 2006 report (no 2005 figure); a count with a remark reads like "901 (2)" or "902 (3 suspect)" (made up).
+      suppression_marks: ['--']
+      noted_value: '[0-9,]+ ?\([0-9]+(?: suspect)?\)'
+  extensions:
+  - name: printed_line
+    hook: parse
+    args:
+      fields:
+        report_years: '(?:(?:Reported to the )?(?:Michigan )?Department of (?:Public Health|Community Health|Health and Human Services), )?((?:19|20)\d\d(?: - (?:19|20)\d\d)?)'
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        place:
+        - then: Michigan
+        year:
+        - when:
+            column_header: '(?:Total Cases,?|Cases < 5 ?y\.o\.)(?: -)? ((?:19|20)\d\d)'
+          from: column_header
+          then: \1
+        report_edition:
+        - when:
+            report_years: '(?:(?:19|20)\d\d - )?((?:19|20)\d\d)'
+          from: report_years
+          then: \1
+        age_group:
+        - when:
+            column_header: Cases < .*
+          then: Under 5 years
+        - then: All
+        condition:
+        - when: {Disease: 'Congenital Rubella'}
+          then: Congenital rubella
+        - when: {Disease: 'Diphtheria'}
+          then: Diphtheria
+        - when: {Disease: 'H\. influenzae invasive'}
+          then: Haemophilus influenzae invasive disease
+        - when: {Disease: 'H\. influenzae invasive <5 years \(serotype b\)'}
+          then: Haemophilus influenzae invasive disease, under 5 years
+        - when: {Disease: 'H\. influenzae invasive <15 years \(serotype b\)'}
+          then: Haemophilus influenzae invasive disease, under 15 years
+        - when: {Disease: 'Hepatitis B'}
+          then: Hepatitis B
+        - when: {Disease: 'Measles\*?'}
+          then: Measles
+        - when: {Disease: 'Meningococcal disease'}
+          then: Meningococcal disease
+        - when: {Disease: 'MPOX'}
+          then: Mpox
+        - when: {Disease: 'Mumps(?: \(includes Suspect\))?'}
+          then: Mumps
+        - when: {Disease: 'Pertussis'}
+          then: Pertussis
+        - when: {Disease: 'Poliomyelitis'}
+          then: Poliomyelitis
+        - when: {Disease: 'Rubella'}
+          then: Rubella
+        - when: {Disease: 'S\. pneumoniae invasive disease < 5 years'}
+          then: Streptococcus pneumoniae invasive disease, under 5 years
+        - when: {Disease: 'Tetanus'}
+          then: Tetanus
+        - when: {Disease: 'Varicella'}
+          then: Varicella
+        count_printed:
+        - when: {cell_text: '--'}
+          then: '--'
+        - when:
+            cell_text: '([0-9][0-9,]*)(?: ?\(.*\))?'
+          from: cell_text
+          then: \1
+        serotype_b:
+        - when:
+            Disease: H\. influenzae invasive <1?5 years \(serotype b\)
+            cell_text: '[0-9,]+ ?\(([0-9]+)\)'
+          from: cell_text
+          then: \1
+        # What the report says about the case classes a figure counts.
+        case_class_note:
+        - when: {Disease: 'Measles\*'}
+          then: 'MDHHS marks measles in this report ''Confirmed only''.'
+        - when: {Disease: 'Mumps \(includes Suspect\)', report_years: '2019|2020|2021|2022 - 2025'}
+          then: 'MDHHS: confirmed and probable cases unless otherwise noted; it labels this row ''includes Suspect''.'
+        - when: {Disease: 'Mumps \(includes Suspect\)'}
+          then: 'MDHHS labels this row ''includes Suspect''.'
+        - when: {report_years: '2019|2020|2021|2022 - 2025'}
+          then: 'MDHHS: confirmed and probable cases unless otherwise noted.'
+        # A remark printed in parentheses beside the count, which the count alone would lose.
+        remark_note:
+        - when:
+            Disease: 'H\. influenzae invasive <1?5 years \(serotype b\)'
+            cell_text: '[0-9,]+ ?\(([0-9]+)\)'
+          from: cell_text
+          then: 'MDHHS prints \1 of these as H. influenzae serotype b.'
+        - when: {cell_text: '[0-9,]+ ?\(([0-9]+) suspect\)'}
+          from: cell_text
+          then: 'MDHHS prints \1 of these as suspect.'
+        - when: {cell_text: '([0-9,]+ ?\(.*\))'}
+          from: cell_text
+          then: 'MDHHS prints this figure as ''\1''.'
+        # How a year's cases were counted, where MDHHS's report text says.
+        counting_note:
+        - when: {Disease: 'Mumps.*', column_header: '.*201[2-4]'}
+          then: 'MDHHS''s report for this year counts suspect cases among its mumps cases, and says suspect mumps cases are not included in CDC''s final data.'
+        - when: {Disease: 'Mumps.*', column_header: '.*(?:2008|2009|2010|2011|2018|2019|2020)'}
+          then: 'MDHHS''s report for this year counts suspect cases among its mumps cases.'
+        - when: {Disease: Varicella, column_header: '.*(?:199\d|200[0-4])'}
+          then: 'MDHHS: before September 2005 varicella was counted from weekly aggregate reports by schools, day-care centers and providers, not case by case.'
+        - when: {Disease: Varicella, column_header: '.*2005'}
+          then: 'MDHHS began individual case reporting of varicella in September 2005; before that it was counted from weekly aggregate reports by schools, day-care centers and providers.'
+        date_note:
+        - when: {report_years: '2008|2009|2010|2011|2012|2013'}
+          then: 'MDHHS''s report counts reports received January 1 to December 31.'
+        - when: {report_years: '2019|2020'}
+          then: 'MDHHS: totals are based on date of case report and CDC-defined dates for the report year, so they ''may vary somewhat from other publications owing to differences in date variables used''.'
+        - when: {report_years: '2021'}
+          then: 'MDHHS: totals are based on date of diagnosis, where available, or case report, and CDC-defined dates for the report year, so they ''may vary somewhat from other publications owing to differences in date variables used''.'
+codebook_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/vaccine-preventable-disease-annual-summaries
+caveats:
+- Counts are reported cases of MDHHS's annual summaries, not rates, and the reports' tables print no population or interval.
+- 'MDHHS''s reports say their totals ''may vary somewhat from other publications owing to differences in date variables used''
+  (2019-2021), and that suspect mumps cases are not included in CDC''s final data (2012-2014). CDC''s NNDSS figures for Michigan
+  are a separate source and are never added to or merged with these.'
+- A year two reports print has a figure from each. An answer reads the newest report's; the earlier ones stay in the table
+  (report_edition says which report).
+- 'MDHHS''s own links to its 2015, 2016, 2017 and 2018 reports answered ''page not found'' on 26 December 2026, so 2015,
+  2016 and 2017 aren''t available from MDHHS''s page (2018 comes from the 2019 report). CDC''s National Notifiable Diseases
+  Surveillance System (NNDSS) is the other place to look for those years; this registry''s NNDSS tables start in 2022.'
+- 'The H. influenzae row changes what it counts: all invasive disease (to 2004), under 5 years (2005-2014), under 15 years
+  (2018 on). These are separate conditions, never joined into one series. In the last two, MDHHS prints serotype b cases in
+  parentheses.'
+- The tables print no hepatitis A.
+- Before the 2019 report, the table titles don't say which case classes (confirmed, probable, suspect) are counted.
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. MDHHS''s tables are kept
+  in a private copy used only to answer questions here: never published, never in a public release, and the terms
+  are shown with every answer.'
+conditions:
+  dimension: condition
+  source: "The row labels of Table 1 of MDHHS's Vaccine Preventable Disease Annual Summaries (read 26 Dec 2026), written out in full."
+  labels:
+  - Congenital rubella
+  - Diphtheria
+  - Haemophilus influenzae invasive disease
+  - Haemophilus influenzae invasive disease, under 15 years
+  - Haemophilus influenzae invasive disease, under 5 years
+  - Hepatitis B
+  - Measles
+  - Meningococcal disease
+  - Mpox
+  - Mumps
+  - Pertussis
+  - Poliomyelitis
+  - Rubella
+  - Streptococcus pneumoniae invasive disease, under 5 years
+  - Tetanus
+  - Varicella
+gbd:
+  location_column: place
+  causes:
+  - {condition: Diphtheria, cause: Diphtheria, pathogen: null}
+  - {condition: Measles, cause: Measles, pathogen: null}
+  - {condition: Pertussis, cause: Pertussis, pathogen: null}
+hosting: private
+private_store: records
+contract: contracts/mdhhs_vpd_annual.odcs.yaml
+semantic_model: semantic/mdhhs_vpd_annual.yaml
+status: draft
