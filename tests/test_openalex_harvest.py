@@ -131,6 +131,25 @@ def test_an_id_with_no_work_is_recorded_as_looked_up(seed_lake: Path) -> None:
     assert not _rows(seed_lake, WORKS)
 
 
+def test_the_summary_counts_ids_without_a_work_and_ids_sharing_one(seed_lake: Path) -> None:
+    """Counted from the held rows, so a later run that asks nothing says the same."""
+
+    def works(kind: str, values: list[str]) -> bytes:
+        return answer([work(7, **{kind: v}) for v in values] if kind == "doi" else [])
+
+    ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
+    first = _run(seed_lake, Fake(works)).held
+    assert f"openalex_works: {len(ids['doi'])} ids share a work with another id (1 works)" in first
+    assert (
+        f"pubmed_case_reports: {len(ids['pmid'])} of {len(ids['pmid'])} ids looked up are without a work"
+        in first
+    )
+    assert all(": 0 of " in line for line in first[:-1] if not line.startswith("pubmed"))
+    again = _run(seed_lake, Fake(works))
+    assert again.due == 0 and again.held == first and set(first) <= set(again.lines())
+    assert not any(value in line for line in first for values in ids.values() for value in values)
+
+
 def test_an_answer_that_cannot_be_shared_out_is_asked_for_in_halves(seed_lake: Path) -> None:
     """A work found by another of its DOIs can't be told apart in a batch, so the batch is halved."""
 

@@ -183,6 +183,7 @@ class Summary:
     authors_asked: int = 0
     unfinished: list[str] = field(default_factory=list)  # pages saved of a walk not read to its end
     said: list[str] = field(default_factory=list)
+    held: list[str] = field(default_factory=list)  # what every run so far holds for the records, in counts
 
     def lines(self) -> list[str]:
         out = [
@@ -195,6 +196,7 @@ class Summary:
         ]
         if self.resumed:
             out.insert(-3, f"{self.resumed} ids stored from answers already saved, with nothing asked")
+        out += self.held
         if self.unread:
             out.append(
                 f"::warning::{self.source}: {self.unread} works couldn't be read; their answers are kept"
@@ -262,6 +264,27 @@ def _follow_on(run: _Run, registry: Registry, ds: Dataset, now: datetime) -> Non
         run.walk(year, authors)
         if i % run.flush_every == 0:
             run.store()
+
+
+def held_counts(registry: Registry, lake: Path, ds: Dataset) -> list[str]:
+    """Counted from the held rows, never an id: per seed store, its ids looked up with no work, and the ids that
+    share a work with another id. An id two stores hold counts in each."""
+    lookups = _held(lake, stores(registry, ds)[1])
+    out = []
+    ids_of_work: dict[str, set[str]] = {}
+    for seed in config(ds).seeds:
+        rows = _held(lake, registry.get(seed.source)).values()
+        values = {openalex.askable(seed.id, row.get(seed.column)) for row in rows}
+        looked = {f"{seed.id}:{v}": row for v in values if v and (row := lookups.get((f"{seed.id}:{v}",)))}
+        without = sum(row["works_found"] == "0" for row in looked.values())
+        out.append(f"{seed.source}: {without} of {len(looked)} ids looked up are without a work")
+        for asked, row in looked.items():
+            for key in json.loads(row["work_ids"]):
+                ids_of_work.setdefault(key, set()).add(asked)
+    shared = [ids for ids in ids_of_work.values() if len(ids) > 1]
+    sharing = set().union(*shared)
+    out.append(f"{ds.id}: {len(sharing)} ids share a work with another id ({len(shared)} works)")
+    return out
 
 
 class _Stop(Exception):
@@ -520,6 +543,7 @@ def harvest(
         run.store()
         ahead.release()
         summary.spent_usd = ledger.spent_usd()
+    summary.held = held_counts(registry, lake, ds)
     return summary
 
 
