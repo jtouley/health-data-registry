@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_schoolvaxview_kindergarten
 name: Vaccination Coverage and Exemptions among Kindergartners
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -131,7 +131,9 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The vaccine the row is for, as CDC names it, or 'Exemption' for exemption rows (column 'Vaccine/Exemption'). 'MMR (PAC)' is a separate MMR measure whose meaning is an open question ('MMR (PAC)')."
+        description: "The vaccine the row is for, as CDC names it, or 'Exemption' for exemption rows (column 'Vaccine/Exemption'). 'MMR
+          (PAC)' is potentially achievable MMR coverage (percent up to date plus percent not up to date and not
+          exempt), not measured coverage."
         examples: ["MMR", "DTP, DTaP, or DT", "Varicella", "Polio", "Hepatitis B", "Exemption", "MMR (PAC)"]
         customProperties:
           - {property: role, value: dimension}
@@ -311,7 +313,9 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load, so a change to an earlier school year shows as a difference between snapshots."
-  - {property: geographyBasis, value: "unresolved: the dataset doesn't say whether children are placed by school location or residence (school location is likely for a school assessment, but it is not stated here), so set them beside residence-based figures with care"}
+  - {property: geographyBasis, value: "unresolved: figures are each state's reports on kindergartners in its public
+    and private schools (SchoolVaxView methods); CDC does not say in so many words that a child is placed by school
+    rather than residence, so set them beside residence-based figures with care"}
   - {property: unreliableRule, value: {kind: none, description: "None stated: CDC publishes no reliability rule and no confidence intervals for these percents. The footnote key notes where an estimate may be an underestimate or a lower bound; those symbols are kept on each row."}}
   - property: gbdCauseProposals
     value:
@@ -334,7 +338,8 @@ customProperties:
       - "National row: settled for the 2023-24 school year by CDC's MMWR (see evidence): 'National estimates measure coverage and exemptions among all kindergartners, whereas medians indicate the midpoint of state-level estimates', both from 49 states and DC, with cities' data included in their state's. For every other school year, what the 'United States' and 'U.S. Median' rows are is still open: each year's own MMWR report must say. Neither is ever computed here."
       - "Places: 'NY-City of New York', 'NY-Rest of state' and 'TX-City of Houston' are published under geography_type 'States' beside New York and Texas. For 2023-24, CDC's MMWR says the two cities' data 'were also included in data submitted by their state' (see evidence). Which other years each state row includes the city's children, and whether 'NY-Rest of state' plus the city is the whole state, is still open. Until answered they are shown as published and never added to or set against their state."
       - "Empty dose: MMR, DTaP, polio and hepatitis B rows have an empty dose; varicella has '1 Dose', '2 Doses' and 'UTD' (each 'or disease history'). For MMR, DTaP and polio in 2023-24, CDC's MMWR reports coverage 'with the state-required number of' doses, and a kindergartner counts as up to date with a vaccine 'if they received all doses of that vaccine required for school entry', except in nine states that count only all vaccines; its footnote names them (Alabama, Delaware, Florida, Georgia, Iowa, Mississippi, New Hampshire, New Jersey, and Kentucky's private schools in most cases; see evidence), and the dose description says so. Still open: hepatitis B (the MMWR leaves it out), other school years, and which nine states counted this way in those years."
-      - "MMR (PAC): what is 'MMR (PAC)' (vaccine and dose both 'MMR (PAC)', 480 rows on 2026-11-25) and how does it differ from MMR? Not defined in the dataset metadata; shown exactly as CDC labels it until a maintainer declares it."
+      - "MMR (PAC) rows (480 on 2026-11-25) are potentially achievable coverage, defined in the SchoolVaxView Data
+        Notes. Should they carry their own measure role so no query reads them as coverage?"
       - "No intervals: CDC publishes no confidence interval for these percents; the metrics say so. Does CDC publish standard errors for sample-based states elsewhere (SchoolVaxView methods)? None is computed here."
       - "Estimate codes: NR (25 rows) and Nreq (1 row) are published in the estimate column but not defined; NA and NReq are. Is Nreq the same as NReq, and what is NR (not reported)? Until answered each is stored as no value, with its code kept as published in estimate_as_published."
       - "Differences from the MMWR, 2023-24: CDC's table (https://data.cdc.gov/resource/ijqb-a7ye.json, read 2026-12-25, last updated 2026-08-28) and MMWR 2024;73(41) (see evidence) print different figures. MMWR, then table: United States polio 92.6 and 92.7, 2-dose varicella 92.4 and 92.3; U.S. Median DTaP 91.3 and 91.7, 2-dose varicella 91.8 and 91.2; Indiana polio 81.8 and 87.6; any exemption, Nevada 6.7 and 7.1, Wisconsin 8.0 and 7.7. CDC's erratum (https://www.cdc.gov/mmwr/volumes/74/wr/mm7425a3.htm, 74(25), read 2026-12-25) names none of these figures. Why they differ is not stated, so each is given as its source prints it."
@@ -343,6 +348,20 @@ customProperties:
       - "GBD mapping: review the GBD cause proposals in gbdCauseProposals (vaccine to cause). None is asserted until a maintainer approves it."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/schoolvaxview/about/index.html
+        quotes:
+        - Data for homeschooled students are not routinely reported to CDC.
+        supports: Which schools are reported and that homeschooled students are not routinely included.
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/schoolvaxview/data/index.html
+        quotes:
+        - Potentially achievable coverage is estimated as the sum of the percentage of students up-to-date with all
+          doses of MMR required for school entry
+        - 'NA: not available; NReq: not required for school entry'
+        - which would count some children more than once.
+        supports: Potentially achievable coverage, the NA and NReq abbreviations, sample designs and exemption lower
+          bounds (Data Notes). NR is not defined.
       - retrieved_at: "2026-12-01"
         url: https://www.cdc.gov/mmwr/volumes/73/wr/pdfs/mm7341a3-H.pdf
         document: "MMWR 2024;73(41):925-932, Coverage with Selected Vaccines and Exemption Rates Among Children in Kindergarten, United States, 2023-24 School Year (the corrected version; an erratum is published)"

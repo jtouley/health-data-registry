@@ -95,6 +95,7 @@ class PrivateRows:
     skipped: list[tuple[str, str]] = field(default_factory=list)
     # For a source with `history`: what the answer says about the dates of the reads served (history.notes).
     history_notes: list[str] = field(default_factory=list)
+    unread_files: tuple[str, ...] = ()  # link texts of the files the newest dated read couldn't read
     overdue: str | None = None  # history.overdue, for get_provenance only
     selection: str | None = None  # selection_digest, for a source served by infection tag
 
@@ -365,6 +366,7 @@ def _save_records(
             "complete": True,
             "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "contract_version": ds.contract.version,
+            "contract_sha256": ds.contract_sha256,
             "harvester_version": __version__,
             "store": "records",
             "pages": [
@@ -415,7 +417,10 @@ def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str
         return "its rows don't match the manifest that names its pages"
     held = set(manifest.get("fields") or [])
     key = ds.entry.history.key if ds.entry.history else []
-    if not set(key) <= held <= _publisher_fields(ds):
+    # A key field the catalog says was added later is on no earlier read: such a read keeps its rows, with that
+    # field empty.
+    added = set(ds.entry.history.added_fields) if ds.entry.history else set()
+    if not set(key) - added <= held <= _publisher_fields(ds):
         return (
             "stored for an earlier definition of this source's fields, which can't be read as the current one"
         )
@@ -423,18 +428,37 @@ def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str
 
 
 def _publisher_fields(ds: Dataset) -> set[str]:
-    """The publisher fields a source's records hold: its raw fields, without the metadata history.py adds."""
+    """The publisher fields a source's records hold: its raw fields and, for an xlsx table, each cell's number format,
+    without the metadata history.py adds."""
     from health_data_registry.staging import raw_fields
+    from health_data_registry.transform_gen import number_format_fields
 
-    return set(raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))) - METADATA
+    fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
+    return set([*fields, *number_format_fields(ds)]) - METADATA
+
+
+def _still_read(ds: Dataset, records: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The stored records of worksheets the catalog entry still reads. A redesigned dashboard's earlier worksheets
+    are gone, so a new read lacking them is whole, not partial."""
+    tableau = ds.entry.source.tableau
+    if tableau is None:
+        return list(records)
+    read = {(v.view, w) for v in tableau.views for w in v.worksheets}
+    return [r for r in records if (r.get("view"), r.get("worksheet")) in read]
 
 
 def write_history(
-    lake: Path, ds: Dataset, records: Iterable[Mapping[str, Any]], fetches: list[RawFetch]
+    lake: Path,
+    ds: Dataset,
+    records: Iterable[Mapping[str, Any]],
+    fetches: list[RawFetch],
+    *,
+    unread: Sequence[str] = (),
 ) -> int:
     """Store one dated read of a source with `history`. A read that found what the newest stored read holds adds no
     copy: its date is noted in that read's manifest. Otherwise a new partition is written beside the earlier ones,
     which are never rewritten. No raw answer is stored (keeps_raw). Returns the records written (0 when unchanged).
+    A linked file the read couldn't read (`unread`, "<link text>: why") is noted on the read, so answers name it.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -462,13 +486,14 @@ def write_history(
     reads, manifests, _ = history_reads(folder, ds)
     if reads:
         newest = max(range(len(reads)), key=lambda i: str(manifests[i]["partition"]))
-        if history.body(reads[newest].records) == history.body(kept):
+        if history.unchanged(reads[newest].records, kept):
             partition = str(manifests[newest]["partition"])
             manifest = read_manifest(folder, partition) or {}
             manifest["checked"] = sorted({*(manifest.get("checked") or []), today})
+            manifest["unread"] = list(unread)
             _write_manifest(folder, partition, manifest)
             return 0
-        if lacks := history.partly_empty(ds.entry.history, reads[newest].records, kept):
+        if lacks := history.partly_empty(ds.entry.history, _still_read(ds, reads[newest].records), kept):
             raise PrivateRefused(
                 "partial_read",
                 f"{ds.id}: {lacks}, so nothing was stored and the earlier reads stay as they were",
@@ -477,7 +502,17 @@ def write_history(
     target = folder / f"{partition}.jsonl"
     if target.exists():
         raise PrivateRefused("read_exists", f"{ds.id}: the read {partition} is already stored")
-    _save_records(folder, ds, partition, kept, fetches, read_date=today, checked=[], fields=sorted(allowed))
+    _save_records(
+        folder,
+        ds,
+        partition,
+        kept,
+        fetches,
+        read_date=today,
+        checked=[],
+        fields=sorted(allowed),
+        unread=list(unread),
+    )
     return len(kept)
 
 
@@ -707,6 +742,7 @@ def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
 
 
 # Why a partition is left out of a read (_records_kept, _rows_kept), in plain words for the answer's notes.
+SAVED_EARLIER: Final = "it was saved before the registry changed how it reads these tables"
 Keep = Callable[
     [str, "dict[str, Any] | None", str], "str | None"
 ]  # (partition, manifest, sha256 of the bytes)
@@ -842,9 +878,11 @@ def held_rows(lake: Path, ds: Dataset) -> list[dict[str, Any]]:
 
 def _records_kept(ds: Dataset) -> Keep:
     """For a store of records (write_records): keep a partition only when its manifest is there, describes these
-    exact bytes (its pages are the answer's provenance, hard rule 8), was written under the current contract version
-    (hard rule 15: a raw-layer change is a re-pull), and names a partition the catalog declares. Anything else is
+    exact bytes (its pages are the answer's provenance, hard rule 8), was written under a contract text the installed
+    one reads (hub.stored_contract_compatible: the same version, or every change since is metadata, ADR 0026; a
+    raw-layer change is a re-pull, hard rule 15), and names a partition the catalog declares. Anything else is
     not held, so its place is read live or named as missing, never answered from a copy that may not be what it says."""
+    from health_data_registry.hub import stored_contract_compatible
     from health_data_registry.private_fill import parts
 
     declared = {p.name for p in parts(ds)}
@@ -858,11 +896,27 @@ def _records_kept(ds: Dataset) -> Keep:
             return other
         if manifest.get("sha256") != digest:
             return "its rows don't match the manifest that names its pages"
-        if manifest.get("contract_version") != ds.contract.version:
-            return "stored for an earlier definition of this source's fields, so it is read again before it is used"
+        sha = manifest.get("contract_sha256")
+        if not stored_contract_compatible(
+            ds, str(manifest.get("contract_version")), sha if isinstance(sha, str) else None
+        ):
+            return SAVED_EARLIER
         return None
 
     return keep
+
+
+def unread_partitions(lake: Path, ds: Dataset) -> list[str]:
+    """The declared partitions of a store of records that the server would not answer from as this machine holds it:
+    not stored, or left out by the same rule an answer reads by (_records_kept)."""
+    from health_data_registry.private_fill import parts
+
+    if ds.entry.history is not None:  # dated reads, not one partition per declared part
+        reads, _, _ = history_reads(area(lake, ds.id), ds)
+        return [] if reads else [p.name for p in parts(ds)]
+    _, manifests, _ = _read_folder(area(lake, ds.id), _records_kept(ds))
+    read = {str(m.get("partition")) for m in manifests}
+    return [p.name for p in parts(ds) if p.name not in read]
 
 
 def require_private_repo(repo_id: str, api: Any) -> str | None:
@@ -1018,9 +1072,40 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
         )
     reads, manifests, skipped = history_reads(folder, ds)
     served = history.serve(ds.entry.history, reads)
-    said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
+    linked = history.of_report_files(ds.entry)
+    said = history.notes(
+        ds.entry.history,
+        reads,
+        served,
+        publisher=ds.entry.publisher,
+        what="report files" if linked else "dashboard",
+    )
     late = history.overdue(ds.entry.history, reads, datetime.now(UTC).date())
-    return PrivateRows(served.rows, origin, manifests, revision, skipped, history_notes=said, overdue=late)
+    unread = _unread_files(manifests) if linked else ()
+    if unread:
+        said.append(
+            f"The latest read of {ds.entry.publisher}'s report files has no figures from these: "
+            f"{', '.join(unread)}. Figures shown here for them, if any, are from an earlier read; the current ones "
+            f"are on {ds.entry.source.landing_url}."
+        )
+    return PrivateRows(
+        served.rows,
+        origin,
+        manifests,
+        revision,
+        skipped,
+        history_notes=said,
+        unread_files=unread,
+        overdue=late,
+    )
+
+
+def _unread_files(manifests: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
+    """The link texts of the files the newest dated read couldn't read."""
+    if not manifests:
+        return ()
+    newest = max(manifests, key=lambda m: str(m["partition"]))
+    return tuple(str(u).split(": ")[0] for u in newest.get("unread") or ())
 
 
 def _usable(ds: Dataset, got: PrivateRows | None) -> PrivateRows | None:

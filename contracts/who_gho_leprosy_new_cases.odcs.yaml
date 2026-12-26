@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_leprosy_new_cases
 name: Number of new leprosy cases
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -339,6 +339,10 @@ customProperties:
     must move. Current status not checked.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/number-of-new-leprosy-cases
+    supports: Read for why the 2013 South-East Asia row differs from the sum of its countries. The page doesn't
+      say; Weekly Epidemiological Record updates were not read.
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/number-of-new-leprosy-cases
     quotes:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_annual
 name: "STI Surveillance, 2024 (Provisional): STI cases by year, rates by sex and syphilis cases by stage and sex, United States, 2015-2024"
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -281,7 +281,6 @@ customProperties:
       - "Next edition: the final 2024 data (CDC expects 2026) and later reports will be new files at new addresses (this one is under media/files/2025/09/). Whether the layout and the member name stay the same is not known; a maintainer updates api_url and zip_member."
       - "The year '2024*': the '*' marks a provisional year (the file's footnote). A later edition may mark a different year; the mart's provisional label reads '2024*' as the footnote says, and a new edition's mark is a maintainer's update."
       - "Case definitions: which CSTE case definitions apply to each year (chlamydia, gonorrhea, syphilis stages, congenital syphilis) is in the report's technical notes, not in the file. Maintainer to read them and add caseDefinitions."
-      - "Total syphilis: the report page's footnote (all stages and congenital syphilis) is read from the page table, whose 2020-2024 totals equal this file's. Earlier years (2015-2019) are only in the file; is the definition the same?"
       - "Rates by sex: CDC states the rates are per 100,000 population and that 2024's use 2024 population denominators, but not which population estimates (Census vintage) the denominators are. Maintainer to read the technical notes."
       - "Sex labels: the rate files write 'Men' and 'Women' and the stage files 'Male' and 'Female'. The report page's table puts the stage files' counts under Men and Women, so they appear to be the same groups; whether CDC means sex at birth or reported sex is not stated."
       - "Stage files: CDC's all-sexes file ('Syphilis - Cases by Stage and Year') is not read yet: its sheet has two unlabelled columns (a yearly total and a percent change). The women's and men's stage counts leave out cases of missing or unknown sex, so they never add up to the all-sexes figures."
@@ -289,6 +288,12 @@ customProperties:
       - "Proposed GBD keys (catalog gbd.causes): Chlamydia to 'Chlamydial infection', Gonorrhea to 'Gonococcal infection', Total syphilis to 'Syphilis'. GBD's syphilis includes congenital syphilis; maintainer to confirm."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf
+        quotes:
+        - Rates of total syphilis include syphilis of all stages and congenital syphilis.
+        supports: Total syphilis definition and the 2018 stage reclassification. Read for what Men and Women mean;
+          the parts read don't say (the Technical Notes were not readable).
       - retrieved_at: "2026-12-25"
         url: "https://www.cdc.gov/sti-statistics/annual/index.html"
         supports: "The context's stored answers. For 2020 to 2024 the report page's table prints the same cases of chlamydia, gonorrhea and total syphilis, the same gonorrhea rates for men, women and in total, and the same syphilis cases among women at each of the three stages (all 15 figures)."

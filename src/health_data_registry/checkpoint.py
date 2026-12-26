@@ -26,10 +26,14 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from health_data_registry.access import atomic_write, redact_url
+from health_data_registry.access import NotModified, atomic_write, redact_url
 from health_data_registry.store import RawFetch
 
 Getter = Callable[..., RawFetch]
+
+
+class BatchFull(Exception):
+    """The run has asked for as many files as it may (source.fetching.files_per_run); the next run carries on."""
 
 
 class TimeUp(Exception):
@@ -163,9 +167,11 @@ class Saving:
         crawl._unflushed += 1
         try:
             got = send()
+        except NotModified:  # the saved copy still stands: not an error
+            raise
         except Exception as e:
             crawl.errors[key] = f"{redact_url(url)}: {getattr(e, 'message', e)}"
-            crawl.blocked = crawl.blocked or getattr(e, "code", None) == "blocked"
+            crawl.blocked = crawl.blocked or getattr(e, "code", None) in ("blocked", "host_stopped")
             crawl._write()
             raise
         if self.replay:

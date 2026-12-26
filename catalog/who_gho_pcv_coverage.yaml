@@ -39,7 +39,9 @@ source:
   api_url: https://ghoapi.azureedge.net/api/PCV3
 codebook_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/pneumoccocal-conjugate-vaccines-(pcv3)-immunization-coverage-among-1-year-olds-(-)
 caveats:
-- 1,496 of 3,705 rows are exactly 0 (checked 2026-12-25); the WHO text read doesn't say whether that means the vaccine is not in the national schedule.
+- 1,496 of 3,705 rows are exactly 0 (checked 2026-12-25); a 0 is not necessarily a measured 0%. WHO and UNICEF use
+  zero in regional and global totals where they make no estimate, usually because the vaccine has not been
+  introduced or reporting has not started; WHO doesn't say each 0 country row means that.
 - These are WHO/UNICEF estimates of national coverage, with no uncertainty range in this table.
 - The dose counted depends on the national schedule (second or third), so countries are not all measured at the
   same dose.
@@ -47,6 +49,8 @@ caveats:
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
+- WHO and UNICEF review these estimates every year and can change earlier years. The highest estimate they give is
+  99%.
 gbd:
   location_column: spatial_dim
   causes: []

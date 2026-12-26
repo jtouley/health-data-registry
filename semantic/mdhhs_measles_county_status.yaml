@@ -1,0 +1,37 @@
+dataset: mdhhs_measles_county_status
+version: 0.1.0
+dimensions:
+- name: county
+  column: county
+  type: categorical
+  non_additive: false
+  description: Michigan county.
+- name: transmission_status
+  column: transmission_status
+  type: categorical
+  non_additive: false
+  description: MDHHS's status for the county.
+- name: read_date
+  column: read_date
+  type: categorical
+  non_additive: true
+  non_additive_reason: each read lists every county again
+  description: The date the dashboard was read.
+measures:
+- name: counties
+  column: county
+  kind: record_count
+  unit: counties
+  description: Counties with the status.
+metrics:
+- name: counties_by_status
+  description: How many Michigan counties MDHHS lists with each status.
+  measure: counties
+  aggregation: sum
+  exclude_total_rows: false
+  filters: []
+  single_value_of:
+  - read_date
+  uncertainty: none
+  uncertainty_reason: A count of counties.
+series: []

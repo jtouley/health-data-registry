@@ -35,14 +35,18 @@ source:
 codebook_url: https://www.cdc.gov/vaccines/imz-managers/coverage/adultvaxview/index.html
 caveats:
   - "Vaccination coverage, not disease: the percent of adults who report the vaccine in the Behavioral Risk Factor Surveillance System (BRFSS), a telephone survey. It answers vaccination questions only, never pneumococcal disease, tetanus or shingles questions."
-  - "Some estimates are published as a symbol instead of a number: '*' (CDC: data not collected; its description is cut short) or 'NR' (not defined). Each is shown as no value, never as zero, and the symbol is kept beside it."
+  - "Some estimates are published as a symbol instead of a number: '*' (CDC: data not collected; its description is
+    cut short) or 'NR' (not reported). Each is shown as no value, never as zero, and the symbol is kept beside it."
   - The 95% confidence interval is published as one text ('59.5 to 71.7'); it is shown as published with query_sql,
     and get_series doesn't show it as lower and upper bounds.
   - "Counties are named without their state ('Champaign' is in Illinois and Ohio); use fips to tell them apart. County rows have no sample size."
   - "Local areas ('IL-City of Chicago', 'TX-Rest of state') sit beside their state; places, groups, vaccines and years are never added."
   - "The column CDC calls the sociodemographic category holds the age group; 'Overall' or a race and Hispanic origin group is in the next column."
-  - The data don't define each vaccine's coverage (for example the period a tetanus shot must fall in).
-  - CDC's data don't say whether the county estimates are modelled or taken directly from the survey.
+  - Pneumococcal means ever had a pneumonia shot, tetanus a tetanus-containing shot in the past 10 years, and
+    zoster ever had a shingles vaccine (asked from age 50). Tdap coverage may be underestimated, because many
+    people did not know which tetanus shot they had.
+  - County figures are modelled by small area estimation from BRFSS, not direct survey results, so don't set them
+    beside state figures as the same kind of number.
 gbd:
   # No GBD keys: a vaccination coverage percent is not a GBD measure (contract openQuestions, hard rule 1).
   location_column: geography

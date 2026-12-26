@@ -349,6 +349,7 @@ GUARD_KINDS = frozenset({"busy", "poisoned"})
 TOOL_KINDS = frozenset({
     "age_groups_mismatch", "bad_argument", "unknown_tool", "bad_contract_rule", "banded_running_total", "bad_count", "bad_encoding", "bad_fit_on", "bad_header",
     "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable", "challenge_page", "disk_full",
+    "host_stopped",
     "connect_failed", "crawl_delay_budget", "crawl_incomplete", "slice_spent", "damaged", "dns_failed", "dormant", "duplicate_key",
     "empty", "empty_filter", "empty_read", "forbidden_construct", "forbidden_function", "group_not_available", "host_not_allowed", "http_error",
     "hub_not_private", "hub_token_refused", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",

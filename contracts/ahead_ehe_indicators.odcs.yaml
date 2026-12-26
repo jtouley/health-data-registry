@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_indicators
 name: "AHEAD: Ending the HIV Epidemic indicators by state"
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -402,16 +402,22 @@ customProperties:
   - {property: redistribution, value: false}
   - {property: citation, value: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, State totals. https://ahead.hiv.gov/"}
   - {property: refresh, value: annual}
-  - {property: geographyBasis, value: "residence at diagnosis for diagnoses and linkage to care (notes VII.a, VII.b) and most recent known address at the end of the year for viral suppression (notes VII.c, XI.a); AHEAD does not say for incidence, knowledge of status or PrEP coverage"}
+  - {property: geographyBasis, value: "residence at diagnosis for diagnoses and linkage to care (notes VII.a, VII.b) and most recent known address at the end of the year for viral suppression (notes VII.c, XI.a); people
+    prescribed PrEP are placed by a probability-based crosswalk from 3-digit ZIP codes (AHEAD's PrEP page); AHEAD
+    does not say for incidence or knowledge of status"}
   - {property: rateDenominator, value: "Diagnoses and incidence rates are per 100,000 of the population AHEAD labels 'Total persons alive', given in the denominator column (all indicators count people aged 13 and over, except PrEP at 16 and over, note V.a)."}
   - {property: unreliableRule, value: {kind: publisher_suppressed, threshold: 50, description: "AHEAD: estimates with a relative standard error over 50% are statistically unreliable and not displayed; 30-50% are displayed but should be interpreted with caution (note X.a). Empty cells are 'data incomplete, not reported, or suppressed due to high level of uncertainty' (note IX.a)."}}
   - property: openQuestions
     value:
+      - 'Viral suppression denominator: AHEAD''s viral suppression page describes people aged 13 and over diagnosed
+        by the end of the previous year and alive at the end of the year, and its formula paragraph also says ''who
+        had at least one viral load test in the last year''. Which applies to the ''Living diagnosed'' column?'
       - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is read live from AHEAD per question and never stored or published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
       - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
-      - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (228 on 2026-12-11). Neither the workbook's notes I to XIV nor AHEAD's data-methods pages (https://ahead.hiv.gov/about/methods/ and its sub-pages) say what they bound (read 2026-12-25); maintainer to confirm these are the rate's 95% interval. Until then they are returned with the rate, labelled as such, never dropped."
+      - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (228 on 2026-12-11). Neither the workbook's notes I to XIV nor AHEAD's data-methods pages (https://ahead.hiv.gov/about/methods/ and its sub-pages) say
+        what they bound (read 2026-12-25). AHEAD's dashboard says its incidence and knowledge-of-status intervals
+        are 95% intervals (read 2026-12-26); maintainer to confirm these columns are the rate's. Until then they are returned with the rate, labelled as such, never dropped."
       - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a). The year is kept and qualified from periodStatuses (hard rule 2); the series is not ended at the last full year."
-      - "Viral suppression denominator: 'Living diagnosed' on viral suppression rows (Michigan 2017: 14,894) is not the knowledge-of-status count of people living with diagnosed HIV, though both carry the same label. Which people does the viral suppression denominator include? Not stated in notes XI."
       - "Linkage and viral suppression percentages match 100 x count / denominator to one decimal in every row (2026-12-11), but the notes state the formula only for PrEP (XIV.d); share_matches_counts asserts it as a warning until a maintainer confirms it from CDC's technical notes."
       - "Float noise: some values are stored with float noise in the workbook (e.g. 73.90000000000001 for 73.9; 386 percentages and 44 rates on 2026-12-11). Kept as stored (hard rule 15)."
       - "Rate denominator: AHEAD labels it 'Total persons alive'; its size fits people aged 13 and over, as note V.a implies, but the Census estimates behind it are not named."
@@ -420,6 +426,34 @@ customProperties:
       - "Are any years revised in later releases beyond the preliminary 2025 and 2026? AHEAD keeps no earlier releases at a stable address."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://ahead.hiv.gov/about/methods/
+        supports: Read for the Census estimates behind the rate denominator, and how incidence and knowledge of status
+          assign residence, with the data sources, demographics and six indicator pages and the dashboard; it doesn't
+          say.
+      - retrieved_at: '2026-12-26'
+        url: https://ahead.hiv.gov/ehe/indicators/prep/
+        quotes:
+        - To estimate the number of persons prescribed PrEP at the state or county level, a probability-based approach
+          is used to crosswalk between a 3-digit zip code assigned by the U.S. Postal Service and states or counties.
+        - Different data sources were used for the numerator and denominator; therefore, it is unknown whether all
+          persons prescribed PrEP (numerator) are also contained in the estimate of the number of persons with indications
+          for PrEP (denominator).
+        supports: PrEP users are placed by 3-digit ZIP crosswalk; numerator and denominator come from different sources.
+      - retrieved_at: '2026-12-26'
+        url: https://ahead.hiv.gov/ehe/indicators/suppression/
+        quotes:
+        - HIV viral suppression for a given year was measured for persons aged ≥13 years and living with HIV infection
+          that had been diagnosed by the beginning of the previous year and were alive at the end of the given year.
+        - Viral suppression data by jurisdiction are based on most recent known address at the end of the specified
+          year.
+        supports: Who is in the viral suppression denominator and where they are placed.
+      - retrieved_at: '2026-12-26'
+        url: https://ahead.hiv.gov/
+        quotes:
+        - Show the likely range for the true value. (95% confidence)
+        - Confidence intervals are available for Incidence and Knowledge of Status only.
+        supports: Incidence and knowledge-of-status confidence intervals are 95% intervals.
       - retrieved_at: "2026-12-11"
         url: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
         raw_sha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577

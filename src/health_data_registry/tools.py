@@ -13,6 +13,7 @@ import functools
 import io
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -4842,7 +4843,7 @@ def is_share(unit: str) -> bool:
 def in_percent(unit: str, *values: float | None, points: bool = False) -> str:
     """A share of 1 said as the percent a clinician reads ("0.174%", or a change in percentage points), beside the
     figure as published; "" for any other unit. Only a unit declared a proportion counts: one declared "fraction ...
-    as published" (Detroit's emergency visits) has a question open in its contract about what it means (hard rule 1).
+    as published" (Detroit's emergency visits) is not restated here (#1277).
     Several values are a figure and its interval's bounds."""
     if not unit.startswith("proportion") or not values or values[0] is None:
         return ""
@@ -6179,6 +6180,14 @@ def _figure_values(got: Sequence[SeriesRow]) -> Figures:
     return {(r.place, r.year, r.observation_type): r.value for r in got}
 
 
+def _rows_read_alike_note(ds: Dataset, s: Series, rows: Sequence[SeriesRow]) -> list[str]:
+    """The series' declared sentence, when two of its rows read the same: place, period and the words beside them."""
+    if s.shared_names is None:
+        return []
+    seen = Counter((r.place, r.year, r.status) for r in rows)
+    return [f"{ds.id}: {s.shared_names}"] if any(n > 1 for n in seen.values()) else []
+
+
 def _subgroups_read(
     registry: Registry,
     engine: Engine,
@@ -6341,6 +6350,7 @@ def get_series(
             for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
                 notes.append(f"{ds.id}: '{place}' here is {note}.")
             if got:
+                notes += _rows_read_alike_note(ds, s, got)
                 notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
                 notes += definition_change_notes(ds, s, [r.year for r in got])
@@ -6981,6 +6991,18 @@ def _places_said(ds: Dataset, col: Column, places: Sequence[str]) -> str:
     return _SaidAs(_first(places), _first(one_per_casing(places)))
 
 
+def _file_not_read(engine: Engine, ds: Dataset, location: str) -> list[str]:
+    """Says so when the publisher's file for the county asked for is one the newest read couldn't read."""
+    county = location.split(",")[0].strip().casefold().removeprefix("city of ").removesuffix(" county")
+    for name in engine.unread_files.get(ds.id, ()):
+        if name.casefold().removeprefix("city of ").removesuffix(" county") == county:
+            return [
+                f"{ds.entry.publisher}'s report file for {name} was not read into this copy; it is on "
+                f"{ds.entry.source.landing_url}."
+            ]
+    return []
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -7011,6 +7033,8 @@ def matched_nothing(
             available[f"{ds.id} places"] = _places_said(ds, col, places)
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
+            county = loc.split(",")[0].strip().casefold().removesuffix(" county")
+            not_read = [*not_read, *(said for p, said in s.absent_places.items() if p.casefold() == county)]
             nearest += near_hospitals(engine, ds, s, loc)
             nearest += held_below(engine, ds, loc)
             nearest += region_note(engine, ds, s, loc)
@@ -7021,12 +7045,20 @@ def matched_nothing(
             elsewhere.append(
                 f"{ds.entry.publisher}: {ds.entry.source.landing_url} (this copy covers {_years(ds)} only)"
             )
+    # A county whose file wasn't read may still be a place the source holds, from another file.
+    not_read = [
+        *not_read,
+        *(said for ds, _s, _u in ran for x in locations for said in _file_not_read(engine, ds, x)),
+    ]
     asked = ", ".join(
         [*(f"'{x}'" for x in locations), *dict.fromkeys(str(y) for y in (year_start, year_end) if y)]
     )
     return message(
         " ".join(
-            [f"'{condition}' is served here, but no row matches {asked or 'what was asked'}.", *not_read]
+            [
+                f"'{condition}' is served here, but no row matches {asked or 'what was asked'}.",
+                *dict.fromkeys(not_read),
+            ]
         ),
         fmt,
         refused="filter_matched_nothing",
@@ -9082,6 +9114,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             "private_store_empty",
             "private_store_refused",
             "private_store_token_refused",
+            "private_store_left_out",
         )
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):

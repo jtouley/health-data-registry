@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_lab_positivity
 name: NSSP Commercial Laboratory Data for COVID, FLU and RSV
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -267,6 +267,12 @@ customProperties:
       - "Proposed GBD keys (catalog gbd.causes): COVID-19 to the cause COVID-19; influenza and RSV to Lower respiratory infections with pathogens Influenza and Respiratory syncytial virus. A test positivity percent is not a GBD measure, so the keys align by cause only. A maintainer reviews the mapping."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://data.cdc.gov/api/views/jqxy-cyu2/files/398cb1f1-1e81-4495-87a9-361f4fbe557b?download=true
+        supports: Read for what 0 tests means, when a week is complete and rounding; it does not say.
+      - retrieved_at: '2026-12-26'
+        url: https://data.cdc.gov/api/views/jqxy-cyu2.json
+        supports: Read for what 0 tests means, when a week is complete and rounding; it does not say.
       - retrieved_at: "2026-12-25"
         url: https://www.cdc.gov/other/agencymaterials.html
         document: "CDC, Use of Agency Materials (last reviewed October 28, 2026)"

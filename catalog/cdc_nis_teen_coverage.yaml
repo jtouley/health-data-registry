@@ -40,8 +40,11 @@ caveats:
   - "Places include HHS regions and selected cities and counties (for example IL-City of Chicago, TX-Bexar County) beside their states, and 'Rest of state' areas that leave those cities out. Detroit is not one of the local areas."
   - What counts as up to date differs by vaccine and changed over time (for HPV from 2016), so check CDC's definitions
     before comparing years.
-  - CDC doesn't say whether estimates from small samples or with wide intervals are withheld, so read each estimate
-    with its interval and sample size.
+  - CDC says estimates with confidence intervals wider than 20 may not be reliable, and it does not calculate state
+    subgroups with fewer than 30 sampled or a relative standard error above 0.3. Read each estimate with its
+    interval and sample size.
+  - "Estimates from 2014 on are not directly comparable with 2013 and earlier, because CDC changed which provider
+    records count; from 2021 only teens with at least one non-COVID-19 vaccination are counted."
 gbd:
   # GBD cause mappings for each vaccine are proposals in the contract (gbdCauseProposals), pending a
   # maintainer's review; none is asserted here (hard rule 1).

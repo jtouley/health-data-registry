@@ -1,0 +1,628 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_imm_rsv_older
+name: RSV vaccine coverage for older adults in Michigan, statewide and by county (MDHHS)
+version: 0.1.2
+status: draft
+domain: infectious_disease
+description:
+  purpose: Older-adult RSV vaccine coverage statewide by week, and by county on the map.
+  usage: Read one week or one county. Never add coverage. A marked figure is stored empty.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
+    stored.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg
+    description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Older adults' RSV vaccine coverage in Michigan from MDHHS's immunization dashboard: a statewide trend by week and a map by county."
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: mdhhs_resp_imm_rsv_older
+  physicalName: mdhhs_resp_imm_rsv_older
+  physicalType: table
+  logicalType: object
+  description: One row is one statewide week, or one county on the older-adult RSV map.
+  dataGranularityDescription: One row is one statewide week, or one county on the older-adult RSV map.
+  context:
+    instructions: "Read one week of the statewide trend (coverage) or one county on the map (map_coverage)."
+    constraints:
+      - id: counties-not-combined
+        constraint: "Do not add or average county coverage into a Michigan figure without saying that it is not MDHHS's statewide figure, which the trend carries."
+      - id: coverage-not-added
+        constraint: "Do not add coverage across weeks without saying that the sum is not coverage. The statewide figure is already cumulative."
+      - id: marked-is-not-zero
+        constraint: "Do not read a figure the dashboard marks in place of a number as 0."
+      - id: counts-can-rise
+        constraint: "Do not call a figure final without saying that dose counts may increase later, when doses are reported late."
+      - id: map-has-no-week
+        constraint: "Do not date a county figure. The map carries no week."
+      - id: no-detroit-row
+        constraint: "Do not give a figure for Detroit from the county map, or say Wayne County leaves Detroit out. It has no Detroit row and does not say what Wayne includes."
+    verifiedStatements:
+      - question: "What is older adults' RSV vaccine coverage in Michigan in the latest week?"
+      - question: "What is older adults' RSV vaccine coverage in a given Michigan county?"
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Wexford:
+            key: US-26165
+            level: county
+          Wayne:
+            key: US-26163
+            level: county
+          Washtenaw:
+            key: US-26161
+            level: county
+          Van Buren:
+            key: US-26159
+            level: county
+          Tuscola:
+            key: US-26157
+            level: county
+          St. Joseph:
+            key: US-26149
+            level: county
+          St. Clair:
+            key: US-26147
+            level: county
+          Shiawassee:
+            key: US-26155
+            level: county
+          Schoolcraft:
+            key: US-26153
+            level: county
+          Sanilac:
+            key: US-26151
+            level: county
+          Saginaw:
+            key: US-26145
+            level: county
+          Roscommon:
+            key: US-26143
+            level: county
+          Presque Isle:
+            key: US-26141
+            level: county
+          Ottawa:
+            key: US-26139
+            level: county
+          Otsego:
+            key: US-26137
+            level: county
+          Oscoda:
+            key: US-26135
+            level: county
+          Osceola:
+            key: US-26133
+            level: county
+          Ontonagon:
+            key: US-26131
+            level: county
+          Ogemaw:
+            key: US-26129
+            level: county
+          Oceana:
+            key: US-26127
+            level: county
+          Oakland:
+            key: US-26125
+            level: county
+          Newaygo:
+            key: US-26123
+            level: county
+          Muskegon:
+            key: US-26121
+            level: county
+          Montmorency:
+            key: US-26119
+            level: county
+          Montcalm:
+            key: US-26117
+            level: county
+          Monroe:
+            key: US-26115
+            level: county
+          Missaukee:
+            key: US-26113
+            level: county
+          Midland:
+            key: US-26111
+            level: county
+          Menominee:
+            key: US-26109
+            level: county
+          Mecosta:
+            key: US-26107
+            level: county
+          Mason:
+            key: US-26105
+            level: county
+          Marquette:
+            key: US-26103
+            level: county
+          Manistee:
+            key: US-26101
+            level: county
+          Macomb:
+            key: US-26099
+            level: county
+          Mackinac:
+            key: US-26097
+            level: county
+          Luce:
+            key: US-26095
+            level: county
+          Livingston:
+            key: US-26093
+            level: county
+          Lenawee:
+            key: US-26091
+            level: county
+          Leelanau:
+            key: US-26089
+            level: county
+          Lapeer:
+            key: US-26087
+            level: county
+          Lake:
+            key: US-26085
+            level: county
+          Keweenaw:
+            key: US-26083
+            level: county
+          Kent:
+            key: US-26081
+            level: county
+          Kalkaska:
+            key: US-26079
+            level: county
+          Kalamazoo:
+            key: US-26077
+            level: county
+          Jackson:
+            key: US-26075
+            level: county
+          Isabella:
+            key: US-26073
+            level: county
+          Iron:
+            key: US-26071
+            level: county
+          Iosco:
+            key: US-26069
+            level: county
+          Ionia:
+            key: US-26067
+            level: county
+          Ingham:
+            key: US-26065
+            level: county
+          Huron:
+            key: US-26063
+            level: county
+          Houghton:
+            key: US-26061
+            level: county
+          Hillsdale:
+            key: US-26059
+            level: county
+          Gratiot:
+            key: US-26057
+            level: county
+          Grand Traverse:
+            key: US-26055
+            level: county
+          Gogebic:
+            key: US-26053
+            level: county
+          Gladwin:
+            key: US-26051
+            level: county
+          Genesee:
+            key: US-26049
+            level: county
+          Emmet:
+            key: US-26047
+            level: county
+          Eaton:
+            key: US-26045
+            level: county
+          Dickinson:
+            key: US-26043
+            level: county
+          Delta:
+            key: US-26041
+            level: county
+          Crawford:
+            key: US-26039
+            level: county
+          Clinton:
+            key: US-26037
+            level: county
+          Clare:
+            key: US-26035
+            level: county
+          Chippewa:
+            key: US-26033
+            level: county
+          Cheboygan:
+            key: US-26031
+            level: county
+          Charlevoix:
+            key: US-26029
+            level: county
+          Cass:
+            key: US-26027
+            level: county
+          Calhoun:
+            key: US-26025
+            level: county
+          Branch:
+            key: US-26023
+            level: county
+          Berrien:
+            key: US-26021
+            level: county
+          Benzie:
+            key: US-26019
+            level: county
+          Bay:
+            key: US-26017
+            level: county
+          Barry:
+            key: US-26015
+            level: county
+          Baraga:
+            key: US-26013
+            level: county
+          Arenac:
+            key: US-26011
+            level: county
+          Antrim:
+            key: US-26009
+            level: county
+          Alpena:
+            key: US-26007
+            level: county
+          Allegan:
+            key: US-26005
+            level: county
+          Alger:
+            key: US-26003
+            level: county
+          Alcona:
+            key: US-26001
+            level: county
+          Michigan:
+            key: US-26
+            level: state
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row on the charts read here on 2026-12-23.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_ending
+      provisionalFlag: null
+      datasetStatus:
+        status: may be revised
+        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a
+          vaccine is given and when it is reported to MCIR.'
+        source: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
+    description: Every row is RSV vaccine for older adults. The trend carries a week. The map carries no week.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Michigan on the statewide trend, or a county plain name on the map. The map has 83 counties
+      and no Detroit row.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: ATTR(Geography) (alias)
+  - name: county_fips
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The county code on the map, as published. Empty on the statewide trend.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: County (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: week_ending
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The week-ending date on the statewide trend. Empty on the map.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Week End Date
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Coverage as the chart's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Cumulative Cvg)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: percent (0 to 100), as the dashboard shows it
+    - property: measureMeaning
+      value:
+        is: Cumulative immunization coverage as the chart's data carry it.
+        isNot: 'Not a count of cases: it is immunization coverage, and it is never added across weeks, places
+          or vaccines.'
+      description: From this column's description and the catalog caveats. Shown with every answer that reads
+        it.
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Cumulative Cvg) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: coverage
+  - name: map_coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Coverage on the county map, as the map's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Censor cvg) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: percent (0 to 100), as the dashboard shows it
+  - name: map_coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of map_coverage, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Censor cvg) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: map_coverage
+  - name: doses_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dose text the chart shows. A marked one is stored empty, with its mark beside it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor total doses) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: doses_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of doses_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor total doses) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only where the dashboard hides the figure.
+    - property: flagFor
+      value: doses_shown
+  - name: population_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The population text the map shows, as published. A marked one is stored empty, with its mark
+      beside it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor population) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: population_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED",
+      exactly as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor population) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only where the dashboard hides the figure.
+    - property: flagFor
+      value: population_shown
+  - name: coverage_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The coverage text the chart shows, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor cvg text) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: coverage_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor cvg text) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only where the dashboard hides the figure.
+    - property: flagFor
+      value: coverage_shown
+  quality:
+  - id: one_row_per_grain
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per worksheet, place, week_ending.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, place, week_ending FROM {object} GROUP BY worksheet, place,
+      week_ending HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_figures_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one row
+      must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_figure_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NULL AND coverage_flag IS NULL AND worksheet IN
+      ('Elder Trend - Covg')
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR (map_coverage
+      IS NOT NULL AND map_coverage_flag IS NOT NULL) OR (doses_shown IS NOT NULL AND doses_shown_flag IS NOT
+      NULL) OR (population_shown IS NOT NULL AND population_shown_flag IS NOT NULL) OR (coverage_shown IS
+      NOT NULL AND coverage_shown_flag IS NOT NULL) OR (coverage IS NOT NULL AND coverage_shown_flag IS NOT
+      NULL) OR (map_coverage IS NOT NULL AND coverage_shown_flag IS NOT NULL)
+    mustBe: 0
+  - id: some_map_coverage_on_eldermap
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''ElderMap'' carries at least one map_coverage.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'ElderMap' AND map_coverage IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_coverage_on_elder_trend_covg
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: the chart ''Elder Trend - Covg'' carries at least one coverage.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Elder Trend - Covg' AND coverage IS NOT NULL
+    mustBeGreaterThan: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. RSV vaccine coverage for older adults. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated in a codebook. Flag columns are read so a marker the dashboard shows is kept
+      as shown.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg?:embed=y&:showVizHome=no
+    read: Elder Trend - Covg is statewide Michigan by week. ElderMap has 83 counties, no Detroit, and county
+      codes. Dose and population text uses comma grouping. A marked dose is stored empty, with its mark.
+- property: openQuestions
+  value:
+  - The map has no Detroit row. Whether Wayne County includes Detroit is not stated.
+  - Unit of coverage is as published.

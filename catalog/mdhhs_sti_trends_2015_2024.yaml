@@ -40,6 +40,14 @@ source:
   government_host: true
   browser: true
   min_interval_s: 10
+  # Small batches, and the whole host is left alone for a week after a refusal (ingest.py).
+  fetching:
+    files_per_run: 20
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 6
+    # Each file link carries the site's revision id, which changes when the file is published again.
+    version_params: [rev]
   scope_paths:
   - /mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary\.pdf
   pdf_table:

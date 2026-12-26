@@ -7,7 +7,6 @@ import dataclasses
 import hashlib
 import json
 from datetime import UTC, datetime
-from fnmatch import fnmatch
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -38,7 +37,7 @@ from health_data_registry.store import RawFetch, read_fetch_log
 from tests import croi_pages
 from tests.declared_request_helpers import request as declared_request
 from tests.doi_abstracts_helpers import FakeApis, two_pages
-from tests.ingest_helpers import Recording, crawl, response
+from tests.ingest_helpers import FakeHub, Recording, crawl, response
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -161,36 +160,6 @@ class _Listed(list):
         return next(ds for ds in self if ds.id == source_id)
 
 
-class FakeHub:
-    """Private datasets held in memory: what was uploaded is what a later download writes."""
-
-    def __init__(self, private: bool = True) -> None:
-        self.private, self.calls = private, []
-        self.repos: dict[str, dict[str, bytes]] = {}
-
-    def repo_info(self, repo_id: str, repo_type: str) -> Any:
-        return SimpleNamespace(private=self.private)
-
-    def snapshot_download(self, repo_id: str, **kw: Any) -> None:
-        assert kw["repo_type"] == "dataset"
-        self.calls.append(("get", repo_id, tuple(kw["allow_patterns"])))
-        for name, content in self.repos.get(repo_id, {}).items():
-            if any(fnmatch(name, p) for p in kw["allow_patterns"]):
-                target = Path(kw["local_dir"]) / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
-
-    def upload_folder(self, **kw: Any) -> None:
-        assert kw["repo_type"] == "dataset"  # HfApi's default is a model repo
-        self.calls.append(("put", kw["repo_id"], tuple(kw["allow_patterns"])))
-        folder = Path(kw["folder_path"])
-        for path in folder.rglob("*"):
-            name = path.relative_to(folder).as_posix()
-            wanted = any(fnmatch(name, p) for p in kw["allow_patterns"])
-            if path.is_file() and wanted and not any(fnmatch(name, p) for p in kw["ignore_patterns"]):
-                self.repos.setdefault(kw["repo_id"], {})[name] = path.read_bytes()
-
-
 def test_a_restart_on_a_new_machine_asks_for_nothing_twice(catalogue: Registry, tmp_path: Path) -> None:
     hub = FakeHub()
     whole = Recording(Apis())
@@ -215,6 +184,7 @@ def test_a_run_restores_then_keeps_its_stores_and_its_checkpoint(catalogue: Regi
     assert [c[:2] for c in hub.calls] == [
         ("get", state),
         ("get", store),
+        ("get", "jtouley/health-data-registry-ops-host-state"),  # nothing to send back: no host was asked
         ("put", store),
         ("put", state),  # the saved bytes ...
         ("put", state),  # ... then the checkpoint that names them

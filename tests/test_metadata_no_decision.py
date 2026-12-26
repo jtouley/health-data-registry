@@ -41,6 +41,9 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(autouse=True)
 def no_release_text_read_yet(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hub_module, "_RELEASE_TEXTS", {})  # kept for the process, by the text's sha256
+    monkeypatch.setattr(
+        hub_module, "_METADATA_READS_LOGGED", set()
+    )  # each such read is logged once a process
 
 
 def _keep(root: Path, ds_id: str, text: bytes) -> Path:
@@ -289,7 +292,7 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 METADATA = {
     "census_ansi_county": (
         "0.1.0",
-        "0.1.2",
+        "0.1.3",
         "547d70ca068fae63c2f7f279f56d3c9ebfc6445bcb436c0a34b99e098e1e5137",
     ),
 }
@@ -299,23 +302,23 @@ REBUILD = {
     # #162: the raw layer is the file as laid out, pivoted in staging.
     "census_county_pop": (
         "0.3.0",
-        "0.4.0",
+        "0.4.1",
         "d2d1e2430c053f2b0df8fd2868d342ae964b1592406bee9c2235c4890cfd6f51",
     ),
     "cdc_nndss_weekly": (
         "0.7.0",
-        "0.9.0",
+        "0.9.1",
         "8f7215ff30a6a27bd60de1e23fc30f8c797b1ce5ee6da431a934e9c92face087",
     ),
     "cdc_nndss_annual_tables": (
         "0.2.0",
-        "0.4.0",
+        "0.4.1",
         "2792dfee45f952f5c6be721b55d10a1e92d0e91ff4b9f29ace6f25321836feba",
     ),
-    "cdc_arln_cauris": ("0.1.0", "0.2.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
+    "cdc_arln_cauris": ("0.1.0", "0.2.1", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
     "cdc_nssp_ed_trajectories": (
         "0.1.1",
-        "0.2.1",
+        "0.2.2",
         "f9a56f4d03cc756a2189442432c1cadf807ec5589eac5ccd611626ecef3c2d92",
     ),
 }

@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cauris_nndss_weekly
 name: Data product view - C. auris clinical and screening cases from NNDSS
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -16,10 +16,11 @@ description:
     never added together, and neither is added to the AR Lab Network''s isolate counts (cauris_arln_resistance): the four
     C. auris counts stay apart. Never add weekly counts into a year, never add a total row to its parts, and never count a
     flagged count as 0. Built by transform/models/marts/cauris_nndss_weekly.sql, generated from this contract''s view of fct_cdc_nndss_weekly.'
-  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
-    in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open
-    questions there. Screening counts people found to carry C. auris (colonisation), not new cases of disease, so it
-    takes no rate per 100,000 people.'
+  limitations: "The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
+    in later weeks; no rates, ages, sexes or counties; case definitions are an open question there, and which
+    case statuses a label without one counts is set by CDC's publication criteria for the year (the Print
+    Criteria of its Event Code List), not printed in the name. Screening counts people found to carry C. auris
+    (colonisation), not new cases of disease, so it takes no rate per 100,000 people."
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
@@ -194,8 +195,9 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: true
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional; whether
-      2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional. CDC's
+      Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about 10 months after
+      it, so 2026 is provisional too.
     customProperties:
     - property: role
       value: dimension

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_outpatient_antibiotic_rx
 name: ARPSP IQVIA Antibiotic Use (outpatient antibiotic prescriptions per 1,000 population)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: covariate
 description:
@@ -243,7 +243,8 @@ customProperties:
       - "The portal's state pages showed 2025 rates on 2026-12-25; this file had 2019-2024. Does CDC update the file on a fixed schedule, or does the portal read another source?"
       - "CDC's 'Antibiotic Use and Stewardship in the United States, 2024' prints a 2023 national total 4 per 1,000 higher than this file and the portal pages (read 2026-12-25). Which figure does CDC consider current?"
       - "The methods PDF (dated 28 Nov 2023) lists years 2019-2022 and IQVIA's capture through 2022. Is there a newer version covering 2023 and 2024? Not linked from the portal on 2026-12-11."
-      - "Which dispensing settings (for example mail order, clinics or long-term care) does CDC's 'retail pharmacies' include or leave out? The methods PDF doesn't say."
+      - "CDC's portal page says community pharmacies, excluding federal facilities. Are mail order, clinic or
+        long-term care pharmacies included? Neither it nor the methods PDF says."
       - "National age groups: CDC's 'Outpatient Antibiotic Prescriptions, United States, 2021' prints rates for under 20 and 20 and older that differ widely from this file's 0-19 and 20+ rows for 2021, while the all-ages rate matches (read 2026-12-25). Which is current, and do other years differ?"
       - "Which Census population estimates (vintage, July 1 or other) are the denominators? Not stated, so rates can't be rebuilt from counts here."
       - "Are any years provisional, or revised when IQVIA re-projects? No flag is published."
@@ -251,6 +252,11 @@ customProperties:
       - "GBD location crosswalk: states by name ('District Of Columbia' as CDC capitalises it); 'National' is the United States. Maintainer to confirm."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://arpsp.cdc.gov/psp/listing/antibiotic-use/profile/outpatient-retail
+        quotes:
+        - These data do not include antibiotic prescriptions dispensed from federal facilities.
+        supports: What retail covers on the portal page. No zero meaning, schedule or reuse terms.
       - retrieved_at: "2026-12-25"
         url: https://arpsp.cdc.gov/psp/listing/geography/profile/mi
         settles: "The portal's state page (Michigan, and the same page for Mississippi): its all-antibiotics rates for 2019-2024, state and nation, equal this file's all-classes rows; it also shows 2025."

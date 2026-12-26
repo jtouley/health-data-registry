@@ -1,0 +1,4 @@
+{"view": "Summary", "worksheet": "Case count", "Year (str)": "2026", "SUM(cases (By!Date)) (alias)": "50", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}
+{"view": "Summary", "worksheet": "Hospitalized count", "Year (str)": "2026", "SUM(cases (By!Hospitalization)) (alias)": "5", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}
+{"view": "Summary", "worksheet": "Death count", "Year (str)": "2026", "SUM(cases (By!Died)) (alias)": "0", "SUM(cases (By!Hospitalization)) (alias)": "50", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}
+{"view": "Outbreaks", "worksheet": "County table", "Year (str)": "2026", "County (alias)": "%all%", "outbreak_case (alias)": "Outbreak Cases", "AGG(cases w 0s) (alias)": "20", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}

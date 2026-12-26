@@ -2,13 +2,17 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hiv_incidence
 name: New HIV infections (per 1000 uninfected population)
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
   purpose: "WHO estimates of new HIV infections per 1000 uninfected population per year, with uncertainty bounds, by country, WHO region and globally, for both sexes, females and males (GHO indicator SDGHIV)."
   usage: "Read one estimate and its bounds for a place, year and sex; compare places or years only with the bounds shown; never add rates, and never add the female and male rows to make both sexes. Fetched from WHO at run time; never mirrored. On this live read no data check refuses the source: a failed check, at error or warn severity, comes with the answer as a plain-words caveat (error worded as a failure, warn as a warning) and the rows are shown as WHO published them. Only a declared field WHO stops sending refuses the source."
-  limitations: "Modelled estimates, revised in full each year; per 1000 uninfected people, not per 100,000 population; WHO's Terms and Conditions for datasets: public health purposes only, no commercial promotion, only minimal changes without WHO's written authorization. WHO's table leaves many countries out, among them China, Japan, the Russian Federation, Ukraine, Türkiye and Iran (142 countries have rows; checked against WHO's API on 2026-12-22; WHO does not say why there). A missing country is not a zero."
+  limitations: "Modelled estimates, revised in full each year; per 1000 uninfected people, not per 100,000 population; WHO's Terms and Conditions for datasets: public health purposes only, no commercial promotion, only minimal changes without WHO's written authorization. WHO's
+    table leaves many countries out, among them China, Japan, the Russian Federation, Ukraine, Türkiye and Iran
+    (142 countries have rows; checked against WHO's API on 2026-12-22). WHO says estimates are made by country
+    teams and signed off by health ministries, and countries under 250,000 people are not supported; it doesn't say
+    why those larger countries are missing. A missing country is not a zero."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://ghoapi.azureedge.net/api/SDGHIV", description: "GHO OData endpoint for the indicator (fetched 2026-11-25; 15,654 rows, one page)"}
     - {type: businessDefinition, url: "https://ghoapi.azureedge.net/api/Indicator", description: "GHO indicator list giving the code and name"}
@@ -45,7 +49,8 @@ schema:
         - id: limits-not-exact
           constraint: "Do not give a figure WHO prints with < or > without saying that it is a limit, not an exact value."
         - id: age-not-stated
-          constraint: "Do not say which ages a rate covers. The rows do not say."
+          constraint: "Do not call this an adult (15-49) rate. WHO's denominator is the total population minus
+            people living with HIV."
         - id: missing-country-not-zero
           constraint: "Do not read a country with no row, the United States among them, as zero."
       verifiedStatements:
@@ -276,11 +281,31 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: WHO publishes a modelled estimate with low and high bounds for every value; none is marked unreliable."}}
   - property: openQuestions
     value:
-      - "Countries left out: WHO's table leaves many countries out, among them China, Japan, the Russian Federation, Ukraine, Türkiye and Iran (142 countries have rows; checked against WHO's API on 2026-12-22; WHO does not say why there). A missing country is not a zero. Why does WHO publish no estimate for them here?"
+      - "Countries left out: WHO's table leaves many countries out, among them China, Japan, the Russian
+        Federation, Ukraine, Türkiye and Iran (142 countries have rows; checked against WHO's API on 2026-12-22).
+        WHO says estimates are made by country teams and signed off by health ministries, and countries under
+        250,000 people are not supported; it doesn't say why those larger countries are missing. A missing country is not a zero. Why
+        are the larger countries among them missing?"
       - "Licence: read from the terms URL on 2026-11-25, the same WHO Terms and Conditions for datasets as who_gho_tb_incidence: use for public health purposes, no commercial promotion, only minimal changes without WHO's written authorization. Maintainer to confirm, as for tuberculosis."
       - "Is the Low-High range a 95% uncertainty interval? Not stated in the GHO API response or the indicator metadata read."
-      - "Age: the indicator metadata lists age groups (0-14, 15-49, 50+), but the API rows carry only sex. Are these rows for all ages? Not stated; until confirmed, answers say only 'per 1000 uninfected population'."
+      - "Age: the indicator metadata lists age groups (0-14, 15-49, 50+), but the API rows carry only sex. WHO's
+        denominator is the total population minus people living with HIV; no sentence read says 'all ages', so
+        answers say 'per 1000 uninfected population'."
       - "The United States of America has no row in this indicator (2026-11-25). Is that a WHO publication choice or a gap? Not stated; answers for the United States are declined, never filled."
       - "STI and hepatitis indicators (also from WHO's Global HIV, Hepatitis and STIs Programmes) are separate GHO indicator codes; each would be its own catalog entry on this adapter, one indicator per entry."
       - "WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url must move. Current status not checked."
       - "GBD location crosswalk: spatial_dim holds ISO3 codes for countries; WHO region codes have no GBD equivalent and must not be mapped."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/4752
+      supports: Read for the range level, ages and the missing United States row. It doesn't say.
+    - retrieved_at: '2026-12-26'
+      url: https://data.who.int/indicators/i/49AC786/77D059C
+      quotes:
+      - Uninfected population (which is the total population minus people living with HIV).
+      - Currently UNAIDS only supports the HIV estimates development in countries with populations greater than
+        250,000.
+      - The HIV incidence estimates are created by country teams and are signed off on by ministry of health managers
+      supports: The denominator, country coverage, and the limits of the bounds. No level is given for the range
+        and no reason for the missing larger countries or the United States.

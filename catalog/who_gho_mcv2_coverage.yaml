@@ -45,6 +45,8 @@ caveats:
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
+- WHO and UNICEF review these estimates every year and can change earlier years. The highest estimate they give is
+  99%.
 gbd:
   location_column: spatial_dim
   causes: []
