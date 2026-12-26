@@ -14,7 +14,7 @@ our own.
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
-| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 07:07 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
+| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; with link settings, records, scores and trial-pulls their links ([Link finder](#link-finder)); finding one never loads it | Monday 07:07 | Private dataset `jtouley/health-data-registry-ops-source-index`, folders `dashboards/` and `links/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
 | [`pages.yml`](../../.github/workflows/pages.yml) | Checks the pages in `site/` (axe accessibility rules in light and dark, no sideways scroll at 320 px, broken links), then on main deploys the committed folder to GitHub Pages. `make docs` writes the pages from [docs/site.yaml](../site.yaml). Gates nothing and is not a required check | Pull requests and pushes to main that change the pages or their checks; by hand | GitHub Pages (once the maintainer sets Settings > Pages > Source to GitHub Actions) |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
@@ -501,6 +501,45 @@ them fetches the file into a folder (`private_settings.py`); the run records its
   opens the issue "Dashboard scan needs attention". What was recorded is uploaded all the same. The log is
   public, so it never quotes a settings value.
 
+### Link finder
+
+Part of `dashboard-scan.yml`, and on only when the private settings dataset holds `link_finder.yaml`
+([ADR 0025](../adr/0025-dataset-discovery.md), note of 26 Dec 2026). Without it the run is the dashboard scan alone.
+
+1. **Links** (`link_finder.py`, the `scan` job). Every https link on each health page the scan opens is recorded:
+   its address without session, tracking or key parameters, its text, the heading above it, the page and its
+   kind. No extra request is made. `mailto:` and `http:` links aren't recorded. A linked health page on the same
+   host that the sitemaps don't list, with no query in its address, joins the queue after the listed ones, inside
+   the same page cap. A page read before links were recorded is read once more.
+2. **Score** (the `score` job, in the `discovery` environment). Rules first: already in the catalog, a social
+   host, the page itself or an image, or navigation (on more than a set share of the pages read). The rest go to
+   the automated screen ADR 0025 names, several links a request, with their text, heading, page title and address
+   only. An answer is asked again only when the model or the questions change. The score is a suggestion for a
+   reviewer (hard rule 9).
+3. **Trial pull** (`link_trial.py`, the `trial` job, in `publisher-reads`). The best new links at or above the
+   cut-off, up to the cap, are each fetched once ever, with the scan's browser fetcher, robots.txt policy and pace,
+   on government hosts only and up to the size cap. A refusal stops the host and is recorded for every job that
+   reads it. The file is read by what its bytes are (CSV, TSV, xlsx, ruled PDF tables, HTML tables, JSON records)
+   and profiled: columns, rows, blanks, periods, places and marks. The row guard reads every table. A file it
+   reads as one row per person, or whose wording uses a person-level term, is flagged and not drafted; one with no
+   readable table is not checked, so not drafted either. Dashboards are recorded as found and not tried.
+4. **Drafts** (`link_drafts.py`). A draft catalog entry, contract and semantic model, loaded through the
+   registry's own loader before it is kept, status draft and private, with open questions for what only the
+   publisher can say. No model writes any of it. [/add-source](../../.claude/skills/add-source/SKILL.md) starts
+   from it.
+
+- **Where:** the private ops dataset `<owner>/health-data-registry-ops-source-index`, under `links/`:
+  `latest/links.csv`, `latest/scored.csv`, `latest/trials.csv`, `files/`, `trials/` (one report a file) and
+  `drafts/`. The log gives counts only.
+- **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
+  `nav_min_pages`, `skip_link_hosts`; `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
+  `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no); `trial` (`cutoff`,
+  `max_per_run`, `max_bytes`).
+- **How good the score is:** run by hand, with the screen's key as `GEMINI_API_KEY`:
+  `health-data-registry link-check --settings DIR [--previous DIR]` scores links whose answer is known
+  (catalogued sources' own, and `eval/plain_links.yaml`) and prints, for each score band, how many lead to data.
+  `--previous` (a copy of the source index) uses the text those links really had.
+
 ### Dataset discovery (`discovery.yml`)
 
 `health-data-registry discover` ([ADR 0025](../adr/0025-dataset-discovery.md), `discovery.py`) lists each portal
@@ -581,7 +620,7 @@ and the run summary give counts and catalogued source ids only.
 ### Private settings
 
 By the maintainer's decision of 23 Dec 2026, the discovery settings (`discovery.yaml`), the sitemap list and the
-dashboard scan's settings (both in `dashboard_scan.yaml`) are not in this repository. They are under `control_plane/` of the private dataset `<owner>/health-data-registry-ops-source-index`,
+dashboard scan's settings (both in `dashboard_scan.yaml`) and the link finder's (`link_finder.yaml`) are not in this repository. They are under `control_plane/` of the private dataset `<owner>/health-data-registry-ops-source-index`,
 and `private_settings.py` reads them: from the folder `HDR_SETTINGS_DIR` (or a command's `--settings`) when set,
 else from the dataset, which must be private. A job that can't have them stops and says why; each run's output
 records the file's sha256 and the dataset commit.
@@ -822,8 +861,8 @@ Settings → Environments, the maintainer creates:
 |---|---|---|---|
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_CRAWL_TOKEN`) for the hand-off bucket and the release gate's dataset, which the publish job reads and writes; `HF_PUBLISH_TOKEN`, if set, is used for the upload to the public dataset only |
-| `discovery` | `discovery.yml` discover | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
-| `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` scan; `golden.yml` golden | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
+| `discovery` | `discovery.yml` discover; `dashboard-scan.yml` score | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
+| `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` scan and trial; `golden.yml` golden | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
 | `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only); `golive-eval.yml` models, run and export | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and `sealed-test.yml` runs by hand only, and refuses unless its input `confirm` is typed as `decrypt TEST`; every input but `confirm` and `base_commit` has a default, and a confirmed run decrypts TEST and is logged as one use. Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). The model that answers is the config's `ci.answerer_model` (`control_plane/golive.yaml`), read by the workflow; the environment holds no model id (#720) |
 
 Required reviewers can be added to any of them but `crawl` (and `eval`, above); a run then waits for approval, so

@@ -111,3 +111,25 @@ scored as current), so how current a dataset is has to come from the publisher's
   uploads, records why nothing was screened, and the config changes in a pull request of its own.
 - The first weekly run screens again every dataset of the 17 Dec 2026 initial load, whose answers have no question
   fingerprint and were asked other questions.
+
+## Amendment note, 26 Dec 2026: links on health pages, and a trial pull
+
+The maintainer's decision, 26 Dec 2026
+([#1293](https://github.com/jtouley/health-data-registry/issues/1293)): "links are buried, so I just want to
+essentially grab every link they have, then run them through say the JEv or Gemini decision API for a probability of
+having health data we care about, then automatically create configs for them and trial pull them". Two things this
+record didn't allow are now allowed ([automation.md](../dev/automation.md#link-finder) has the job):
+
+- **Links and their wording may be sent to the screen.** For a link found on a government health page: its text,
+  the heading above it, the page's title and its address, with session, tracking and key parameters removed.
+  Nothing from inside a linked file and no data row is sent. One request may ask about several links. The job is
+  `dashboard-scan.yml`'s `score`, in the `discovery` environment, to the same host, with the same key. Never the MCP
+  server. The score is a suggestion (hard rule 9).
+- **A trial pull may fetch a found file from a government host before it is catalogued.** One fetch per link, ever,
+  up to the settings' cap and size, with the scan's browser fetcher, robots.txt policy, pace, refusal stop and the
+  jobs' shared record of refusals. The file, its profile and a draft catalog entry, contract and semantic model go
+  to the private ops dataset only. A file read as one row per person is flagged and not drafted. Nothing is loaded,
+  published or used in an answer: that still needs a catalogued host and a reviewed contract.
+
+This widens hard rule 6's narrow exception for finding data: a found file, on a government host, is fetched to see
+what it is.

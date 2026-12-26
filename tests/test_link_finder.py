@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from collections.abc import Mapping
 from dataclasses import asdict, fields
 from datetime import date
@@ -11,9 +12,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import yaml
 
+from health_data_registry import cli, discovery, fetch, link_trial
 from health_data_registry import dashboard_scan as ds
-from health_data_registry import discovery, fetch
 from health_data_registry import link_finder as lf
 from health_data_registry.sitemaps import Pace, Page
 from tests.scan_settings_helpers import SETTINGS, write_settings
@@ -242,3 +244,19 @@ def test_how_often_each_band_is_right() -> None:
     )
     assert lf.bands(pairs, asked)[-1][1:] == (2, 2)
     assert lf.bands(pairs, asked)[0][1:] == (1, 0)
+
+
+def test_the_workflows_commands_parse(monkeypatch: pytest.MonkeyPatch) -> None:
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "dashboard-scan.yml").read_text("utf-8"))["jobs"]
+    seen: list[str] = []
+    monkeypatch.setattr(lf, "score_command", lambda *a: seen.append("score") or 0)
+    monkeypatch.setattr(link_trial, "command", lambda *a: seen.append("trial") or 0)
+    for job, command in (("score", "link-score"), ("trial", "link-trial")):
+        text = "\n".join(s.get("run", "") for s in jobs[job]["steps"])
+        line = next(x for x in text.splitlines() if f"health-data-registry {command}" in x)
+        assert cli.main(shlex.split(line.split("health-data-registry ", 1)[1])) == 0
+    assert seen == ["score", "trial"]
+    # Only the step that asks the screen holds its key, and the step that reads publishers holds no token.
+    keyed = [s["name"] for s in jobs["score"]["steps"] if "DISCOVERY_SCREEN_KEY" in str(s.get("env"))]
+    assert keyed == ["Score"]
+    assert "env" not in next(s for s in jobs["trial"]["steps"] if s.get("name") == "Trial pull")

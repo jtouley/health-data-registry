@@ -148,7 +148,8 @@ def trial(
     pace: Pace,
     today: str,
 ) -> dict[str, int]:
-    """Try the best new links and write ``trials.csv``; the run's counts."""
+    """Try the best new links and write ``trials.csv`` after each one, so a run that stops early asks for none of
+    them again; the run's counts."""
     done: list[dict[str, Any]] = []
     queue: list[dict[str, str]] = []
     for row in candidates(previous, settings.trial.cutoff):
@@ -159,7 +160,13 @@ def trial(
     hosts = frozenset(urlsplit(r["url"]).hostname or "" for r in queue)
     run = ds.PageRun(scan, hosts, pace, robots, ds.Checkpoint())
     fetch = _keeping_refusals(get, stops)
+    before = discovery.read_csv(previous / TRIALS_CSV)
     read = 0
+
+    def save() -> None:
+        lf.write_csv(out / TRIALS_CSV, COLUMNS, [*before, *done])
+
+    save()
     for row in queue:
         url = row["url"]
         # A host another job was refused by isn't asked, and its link keeps its turn.
@@ -169,11 +176,10 @@ def trial(
         if got is None:
             why = run.failures[-1].reason
             done.append({"url": url, "status": "refused or not read", "tried_at": today, "note": why})
-            continue
-        read += 1
-        done.append(_keep(out, row, got, scan, today))
-    before = discovery.read_csv(previous / TRIALS_CSV)
-    lf.write_csv(out / TRIALS_CSV, COLUMNS, [*before, *done])
+        else:
+            read += 1
+            done.append(_keep(out, row, got, scan, today))
+        save()
     return {
         "links tried": run.loads,
         "read": read,

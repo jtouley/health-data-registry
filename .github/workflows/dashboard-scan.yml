@@ -10,8 +10,14 @@
 # A run that is refused, loads nothing or matches no page fails and opens its issue. A failed or timed-out scan
 # still uploads what it recorded.
 #
+# With the private settings file link_finder.yaml (docs/dev/automation.md#link-finder) the scan also records every
+# link on those pages; `score` then asks the automated screen about them, and `trial` fetches each of the best new
+# ones once. Without the file the run does the scan alone. The jobs pass files through the private dataset only:
+# this repository is public, so nothing goes into an artifact or the log.
+#
 # Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the fetch, download and upload steps. The
-# job runs in the GitHub environment `crawl`, which allows main only (docs/dev/automation.md).
+# scan and trial jobs run in the GitHub environment `crawl`, which allows main only (docs/dev/automation.md). The
+# score job runs in the `discovery` environment, which holds the screen's key (ADR 0025).
 name: Weekly dashboard scan
 
 on:
@@ -38,6 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: crawl
     timeout-minutes: 120
+    outputs:
+      links: ${{ steps.settings.outputs.links }}
     container:
       image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
       options: --shm-size=1g
@@ -58,11 +66,13 @@ jobs:
         run: uv sync --locked --no-dev --extra browser
 
       - name: Read the scan settings
+        id: settings
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |
           uv run --no-sync python -m health_data_registry.private_settings fetch \
-            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml
+            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml --optional link_finder.yaml
+          if [ -f "$RUNNER_TEMP/settings/link_finder.yaml" ]; then echo "links=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Read this week's sitemap copies and the last scan
         env:
@@ -82,7 +92,7 @@ jobs:
             || { echo "::error::The sitemap copies could not be read."; exit 1; }
           mkdir -p previous
           uv run --no-sync hf download "$index" --repo-type dataset --include "dashboards/**" \
-            --local-dir previous > /dev/null 2>&1 \
+            --include "links/latest/*" --local-dir previous > /dev/null 2>&1 \
             || { echo "::error::The last scan could not be read."; exit 1; }
 
       # A host that gave a job of ours a refusal isn't asked by this one either, until its wait is over.
@@ -117,12 +127,129 @@ jobs:
           uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
           uv run --no-sync hf upload "$repo" run/dashboards dashboards --repo-type dataset --private \
             --exclude "*.tmp" --commit-message "Dashboard scan ${GITHUB_RUN_ID}"
+          if [ -d run/links ]; then
+            uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
+              --exclude "*.tmp" --commit-message "Links ${GITHUB_RUN_ID}" > /dev/null
+          fi
+
+  score:
+    name: Score the recorded links
+    needs: scan
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.scan.outputs.links == 'true' }}
+    runs-on: ubuntu-latest
+    environment: discovery
+    # Longer than the longest screen run the settings can ask for (discovery.MAX_RUN_MINUTES).
+    timeout-minutes: 150
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: Read the settings and the recorded links
+        env:
+          HF_TOKEN: ${{ secrets.DISCOVERY_HF_TOKEN }}
+        run: |
+          uv run --no-sync python -m health_data_registry.private_settings fetch \
+            --to "$RUNNER_TEMP/settings" link_finder.yaml
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf download "$repo" --repo-type dataset --include "links/latest/*" \
+            --local-dir previous > /dev/null 2>&1 \
+            || { echo "::error::The recorded links could not be read."; exit 1; }
+      - name: Score
+        env:
+          GEMINI_API_KEY: ${{ secrets.DISCOVERY_SCREEN_KEY }}
+        run: |
+          uv run --no-sync health-data-registry link-score --settings "$RUNNER_TEMP/settings" --previous previous --out run
+      - name: Upload the scores
+        if: ${{ !cancelled() }}
+        env:
+          HF_TOKEN: ${{ secrets.DISCOVERY_HF_TOKEN }}
+        run: |
+          [ -d run/links ] || exit 0
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
+            --exclude "*.tmp" --commit-message "Link scores ${GITHUB_RUN_ID}" > /dev/null
+
+  trial:
+    name: Trial-pull the best new links
+    needs: [scan, score]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.score.result == 'success' }}
+    # It reads government sites, so it takes its turn like the scan.
+    concurrency:
+      group: publisher-reads
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: crawl
+    timeout-minutes: 90
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      options: --shm-size=1g
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev --extra browser
+      - name: Read the settings, the scores and the recorded refusals
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          uv run --no-sync python -m health_data_registry.private_settings fetch \
+            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml link_finder.yaml
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf download "$repo" --repo-type dataset --include "links/latest/*" \
+            --local-dir previous > /dev/null 2>&1 \
+            || { echo "::error::The scored links could not be read."; exit 1; }
+          uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
+      # No token here: this step opens publishers' pages and reads their files.
+      - name: Trial pull
+        timeout-minutes: 70
+        run: |
+          uv run --no-sync health-data-registry link-trial --settings "$RUNNER_TEMP/settings" --previous previous --out run --hosts "$RUNNER_TEMP/host-state"
+      - name: Upload the files, reports, drafts and any refusal
+        if: ${{ !cancelled() }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          if [ -d "$RUNNER_TEMP/host-state/hosts" ]; then
+            state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
+            uv run --no-sync python -m health_data_registry.naming assert-private "$state"
+            uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
+              --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null
+          fi
+          [ -d run/links ] || exit 0
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
+            --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null
 
   report-failed:
     name: Open or update the dashboard-scan issue
-    needs: scan
+    needs: [scan, score, trial]
     # A job dropped from the queue it shares ends as cancelled, and is reported like a failure.
-    if: ${{ always() && github.ref == 'refs/heads/main' && (needs.scan.result == 'failure' || needs.scan.result == 'cancelled') }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -25,6 +25,7 @@ BROWSER_JOBS = [
     ("document-watch.yml", "watch"),
     ("refresh.yml", "notes"),
     ("dashboard-scan.yml", "scan"),
+    ("dashboard-scan.yml", "trial"),
     ("keep-live.yml", "keep"),
 ]
 IMAGE = re.compile(r"mcr\.microsoft\.com/playwright/python:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}")
