@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_vaccination
 name: MMR coverage in Detroit by age and year
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
   purpose: MMR and series coverage by age, and coverage by year, from the Measles Dashboard Vaccinations tab.
   usage: Read one labelled group or one year and series. Never add percentages. Read live; never stored.
-  limitations: MMR by Zip is not read (see caveats).
+  limitations: MMR by Zip is not read (see caveats). The tab's notes say updates are paused while the Michigan Care Improvement Registry changes platform, expected to resume in January 2027.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations

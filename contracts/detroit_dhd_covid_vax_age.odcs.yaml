@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_age
 name: COVID-19 vaccination coverage by age
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -176,7 +176,7 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+  value: 'residence: the tab defines coverage as the percent of Detroit residents'
 - property: unreliableRule
   value:
     kind: none

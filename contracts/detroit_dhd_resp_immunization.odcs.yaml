@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_immunization
 name: Detroit respiratory immunization coverage and doses
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -242,7 +242,7 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+  value: 'residence: the coverage charts read percent of residents vaccinated'
 - property: unreliableRule
   value:
     kind: none
@@ -260,8 +260,7 @@ customProperties:
       with a year; it is not on these rows.'
 - property: openQuestions
   value:
-  - 'Denominator: the dashboard does not say whose population coverage is of (Detroit residents, or doses
-    given in Detroit).'
+  - Coverage is of residents, by the charts' axis; which population estimate divides it is not stated.
   - Age bands on Coverage by Age overlap (50 through 64 and 50 through 74). Confirm what each band counts
     before comparing them.
   - 'Licence: no terms of use are stated.'

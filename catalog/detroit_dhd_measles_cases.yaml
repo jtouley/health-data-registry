@@ -52,8 +52,8 @@ caveats:
   marker.
 - 'Yearly counts can be small: a change of one or two cases can look like a trend.'
 - The Detroit Health Department states no terms for reuse.
-- The dashboard doesn't give a case definition or say whether cases are confirmed or probable.
-- The dashboard doesn't say whether a case is placed in a ZIP by residence.
+- "Cases are confirmed and probable measles cases from the Michigan Disease Surveillance System, updated monthly and provisional. A confirmed case has an acute febrile rash illness with a positive laboratory test or a direct link to a confirmed case; a probable case has symptoms consistent with measles, no such link and no laboratory testing."
+- "Case numbers are Detroit residents only. ZIP counts are not adjusted for population, some ZIP codes with very low population are left out, only cases with a known ZIP code are on the map, and a ZIP code split between cities shows its Detroit part only."
 gbd:
   location_column: null
   causes:

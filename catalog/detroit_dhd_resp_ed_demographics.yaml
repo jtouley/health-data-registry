@@ -51,6 +51,7 @@ caveats:
 - Shares are never added across diagnoses, age bands or race and ethnicity groups.
 - The Detroit Health Department states no terms for reuse.
 - "The charts give no week or date for the period they cover."
+- "Visits are classified by their discharge diagnoses, from the Michigan Syndromic Surveillance System."
 gbd:
   location_column: null
   causes:

@@ -3,15 +3,16 @@ dataset: detroit_dhd_epi_annual
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
 # 0.2.1 (ADR 0018, issue #226): a sum over rows with a suppressed one gives the sum of the rows that have a number,
 # with suppressed_rows, instead of no total.
-version: 0.2.2
+version: 0.3.0
+# 0.3.0: the rate's unit and the latent syphilis label, from the dashboard's footnotes.
 # 0.2.2 is a label change: the tuberculosis series say "(TB)", so a question for TB finds them.
 dimensions:
-  - {name: condition, column: worksheet, type: categorical, non_additive: true, non_additive_reason: "each is a different condition", description: "The condition, by the code of the dashboard's yearly chart: TByear = tuberculosis; ChlamydiaYear = chlamydia; HepCyear = hepatitis C (acute, chronic or both is not stated); SyphilisPSyear = primary and secondary syphilis; SyphilisLyear = late syphilis; SyphilisCyear = congenital syphilis. Each is a different condition, so their counts are never added together."}
+  - {name: condition, column: worksheet, type: categorical, non_additive: true, non_additive_reason: "each is a different condition", description: "The condition, by the code of the dashboard's yearly chart: TByear = tuberculosis; ChlamydiaYear = chlamydia; HepCyear = hepatitis C (acute, chronic or both is not stated); SyphilisPSyear = primary and secondary syphilis; SyphilisLyear = latent syphilis (unknown duration or late); SyphilisCyear = congenital syphilis. Each is a different condition, so their counts are never added together."}
   - {name: place, column: location_label, type: categorical, non_additive: true, non_additive_reason: "Michigan's figures include Detroit's", description: "Detroit or Michigan, as the chart's legend names them ('Detroit Case Rate', 'Michigan Case Rate'). Michigan's figures include Detroit's, so the two are never added together."}
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The calendar year (January to December) the chart's x-axis places the cases in, as the dashboard labels it; not an MMWR year. Whether a case is placed by its report, diagnosis or onset date is not stated."}
 measures:
   - {name: cases, column: cases, kind: count, unit: "cases", description: "Cases counted in the year."}
-  - {name: case_rate, column: rate, kind: rate, unit: "as published (denominator unconfirmed)", description: "The case rate the dashboard plots."}
+  - {name: case_rate, column: rate, kind: rate, unit: "per 100,000 population (congenital syphilis: per 100,000 live births)", description: "The case rate the dashboard plots."}
 metrics:
   - name: annual_cases
     description: "Cases of one condition in a year for one place; Detroit and Michigan are never added together (Michigan includes Detroit), and conditions are never added together. A year whose count the dashboard shows suppressed has no number (never 0); a sum over several rows adds the ones that have a number, and suppressed_rows says how many had none."
@@ -40,7 +41,7 @@ series:
   - {condition: HepCyear, label: "Hepatitis C case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: HepCyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisPSyear, label: "Primary and secondary syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisPSyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisPSyear, label: "Primary and secondary syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisPSyear}, location_dimension: place, time_dimension: year}
-  - {condition: SyphilisLyear, label: "Late syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
-  - {condition: SyphilisLyear, label: "Late syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
+  - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
+  - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisCyear, label: "Congenital syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisCyear, label: "Congenital syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}

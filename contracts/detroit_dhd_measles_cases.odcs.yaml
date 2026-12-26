@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_cases
 name: Measles cases in Detroit by age, year and ZIP code
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -15,7 +15,7 @@ description:
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases
     description: Dashboard view read (fetched 2026-12-23)
 context:
-  instructions: "Measles case counts in Detroit by age group, by year and by ZIP code, from the Cases tab of the city's measles dashboard. The case definition is not given."
+  instructions: "Measles case counts in Detroit by age group, by year and by ZIP code, from the Cases tab of the city's measles dashboard. The notes beside the charts say cases are confirmed and probable, Detroit residents only."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -38,9 +38,9 @@ schema:
       - id: year-only-on-yearly
         constraint: "Do not say which year an age group's or ZIP code's count is for. Only the yearly chart carries a year."
       - id: case-status
-        constraint: "Do not call these confirmed or probable cases. The case definition and status are not in the data."
+        constraint: "Do not call these confirmed cases: the notes beside the charts say they are confirmed and probable cases together."
       - id: zip-residence
-        constraint: "Do not say that a ZIP code's cases are people who live there without saying that the dashboard does not state this."
+        constraint: "Do not compare ZIP codes as risk: counts are not adjusted for population, some low-population ZIP codes are left out and not every case has a ZIP code."
       - id: empty-is-not-zero
         constraint: "Do not count a ZIP code with no number as zero cases."
     verifiedStatements:
@@ -288,7 +288,7 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+  value: 'residence: the notes beside the charts say case numbers only represent Detroit residents'
 - property: unreliableRule
   value:
     kind: none
@@ -304,6 +304,5 @@ customProperties:
       the worksheet and are not catalogued. Case Timestamp showed a date with a year.'
 - property: openQuestions
   value:
-  - Case definition and status are not in the data.
-  - Whether a case is placed by residence in the ZIP is not stated.
+  - Which year's case definition the notes follow is not stated.
   - 'Licence: no terms of use are stated.'

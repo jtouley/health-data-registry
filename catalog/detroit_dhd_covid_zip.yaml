@@ -52,6 +52,7 @@ caveats:
 - The Detroit Health Department states no terms for reuse.
 - The dashboard doesn't say what period the ZIP counts cover (all time or a recent window).
 - The dashboard doesn't say what population its rates divide by, or per how many people they are.
+- "The map shows confirmed cases and deaths. The dashboard says all numbers are preliminary and subject to change. The city's case count may differ slightly from MDHHS's, by the time of day each was downloaded."
 gbd:
   location_column: null
   causes:
