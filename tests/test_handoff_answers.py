@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from health_data_registry import tools
+from health_data_registry.registry import load_registry
 from tests.toy_lake_helpers import toy_lake
 
 
@@ -31,3 +32,11 @@ def test_provenance_is_given_only_for_a_source_with_rows(tmp_path: Path) -> None
     empty = _series(tmp_path / "b", "Alaska")
     assert "Provenance for toy_cases" not in empty and "Name the source" not in empty
     assert "toy_cases" in empty  # the searched source keeps its short line
+
+
+def test_a_measure_is_never_named_as_both_matching_and_not() -> None:
+    reg = load_registry()
+    matches = tools.series_for(reg, "chlamydia")
+    for note in tools._unmatched_measures_said(reg, matches):
+        matching, without = note.split("rows whose measure is ")[1:]
+        assert not set(matching.split(";")[0].split(" or ")) & set(without.split(" have ")[0].split(" or "))
