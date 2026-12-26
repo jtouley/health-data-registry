@@ -852,8 +852,8 @@ def test_a_covariates_reason_says_each_thing_once_and_its_own_missing_years(cata
     parts = [p.strip() for p in why.split(";")]
     assert len(parts) == len(set(parts)), why
     assert why.endswith("holds 2022 only, so nothing for 2023 to 2026")
-    assert "nothing for 2022 to 2025" not in why  # the measles source's gap is said on its own row only
-    assert got["mdhhs_measles_county"][1].endswith("holds 2026 onward only, so nothing for 2022 to 2025")
+    assert "nothing for 2022 to 2024" not in why  # the measles source's gap is said on its own row only
+    assert got["mdhhs_measles_county"][1].endswith("holds 2025 onward only, so nothing for 2022 to 2024")
 
 
 def test_a_source_holding_more_of_the_asked_years_ranks_first_among_equals(catalogue: Registry) -> None:

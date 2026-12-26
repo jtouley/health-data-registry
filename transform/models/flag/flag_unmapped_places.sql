@@ -372,6 +372,11 @@ from {{ ref('int_mdhhs_measles_county_place_keys') }} as src
 where src."county" is not null and src.place_key is null
 group by src."county"
 union all
+select 'mdhhs_measles_county_status' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_measles_county_status_place_keys') }} as src
+where src."county" is not null and src.place_key is null
+group by src."county"
+union all
 select 'mdhhs_resp_imm_rsv_infant' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_mdhhs_resp_imm_rsv_infant_place_keys') }} as src
 where src."place" is not null and src.place_key is null
@@ -400,6 +405,11 @@ union all
 select 'mdhhs_sti_trends_2015_2024' as dataset, cast(src."place" as varchar) as label, count(*) as row_count from (select case when trim(cast("place" as varchar)) = 'Michigan' then 'US-26' when trim(cast("place" as varchar)) = 'Allegan County' then 'US-26005' when trim(cast("place" as varchar)) = 'Bay County' then 'US-26017' when trim(cast("place" as varchar)) = 'Berrien County' then 'US-26021' when trim(cast("place" as varchar)) = 'Calhoun County' then 'US-26025' when trim(cast("place" as varchar)) = 'Chippewa County' then 'US-26033' when trim(cast("place" as varchar)) = 'Genesee County' then 'US-26049' when trim(cast("place" as varchar)) = 'Grand Traverse County' then 'US-26055' when trim(cast("place" as varchar)) = 'Huron County' then 'US-26063' when trim(cast("place" as varchar)) = 'Ingham County' then 'US-26065' when trim(cast("place" as varchar)) = 'Ionia County' then 'US-26067' when trim(cast("place" as varchar)) = 'Jackson County' then 'US-26075' when trim(cast("place" as varchar)) = 'Kalamazoo County' then 'US-26077' when trim(cast("place" as varchar)) = 'Kent County' then 'US-26081' when trim(cast("place" as varchar)) = 'Lapeer County' then 'US-26087' when trim(cast("place" as varchar)) = 'Lenawee County' then 'US-26091' when trim(cast("place" as varchar)) = 'Livingston County' then 'US-26093' when trim(cast("place" as varchar)) = 'Macomb County' then 'US-26099' when trim(cast("place" as varchar)) = 'Marquette County' then 'US-26103' when trim(cast("place" as varchar)) = 'Midland County' then 'US-26111' when trim(cast("place" as varchar)) = 'Monroe County' then 'US-26115' when trim(cast("place" as varchar)) = 'Muskegon County' then 'US-26121' when trim(cast("place" as varchar)) = 'Oakland County' then 'US-26125' when trim(cast("place" as varchar)) = 'Ottawa County' then 'US-26139' when trim(cast("place" as varchar)) = 'Saginaw County' then 'US-26145' when trim(cast("place" as varchar)) = 'St. Clair County' then 'US-26147' when trim(cast("place" as varchar)) = 'Sanilac County' then 'US-26151' when trim(cast("place" as varchar)) = 'Shiawassee County' then 'US-26155' when trim(cast("place" as varchar)) = 'Tuscola County' then 'US-26157' when trim(cast("place" as varchar)) = 'Washtenaw County' then 'US-26161' else 'not keyed: an area the place dimension doesn''t list' end as candidate, src.* from {{ ref('int_mdhhs_sti_trends_2015_2024') }} as src) as src
 where src."place" is not null
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."place"
+union all
+select 'mdhhs_vpd_annual' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_vpd_annual_place_keys') }} as src
+where src."place" is not null and src.place_key is null
 group by src."place"
 union all
 select 'who_gho_amr_ecoli_3gc' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count

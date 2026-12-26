@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
@@ -24,11 +25,12 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
+from health_data_registry.access import CONDITIONAL, NotModified
 from health_data_registry.registry import Dataset, Registry, Source, is_government_host
 
 if TYPE_CHECKING:
     from health_data_registry.adapters import Page
-    from health_data_registry.browser_fetch import BrowserResult
+    from health_data_registry.browser_fetch import BrowserResult, PagePicture
     from health_data_registry.fetch import FetchRefused, FetchResult
     from health_data_registry.landing import Landing
 
@@ -113,12 +115,12 @@ def _after_failure(
 
     if not _backed_off(e):
         wait = _retry_wait(e, slow, floor=floor, plain=plain)
-    elif limited < RATE_LIMIT_TRIES:
+    elif limited < _rate_limit_tries():
         wait = backoff(limited - 1, e.retry_after, floor=floor, jitter=jitter)
     else:
         return FetchRefused(
             "blocked",
-            f"{host} kept answering that it had too many requests (status 429) after {RATE_LIMIT_TRIES} tries "
+            f"{host} kept answering that it had too many requests (status 429) after {_rate_limit_tries()} tries "
             "with back-off, so nothing more is fetched from it in this run. This is recorded and not worked "
             "around.",
             status=e.status,
@@ -205,8 +207,61 @@ def backoff(
 
 
 Getter = Callable[[str], RawFetch]
+# Set while a private-store job reads (ingest.py): called with a host that refuses this program, so later jobs leave
+# it alone too. In such a run a 429 is backed off once; if it comes again, or asks for a longer wait than a run
+# makes, the host is left for the rest of the run and until the next day (access.record_stop).
+REFUSALS: ContextVar[Callable[[str, int | None], None] | None] = ContextVar("refusals", default=None)
 # The path of the answer that carries a Tableau view's data (the tableau type declares it as browser_capture).
 TABLEAU_DATA = "/bootstrapSession/"
+
+
+def _rate_limit_tries() -> int:
+    """How often a 429 is asked in all: twice in a private-store job, else RATE_LIMIT_TRIES times."""
+    return 2 if REFUSALS.get() is not None else RATE_LIMIT_TRIES
+
+
+def _stops_at(status: int | None) -> bool:
+    """Whether this status is a refusal here even where the government-host policy reads past a refused robots.txt."""
+    return status == RATE_LIMITED and REFUSALS.get() is not None
+
+
+def _tell_refusal(host: str, status: int | None) -> None:
+    if (told := REFUSALS.get()) is not None:
+        told(host, status)
+
+
+def _as_block(e: FetchRefused, host: str) -> FetchRefused:
+    """A failed attempt as the access policy reads it: a 401 or 403 is a block (fetch.py calls it an http_error)."""
+    from health_data_registry.fetch import FetchRefused
+
+    if e.status in BLOCK_STATUSES and e.code != "blocked":
+        return FetchRefused(
+            "blocked",
+            f"{host} refused this program's request (status {e.status}), so nothing more is fetched from it in this "
+            "run. This is recorded and not worked around.",
+            status=e.status,
+        )
+    return e
+
+
+def _with_validators(headers: dict[str, str]) -> dict[str, str]:
+    return headers | (CONDITIONAL.get() or {})
+
+
+def _or_unchanged(send: Callable[[], FetchResult]) -> FetchResult:
+    """What ``send`` got; a 304 to a conditional request means the saved copy stands, which is no failure."""
+    from health_data_registry.fetch import FetchRefused
+
+    try:
+        return send()
+    except FetchRefused as e:
+        if e.status == 304 and CONDITIONAL.get():
+            raise NotModified from e
+        raise
+
+
+def _asked_again(status: int, tries: int) -> str:
+    return f", after {tries} tries with back-off" if status == RATE_LIMITED and tries > 1 else ""
 
 
 class LiveOnly(ValueError):
@@ -298,6 +353,7 @@ class Robots:
                 "%s blocked this client (status %s); nothing more is fetched from it", host, status
             )
         self.blocked.add(host)
+        _tell_refusal(host, status)
 
     def _refuse_if_blocked(self, host: str) -> None:
         from health_data_registry.fetch import FetchRefused
@@ -324,6 +380,10 @@ class Robots:
             return e.status, b"", e.retry_after
         return r.status, r.content, None
 
+    def _reads_past(self, host: str, status: int) -> bool:
+        """Whether a refused robots.txt is read as allowing everything: the government-host policy, where it holds."""
+        return host in self.government and not (self.stop_on_refused_robots or _stops_at(status))
+
     def _rules(self, host: str) -> RobotFileParser | None:
         from health_data_registry import deadline
         from health_data_registry.access import ROBOTS_MAX_AGE_S
@@ -332,7 +392,7 @@ class Robots:
         if host in self.rules and self.clock() - self.read_at.get(host, self.clock()) < ROBOTS_MAX_AGE_S:
             return self.rules[host]  # a robots.txt is used for at most 24 hours (RFC 9309, 2.4)
         rp = RobotFileParser()
-        tries = 1 if self.stop_on_refused_robots else RATE_LIMIT_TRIES
+        tries = 1 if self.stop_on_refused_robots else _rate_limit_tries()
         for attempt in range(tries):
             try:
                 got = self._fetch_robots(host)
@@ -358,7 +418,7 @@ class Robots:
             logger.info("robots.txt at %s answered 429; asking again in %.0f s", host, wait)
             self.sleep(wait)
         blocking = status in BLOCK_STATUSES or status == RATE_LIMITED
-        if blocking and host in self.government and not self.stop_on_refused_robots:
+        if blocking and self._reads_past(host, status):
             # Owner decision, 25 Nov 2026: on a government host this is handled like a disallow under the
             # government-host policy, not a block. The host is paced (it is in ``paced``); the override is recorded.
             logger.info("robots.txt at %s answered %s; read under the government-host policy", host, status)
@@ -373,7 +433,7 @@ class Robots:
             raise FetchRefused(
                 "blocked",
                 f"{host} refused this program's request for its robots.txt (status {status}"
-                + (f", after {RATE_LIMIT_TRIES} tries with back-off" if status == RATE_LIMITED else "")
+                + _asked_again(status, tries)
                 + "), so nothing is fetched from it in this run. This is recorded and not worked around.",
                 status=status,
             )
@@ -589,6 +649,41 @@ class PoliteGetter:
             self.closer(reason)
 
 
+def _refuse_unlisted_tab(src: Source, url: str) -> None:
+    """A Tableau source's browser opens only the tabs its catalog entry lists (its views and its notes tab), so no
+    other tab of a dashboard, an exposure-site list among them, is ever opened (#1274)."""
+    spec = src.tableau
+    if spec is None:
+        return
+    from health_data_registry.fetch import FetchRefused
+
+    tab = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
+    listed = {v.view for v in spec.views} | {spec.notes_view}
+    if tab not in listed:
+        raise FetchRefused(
+            "undeclared_request", "This dashboard tab isn't listed by the source, so it was not opened."
+        )
+
+
+def _asks_picture(pictures: object, src: Source) -> dict[str, Any]:
+    """The browser fetcher's extra argument for a Tableau tab whose picture a job keeps; else none."""
+    return {"picture": True} if pictures is not None and src.kind == "tableau" else {}
+
+
+def _hand_picture(
+    pictures: Callable[[str, PagePicture, bytes | None], None] | None,
+    url: str,
+    got: BrowserResult,
+    data: list[FetchResult],
+    block: Callable[[str, int | None], None],
+) -> None:
+    """A tab's picture to the job that keeps it; a block answered while it was drawn still stops the host."""
+    if got.late_block is not None:
+        block((urlsplit(url).hostname or "").lower(), got.late_block)
+    if pictures is not None and got.picture is not None:
+        pictures(url, got.picture, data[-1].content if data else None)
+
+
 def fetcher(
     registry: Registry,
     log: FetchLog | None = None,
@@ -599,6 +694,7 @@ def fetcher(
     max_retry_after_s: float = MAX_RETRY_AFTER_S,
     hosts: frozenset[str] | None = None,
     jitter: Callable[[float], float] = lambda base: random.uniform(0.0, base / 2),  # noqa: S311 - not crypto
+    pictures: Callable[[str, PagePicture, bytes | None], None] | None = None,
 ) -> PoliteGetter:
     """A getter for catalogued publisher URLs that paces the hosts the policy targets, honours robots.txt (by the
     access policy), stops at a block, retries slow publishers and logs every attempt. `robots=True` (the default)
@@ -613,6 +709,9 @@ def fetcher(
     gateway's 502 or 504 on a plain read, is retried after its Retry-After (or the usual back-off). A wait longer than ``max_retry_after_s`` stops the fetch in plain
     words. ``hosts`` narrows the allowlist to one dataset's hosts (a DOI harvest's enrich hosts are reachable only
     from its own fetcher).
+
+    ``pictures`` is the scheduled job's only (page_pictures.PageKeeper): each Tableau tab loaded is then also
+    pictured in the same visit and handed to it with the data answer. No server passes it.
 
     Inside a call deadline (deadline.call_deadline, the hosted server), every attempt is capped by what is left of
     the budget and no retry starts once the budget can't cover its back-off: the call stops with
@@ -670,11 +769,14 @@ def fetcher(
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
             if not _hands_back_redirects(src):
-                return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, **spooled)
+                return _or_unchanged(functools.partial(
+                    send, url, allowed_hosts=reach, headers=_with_validators(accept), timeout=timeout, **spooled
+                ))  # fmt: skip
             # A type that doesn't follow redirects makes one request per call; a redirect is reported to it.
             return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0, **spooled)
         from health_data_registry.browser_fetch import browser_fetch
 
+        _refuse_unlisted_tab(src, url)
         capture = list(kind.browser_capture) if kind is not None else []
         run = browser or browser_fetch
         got = run(
@@ -684,10 +786,12 @@ def fetcher(
             timeout=timeout,
             allow=policy.allowed if policy is not None else None,
             **ceiling,
+            **_asks_picture(pictures, src),
         )
         if not capture:
             return got.page
         data = [c for c in got.captured if c.status == 200 and c.content]
+        _hand_picture(pictures, url, got, data, block)
         if not data:
             raise FetchRefused("no_data", f"The dashboard at {host} opened but sent no data for this view.")
         return data[-1]
@@ -697,6 +801,7 @@ def fetcher(
             policy.block(host, status)
         else:
             blocked.add(host)
+            _tell_refusal(host, status)
 
     def get(url: str, bound: Source | None = None, request: int | None = None) -> RawFetch:
         try:
@@ -778,6 +883,9 @@ def fetcher(
                 ):  # otherwise the last attempt's row already says what happened
                     record(shown, ok=False, when=when, error=str(e), note=note, code=_log_code(e))
                 raise
+            except NotModified:
+                record(shown, ok=True, when=when, http_status=304, size=0, note="not_modified")
+                raise
             except FetchRefused as e:
                 if (
                     e.code == "too_many_redirects"
@@ -794,14 +902,7 @@ def fetcher(
                             "redirected_to": redact_url(e.location), **asked,
                         })  # fmt: skip
                     raise e from None
-                if e.status in BLOCK_STATUSES and e.code != "blocked":
-                    # fetch.py calls a 401/403 an http_error; under the access policy it is a block.
-                    e = FetchRefused(
-                        "blocked",
-                        f"{host} refused this program's request (status {e.status}), so nothing more is fetched "
-                        "from it in this run. This is recorded and not worked around.",
-                        status=e.status,
-                    )
+                e = _as_block(e, host)
                 # A 429, even one called a block (browser_fetch), is backed off below.
                 if e.code == "blocked" and not _backed_off(e):
                     block(host, e.status)
@@ -823,7 +924,7 @@ def fetcher(
                 if isinstance(after, float):
                     sleep(after)
                     continue
-                if _backed_off(e) and _log_code(after) == "blocked":
+                if _backed_off(e) and (_log_code(after) == "blocked" or _stops_at(e.status)):
                     block(host, e.status)
                 raise after from (e if isinstance(after, deadline.DeadlineExceeded) else None)
             if r.status != 200:
@@ -839,7 +940,8 @@ def fetcher(
             # one-time session URL the data were captured from, which is kept beside it.
             return RawFetch(url=url, content=content, sha256=r.sha256, retrieved_at=r.retrieved_at,
                             capture_url=capture, method=r.method, request_sha256=r.request_sha256,
-                            request_index=request, path=path)  # fmt: skip
+                            request_index=request, path=path, etag=r.etag,
+                            last_modified=r.last_modified)  # fmt: skip
 
     def bind(source: Source) -> Getter:
         return lambda url: get(url, source)

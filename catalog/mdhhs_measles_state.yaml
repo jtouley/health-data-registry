@@ -1,0 +1,113 @@
+id: mdhhs_measles_state
+title: Michigan statewide annual measles cases, hospitalizations, deaths and outbreak cases (MDHHS)
+summary: 'MDHHS Measles Tracking Dashboard: statewide confirmed measles cases, hospitalizations, deaths and outbreak
+  cases, 2025 and 2026. Private copy, never published.'
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2025
+  end: null
+geography:
+- state
+shape: frequency_table
+grain: One row is one statewide figure (confirmed cases, hospitalizations, deaths or outbreak cases) for 2025 or
+  2026.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
+    store, and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MeaslesTrackingDashboardv2
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+  api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Summary
+      worksheets:
+        Case count: 7532095a9150bd35abfd142fda4f014e83e6dea3a9a2949e96e8f8b33121bff8
+        Hospitalized count: b22ca9a95e066f7acee108bdaca1264decdbeb90e36406b73802eb7b6abe9156
+        Death count: 36ff04121f5638b7e957434dc1c35e22dd186092908ab18d195bdfbccc2b5ab8
+      filters:
+        Year (str):
+        - '2025'
+        - '2026'
+      shows:
+        Year (str) (alias): Year (str)
+    - view: Outbreaks
+      worksheets:
+        County table: 572fbf568bf23abd554708197b07c2a76a151b6ee9ae09bd9f065954bf338698
+      filters:
+        Year (str):
+        - '2025'
+        - '2026'
+      shows:
+        AGG(Year title heading) (alias): Year (str)
+      only_marks:
+        County table:
+          County (alias): '%all%'
+          outbreak_case (alias): Outbreak Cases
+  extensions:
+  - name: field_by_value
+    hook: staging
+    args:
+      by: worksheet
+      fields:
+        figure_count:
+          Case count: SUM(cases (By!Date)) (alias)
+          Hospitalized count: SUM(cases (By!Hospitalization)) (alias)
+          Death count: SUM(cases (By!Died)) (alias)
+          County table: AGG(cases w 0s) (alias)
+codebook_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+caveats:
+- The figures are the dashboard's statewide counts for the year picked in its 'Select Year' filter (2025 or 2026),
+  not a measles season.
+- 'Outbreak cases are part of confirmed cases and are never added to them. MDHHS: "Outbreak Cases have been identified
+  as being part of an outbreak, defined as three or more linked cases." (Outbreaks tab, read 2026-12-26)'
+- A later read can differ; the latest read is shown, and earlier reads are kept.
+- 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
+- 'MDHHS says on https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates (read
+  26 December 2026): "The totals displayed on the Michigan Measles Dashboard may differ from figures reported by
+  the CDC or other sources due to variations in the criteria used to assign reported cases to specific states or
+  jurisdictions". Say this beside any answer that sets these counts beside CDC''s.'
+- For 2025, MDHHS's measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) and the dashboard give different counts of outbreak-associated cases. The dashboard's is
+  shown here.
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
+  and used only to answer questions here: never published, and the terms are shown with every answer.'
+- The dashboard's exposure-site lists (sites with street addresses) are never read.
+gbd:
+  location_column: null
+  causes:
+  - condition: measles
+    cause: Measles
+    pathogen: null
+hosting: private
+private_store: records
+history:
+  read_every_days: 7
+  key:
+  - view
+  - worksheet
+  - Year (str)
+  keep: latest_of_each
+contract: contracts/mdhhs_measles_state.odcs.yaml
+semantic_model: semantic/mdhhs_measles_state.yaml
+status: draft

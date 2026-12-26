@@ -8,6 +8,10 @@
 # goes: a run that stops goes on from there. Only the partitions, their manifests and the crawl state are sent, and
 # only from main.
 #
+# One reader per host: the jobs run one at a time (max-parallel), in the concurrency group the other jobs that read
+# government sites share (publisher-reads), and share one private record of each host's pace, refusals and this run's
+# files (ingest.py, HostState). A first load that needs more files than one run may ask for goes on the next day.
+#
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails with a
 # note in its summary.
 #
@@ -26,8 +30,15 @@ on:
   schedule:
     # The 17th of each month, 09:13 UTC (04:13 Eastern, 01:13 Pacific): outside the hours clinicians use the hosted
     # server, so its occasional live reads of MDHHS rarely overlap the fill. MDHHS updates its tables yearly; off
-    # the hour, away from the other crawls. The pace is the catalog's (min_interval_s), never set here.
+    # the hour, away from the other crawls. The 18th to the 23rd carry on what the 17th left: a source read whole
+    # asks nothing (the catalog's fetching.recheck_days). The pace and the batch are the catalog's, never set here.
     - cron: "13 9 17 * *"
+    - cron: "13 9 18 * *"
+    - cron: "13 9 19 * *"
+    - cron: "13 9 20 * *"
+    - cron: "13 9 21 * *"
+    - cron: "13 9 22 * *"
+    - cron: "13 9 23 * *"
   workflow_dispatch:
     inputs:
       release:
@@ -48,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90 # the wait for a deploy can take 80
     outputs:
-      sources: ${{ steps.list.outputs.sources }}
+      sources: ${{ steps.carry.outputs.skip != 'true' && steps.list.outputs.sources || '[]' }}
       commit: ${{ steps.release.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,6 +120,17 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
+      # A release from before the reads went in batches would read everything again on each later day, so those
+      # days wait for one that does.
+      - name: Say whether this day has anything to carry on with
+        id: carry
+        env:
+          LATER: ${{ github.event_name == 'schedule' && github.event.schedule != '13 9 17 * *' && 'true' || '' }}
+        run: |
+          if [ -n "$LATER" ] && ! uv run --no-sync health-data-registry host-state --help > /dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::The served release doesn't read in batches yet, so nothing is read today."
+          fi
       # The release's list, without any source main has since removed.
       - name: List the sources to fill
         id: list
@@ -129,7 +151,7 @@ jobs:
       image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
       options: --shm-size=1g
     concurrency:
-      group: fill-private-${{ matrix.source }}
+      group: publisher-reads
       cancel-in-progress: false
     strategy:
       fail-fast: false
@@ -171,14 +193,16 @@ jobs:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
           UNREAD: ${{ inputs.release && '--unread' || '' }}
-        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${UNREAD:+"$UNREAD"} ${KEEP:+"$KEEP"}
+          DUE: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${UNREAD:+"$UNREAD"} ${DUE:+"$DUE"} ${KEEP:+"$KEEP"}
 
   # A release the server now runs may not read a copy until its fill passes, and the weekly crawl report counts an
   # earlier run of the month as that pull, so a failed fill after a deploy goes where a failed deploy does.
   report-failure:
     name: Open or update the deploy-failure issue
     needs: [plan, fill]
-    if: ${{ failure() && inputs.release }}
+    # A job GitHub dropped from its queue ends as cancelled, not failed, and is reported too.
+    if: ${{ always() && inputs.release && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

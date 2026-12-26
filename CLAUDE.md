@@ -164,7 +164,7 @@ src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, ingest <source>, ingest-jobs <kind>,
                   discover, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
-                  only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
+                  only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit, host-state,
                   and one command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
@@ -234,7 +234,9 @@ src/health_data_registry/
                   pace that config can only slow, persisted pace and per-host locks, keys stripped from
                   provenance, live reads clamped to the deadline, the 8-week stop rule
   ingest.py       the one job behind every crawl and private fill (ADR 0029): job lists from the catalog,
-                  restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit)
+                  restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit).
+                  One reader per host: a private record of each host's pace and refusals that every such job reads,
+                  the listing page first, files in small batches (source.fetching in the catalog)
   listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
                   and checkpoint last, a snapshot only when the crawl matches the listing's own total
   source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
@@ -259,6 +261,10 @@ src/health_data_registry/
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory; the server stores nothing
+  page_pictures.py
+                  the picture of each Tableau tab a scheduled job reads, kept privately beside that source's copy and
+                  scanned (page text, then Tesseract): changed wording listed for a person, printed totals compared as
+                  a data check; nothing from it reaches a contract, a value or an answer (ADR 0013, 26 Dec 2026)
   kept_live.py    live sources' intermediate and mart tables, saved privately by keep-live.yml (never raw, never
                   public); the server answers from the newest mart, and reads the publisher only without one
   editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)

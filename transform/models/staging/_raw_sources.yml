@@ -10847,7 +10847,7 @@ sources:
       hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.5.1
       contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -11139,7 +11139,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
       load: snapshot
       load_key: []
@@ -11192,7 +11192,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -11439,7 +11439,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
       load: snapshot
       load_key: []
@@ -11609,7 +11609,7 @@ sources:
       copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
       with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.6.0
       contract: contracts/detroit_dhd_epi_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -11644,8 +11644,11 @@ sources:
         its reason, never as a number.)
     - name: SUM(Rate)
       data_type: varchar
-      description: Publisher field SUM(Rate), as text; read into rate (The case rate the chart plots for the place
-        and year. The dashboard does not state its denominator in the data, so it is shown as published, never recomputed.)
+      description: 'Publisher field SUM(Rate), as text; read into rate (The case rate the chart plots for the place
+        and year, per 100,000 population (congenital syphilis: per 100,000 live births), as published and never
+        recomputed. The footnotes name the 2020 Census population for tuberculosis and American Community Survey
+        1-year estimates for chlamydia, hepatitis C and primary, secondary and latent syphilis; none for congenital
+        syphilis.)'
     - name: YEAR(Year)
       data_type: varchar
       description: Publisher field YEAR(Year), as text; read into year (Calendar year the cases are counted in.)
@@ -11667,7 +11670,8 @@ sources:
       data_type: varchar
       description: 'Publisher field worksheet, as text; read into worksheet (The yearly chart the row was read from,
         which names the condition: TByear (tuberculosis), ChlamydiaYear, HepCyear (hepatitis C), SyphilisPSyear
-        (primary and secondary syphilis), SyphilisLyear (late syphilis), SyphilisCyear (congenital syphilis).)'
+        (primary and secondary syphilis), SyphilisLyear (latent syphilis, including unknown duration or late, by
+        the tab''s footnote), SyphilisCyear (congenital syphilis).)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -11683,7 +11687,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_measles_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -11758,7 +11762,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
       load: snapshot
       load_key: []
@@ -11812,7 +11816,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -11868,7 +11872,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.5.0
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -11939,7 +11943,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
       load: snapshot
       load_key: []
@@ -12786,16 +12790,112 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_measles_breakdowns
+    description: 'Raw records of Michigan measles cases by age group, hospitalization and vaccine status (MDHHS)
+      as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (field_by_value). Private store (ADR 0009, the maintainer''s decision): never in the
+      lake or a public release. The server reads the publisher''s records from this source''s own private copy,
+      or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
+      every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(% age) (alias)
+      - AGG(% hospitalized) (alias)
+      - AGG(% vaccinated) (alias)
+      - Age Group
+      - Hospitalized (alias)
+      - SUM(Cases) (alias)
+      - SUM(cases (By!Hospitalization)) (alias)
+      - SUM(cases (By!Vaccination)) (alias)
+      - Year (str)
+      - hdr_read_date
+      - hdr_revised_after
+      - vaccination_status (group) (alias)
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(% age) (alias)
+      data_type: varchar
+      description: Publisher field AGG(% age) (alias), as text; read by staging (field_by_value) and kept as it
+        is
+    - name: AGG(% hospitalized) (alias)
+      data_type: varchar
+      description: Publisher field AGG(% hospitalized) (alias), as text; read by staging (field_by_value) and kept
+        as it is
+    - name: AGG(% vaccinated) (alias)
+      data_type: varchar
+      description: Publisher field AGG(% vaccinated) (alias), as text; read by staging (field_by_value) and kept
+        as it is
+    - name: Age Group
+      data_type: varchar
+      description: Publisher field Age Group, as text; read by staging (field_by_value) and kept as it is
+    - name: Hospitalized (alias)
+      data_type: varchar
+      description: Publisher field Hospitalized (alias), as text; read by staging (field_by_value) and kept as it
+        is
+    - name: SUM(Cases) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Cases) (alias), as text; read by staging (field_by_value) and kept as it
+        is
+    - name: SUM(cases (By!Hospitalization)) (alias)
+      data_type: varchar
+      description: Publisher field SUM(cases (By!Hospitalization)) (alias), as text; read by staging (field_by_value)
+        and kept as it is
+    - name: SUM(cases (By!Vaccination)) (alias)
+      data_type: varchar
+      description: Publisher field SUM(cases (By!Vaccination)) (alias), as text; read by staging (field_by_value)
+        and kept as it is
+    - name: Year (str)
+      data_type: varchar
+      description: Publisher field Year (str), as text; read into year (The year picked in the dashboard's 'Select
+        Year' filter when the row was read.)
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
+        from the read before: the date of that earlier read. The change is between two read dates, not cases by
+        date of illness.)'
+    - name: vaccination_status (group) (alias)
+      data_type: varchar
+      description: Publisher field vaccination_status (group) (alias), as text; read by staging (field_by_value)
+        and kept as it is
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
+        read from; for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: mdhhs_measles_county
-    description: 'Raw records of Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
-      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private store (ADR 0009, the maintainer''s decision):
+    description: 'Raw records of Measles cases in Michigan by county and year, with outbreak cases (MDHHS Measles
+      Tracking Dashboard) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (field_by_value). Private store (ADR 0009, the maintainer''s decision):
       never in the lake or a public release. The server reads the publisher''s records from this source''s own private
       copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
       cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.6.1
+      raw_contract_version: 0.7.0
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -12803,10 +12903,15 @@ sources:
       plugin: hdr_raw
       source_fields:
       - County (alias)
+      - SUM(County case count) (alias)
+      - SUM(County case count) flag
+      - SUM(Outbreak case count) (alias)
+      - SUM(Outbreak case count) flag
       - SUM(c_Outbreak Cases) (alias)
       - SUM(c_Outbreak Cases) flag
       - SUM(c_Total Cases Reported) (alias)
       - SUM(c_Total Cases Reported) flag
+      - Year (str)
       - c_Case Indicator (alias)
       - hdr_read_date
       - hdr_revised_after
@@ -12816,30 +12921,49 @@ sources:
     columns:
     - name: County (alias)
       data_type: varchar
-      description: Publisher field County (alias), as text; read into county (The Michigan county MDHHS assigns
-        the cases to, by its plain name (e.g. Washtenaw, St. Joseph).)
+      description: Publisher field County (alias), as text; read into county (The Michigan county, by its plain
+        name (e.g. Washtenaw, St. Joseph). On reads with a year it is the county of residence (MDHHS counts cases
+        "among county residents"); the earlier dashboard did not say.)
+    - name: SUM(County case count) (alias)
+      data_type: varchar
+      description: Publisher field SUM(County case count) (alias), as text; read by staging (field_by_value) and
+        kept as it is
+    - name: SUM(County case count) flag
+      data_type: varchar
+      description: Publisher field SUM(County case count) flag, as text; read by staging (field_by_value) and kept
+        as it is
+    - name: SUM(Outbreak case count) (alias)
+      data_type: varchar
+      description: Publisher field SUM(Outbreak case count) (alias), as text; read by staging (field_by_value) and
+        kept as it is
+    - name: SUM(Outbreak case count) flag
+      data_type: varchar
+      description: Publisher field SUM(Outbreak case count) flag, as text; read by staging (field_by_value) and
+        kept as it is
     - name: SUM(c_Outbreak Cases) (alias)
       data_type: varchar
-      description: Publisher field SUM(c_Outbreak Cases) (alias), as text; read into outbreak_cases (Of the county's
-        reported measles cases, those MDHHS counts as part of an outbreak; a subset of total_cases.)
+      description: Publisher field SUM(c_Outbreak Cases) (alias), as text; read by staging (field_by_value) and
+        kept as it is
     - name: SUM(c_Outbreak Cases) flag
       data_type: varchar
-      description: Publisher field SUM(c_Outbreak Cases) flag, as text; read into outbreak_cases_flag (A suppression
-        marker on the county's outbreak-associated cases, exactly as shown; none was shown on 2026-11-24 (see total_cases_flag).)
+      description: Publisher field SUM(c_Outbreak Cases) flag, as text; read by staging (field_by_value) and kept
+        as it is
     - name: SUM(c_Total Cases Reported) (alias)
       data_type: varchar
-      description: Publisher field SUM(c_Total Cases Reported) (alias), as text; read into total_cases (Measles
-        cases MDHHS reports in the county, outbreak-associated or not.)
+      description: Publisher field SUM(c_Total Cases Reported) (alias), as text; read by staging (field_by_value)
+        and kept as it is
     - name: SUM(c_Total Cases Reported) flag
       data_type: varchar
-      description: Publisher field SUM(c_Total Cases Reported) flag, as text; read into total_cases_flag (A suppression
-        marker on the county's reported cases, exactly as the dashboard would show it (such as '<6'). The Case Map
-        showed none on 2026-11-24, so no marker is quoted; this column is read so that a count the dashboard starts
-        to suppress comes back empty with its marker, never as a number.)
+      description: Publisher field SUM(c_Total Cases Reported) flag, as text; read by staging (field_by_value) and
+        kept as it is
+    - name: Year (str)
+      data_type: varchar
+      description: Publisher field Year (str), as text; read into year (The year picked in the dashboard's 'Select
+        Year' filter when the row was read.)
     - name: c_Case Indicator (alias)
       data_type: varchar
-      description: 'Publisher field c_Case Indicator (alias), as text; read into case_indicator (The map''s colour
-        key for the county: whether it has outbreak-associated cases, other reported cases, or none.)'
+      description: Publisher field c_Case Indicator (alias), as text; read into case_indicator (The earlier dashboard
+        map's colour key for the county. Only on reads of the earlier dashboard.)
     - name: hdr_read_date
       data_type: varchar
       description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
@@ -12847,17 +12971,236 @@ sources:
         is noted as a check and stored once. Not a date of illness, death or visit.)
     - name: hdr_revised_after
       data_type: varchar
-      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a county whose totals
-        differ from the read before: the date of that earlier read. The change is between two read dates, not cases
-        by date of onset. Empty when the totals are the same or there is no earlier read.)'
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
+        from the read before: the date of that earlier read. The change is between two read dates, not cases by
+        date of illness.)'
     - name: view
       data_type: varchar
-      description: Publisher field view, as text; read into view (The dashboard view the row was read from (CaseMap);
-        for provenance.)
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
     - name: worksheet
       data_type: varchar
       description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
-        read from (Case By Cty Map); for provenance.)
+        read from; for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_measles_county_status
+    description: 'Raw records of Michigan counties'' measles status: community transmission, contained outbreak
+      or none (MDHHS) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide
+      table the adapter''s structural reshaping of them (see the staging model). Private store (ADR 0009, the maintainer''s
+      decision): never in the lake or a public release. The server reads the publisher''s records from this source''s
+      own private copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only
+      tag cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_measles_county_status.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - ATTR(High risk text - no) (alias)
+      - ATTR(High risk text - yes) (alias)
+      - ATTR(Outbreak 30d text - no) (alias)
+      - ATTR(Outbreak 30d text - yes) (alias)
+      - ATTR(Recommendation text - no) (alias)
+      - ATTR(Recommendation text - yes) (alias)
+      - County (alias)
+      - Transmission status (alias)
+      - hdr_read_date
+      - hdr_revised_after
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: ATTR(High risk text - no) (alias)
+      data_type: varchar
+      description: Publisher field ATTR(High risk text - no) (alias), as text; read into community_risk_note_no
+        (MDHHS's line where it identifies none.)
+    - name: ATTR(High risk text - yes) (alias)
+      data_type: varchar
+      description: Publisher field ATTR(High risk text - yes) (alias), as text; read into community_risk_note_yes
+        (MDHHS's line where it identifies a risk of community transmission.)
+    - name: ATTR(Outbreak 30d text - no) (alias)
+      data_type: varchar
+      description: Publisher field ATTR(Outbreak 30d text - no) (alias), as text; read into outbreak_note_no (MDHHS's
+        line where there has not.)
+    - name: ATTR(Outbreak 30d text - yes) (alias)
+      data_type: varchar
+      description: Publisher field ATTR(Outbreak 30d text - yes) (alias), as text; read into outbreak_note_yes (MDHHS's
+        line where there has been an outbreak in the last 30 days.)
+    - name: ATTR(Recommendation text - no) (alias)
+      data_type: varchar
+      description: Publisher field ATTR(Recommendation text - no) (alias), as text; read into recommendation_note_routine
+        (MDHHS's recommendation line where it does not.)
+    - name: ATTR(Recommendation text - yes) (alias)
+      data_type: varchar
+      description: Publisher field ATTR(Recommendation text - yes) (alias), as text; read into recommendation_note_active
+        (MDHHS's recommendation line where the county has additional advice.)
+    - name: County (alias)
+      data_type: varchar
+      description: Publisher field County (alias), as text; read into county (The Michigan county.)
+    - name: Transmission status (alias)
+      data_type: varchar
+      description: 'Publisher field Transmission status (alias), as text; read into transmission_status (MDHHS''s
+        status for the county: Community Transmission, Contained Outbreak or None.)'
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
+        from the read before: the date of that earlier read. The change is between two read dates, not cases by
+        date of illness.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
+        read from; for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_measles_state
+    description: 'Raw records of Michigan statewide annual measles cases, hospitalizations, deaths and outbreak
+      cases (MDHHS) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (field_by_value). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_measles_state.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - AGG(cases w 0s) (alias)
+      - SUM(cases (By!Date)) (alias)
+      - SUM(cases (By!Died)) (alias)
+      - SUM(cases (By!Hospitalization)) (alias)
+      - Year (str)
+      - hdr_read_date
+      - hdr_revised_after
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: AGG(cases w 0s) (alias)
+      data_type: varchar
+      description: Publisher field AGG(cases w 0s) (alias), as text; read by staging (field_by_value) and kept as
+        it is
+    - name: SUM(cases (By!Date)) (alias)
+      data_type: varchar
+      description: Publisher field SUM(cases (By!Date)) (alias), as text; read by staging (field_by_value) and kept
+        as it is
+    - name: SUM(cases (By!Died)) (alias)
+      data_type: varchar
+      description: Publisher field SUM(cases (By!Died)) (alias), as text; read by staging (field_by_value) and kept
+        as it is
+    - name: SUM(cases (By!Hospitalization)) (alias)
+      data_type: varchar
+      description: Publisher field SUM(cases (By!Hospitalization)) (alias), as text; read by staging (field_by_value)
+        and kept as it is
+    - name: Year (str)
+      data_type: varchar
+      description: Publisher field Year (str), as text; read into year (The year picked in the dashboard's 'Select
+        Year' filter when the row was read.)
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
+        from the read before: the date of that earlier read. The change is between two read dates, not cases by
+        date of illness.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
+        read from; for provenance.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_measles_weekly
+    description: 'Raw records of Michigan measles cases by week (MDHHS Measles Tracking Dashboard) as the adapter
+      hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
+      reshaping of them (see the staging model). Private store (ADR 0009, the maintainer''s decision): never in
+      the lake or a public release. The server reads the publisher''s records from this source''s own private copy,
+      or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
+      every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_measles_weekly.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Case Date
+      - SUM(cases (By!Date)) (alias)
+      - Year (str)
+      - hdr_read_date
+      - hdr_revised_after
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Case Date
+      data_type: varchar
+      description: Publisher field Case Date, as text; read into week_ending (The Saturday that ends the week (MDHHS
+        groups cases into Sunday through Saturday).)
+    - name: SUM(cases (By!Date)) (alias)
+      data_type: varchar
+      description: Publisher field SUM(cases (By!Date)) (alias), as text; read into cases (Measles cases whose case
+        date falls in the week, by MDHHS's rule for the case date.)
+    - name: Year (str)
+      data_type: varchar
+      description: Publisher field Year (str), as text; read into year (The year picked in the dashboard's 'Select
+        Year' filter when the row was read.)
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged
+        is noted as a check and stored once. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
+        from the read before: the date of that earlier read. The change is between two read dates, not cases by
+        date of illness.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The dashboard worksheet the row was
+        read from; for provenance.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -14269,6 +14612,67 @@ sources:
     - name: table_title
       data_type: varchar
       description: Publisher field table_title, as text; read into table_title (The table's title, as printed.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_vpd_annual
+    description: 'Raw records of Vaccine-preventable disease cases in Michigan, 1995-2025: MDHHS annual summaries
+      as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the
+      lake or a public release. The server reads the publisher''s records from this source''s own private copy,
+      or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only
+      from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
+      every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_vpd_annual.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Disease
+      - cell_text
+      - column_header
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - report_years
+      live_only: true
+    columns:
+    - name: Disease
+      data_type: varchar
+      description: Publisher field Disease, as text; read into printed_label (The table's row label, as printed.)
+    - name: cell_text
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the cell''s text exactly as printed.; read into cell_text
+        (The cell exactly as printed, a count with its remark in parentheses where it has one.)'
+    - name: column_header
+      data_type: varchar
+      description: 'Built by the adapter (long layout): the printed header of the column this cell sits in.; read
+        into column_header (The column''s header, as printed.)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the PDF was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the PDF''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The PDF''s address (metadata the adapter adds).)'
+    - name: report_years
+      data_type: varchar
+      description: Publisher field report_years, as text; read into report_years (The year or years on the report's
+        title, as printed.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

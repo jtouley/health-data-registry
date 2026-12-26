@@ -1,0 +1,370 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_measles_county_status
+name: 'Michigan counties'' measles status: community transmission, contained outbreak or none (MDHHS)'
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Each Michigan county's measles status and MDHHS's line of advice for it, from the For Providers tab.
+  usage: Read the county's status and say the date read; quote MDHHS's words.
+  limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops
+    the load when it does).'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+    description: 'MDHHS measles page: how often the dashboard is updated, and that its totals may differ from CDC''s'
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
+    description: Dashboard tab read (read 2026-12-26)
+context:
+  instructions: MDHHS's county measles status for providers.
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
+  description: Tableau Server guest view, read in a browser; the data come from each tab's bootstrapSession answer
+    (adapters/tableau.py).
+schema:
+- name: mdhhs_measles_county_status
+  physicalName: mdhhs_measles_county_status
+  physicalType: table
+  logicalType: object
+  description: One row per county, as the latest read showed it.
+  dataGranularityDescription: county
+  context:
+    instructions: Give the county's status in MDHHS's words with the read date, and point to MDHHS's MMR advice
+      for that status by its link (in the caveats).
+    constraints:
+    - id: quote-not-reword
+      constraint: Do not reword MDHHS's vaccine advice or present it as anyone's but MDHHS's.
+    - id: dated
+      constraint: Do not give a status without the date it was read.
+    verifiedStatements:
+    - question: Does St. Joseph County have community transmission or a contained outbreak?
+    - question: Which Michigan counties does MDHHS list with a contained outbreak?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: The marks read have no total row.
+  - property: tableShape
+    value: frequency_table
+  - property: conformedDimensions
+    description: 'The place this source covers: Michigan (US-26), whose 83 counties lie within it, so a county asked
+      for with the state after it is the same county. A question about another state is not read from MDHHS.'
+    value:
+      place:
+        match: label
+        column: county
+        places:
+          Michigan:
+            key: US-26
+            level: state
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: 'No worksheet carries a condition, case definition or case status field: every row is measles,
+      as the dashboard''s title says.'
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard worksheet the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: county
+    primaryKey: true
+    primaryKeyPosition: 1
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The Michigan county.
+    examples:
+    - Washtenaw
+    - St. Joseph
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: County (alias)
+    - property: askedAs
+      value:
+        Alcona County: Alcona
+        Alger County: Alger
+        Allegan County: Allegan
+        Alpena County: Alpena
+        Antrim County: Antrim
+        Arenac County: Arenac
+        Baraga County: Baraga
+        Barry County: Barry
+        Bay County: Bay
+        Benzie County: Benzie
+        Berrien County: Berrien
+        Branch County: Branch
+        Calhoun County: Calhoun
+        Cass County: Cass
+        Charlevoix County: Charlevoix
+        Cheboygan County: Cheboygan
+        Chippewa County: Chippewa
+        Clare County: Clare
+        Clinton County: Clinton
+        Crawford County: Crawford
+        Delta County: Delta
+        Dickinson County: Dickinson
+        Eaton County: Eaton
+        Emmet County: Emmet
+        Genesee County: Genesee
+        Gladwin County: Gladwin
+        Gogebic County: Gogebic
+        Grand Traverse County: Grand Traverse
+        Gratiot County: Gratiot
+        Hillsdale County: Hillsdale
+        Houghton County: Houghton
+        Huron County: Huron
+        Ingham County: Ingham
+        Ionia County: Ionia
+        Iosco County: Iosco
+        Iron County: Iron
+        Isabella County: Isabella
+        Jackson County: Jackson
+        Kalamazoo County: Kalamazoo
+        Kalkaska County: Kalkaska
+        Kent County: Kent
+        Keweenaw County: Keweenaw
+        Lake County: Lake
+        Lapeer County: Lapeer
+        Leelanau County: Leelanau
+        Lenawee County: Lenawee
+        Livingston County: Livingston
+        Luce County: Luce
+        Mackinac County: Mackinac
+        Macomb County: Macomb
+        Manistee County: Manistee
+        Marquette County: Marquette
+        Mason County: Mason
+        Mecosta County: Mecosta
+        Menominee County: Menominee
+        Midland County: Midland
+        Missaukee County: Missaukee
+        Monroe County: Monroe
+        Montcalm County: Montcalm
+        Montmorency County: Montmorency
+        Muskegon County: Muskegon
+        Newaygo County: Newaygo
+        Oakland County: Oakland
+        Oceana County: Oceana
+        Ogemaw County: Ogemaw
+        Ontonagon County: Ontonagon
+        Osceola County: Osceola
+        Oscoda County: Oscoda
+        Otsego County: Otsego
+        Ottawa County: Ottawa
+        Presque Isle County: Presque Isle
+        Roscommon County: Roscommon
+        Saginaw County: Saginaw
+        St. Clair County: St. Clair
+        St. Joseph County: St. Joseph
+        Sanilac County: Sanilac
+        Schoolcraft County: Schoolcraft
+        Shiawassee County: Shiawassee
+        Tuscola County: Tuscola
+        Van Buren County: Van Buren
+        Washtenaw County: Washtenaw
+        Wayne County: Wayne
+        Wexford County: Wexford
+      description: Each county as people name it, with 'County'.
+  - name: transmission_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'MDHHS''s status for the county: Community Transmission, Contained Outbreak or None.'
+    enum:
+    - value: None
+    - value: Contained Outbreak
+    - value: Community Transmission
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Transmission status (alias)
+  - name: recommendation_note_active
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's recommendation line where the county has additional advice.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ATTR(Recommendation text - yes) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: The dashboard leaves it blank where it does not apply.
+  - name: recommendation_note_routine
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's recommendation line where it does not.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ATTR(Recommendation text - no) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: The dashboard leaves it blank where it does not apply.
+  - name: outbreak_note_yes
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's line where there has been an outbreak in the last 30 days.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ATTR(Outbreak 30d text - yes) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: The dashboard leaves it blank where it does not apply.
+  - name: outbreak_note_no
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's line where there has not.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ATTR(Outbreak 30d text - no) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: The dashboard leaves it blank where it does not apply.
+  - name: community_risk_note_yes
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's line where it identifies a risk of community transmission.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ATTR(High risk text - yes) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: The dashboard leaves it blank where it does not apply.
+  - name: community_risk_note_no
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's line where it identifies none.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ATTR(High risk text - no) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: The dashboard leaves it blank where it does not apply.
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'For a row that differs from the read before: the date of that earlier read. The change is between
+      two read dates, not cases by date of illness.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed the row between two stored reads.
+  quality:
+  - id: every_county_once
+    dimension: coverage
+    severity: error
+    type: sql
+    description: One row for each of Michigan's 83 counties.
+    query: SELECT COUNT(*) FROM (SELECT read_date FROM {object} GROUP BY read_date HAVING COUNT(*) <> 83)
+    mustBe: 0
+  - id: status_known
+    dimension: conformity
+    severity: error
+    type: sql
+    description: A status is one MDHHS's legend lists.
+    query: SELECT COUNT(*) FROM {object} WHERE transmission_status NOT IN ('None', 'Contained Outbreak', 'Community
+      Transmission')
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer decided on
+    23 Dec 2026 to keep a private copy anyway, never published
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), Measles Tracking Dashboard, under
+    michigan.gov's terms (https://www.michigan.gov/som/footer/policies), which forbid copying without the State's
+    written permission; kept privately by the maintainer's decision.
+- property: citation
+  value: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
+- property: refresh
+  value: weekly
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the dashboard shows whole counts down to 0 and marks nothing as suppressed or unreliable.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26T05:42:48Z'
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
+    user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
+    raw_sha256: 27e065e85bca899f32aafcb71e30bd8deed2c4250c0f36b3295e8719ee9a71ff
+    read: 'Vax recommendation map: the status layer (one mark per county).'
+  - retrieved_at: '2026-12-26'
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+    read: 'Read by the session that leads this work, with a browser under the registry''s own name (HTTP 200); michigan.gov
+      refused the request made while building this source, so it was not read again. It says: "This dashboard is
+      updated weekly on Thursdays." and "The totals displayed on the Michigan Measles Dashboard may differ from
+      figures reported by the CDC or other sources due to variations in the criteria used to assign reported cases
+      to specific states or jurisdictions".'
+- property: openQuestions
+  value:
+  - Which day does a status change take effect? The dashboard shows the current status only.
+  - 'Licence: michigan.gov''s policies forbid copying without written permission; storage decided by the maintainer
+    on 23 Dec 2026 (private store, never published). MDHHS''s written permission has not been sought.'

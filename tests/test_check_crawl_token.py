@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import re
 import warnings
@@ -52,21 +53,29 @@ def _restore_logging() -> Iterator[None]:
 
 def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "someone")
-    used = script.datasets(load_registry())
+    reg = load_registry()
+    # One dashboard marked blocked, so the report's leaving it out is still seen when the catalog blocks none.
+    ds = reg.get("mdhhs_measles_county")
+    assert ds.entry.history is not None
+    rule = ds.entry.history.model_copy(update={"blocked": "sends no data"})
+    ds = dataclasses.replace(ds, entry=ds.entry.model_copy(update={"history": rule}))
+    reg = dataclasses.replace(reg, datasets={**reg.datasets, ds.id: ds})
+    used = script.datasets(reg)
     assert all(r.startswith("someone/health-data-registry-") for repos in used.values() for r in repos)
     croi = "someone/health-data-registry-private-croi-abstracts-"
     assert used["crawl-croi.yml"] == {
         f"{croi}index",
         f"{croi}text",
         "someone/health-data-registry-ops-croi-crawl",
+        "someone/health-data-registry-ops-host-state",  # what every job reading a publisher shares
     }
     # Not the release gate: only the publish job uses it, with hub-publish's token.
     assert used["refresh.yml"] == {"someone/health-data-registry-ops-raw-archive"}
     # The report's read check asks for every private store; a blocked source's is left out here.
     asked: list[str] = []
     read_check = load_script("scripts/read_check.py")
-    read_check.private_stores(load_registry(), Path(), lambda _lake, ds: asked.append(ds.id))
-    blocked = {d.id for d in load_registry() if d.entry.history and d.entry.history.blocked}
+    read_check.private_stores(reg, Path(), lambda _lake, ds: asked.append(ds.id))
+    blocked = {d.id for d in reg if d.entry.history and d.entry.history.blocked}
     assert blocked & set(asked)
     assert used["crawl-report.yml"] == {naming.private_dataset(i, "someone") for i in set(asked) - blocked}
     assert all(used.values())
@@ -125,7 +134,7 @@ def test_a_failure_exits_1_and_prints_counts_only(
     monkeypatch.delenv("HDR_PRIVATE_HF_OWNER", raising=False)
     assert script.main(FakeApi({index: 403})) == 1
     out = capsys.readouterr().out
-    assert "document-watch.yml: 0 of 1 datasets can be written (no write access: 1)" in out
+    assert "document-watch.yml: 1 of 2 datasets can be written (no write access: 1)" in out
     assert HELD not in out and "jtouley" not in out and "health-data-registry-" not in out
     assert "HTTP" not in out and "body" not in out
     assert "refresh.yml: 1 of 1 datasets can be written; its private bucket is not checked" in out

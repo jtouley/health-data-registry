@@ -11,12 +11,13 @@ import datetime as dt
 import functools
 import hashlib
 import logging
+import math
 import os
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
+from typing import IO, TYPE_CHECKING, Annotated, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
@@ -33,12 +34,14 @@ from health_data_registry.source_config import (
     ALSO_FOR,
     BLOCK_REQUIRED,
     CONFIG_MODELS,
+    LATER,
     LEGACY_FIELDS,
     PORTAL_TYPES,
     REQUIRED_LEGACY,
     DashboardExportConfig,
     EutilsConfig,
     ExtensionUse,
+    Fetching,
     HtmlTableConfig,
     HttpsFileConfig,
     ODataConfig,
@@ -259,6 +262,46 @@ class TableauView(_Strict):
     # The period every figure on the view covers, in the words of the dashboard's own period selector ("All Time"),
     # where no worksheet carries a date. Metadata the adapter writes on each row as "period", like the view's name.
     period: str | None = Field(default=None, min_length=1)
+    # Dashboard filters set in the view's address, for a filter whose default isn't the figures wanted (a year, a
+    # season, a visit type, chosen with checkboxes or one at a time): the filter's own field name -> the values
+    # read. The view is read once for each value (each combination, for several filters), and every row keeps the
+    # value it was read with under the filter's name.
+    filters: Annotated[dict[str, list[str]], LATER] = {}
+    # Each read is checked against the dashboard's own filter list: the filter applies to every worksheet read and
+    # has that one value selected. This adds a check of the data itself: a data field -> the filter whose value it
+    # holds, on every record of the view that carries the field, and on at least one.
+    shows: Annotated[dict[str, str], LATER] = {}
+    # Which of a worksheet's marks are read: worksheet -> field -> the value it holds, or null for any value. A
+    # map draws each place once per layer, and a table may print its totals beside its rows.
+    only_marks: Annotated[dict[str, dict[str, str | None]], LATER] = {}
+
+    @model_validator(mode="after")
+    def _selection(self) -> TableauView:
+        # Each combination of values is one page load on the publisher's host.
+        if len(self.filters) > 3 or math.prod(len(v) for v in self.filters.values()) > 24:
+            raise ValueError("filters take at most 3 filters and 24 combinations of their values")
+        if reserved := sorted({"view", "worksheet", "period"} & set(self.filters)):
+            raise ValueError(
+                f"filters can't be named {reserved[0]}: the adapter writes that field on every row"
+            )
+        for name, values in self.filters.items():
+            if (
+                not name.strip()
+                or not values
+                or any(not v.strip() for v in values)
+                or max(map(len, [name, *values])) > 100
+            ):
+                raise ValueError("filters map a filter's name to the values read, never blank")
+            if len(set(values)) != len(values):
+                raise ValueError(f"filters lists a value of {name} twice")
+        if any(not k.strip() or v not in self.filters for k, v in self.shows.items()):
+            raise ValueError("shows maps a data field to the name of one of the view's filters")
+        unknown = sorted(set(self.only_marks) - set(self.worksheets))
+        if unknown:
+            raise ValueError(f"only_marks names a worksheet this view doesn't read: {unknown[0]}")
+        if any(not fields for fields in self.only_marks.values()):
+            raise ValueError("only_marks names at least one field for a worksheet")
+        return self
 
     @field_validator("suppressed_by")
     @classmethod
@@ -297,8 +340,32 @@ class TableauView(_Strict):
         return v
 
 
+class PrintedTotal(_Strict):
+    """A total a tab prints, to compare with the same total in the data read from it (page_pictures.py). A
+    difference is a data check for a person to review; it blocks nothing and enters no answer."""
+
+    view: str
+    worksheet: str
+    # The worksheet's field to add up, by its caption, over the rows whose fields show these values.
+    field: str
+    where: dict[str, str] = {}
+    # The words printed beside the number, and on which side of them it stands.
+    label: str = Field(min_length=1)
+    number: Literal["before", "after"] = "after"
+
+
 class Tableau(_Strict):
     views: list[TableauView]
+    # The tab that carries the dashboard's notes and definitions, where it has one: no data is read from it, only
+    # the picture the scheduled job keeps.
+    notes_view: str | None = Field(default=None, min_length=1)
+    printed_totals: list[PrintedTotal] = []
+
+    @model_validator(mode="after")
+    def _tabs(self) -> Tableau:
+        if unknown := sorted({t.view for t in self.printed_totals} - {v.view for v in self.views}):
+            raise ValueError(f"printed_totals names views that aren't read: {', '.join(unknown)}")
+        return self
 
 
 # The reviewed list of what counts as a government host under the maintainer's access policy (robots.txt on such a
@@ -384,6 +451,8 @@ class Source(_Strict):
     # Paths on this source's own host it may fetch beyond its catalogued URLs (index links, listing items), each
     # matched whole against the normalised path. Empty: only the catalogued URLs and paths under them.
     scope_paths: list[str] = Field(default_factory=list)
+    # How a private-store job reads this publisher: batches, gaps and the wait after a refusal (source_config.Fetching).
+    fetching: Fetching = Field(default_factory=Fetching)
 
     @field_validator("host")
     @classmethod
@@ -886,6 +955,15 @@ class History(_Strict):
     # out (a run by hand still tries it), and no answer reads it live: with no stored read it says the figures aren't
     # available here.
     blocked: str | None = Field(default=None, min_length=1)
+    # Publisher fields only the stored reads hold: the publisher replaced the page that sent them. The contract
+    # still reads them from those reads, and the drift check doesn't ask the publisher for them.
+    retired_fields: list[str] = Field(default_factory=list)
+    # Key fields the registry began to write after some reads were stored (a dashboard filter's value): those reads
+    # hold none, and are still read, with the field empty.
+    added_fields: list[str] = Field(default_factory=list)
+    # With latest_of_each: the fields that name one published table (a split of one year). The newest read that has
+    # a table replaces it whole, so a category the publisher took out of it is not served beside the new figures.
+    replaced_whole_by: list[str] = Field(default_factory=list)
 
 
 class CatalogEntry(_Strict):
@@ -3686,6 +3764,9 @@ class Series(_Strict):
     time_dimension: str
     case_status: str | None = None
     case_definition: str | None = None
+    # Figures by week that the rate, trend and comparison tools never add into a year (the publisher gives the
+    # year's own count): get_series shows them, week by week.
+    by_week_only: bool = False
     # A weekly series (check_signal): its metric adds up counts per week, grouped by this within-year week.
     # get_series never reads weekly series, so a year is never built by adding up provisional weeks.
     week_dimension: str | None = None
@@ -5171,13 +5252,28 @@ def _check_bucket(entry: CatalogEntry, contract: Contract, d: Dimension) -> None
 
 
 def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
-    """Each field of history.key is a publisher field the contract reads, once: a misspelt one would leave every
+    """Each field of history.key is a publisher field the source reads, once: a misspelt one would leave every
     stored read out, and each run would store another copy."""
     if entry.history is None:
         return
-    read = {c.source_field for c in contract.columns if not c.source_field.startswith("hdr_")}
+    from health_data_registry.staging import raw_fields  # staging imports this module
+
+    # The stored reads are keyed as the publisher sent them, so a field a staging step reads counts too.
+    fields = raw_fields(entry, sorted({c.source_field for c in contract.columns}))
+    read = {f for f in fields if not f.startswith("hdr_")}
     if unknown := [k for k in entry.history.key if k not in read]:
         raise RegistryError(f"{entry.id}: history.key names {unknown[0]!r}, which no contract column reads")
+    if unknown := [f for f in entry.history.retired_fields if f not in read]:
+        raise RegistryError(
+            f"{entry.id}: history.retired_fields names {unknown[0]!r}, which the source doesn't read"
+        )
+    for name in ("added_fields", "replaced_whole_by"):
+        if unknown := [f for f in getattr(entry.history, name) if f not in entry.history.key]:
+            raise RegistryError(
+                f"{entry.id}: history.{name} names {unknown[0]!r}, which is not in history.key"
+            )
+    if entry.history.replaced_whole_by and entry.history.keep != "latest_of_each":
+        raise RegistryError(f"{entry.id}: history.replaced_whole_by only applies to keep: latest_of_each")
     if len(set(entry.history.key)) != len(entry.history.key):
         raise RegistryError(f"{entry.id}: history.key names a field twice")
 

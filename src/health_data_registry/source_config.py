@@ -92,7 +92,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "https_file": frozenset({"resolve", "locate", "staging"}),  # resolve: the link from dataset metadata
     "html_table": frozenset({"parse", "staging"}),
     "pdf_table": frozenset({"parse", "staging"}),  # parse: facts the document prints once, from its text
-    "tableau": frozenset(),
+    "tableau": frozenset({"staging"}),
     "doi": frozenset({"staging"}),
     "dashboard_export": frozenset({"staging"}),
     "eutils": frozenset({"staging"}),
@@ -243,6 +243,25 @@ class SocrataAskBy(Strict):
     place_field: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # the publisher's column holding the state
     place_values: Literal["postal_lower"]  # how that column writes a state: its two-letter code, lower case
     date_field: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # a text or date column written YYYY-MM-DD...
+
+
+class Fetching(Strict):
+    """How a private-store job reads this source's publisher (ingest.py): in small batches, asking for nothing it
+    already holds, and leaving the whole host alone after a refusal."""
+
+    # The most files (documents and spreadsheets) one run asks a host for, shared by the run's jobs on that host;
+    # the next run carries on. Pages aren't files.
+    files_per_run: int = cap(20, ceiling=200)
+    # The least seconds between two requests. It can only slow a read: never under the 10 s of the access policy.
+    file_gap_s: float = Field(default=10.0, ge=10.0, le=3_600.0, allow_inf_nan=False)
+    # After a refusal (401, 403, 429 or a block page), how long no job asks that host for anything.
+    refused_wait_hours: int = cap(168, ceiling=1_440, floor=24)
+    # A scheduled run leaves a source alone for this long after a pass that read everything, and a file with no
+    # edition marker is not asked about again within it.
+    recheck_days: int = cap(6, ceiling=90)
+    # Query parameters whose value changes with each edition of a file (a publisher's revision id): a saved file
+    # whose whole address is unchanged is then never asked for again.
+    version_params: list[str] = Field(default_factory=list)
 
 
 class SocrataConfig(Strict):
@@ -1408,8 +1427,11 @@ class PdfTableSpec(Strict):
     # ruled only: a header of several levels (a condition over its subtypes) is each column's stacked cells joined
     # with this; unset, such a header is refused
     header_separator: str | None = Field(default=None, min_length=1, max_length=10)
+    # ruled only: a further cell a column may hold, matched whole, such as a count with a remark in parentheses
+    # (made-up example: "901 (2)"). The cell is kept as printed and has no number of its own, so no total is checked against it
+    noted_value: Annotated[str | None, LATER] = None
 
-    @field_validator("trailing_total", "section_rows")
+    @field_validator("trailing_total", "section_rows", "noted_value")
     @classmethod
     def _total(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)
@@ -1439,6 +1461,8 @@ class PdfTableSpec(Strict):
                 "header_separator; "
                 "a table without one is read with cells: ruled"
             )
+        if self.cells != "ruled" and self.noted_value is not None:
+            raise ValueError("noted_value is for a ruled table (cells: ruled)")
         if self.cells == "ruled" and self.trailing_total is not None:
             raise ValueError("a ruled table's total rows are inside its grid; trailing_total is for geometry")
         return self

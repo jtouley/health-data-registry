@@ -7,12 +7,15 @@
 # The earlier reads are downloaded first: a read that changed nothing is noted as checked, not stored again, and a
 # later read never rewrites an earlier one. One source at a time (max-parallel), one page at a time at the catalog's
 # pace. Only rows as the dashboard shows them are stored, with each page's sha256; raw answers aren't kept.
+# Beside them, a picture of each tab read, for a person to review changed wording (page_pictures.py; ADR 0013,
+# 26 Dec 2026).
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN.
 #
-# A pull request that changes this file runs the same reads on GitHub's runners with no token: nothing is downloaded or
-# uploaded, the rows stay on the runner, and a dashboard that can't be read is named in a warning. It is how a change
-# here is shown to read the publishers before it runs for real.
+# A pull request that changes this file runs the job on GitHub's runners with no token, for ONE source only (the first
+# on the list): nothing is downloaded or uploaded, the rows stay on the runner, and a dashboard that can't be read is
+# named in a warning. It shows that the workflow works; it doesn't read every publisher on each push, since keeping
+# access to them comes first.
 name: Dashboard fill
 
 on:
@@ -54,7 +57,9 @@ jobs:
         run: |
           scheduled=""
           if [ "$EVENT" = "schedule" ]; then scheduled=--scheduled; fi
-          uv run --no-sync health-data-registry ingest-jobs dashboard ${scheduled:+"$scheduled"} >> "$GITHUB_OUTPUT"
+          listed=$(uv run --no-sync health-data-registry ingest-jobs dashboard ${scheduled:+"$scheduled"})
+          if [ "$EVENT" = "pull_request" ]; then listed="sources=$(jq -c '.[:1]' <<<"${listed#sources=}")"; fi
+          echo "$listed" >> "$GITHUB_OUTPUT"
 
   fill:
     # A literal name (the Trusted gate can't read an expression); GitHub adds the source to it: "Fill a dashboard (<id>)".
@@ -100,6 +105,15 @@ jobs:
 
       - name: Install dependencies (locked) with the browser extra
         run: uv sync --locked --no-dev --extra browser
+
+      # Text recognition for the page pictures (page_pictures.py): the image's own Ubuntu packages, at fixed
+      # versions, in this job only. A picture it can't read is kept and said so; the read never waits on this.
+      - name: Install text recognition for page pictures
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends tesseract-ocr=5.3.4-1build5 tesseract-ocr-eng=1:4.1.0-2
 
       # Without the earlier reads a read could not be compared with them, so a failed download fails the job.
       # Restores the earlier reads, reads when due, builds the marts over them and keeps both (ingest.py). A pull

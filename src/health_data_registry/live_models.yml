@@ -1283,9 +1283,9 @@ datasets:
   # detroit_dhd_covid_archive_daily
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
-    contract_version: 0.5.0
+    contract_version: 0.5.1
     # what the live read of detroit_dhd_covid_archive_daily runs
-    contract_sha256: e4099e2edf356eaede3a676f38850b7338ad0b13998200f4ba2387be9c0494c6
+    contract_sha256: af3e41999c9fb6f679536f884d21ac03b09da71298af22905b70893bc4793ee3
     mart_contract: contracts/models/fct_detroit_dhd_covid_archive_daily.odcs.yaml
     mart_contract_sha256: 0d073ff8397d8c69c7dcc75763e10734665320ac28e0c0b99df0b93c6f031251
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -1676,9 +1676,9 @@ datasets:
   # detroit_dhd_covid_hospital
   detroit_dhd_covid_hospital:
     contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of detroit_dhd_covid_hospital runs
-    contract_sha256: 23023465a105dc93cc7471a07714b0c9be1c5dac8172b7d9d9fc07f6f4baa0e2
+    contract_sha256: 0176bfb9f2a2155f5656544d075b80c23fbe1db19dc421b6c69b5a2b91c24f7d
     mart_contract: contracts/models/fct_detroit_dhd_covid_hospital.odcs.yaml
     mart_contract_sha256: 822b30bf562f48b14f50f86fac89390384d5ba5688fcc782ef3e21d82aa0f86e
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -1776,9 +1776,9 @@ datasets:
   # detroit_dhd_covid_vax_age
   detroit_dhd_covid_vax_age:
     contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of detroit_dhd_covid_vax_age runs
-    contract_sha256: 540d9cb582bf55ce507e63497b1ebfb4f67de02951fec5e5c2fed61e29a86b84
+    contract_sha256: 8047630bd0ac29505ba8948759ec0fc480a80ca1d043b4729ce437b34cb0886b
     mart_contract: contracts/models/fct_detroit_dhd_covid_vax_age.odcs.yaml
     mart_contract_sha256: bd38381176afe1237a330e9fc68dc3ab949f79be803efc079c8183b394737a27
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -2181,9 +2181,9 @@ datasets:
   # detroit_dhd_covid_vax_sex
   detroit_dhd_covid_vax_sex:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of detroit_dhd_covid_vax_sex runs
-    contract_sha256: 20c0fea576b40fa8251cb7088d4fa1fd677ccf375692b5acdba938513b6a299f
+    contract_sha256: a78c7b3b5dfd5e5ea6a1d75d89a6b281147e733b9416303d4799f8122f5f7118
     mart_contract: contracts/models/fct_detroit_dhd_covid_vax_sex.odcs.yaml
     mart_contract_sha256: d20cfa22e596a7917eb61fc570c43be157c1ae446cb8506a9666db946e57d41c
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -2490,11 +2490,11 @@ datasets:
   # detroit_dhd_epi_annual
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
-    contract_version: 0.5.0
+    contract_version: 0.6.0
     # what the live read of detroit_dhd_epi_annual runs
-    contract_sha256: 8d3b85b9a90515b8058bd713d06748cc070f54000668bbe800ed74d035398b6d
+    contract_sha256: 847e989cfa58eb749263eaed884c90b6238aa343a3c63142036589cefe2e2a93
     mart_contract: contracts/models/fct_detroit_dhd_epi_annual.odcs.yaml
-    mart_contract_sha256: 70b8d8c9ca0b77a58c7383d1e2eaa8a17a1030be07618def0753510ccfec7eee
+    mart_contract_sha256: 4f919f6009059c0890913a2d9be25ccd88d4deeddda98c55e2e9df3019055671
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - Location (alias)
@@ -2620,9 +2620,9 @@ datasets:
   # detroit_dhd_measles_cases
   detroit_dhd_measles_cases:
     contract: contracts/detroit_dhd_measles_cases.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of detroit_dhd_measles_cases runs
-    contract_sha256: b6a723a87222d315f112866fdae5db98f11e458f87231f876c1fca7bcbcff366
+    contract_sha256: c48fcbbb0b815f094c30a04c39e2b5b4119c99bc41c8d3bdbbe04bd2e6e944c1
     mart_contract: contracts/models/fct_detroit_dhd_measles_cases.odcs.yaml
     mart_contract_sha256: 9a33616f326e127fb5fa7b845b875726fd9470d7c883ca433df559130b64e093
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -2740,9 +2740,9 @@ datasets:
   # detroit_dhd_measles_vaccination
   detroit_dhd_measles_vaccination:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     # what the live read of detroit_dhd_measles_vaccination runs
-    contract_sha256: 7bda0f3299ed661114f9a90a028938c567673ddf9ae9006df3ae545b90731e34
+    contract_sha256: 04645ce6629325cdea526b7d4d68def6045ba1f9471832dae94acc15b35201d5
     mart_contract: contracts/models/fct_detroit_dhd_measles_vaccination.odcs.yaml
     mart_contract_sha256: 39a7547b15416403c5141a8ea7fceb08895409407677937160f33131f5c6f5a8
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -2835,9 +2835,9 @@ datasets:
   # detroit_dhd_resp_ed_demographics
   detroit_dhd_resp_ed_demographics:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     # what the live read of detroit_dhd_resp_ed_demographics runs
-    contract_sha256: 140062ebf03d062aca4a6f29834da7cb324c2a53b2eeaa723ba8a3416156f54f
+    contract_sha256: e042e77aa80c7382073cc9eb17fde5c9c4edc487d1906da18889c4853b9d9c0f
     mart_contract: contracts/models/fct_detroit_dhd_resp_ed_demographics.odcs.yaml
     mart_contract_sha256: 4ca883b02aaef7e18703d4ef0d140a29c044edc252108d7657bb840423029fb4
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -2938,9 +2938,9 @@ datasets:
   # detroit_dhd_resp_ed_weekly
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-    contract_version: 0.4.1
+    contract_version: 0.5.0
     # what the live read of detroit_dhd_resp_ed_weekly runs
-    contract_sha256: 317276187ece7cb4fd5c283a0369976597056b44b1318550748828fe46790c18
+    contract_sha256: 3be160c8f9248b0db08c26446af5007098a27854e7305469a476135019ff0792
     mart_contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
     mart_contract_sha256: 32c22e757ddc6adc2b8afc52373a689ac9530b1cafdd194a03ffa9adfceeede9
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -3051,9 +3051,9 @@ datasets:
   # detroit_dhd_resp_immunization
   detroit_dhd_resp_immunization:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of detroit_dhd_resp_immunization runs
-    contract_sha256: 971409ebb92e5db2c59332dd0e52ff0ed465dc18eff7aa56f688deec1ab338d2
+    contract_sha256: 0f6dd063b7750bb0bc1d51d6e1746063e32c17d9ef13ac30ad37471a80c15ee7
     mart_contract: contracts/models/fct_detroit_dhd_resp_immunization.odcs.yaml
     mart_contract_sha256: 1332403bf6b9afc44b8a5dc72e83f21c017d9f7338aee567ccf40d68254dbb03
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -4185,21 +4185,169 @@ datasets:
         test: not_null
         column: place_key
   # end of mdhhs_hiv_trends_2015_2024
+  # mdhhs_measles_breakdowns
+  mdhhs_measles_breakdowns:
+    contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
+    contract_version: 0.1.0
+    # what the live read of mdhhs_measles_breakdowns runs
+    contract_sha256: 2d4cc5286a28c1b8c1dadc209e7f3f00513e3d1c0e6d1845b75ee0bc8207d7e1
+    mart_contract: contracts/models/fct_mdhhs_measles_breakdowns.odcs.yaml
+    mart_contract_sha256: cdc4c7d166c3ea10f8309b826e79968bdb459766f213c8430f456e6afcd9deb2
+    staging_steps_sha256: c9490defa83cfb6ea8750fd82440ad329161458be21a506bebe43d7834bb4141
+    raw_fields:
+    - AGG(% age) (alias)
+    - AGG(% hospitalized) (alias)
+    - AGG(% vaccinated) (alias)
+    - Age Group
+    - Hospitalized (alias)
+    - SUM(Cases) (alias)
+    - SUM(cases (By!Hospitalization)) (alias)
+    - SUM(cases (By!Vaccination)) (alias)
+    - Year (str)
+    - hdr_read_date
+    - hdr_revised_after
+    - vaccination_status (group) (alias)
+    - view
+    - worksheet
+    models:
+    - name: stg_mdhhs_measles_breakdowns
+      dbt_model: transform/models/staging/stg_mdhhs_measles_breakdowns.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_measles_breakdowns.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Types the live read's records (live-only: never stored; see live.py); every business rule lives in
+        -- intermediate models.
+        -- Staging steps: field_by_value (one raw row makes 1 row).
+        -- They reshape or add a declared field; they never change a published value or filter a row. The live read checks
+        -- the pages' layout and this row count before it answers (staging.stage_compiled).
+        -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
+        select
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
+          CASE WHEN trim("category_shown") <> '' THEN "category_shown" END AS "category",
+          CASE WHEN regexp_full_match(trim("category_cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("category_cases") AS BIGINT) WHEN regexp_full_match(trim("category_cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("category_cases") AS DOUBLE) = trunc(TRY_CAST(trim("category_cases") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("category_cases") AS DOUBLE) AS BIGINT) END END AS "cases",
+          nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("category_percent"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("category_percent") END AS DOUBLE), 'inf'), '-inf') AS "percent",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
+          "_snapshot_id",
+          "_raw_sha256"
+        from (SELECT *, CASE "worksheet" WHEN 'Age' THEN "Age Group" WHEN 'Hospitalized' THEN "Hospitalized (alias)" WHEN 'Vaccinated' THEN "vaccination_status (group) (alias)" END AS "category_shown", CASE "worksheet" WHEN 'Age' THEN "SUM(Cases) (alias)" WHEN 'Hospitalized' THEN "SUM(cases (By!Hospitalization)) (alias)" WHEN 'Vaccinated' THEN "SUM(cases (By!Vaccination)) (alias)" END AS "category_cases", CASE "worksheet" WHEN 'Age' THEN "AGG(% age) (alias)" WHEN 'Hospitalized' THEN "AGG(% hospitalized) (alias)" WHEN 'Vaccinated' THEN "AGG(% vaccinated) (alias)" END AS "category_percent" FROM "_live_raw_mdhhs_measles_breakdowns")
+    - name: int_mdhhs_measles_breakdowns
+      dbt_model: transform/models/intermediate/int_mdhhs_measles_breakdowns.sql
+      materialized: view
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_measles_breakdowns.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.
+        -- Nothing is removed or changed: each rule adds a column beside the published values.
+        select
+          stg.*,
+          false AS "is_total_row"
+        from "stg_mdhhs_measles_breakdowns" as stg
+    - name: fct_mdhhs_measles_breakdowns
+      dbt_model: transform/models/marts/fct_mdhhs_measles_breakdowns.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/models/fct_mdhhs_measles_breakdowns.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Every row of int_mdhhs_measles_breakdowns, none removed, added or summed: each column is renamed from its contract's
+        -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
+        select
+          "view" as "view",
+          "worksheet" as "worksheet",
+          "year" as "year",
+          "category" as "category",
+          "cases" as "cases",
+          case when "cases" is not null then 'published' else 'no number read from the publisher''s cell' end as "cases_status",
+          "percent" as "percent",
+          case when "percent" is not null then 'published' else 'no number read from the publisher''s cell' end as "percent_status",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
+          "_snapshot_id" as "snapshot_id",
+          "_raw_sha256" as "raw_sha256"
+        from "int_mdhhs_measles_breakdowns"
+      checks:
+      - id: fct_mdhhs_measles_breakdowns_one_row_per_year_worksheet_category
+        severity: error
+        test: one_row_per_key
+        columns:
+        - year
+        - worksheet
+        - category
+      - id: fct_mdhhs_measles_breakdowns_rows_match_int_mdhhs_measles_breakdowns
+        severity: error
+        test: rows_match
+        compare: int_mdhhs_measles_breakdowns
+      - id: fct_mdhhs_measles_breakdowns_view_not_null
+        severity: error
+        test: not_null
+        column: view
+      - id: fct_mdhhs_measles_breakdowns_worksheet_not_null
+        severity: error
+        test: not_null
+        column: worksheet
+      - id: fct_mdhhs_measles_breakdowns_year_not_null
+        severity: error
+        test: not_null
+        column: year
+      - id: fct_mdhhs_measles_breakdowns_category_not_null
+        severity: error
+        test: not_null
+        column: category
+      - id: fct_mdhhs_measles_breakdowns_cases_status_not_null
+        severity: error
+        test: not_null
+        column: cases_status
+      - id: fct_mdhhs_measles_breakdowns_cases_status_declared
+        severity: error
+        test: accepted_values
+        column: cases_status
+        values:
+        - published
+        - no number read from the publisher's cell
+      - id: fct_mdhhs_measles_breakdowns_percent_status_not_null
+        severity: error
+        test: not_null
+        column: percent_status
+      - id: fct_mdhhs_measles_breakdowns_percent_status_declared
+        severity: error
+        test: accepted_values
+        column: percent_status
+        values:
+        - published
+        - no number read from the publisher's cell
+      - id: fct_mdhhs_measles_breakdowns_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
+      - id: fct_mdhhs_measles_breakdowns_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_mdhhs_measles_breakdowns_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
+  # end of mdhhs_measles_breakdowns
   # mdhhs_measles_county
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
-    contract_version: 0.6.1
+    contract_version: 0.7.0
     # what the live read of mdhhs_measles_county runs
-    contract_sha256: 6f3120a3b5b1cb68fd980d44f7e3c530c9f0a9bc6c05cf43907b75fa40873a6b
+    contract_sha256: ebfe4ef9ed54e80f76b3561aca66dfe4b39063c371ee7d52aaeedaa01acf37c4
     mart_contract: contracts/models/fct_mdhhs_measles_county.odcs.yaml
-    mart_contract_sha256: 92a7d110bee68e99eaaf10b7c19dffb86185615173e375b8de52d061422de268
-    staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
+    mart_contract_sha256: 046e6f1e366c2591fddea0ec0831f276c192ddfa9fd43b03d72355ed249aae3d
+    staging_steps_sha256: 3b02ac0e012bf19b9b0e647ad8fb468bf5397d463dfad22bb3e91b358b78388d
     raw_fields:
     - County (alias)
+    - SUM(County case count) (alias)
+    - SUM(County case count) flag
+    - SUM(Outbreak case count) (alias)
+    - SUM(Outbreak case count) flag
     - SUM(c_Outbreak Cases) (alias)
     - SUM(c_Outbreak Cases) flag
     - SUM(c_Total Cases Reported) (alias)
     - SUM(c_Total Cases Reported) flag
+    - Year (str)
     - c_Case Indicator (alias)
     - hdr_read_date
     - hdr_revised_after
@@ -4213,21 +4361,25 @@ datasets:
         -- Generated by `make contracts` from contracts/mdhhs_measles_county.odcs.yaml. Do not edit: change the contract and regenerate.
         -- Types the live read's records (live-only: never stored; see live.py); every business rule lives in
         -- intermediate models.
+        -- Staging steps: field_by_value (one raw row makes 1 row).
+        -- They reshape or add a declared field; they never change a published value or filter a row. The live read checks
+        -- the pages' layout and this row count before it answers (staging.stage_compiled).
         -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
         select
           CASE WHEN trim("view") <> '' THEN "view" END AS "view",
           CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
           CASE WHEN trim("County (alias)") <> '' THEN "County (alias)" END AS "county",
           "c_Case Indicator (alias)" AS "case_indicator",
-          CASE WHEN regexp_full_match(trim("SUM(c_Total Cases Reported) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(c_Total Cases Reported) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(c_Total Cases Reported) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(c_Total Cases Reported) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(c_Total Cases Reported) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(c_Total Cases Reported) (alias)") AS DOUBLE) AS BIGINT) END END AS "total_cases",
-          CASE WHEN regexp_full_match(trim("SUM(c_Outbreak Cases) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(c_Outbreak Cases) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(c_Outbreak Cases) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(c_Outbreak Cases) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(c_Outbreak Cases) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(c_Outbreak Cases) (alias)") AS DOUBLE) AS BIGINT) END END AS "outbreak_cases",
-          "SUM(c_Total Cases Reported) flag" AS "total_cases_flag",
-          "SUM(c_Outbreak Cases) flag" AS "outbreak_cases_flag",
+          CASE WHEN regexp_full_match(trim("county_total_cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("county_total_cases") AS BIGINT) WHEN regexp_full_match(trim("county_total_cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("county_total_cases") AS DOUBLE) = trunc(TRY_CAST(trim("county_total_cases") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("county_total_cases") AS DOUBLE) AS BIGINT) END END AS "total_cases",
+          CASE WHEN regexp_full_match(trim("county_outbreak_cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("county_outbreak_cases") AS BIGINT) WHEN regexp_full_match(trim("county_outbreak_cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("county_outbreak_cases") AS DOUBLE) = trunc(TRY_CAST(trim("county_outbreak_cases") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("county_outbreak_cases") AS DOUBLE) AS BIGINT) END END AS "outbreak_cases",
+          "county_total_flag" AS "total_cases_flag",
+          "county_outbreak_flag" AS "outbreak_cases_flag",
           TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
           TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
           "_snapshot_id",
           "_raw_sha256"
-        from "_live_raw_mdhhs_measles_county"
+        from (SELECT *, CASE "worksheet" WHEN 'Case By Cty Map' THEN "SUM(c_Total Cases Reported) (alias)" WHEN 'Outbreak map' THEN "SUM(County case count) (alias)" END AS "county_total_cases", CASE "worksheet" WHEN 'Case By Cty Map' THEN "SUM(c_Outbreak Cases) (alias)" WHEN 'Outbreak map' THEN "SUM(Outbreak case count) (alias)" END AS "county_outbreak_cases", CASE "worksheet" WHEN 'Case By Cty Map' THEN "SUM(c_Total Cases Reported) flag" WHEN 'Outbreak map' THEN "SUM(County case count) flag" END AS "county_total_flag", CASE "worksheet" WHEN 'Case By Cty Map' THEN "SUM(c_Outbreak Cases) flag" WHEN 'Outbreak map' THEN "SUM(Outbreak case count) flag" END AS "county_outbreak_flag" FROM "_live_raw_mdhhs_measles_county")
     - name: int_mdhhs_measles_county
       dbt_model: transform/models/intermediate/int_mdhhs_measles_county.sql
       materialized: view
@@ -4249,21 +4401,28 @@ datasets:
         select
           "view" as "view",
           "worksheet" as "worksheet",
+          "year" as "year",
           "county" as "county",
           "case_indicator" as "case_indicator",
           "total_cases" as "total_cases",
+          case when "total_cases" is not null then 'published' when "total_cases_flag" is not null then 'no number read: see total_cases_flag' else 'no number read from the publisher''s cell' end as "total_cases_status",
           "outbreak_cases" as "outbreak_cases",
+          case when "outbreak_cases" is not null then 'published' when "outbreak_cases_flag" is not null then 'no number read: see outbreak_cases_flag' else 'no number read from the publisher''s cell' end as "outbreak_cases_status",
           "total_cases_flag" as "total_cases_flag",
           "outbreak_cases_flag" as "outbreak_cases_flag",
           "read_date" as "read_date",
           "revised_after" as "revised_after",
-          "is_total_row" as "is_total_row",
-          case when "total_cases" is not null then 'published' when nullif(trim(cast("total_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "total_cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "total_cases_status",
-          case when "outbreak_cases" is not null then 'published' when nullif(trim(cast("outbreak_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "outbreak_cases_flag" || ''' in its place, a code the contract quotes no meaning for' end as "outbreak_cases_status",
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_mdhhs_measles_county"
       checks:
+      - id: fct_mdhhs_measles_county_one_row_per_county_year_read_date
+        severity: error
+        test: one_row_per_key
+        columns:
+        - county
+        - year
+        - read_date
       - id: fct_mdhhs_measles_county_rows_match_int_mdhhs_measles_county
         severity: error
         test: rows_match
@@ -4280,22 +4439,34 @@ datasets:
         severity: error
         test: not_null
         column: county
-      - id: fct_mdhhs_measles_county_read_date_not_null
-        severity: error
-        test: not_null
-        column: read_date
-      - id: fct_mdhhs_measles_county_is_total_row_not_null
-        severity: error
-        test: not_null
-        column: is_total_row
       - id: fct_mdhhs_measles_county_total_cases_status_not_null
         severity: error
         test: not_null
         column: total_cases_status
+      - id: fct_mdhhs_measles_county_total_cases_status_declared
+        severity: error
+        test: accepted_values
+        column: total_cases_status
+        values:
+        - published
+        - 'no number read: see total_cases_flag'
+        - no number read from the publisher's cell
       - id: fct_mdhhs_measles_county_outbreak_cases_status_not_null
         severity: error
         test: not_null
         column: outbreak_cases_status
+      - id: fct_mdhhs_measles_county_outbreak_cases_status_declared
+        severity: error
+        test: accepted_values
+        column: outbreak_cases_status
+        values:
+        - published
+        - 'no number read: see outbreak_cases_flag'
+        - no number read from the publisher's cell
+      - id: fct_mdhhs_measles_county_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
       - id: fct_mdhhs_measles_county_snapshot_id_not_null
         severity: error
         test: not_null
@@ -4305,6 +4476,361 @@ datasets:
         test: not_null
         column: raw_sha256
   # end of mdhhs_measles_county
+  # mdhhs_measles_county_status
+  mdhhs_measles_county_status:
+    contract: contracts/mdhhs_measles_county_status.odcs.yaml
+    contract_version: 0.1.0
+    # what the live read of mdhhs_measles_county_status runs
+    contract_sha256: 39d38998f9e96d131c4eac3f2eed4b5337575387f629fc030614e98448772c3d
+    mart_contract: contracts/models/fct_mdhhs_measles_county_status.odcs.yaml
+    mart_contract_sha256: d6655e1a20643f4ca680b9a21c8cb1127b7a0aa0daa7f78850cde937819c4255
+    staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
+    raw_fields:
+    - ATTR(High risk text - no) (alias)
+    - ATTR(High risk text - yes) (alias)
+    - ATTR(Outbreak 30d text - no) (alias)
+    - ATTR(Outbreak 30d text - yes) (alias)
+    - ATTR(Recommendation text - no) (alias)
+    - ATTR(Recommendation text - yes) (alias)
+    - County (alias)
+    - Transmission status (alias)
+    - hdr_read_date
+    - hdr_revised_after
+    - view
+    - worksheet
+    models:
+    - name: stg_mdhhs_measles_county_status
+      dbt_model: transform/models/staging/stg_mdhhs_measles_county_status.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_measles_county_status.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Types the live read's records (live-only: never stored; see live.py); every business rule lives in
+        -- intermediate models.
+        -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
+        select
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN trim("County (alias)") <> '' THEN "County (alias)" END AS "county",
+          CASE WHEN trim("Transmission status (alias)") <> '' THEN "Transmission status (alias)" END AS "transmission_status",
+          "ATTR(Recommendation text - yes) (alias)" AS "recommendation_note_active",
+          "ATTR(Recommendation text - no) (alias)" AS "recommendation_note_routine",
+          "ATTR(Outbreak 30d text - yes) (alias)" AS "outbreak_note_yes",
+          "ATTR(Outbreak 30d text - no) (alias)" AS "outbreak_note_no",
+          "ATTR(High risk text - yes) (alias)" AS "community_risk_note_yes",
+          "ATTR(High risk text - no) (alias)" AS "community_risk_note_no",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
+          "_snapshot_id",
+          "_raw_sha256"
+        from "_live_raw_mdhhs_measles_county_status"
+    - name: int_mdhhs_measles_county_status
+      dbt_model: transform/models/intermediate/int_mdhhs_measles_county_status.sql
+      materialized: view
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_measles_county_status.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.
+        -- Nothing is removed or changed: each rule adds a column beside the published values.
+        select
+          stg.*,
+          false AS "is_total_row"
+        from "stg_mdhhs_measles_county_status" as stg
+    - name: fct_mdhhs_measles_county_status
+      dbt_model: transform/models/marts/fct_mdhhs_measles_county_status.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/models/fct_mdhhs_measles_county_status.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Every row of int_mdhhs_measles_county_status, none removed, added or summed: each column is renamed from its contract's
+        -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
+        select
+          "view" as "view",
+          "worksheet" as "worksheet",
+          "county" as "county",
+          "transmission_status" as "transmission_status",
+          "recommendation_note_active" as "recommendation_note_active",
+          "recommendation_note_routine" as "recommendation_note_routine",
+          "outbreak_note_yes" as "outbreak_note_yes",
+          "outbreak_note_no" as "outbreak_note_no",
+          "community_risk_note_yes" as "community_risk_note_yes",
+          "community_risk_note_no" as "community_risk_note_no",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
+          "_snapshot_id" as "snapshot_id",
+          "_raw_sha256" as "raw_sha256"
+        from "int_mdhhs_measles_county_status"
+      checks:
+      - id: fct_mdhhs_measles_county_status_one_row_per_county
+        severity: error
+        test: one_row_per_key
+        columns:
+        - county
+      - id: fct_mdhhs_measles_county_status_rows_match_int_mdhhs_measles_county_status
+        severity: error
+        test: rows_match
+        compare: int_mdhhs_measles_county_status
+      - id: fct_mdhhs_measles_county_status_view_not_null
+        severity: error
+        test: not_null
+        column: view
+      - id: fct_mdhhs_measles_county_status_worksheet_not_null
+        severity: error
+        test: not_null
+        column: worksheet
+      - id: fct_mdhhs_measles_county_status_county_not_null
+        severity: error
+        test: not_null
+        column: county
+      - id: fct_mdhhs_measles_county_status_transmission_status_not_null
+        severity: error
+        test: not_null
+        column: transmission_status
+      - id: fct_mdhhs_measles_county_status_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
+      - id: fct_mdhhs_measles_county_status_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_mdhhs_measles_county_status_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
+  # end of mdhhs_measles_county_status
+  # mdhhs_measles_state
+  mdhhs_measles_state:
+    contract: contracts/mdhhs_measles_state.odcs.yaml
+    contract_version: 0.1.0
+    # what the live read of mdhhs_measles_state runs
+    contract_sha256: 506d1022380454288de8ceacef6b0ebb0b49beaf69aad4777b285cfed990b206
+    mart_contract: contracts/models/fct_mdhhs_measles_state.odcs.yaml
+    mart_contract_sha256: 7c94676c2de542e91ba9dbfcfd0b492a7846079a4cea243fd7b1fe82f2769598
+    staging_steps_sha256: 4469da950d49d2acca64ff6cbe5060dacf7fd5b087dac8335bbfd7ac12abb420
+    raw_fields:
+    - AGG(cases w 0s) (alias)
+    - SUM(cases (By!Date)) (alias)
+    - SUM(cases (By!Died)) (alias)
+    - SUM(cases (By!Hospitalization)) (alias)
+    - Year (str)
+    - hdr_read_date
+    - hdr_revised_after
+    - view
+    - worksheet
+    models:
+    - name: stg_mdhhs_measles_state
+      dbt_model: transform/models/staging/stg_mdhhs_measles_state.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_measles_state.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Types the live read's records (live-only: never stored; see live.py); every business rule lives in
+        -- intermediate models.
+        -- Staging steps: field_by_value (one raw row makes 1 row).
+        -- They reshape or add a declared field; they never change a published value or filter a row. The live read checks
+        -- the pages' layout and this row count before it answers (staging.stage_compiled).
+        -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
+        select
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
+          CASE WHEN regexp_full_match(trim("figure_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("figure_count") AS BIGINT) WHEN regexp_full_match(trim("figure_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("figure_count") AS DOUBLE) = trunc(TRY_CAST(trim("figure_count") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("figure_count") AS DOUBLE) AS BIGINT) END END AS "figure_count",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
+          "_snapshot_id",
+          "_raw_sha256"
+        from (SELECT *, CASE "worksheet" WHEN 'Case count' THEN "SUM(cases (By!Date)) (alias)" WHEN 'Hospitalized count' THEN "SUM(cases (By!Hospitalization)) (alias)" WHEN 'Death count' THEN "SUM(cases (By!Died)) (alias)" WHEN 'County table' THEN "AGG(cases w 0s) (alias)" END AS "figure_count" FROM "_live_raw_mdhhs_measles_state")
+    - name: int_mdhhs_measles_state
+      dbt_model: transform/models/intermediate/int_mdhhs_measles_state.sql
+      materialized: view
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_measles_state.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.
+        -- Nothing is removed or changed: each rule adds a column beside the published values.
+        select
+          stg.*,
+          false AS "is_total_row"
+        from "stg_mdhhs_measles_state" as stg
+    - name: fct_mdhhs_measles_state
+      dbt_model: transform/models/marts/fct_mdhhs_measles_state.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/models/fct_mdhhs_measles_state.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Every row of int_mdhhs_measles_state, none removed, added or summed: each column is renamed from its contract's
+        -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
+        select
+          "view" as "view",
+          "worksheet" as "worksheet",
+          "year" as "year",
+          "figure_count" as "figure_count",
+          case when "figure_count" is not null then 'published' else 'no number read from the publisher''s cell' end as "figure_count_status",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
+          "_snapshot_id" as "snapshot_id",
+          "_raw_sha256" as "raw_sha256"
+        from "int_mdhhs_measles_state"
+      checks:
+      - id: fct_mdhhs_measles_state_one_row_per_worksheet_year
+        severity: error
+        test: one_row_per_key
+        columns:
+        - worksheet
+        - year
+      - id: fct_mdhhs_measles_state_rows_match_int_mdhhs_measles_state
+        severity: error
+        test: rows_match
+        compare: int_mdhhs_measles_state
+      - id: fct_mdhhs_measles_state_view_not_null
+        severity: error
+        test: not_null
+        column: view
+      - id: fct_mdhhs_measles_state_worksheet_not_null
+        severity: error
+        test: not_null
+        column: worksheet
+      - id: fct_mdhhs_measles_state_year_not_null
+        severity: error
+        test: not_null
+        column: year
+      - id: fct_mdhhs_measles_state_figure_count_status_not_null
+        severity: error
+        test: not_null
+        column: figure_count_status
+      - id: fct_mdhhs_measles_state_figure_count_status_declared
+        severity: error
+        test: accepted_values
+        column: figure_count_status
+        values:
+        - published
+        - no number read from the publisher's cell
+      - id: fct_mdhhs_measles_state_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
+      - id: fct_mdhhs_measles_state_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_mdhhs_measles_state_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
+  # end of mdhhs_measles_state
+  # mdhhs_measles_weekly
+  mdhhs_measles_weekly:
+    contract: contracts/mdhhs_measles_weekly.odcs.yaml
+    contract_version: 0.1.0
+    # what the live read of mdhhs_measles_weekly runs
+    contract_sha256: a8ff4c05d4e38682ffa78d8db1a9c910fb8a57633f60a8468548fb8a9816b317
+    mart_contract: contracts/models/fct_mdhhs_measles_weekly.odcs.yaml
+    mart_contract_sha256: d8ff468244e004dc807026e08f0ba94861f309ffb87d27c6bb6e96049aba9d01
+    staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
+    raw_fields:
+    - Case Date
+    - SUM(cases (By!Date)) (alias)
+    - Year (str)
+    - hdr_read_date
+    - hdr_revised_after
+    - view
+    - worksheet
+    models:
+    - name: stg_mdhhs_measles_weekly
+      dbt_model: transform/models/staging/stg_mdhhs_measles_weekly.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_measles_weekly.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Types the live read's records (live-only: never stored; see live.py); every business rule lives in
+        -- intermediate models.
+        -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
+        select
+          CASE WHEN trim("view") <> '' THEN "view" END AS "view",
+          CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
+          CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
+          TRY_CAST(TRY_CAST(NULLIF(trim("Case Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
+          CASE WHEN regexp_full_match(trim("SUM(cases (By!Date)) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(cases (By!Date)) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE) AS BIGINT) END END AS "cases",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
+          TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
+          "_snapshot_id",
+          "_raw_sha256"
+        from "_live_raw_mdhhs_measles_weekly"
+    - name: int_mdhhs_measles_weekly
+      dbt_model: transform/models/intermediate/int_mdhhs_measles_weekly.sql
+      materialized: view
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_measles_weekly.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.
+        -- Nothing is removed or changed: each rule adds a column beside the published values.
+        select
+          stg.*,
+          false AS "is_total_row"
+        from "stg_mdhhs_measles_weekly" as stg
+    - name: fct_mdhhs_measles_weekly
+      dbt_model: transform/models/marts/fct_mdhhs_measles_weekly.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/models/fct_mdhhs_measles_weekly.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Every row of int_mdhhs_measles_weekly, none removed, added or summed: each column is renamed from its contract's
+        -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
+        select
+          "view" as "view",
+          "worksheet" as "worksheet",
+          "year" as "year",
+          "week_ending" as "week_ending",
+          "cases" as "cases",
+          case when "cases" is not null then 'published' else 'no number read from the publisher''s cell' end as "cases_status",
+          "read_date" as "read_date",
+          "revised_after" as "revised_after",
+          "_snapshot_id" as "snapshot_id",
+          "_raw_sha256" as "raw_sha256"
+        from "int_mdhhs_measles_weekly"
+      checks:
+      - id: fct_mdhhs_measles_weekly_one_row_per_year_week_ending
+        severity: error
+        test: one_row_per_key
+        columns:
+        - year
+        - week_ending
+      - id: fct_mdhhs_measles_weekly_rows_match_int_mdhhs_measles_weekly
+        severity: error
+        test: rows_match
+        compare: int_mdhhs_measles_weekly
+      - id: fct_mdhhs_measles_weekly_view_not_null
+        severity: error
+        test: not_null
+        column: view
+      - id: fct_mdhhs_measles_weekly_worksheet_not_null
+        severity: error
+        test: not_null
+        column: worksheet
+      - id: fct_mdhhs_measles_weekly_year_not_null
+        severity: error
+        test: not_null
+        column: year
+      - id: fct_mdhhs_measles_weekly_week_ending_not_null
+        severity: error
+        test: not_null
+        column: week_ending
+      - id: fct_mdhhs_measles_weekly_cases_status_not_null
+        severity: error
+        test: not_null
+        column: cases_status
+      - id: fct_mdhhs_measles_weekly_cases_status_declared
+        severity: error
+        test: accepted_values
+        column: cases_status
+        values:
+        - published
+        - no number read from the publisher's cell
+      - id: fct_mdhhs_measles_weekly_read_date_not_null
+        severity: error
+        test: not_null
+        column: read_date
+      - id: fct_mdhhs_measles_weekly_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_mdhhs_measles_weekly_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
+  # end of mdhhs_measles_weekly
   # mdhhs_resp_admissions
   mdhhs_resp_admissions:
     contract: contracts/mdhhs_resp_admissions.odcs.yaml
@@ -6486,6 +7012,194 @@ datasets:
         test: not_null
         column: place_key
   # end of mdhhs_sti_trends_2015_2024
+  # mdhhs_vpd_annual
+  mdhhs_vpd_annual:
+    contract: contracts/mdhhs_vpd_annual.odcs.yaml
+    contract_version: 0.1.0
+    # what the live read of mdhhs_vpd_annual runs
+    contract_sha256: 366f3af94a63dfc1992dc5addb0a31177ff96d29d6eb774ced97876e77221c35
+    mart_contract: contracts/models/fct_mdhhs_vpd_annual.odcs.yaml
+    mart_contract_sha256: ea46ccfaa9a3caf9299a900d596ba194e05e75dead8311ea71d34293dd2ffcf3
+    staging_steps_sha256: 4c2a59fca93d85f893073a37cdb567f916f2fb3b89149107b2790d36c0d4b843
+    raw_fields:
+    - Disease
+    - cell_text
+    - column_header
+    - document_retrieved_at
+    - document_sha256
+    - document_url
+    - report_years
+    models:
+    - name: stg_mdhhs_vpd_annual
+      dbt_model: transform/models/staging/stg_mdhhs_vpd_annual.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_vpd_annual.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Types the live read's records (live-only: never stored; see live.py); every business rule lives in
+        -- intermediate models.
+        -- Staging steps: label_columns (one raw row makes 1 row).
+        -- They reshape or add a declared field; they never change a published value or filter a row. The live read checks
+        -- the pages' layout and this row count before it answers (staging.stage_compiled).
+        -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
+        select
+          CASE WHEN trim("Disease") <> '' THEN "Disease" END AS "printed_label",
+          CASE WHEN regexp_full_match(trim("report_edition"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("report_edition") AS BIGINT) WHEN regexp_full_match(trim("report_edition"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("report_edition") AS DOUBLE) = trunc(TRY_CAST(trim("report_edition") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("report_edition") AS DOUBLE) AS BIGINT) END END AS "report_edition",
+          CASE WHEN trim("condition") <> '' THEN "condition" END AS "condition",
+          CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("year") AS BIGINT) WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("year") AS DOUBLE) = trunc(TRY_CAST(trim("year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("year") AS DOUBLE) AS BIGINT) END END AS "year",
+          CASE WHEN trim("age_group") <> '' THEN "age_group" END AS "age_group",
+          CASE WHEN trim("place") <> '' THEN "place" END AS "place",
+          CASE WHEN regexp_full_match(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END) AS BIGINT) WHEN regexp_full_match(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END) AS DOUBLE) = trunc(TRY_CAST(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END) AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END) AS DOUBLE) AS BIGINT) END END AS "cases",
+          CASE WHEN nullif(trim("count_printed"), '') IS NOT NULL AND (CASE WHEN regexp_full_match(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END) AS BIGINT) WHEN regexp_full_match(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END) AS DOUBLE) = trunc(TRY_CAST(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END) AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim(CASE WHEN regexp_full_match("count_printed", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("count_printed", ',', '') ELSE "count_printed" END) AS DOUBLE) AS BIGINT) END END) IS NULL THEN trim("count_printed") END AS "value_flag",
+          CASE WHEN regexp_full_match(trim("serotype_b"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("serotype_b") AS BIGINT) WHEN regexp_full_match(trim("serotype_b"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("serotype_b") AS DOUBLE) = trunc(TRY_CAST(trim("serotype_b") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("serotype_b") AS DOUBLE) AS BIGINT) END END AS "serotype_b_cases",
+          "case_class_note" AS "case_class_note",
+          "remark_note" AS "remark_note",
+          "counting_note" AS "counting_note",
+          "date_note" AS "date_note",
+          CASE WHEN trim("column_header") <> '' THEN "column_header" END AS "column_header",
+          CASE WHEN trim("cell_text") <> '' THEN "cell_text" END AS "cell_text",
+          CASE WHEN trim("report_years") <> '' THEN "report_years" END AS "report_years",
+          CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+          CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
+          TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
+          "_snapshot_id",
+          "_raw_sha256"
+        from (SELECT *, 'Michigan' AS "place", CASE WHEN regexp_matches(coalesce("column_header", ''), '^(?:(?:Total Cases,?|Cases < 5 ?y\.o\.)(?: -)? ((?:19|20)\d\d))$') THEN regexp_extract(coalesce("column_header", ''), '^(?:(?:Total Cases,?|Cases < 5 ?y\.o\.)(?: -)? ((?:19|20)\d\d))$', 1) ELSE NULL END AS "year", CASE WHEN regexp_matches(coalesce("report_years", ''), '^(?:(?:(?:19|20)\d\d - )?((?:19|20)\d\d))$') THEN regexp_extract(coalesce("report_years", ''), '^(?:(?:(?:19|20)\d\d - )?((?:19|20)\d\d))$', 1) ELSE NULL END AS "report_edition", CASE WHEN regexp_matches(coalesce("column_header", ''), '^(?:Cases < .*)$') THEN 'Under 5 years' ELSE 'All' END AS "age_group", CASE WHEN regexp_matches(coalesce("Disease", ''), '^(?:Congenital Rubella)$') THEN 'Congenital rubella' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Diphtheria)$') THEN 'Diphtheria' WHEN regexp_matches(coalesce("Disease", ''), '^(?:H\. influenzae invasive)$') THEN 'Haemophilus influenzae invasive disease' WHEN regexp_matches(coalesce("Disease", ''), '^(?:H\. influenzae invasive <5 years \(serotype b\))$') THEN 'Haemophilus influenzae invasive disease, under 5 years' WHEN regexp_matches(coalesce("Disease", ''), '^(?:H\. influenzae invasive <15 years \(serotype b\))$') THEN 'Haemophilus influenzae invasive disease, under 15 years' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Hepatitis B)$') THEN 'Hepatitis B' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Measles\*?)$') THEN 'Measles' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Meningococcal disease)$') THEN 'Meningococcal disease' WHEN regexp_matches(coalesce("Disease", ''), '^(?:MPOX)$') THEN 'Mpox' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Mumps(?: \(includes Suspect\))?)$') THEN 'Mumps' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Pertussis)$') THEN 'Pertussis' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Poliomyelitis)$') THEN 'Poliomyelitis' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Rubella)$') THEN 'Rubella' WHEN regexp_matches(coalesce("Disease", ''), '^(?:S\. pneumoniae invasive disease < 5 years)$') THEN 'Streptococcus pneumoniae invasive disease, under 5 years' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Tetanus)$') THEN 'Tetanus' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Varicella)$') THEN 'Varicella' ELSE NULL END AS "condition", CASE WHEN regexp_matches(coalesce("cell_text", ''), '^(?:--)$') THEN '--' WHEN regexp_matches(coalesce("cell_text", ''), '^(?:([0-9][0-9,]*)(?: ?\(.*\))?)$') THEN regexp_extract(coalesce("cell_text", ''), '^(?:([0-9][0-9,]*)(?: ?\(.*\))?)$', 1) ELSE NULL END AS "count_printed", CASE WHEN regexp_matches(coalesce("Disease", ''), '^(?:H\. influenzae invasive <1?5 years \(serotype b\))$') AND regexp_matches(coalesce("cell_text", ''), '^(?:[0-9,]+ ?\(([0-9]+)\))$') THEN regexp_extract(coalesce("cell_text", ''), '^(?:[0-9,]+ ?\(([0-9]+)\))$', 1) ELSE NULL END AS "serotype_b", CASE WHEN regexp_matches(coalesce("Disease", ''), '^(?:Measles\*)$') THEN 'MDHHS marks measles in this report ''Confirmed only''.' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Mumps \(includes Suspect\))$') AND regexp_matches(coalesce("report_years", ''), '^(?:2019|2020|2021|2022 - 2025)$') THEN 'MDHHS: confirmed and probable cases unless otherwise noted; it labels this row ''includes Suspect''.' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Mumps \(includes Suspect\))$') THEN 'MDHHS labels this row ''includes Suspect''.' WHEN regexp_matches(coalesce("report_years", ''), '^(?:2019|2020|2021|2022 - 2025)$') THEN 'MDHHS: confirmed and probable cases unless otherwise noted.' ELSE NULL END AS "case_class_note", CASE WHEN regexp_matches(coalesce("Disease", ''), '^(?:H\. influenzae invasive <1?5 years \(serotype b\))$') AND regexp_matches(coalesce("cell_text", ''), '^(?:[0-9,]+ ?\(([0-9]+)\))$') THEN 'MDHHS prints ' || regexp_extract(coalesce("cell_text", ''), '^(?:[0-9,]+ ?\(([0-9]+)\))$', 1) || ' of these as H. influenzae serotype b.' WHEN regexp_matches(coalesce("cell_text", ''), '^(?:[0-9,]+ ?\(([0-9]+) suspect\))$') THEN 'MDHHS prints ' || regexp_extract(coalesce("cell_text", ''), '^(?:[0-9,]+ ?\(([0-9]+) suspect\))$', 1) || ' of these as suspect.' WHEN regexp_matches(coalesce("cell_text", ''), '^(?:([0-9,]+ ?\(.*\)))$') THEN 'MDHHS prints this figure as ''' || regexp_extract(coalesce("cell_text", ''), '^(?:([0-9,]+ ?\(.*\)))$', 1) || '''.' ELSE NULL END AS "remark_note", CASE WHEN regexp_matches(coalesce("Disease", ''), '^(?:Mumps.*)$') AND regexp_matches(coalesce("column_header", ''), '^(?:.*201[2-4])$') THEN 'MDHHS''s report for this year counts suspect cases among its mumps cases, and says suspect mumps cases are not included in CDC''s final data.' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Mumps.*)$') AND regexp_matches(coalesce("column_header", ''), '^(?:.*(?:2008|2009|2010|2011|2018|2019|2020))$') THEN 'MDHHS''s report for this year counts suspect cases among its mumps cases.' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Varicella)$') AND regexp_matches(coalesce("column_header", ''), '^(?:.*(?:199\d|200[0-4]))$') THEN 'MDHHS: before September 2005 varicella was counted from weekly aggregate reports by schools, day-care centers and providers, not case by case.' WHEN regexp_matches(coalesce("Disease", ''), '^(?:Varicella)$') AND regexp_matches(coalesce("column_header", ''), '^(?:.*2005)$') THEN 'MDHHS began individual case reporting of varicella in September 2005; before that it was counted from weekly aggregate reports by schools, day-care centers and providers.' ELSE NULL END AS "counting_note", CASE WHEN regexp_matches(coalesce("report_years", ''), '^(?:2008|2009|2010|2011|2012|2013)$') THEN 'MDHHS''s report counts reports received January 1 to December 31.' WHEN regexp_matches(coalesce("report_years", ''), '^(?:2019|2020)$') THEN 'MDHHS: totals are based on date of case report and CDC-defined dates for the report year, so they ''may vary somewhat from other publications owing to differences in date variables used''.' WHEN regexp_matches(coalesce("report_years", ''), '^(?:2021)$') THEN 'MDHHS: totals are based on date of diagnosis, where available, or case report, and CDC-defined dates for the report year, so they ''may vary somewhat from other publications owing to differences in date variables used''.' ELSE NULL END AS "date_note" FROM "_live_raw_mdhhs_vpd_annual")
+    - name: int_mdhhs_vpd_annual
+      dbt_model: transform/models/intermediate/int_mdhhs_vpd_annual.sql
+      materialized: view
+      sql: |
+        -- Generated by `make contracts` from contracts/mdhhs_vpd_annual.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.
+        -- Nothing is removed or changed: each rule adds a column beside the published values.
+        select
+          stg.*,
+          false AS "is_total_row"
+        from "stg_mdhhs_vpd_annual" as stg
+    - name: fct_mdhhs_vpd_annual
+      dbt_model: transform/models/marts/fct_mdhhs_vpd_annual.sql
+      materialized: table
+      sql: |
+        -- Generated by `make contracts` from contracts/models/fct_mdhhs_vpd_annual.odcs.yaml. Do not edit: change the contract and regenerate.
+        -- Every row of int_mdhhs_vpd_annual, none removed, added or summed: each column is renamed from its contract's
+        -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
+        select
+          "printed_label" as "printed_label",
+          "report_edition" as "report_edition",
+          "condition" as "condition",
+          "year" as "year",
+          "age_group" as "age_group",
+          "place" as "place",
+          "cases" as "cases",
+          case when "cases" is not null then 'published' when "value_flag" is not null then 'no number read: see value_flag' else 'no number read from the publisher''s cell' end as "cases_status",
+          "value_flag" as "value_flag",
+          "serotype_b_cases" as "serotype_b_cases",
+          case when "serotype_b_cases" is not null then 'published' else 'no number read from the publisher''s cell' end as "serotype_b_cases_status",
+          "case_class_note" as "case_class_note",
+          "remark_note" as "remark_note",
+          "counting_note" as "counting_note",
+          "date_note" as "date_note",
+          "column_header" as "column_header",
+          "cell_text" as "cell_text",
+          "report_years" as "report_years",
+          "document_url" as "document_url",
+          "document_sha256" as "document_sha256",
+          "document_retrieved_at" as "document_retrieved_at",
+          "_snapshot_id" as "snapshot_id",
+          "_raw_sha256" as "raw_sha256"
+        from "int_mdhhs_vpd_annual"
+      checks:
+      - id: fct_mdhhs_vpd_annual_one_row_per_report_edition_condition_year_age_group
+        severity: error
+        test: one_row_per_key
+        columns:
+        - report_edition
+        - condition
+        - year
+        - age_group
+      - id: fct_mdhhs_vpd_annual_rows_match_int_mdhhs_vpd_annual
+        severity: error
+        test: rows_match
+        compare: int_mdhhs_vpd_annual
+      - id: fct_mdhhs_vpd_annual_printed_label_not_null
+        severity: error
+        test: not_null
+        column: printed_label
+      - id: fct_mdhhs_vpd_annual_report_edition_not_null
+        severity: error
+        test: not_null
+        column: report_edition
+      - id: fct_mdhhs_vpd_annual_condition_not_null
+        severity: error
+        test: not_null
+        column: condition
+      - id: fct_mdhhs_vpd_annual_year_not_null
+        severity: error
+        test: not_null
+        column: year
+      - id: fct_mdhhs_vpd_annual_age_group_not_null
+        severity: error
+        test: not_null
+        column: age_group
+      - id: fct_mdhhs_vpd_annual_place_not_null
+        severity: error
+        test: not_null
+        column: place
+      - id: fct_mdhhs_vpd_annual_cases_status_not_null
+        severity: error
+        test: not_null
+        column: cases_status
+      - id: fct_mdhhs_vpd_annual_cases_status_declared
+        severity: error
+        test: accepted_values
+        column: cases_status
+        values:
+        - published
+        - 'no number read: see value_flag'
+        - no number read from the publisher's cell
+      - id: fct_mdhhs_vpd_annual_serotype_b_cases_status_not_null
+        severity: error
+        test: not_null
+        column: serotype_b_cases_status
+      - id: fct_mdhhs_vpd_annual_serotype_b_cases_status_declared
+        severity: error
+        test: accepted_values
+        column: serotype_b_cases_status
+        values:
+        - published
+        - no number read from the publisher's cell
+      - id: fct_mdhhs_vpd_annual_column_header_not_null
+        severity: error
+        test: not_null
+        column: column_header
+      - id: fct_mdhhs_vpd_annual_cell_text_not_null
+        severity: error
+        test: not_null
+        column: cell_text
+      - id: fct_mdhhs_vpd_annual_report_years_not_null
+        severity: error
+        test: not_null
+        column: report_years
+      - id: fct_mdhhs_vpd_annual_document_url_not_null
+        severity: error
+        test: not_null
+        column: document_url
+      - id: fct_mdhhs_vpd_annual_document_sha256_not_null
+        severity: error
+        test: not_null
+        column: document_sha256
+      - id: fct_mdhhs_vpd_annual_document_retrieved_at_not_null
+        severity: error
+        test: not_null
+        column: document_retrieved_at
+      - id: fct_mdhhs_vpd_annual_snapshot_id_not_null
+        severity: error
+        test: not_null
+        column: snapshot_id
+      - id: fct_mdhhs_vpd_annual_raw_sha256_not_null
+        severity: error
+        test: not_null
+        column: raw_sha256
+  # end of mdhhs_vpd_annual
   # who_gho_amr_ecoli_3gc
   who_gho_amr_ecoli_3gc:
     contract: contracts/who_gho_amr_ecoli_3gc.odcs.yaml
@@ -11021,21 +11735,27 @@ derived:
       ) as cal on daily.day between cal."week_start" and cal."week_end"
       group by all
   measles_county_read_changes:
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     sources:
       mdhhs_measles_county:
       - - view
         - VARCHAR
       - - worksheet
         - VARCHAR
+      - - year
+        - BIGINT
       - - county
         - VARCHAR
       - - case_indicator
         - VARCHAR
       - - total_cases
         - BIGINT
+      - - total_cases_status
+        - VARCHAR
       - - outbreak_cases
         - BIGINT
+      - - outbreak_cases_status
+        - VARCHAR
       - - total_cases_flag
         - VARCHAR
       - - outbreak_cases_flag
@@ -11044,18 +11764,13 @@ derived:
         - DATE
       - - revised_after
         - DATE
-      - - is_total_row
-        - BOOLEAN
-      - - total_cases_status
-        - VARCHAR
-      - - outbreak_cases_status
-        - VARCHAR
       - - snapshot_id
         - VARCHAR
       - - raw_sha256
         - VARCHAR
     columns:
     - county
+    - year
     - read_date
     - previous_read_date
     - total_cases
@@ -11072,11 +11787,13 @@ derived:
     - read_date
     note: Reads that found the dashboard unchanged are not repeated, so consecutive rows can be more than a day apart, and a missed day widens the gap. When a total falls between two read dates, MDHHS does not say why. The flag columns hold the dashboard's own suppression marks on each of the two reads.
     sql: |
-      -- Each stored read of MDHHS's county measles totals beside the read before it. The change is between two read
+      -- Each stored read of MDHHS's county measles totals beside the read before it, within one year (reads of the earlier
+      -- dashboard stated none). The change is between two read
       -- dates, never cases by date of onset; a falling total is shown as it is, with no cause given: MDHHS states none.
       with reads as (
           select
               "county",
+              "year",
               "read_date",
               "total_cases",
               "outbreak_cases",
@@ -11088,11 +11805,12 @@ derived:
               lag("total_cases") over per_county as previous_total_cases,
               lag("outbreak_cases") over per_county as previous_outbreak_cases
           from "mdhhs_measles_county"
-          window per_county as (partition by "county" order by "read_date")
+          window per_county as (partition by "county", "year" order by "read_date")
       )
 
       select
           "county",
+          "year",
           "read_date",
           previous_read_date,
           "total_cases",
