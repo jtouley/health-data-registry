@@ -114,11 +114,11 @@ scored as current), so how current a dataset is has to come from the publisher's
 
 ## Amendment note, 26 Dec 2026: links on health pages, and a trial pull
 
-The maintainer's decision, 26 Dec 2026
+The maintainer asked, 26 Dec 2026
 ([#1293](https://github.com/jtouley/health-data-registry/issues/1293)): "links are buried, so I just want to
 essentially grab every link they have, then run them through say the JEv or Gemini decision API for a probability of
-having health data we care about, then automatically create configs for them and trial pull them". Two things this
-record didn't allow are now allowed ([automation.md](../dev/automation.md#link-finder) has the job):
+having health data we care about, then automatically create configs for them and trial pull them". For that, #1295
+allows two things this record didn't ([automation.md](../dev/automation.md#link-finder) has the job):
 
 - **Links and their wording may be sent to the screen.** For a link found on a government health page: its text,
   the heading above it, the page's title and its address, with session, tracking and key parameters removed.
@@ -132,11 +132,12 @@ record didn't allow are now allowed ([automation.md](../dev/automation.md#link-f
   to the private ops dataset only. A file read as one row per person is flagged and not drafted. Nothing is loaded,
   published or used in an answer: that still needs a catalogued host and a reviewed contract.
 
-The same day the maintainer widened it to every county and major city in Michigan, "self-growing from the links
-that it thinks might be valuable". So the scan follows every page of each site in its private settings, and a
-government site the screen rates as Michigan public health joins on its own, with robots.txt obeyed. Health
-departments whose own domain isn't under a government suffix are added to `registry.GOVERNMENT_DOMAINS`, each
-named, reviewed with the change that added them. Files on a vendor's host are not fetched: government hosts only.
+The same day the maintainer widened it, in their words: "I don't just want the Michigan Health Department data. I
+want to go after every single county and every major city that has data in Michigan. This should be self-growing
+from the links that it thinks might be valuable." How this is built is #1295's choice: the scan follows every page
+of each site in its private settings, and a government site the screen rates as Michigan public health joins on its
+own, with robots.txt obeyed. Health departments and cities whose own domain isn't under a government suffix are
+added to `registry.GOVERNMENT_DOMAINS`, each named. Files on a vendor's host are not fetched: government hosts only.
 
 This widens hard rule 6's narrow exception for finding data: a found file, on a government host, is fetched to see
 what it is.
