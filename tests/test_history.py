@@ -41,6 +41,8 @@ DATED = {
     "detroit_dhd_covid_demographics": 7,
     "detroit_dhd_epi_annual": 7,
     ED: 7,
+    "mdhhs_house_district_immunization": 30,
+    "mdhhs_senate_district_immunization": 30,
 }
 
 
