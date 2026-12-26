@@ -17,7 +17,7 @@ from health_data_registry import crawl_jobs
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import link_finder as lf
 from health_data_registry.fetch import FetchRefused
-from health_data_registry.site_crawl import pattern_of
+from health_data_registry.site_crawl import Inventory, pattern_of
 from health_data_registry.sitemaps import Pace
 from tests.scan_settings_helpers import SETTINGS, write_settings
 
@@ -355,3 +355,53 @@ def test_one_host_is_never_in_two_crawl_groups() -> None:
     links["sites"][1]["aliases"] = ["www.example.gov"]
     with pytest.raises(ValueError, match="one reader per host"):
         lf.Settings.model_validate(links)
+
+
+def test_a_killed_job_loses_no_dashboard_of_an_opened_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    view = "https://tableau.example.gov/views/Toy/Sheet"
+    pages = {f"{B}/": _page(view)}
+    _, scanned, _ = _run(tmp_path, pages, _grouped(), failing=(1,))
+    read = Inventory.read
+
+    def killed(self: Inventory, url: str, body: bytes, lastmod: str | None = None) -> None:
+        read(self, url, body, lastmod)
+        raise KeyboardInterrupt  # the job dies as soon as the page is marked opened
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(Inventory, "read", killed)
+        _part(tmp_path, scanned, tmp_path / "part", lambda url, hosts: pages[url])
+    (scanned / "links" / "parts" / "1").mkdir(parents=True)
+    (tmp_path / "part").rename(scanned / "links" / "parts" / "1" / "1")
+    _, after, _ = _run(tmp_path, pages, _grouped(), previous=scanned, day=27, failing=(1,))
+    scan_after = after.parent / f"scan{after.name.removeprefix('out')}"
+    assert view in (scan_after / ds.INDEX_CSV).read_text(encoding="utf-8")
+
+
+def test_a_part_that_cannot_be_read_is_kept_aside(tmp_path: Path) -> None:
+    pages = {f"{B}/": _page("/a")}
+    _, scanned, _ = _run(tmp_path, pages, _grouped(), failing=(1,))
+    (tmp_path / "bad" / "9" / lf.INVENTORY).parent.mkdir(parents=True)
+    (tmp_path / "bad" / "9" / lf.INVENTORY).write_bytes(b"not a database, long enough to be read as one" * 9)
+    config, scan = crawl_jobs.settings_in(tmp_path / "settings")
+    counts = crawl_jobs.merge_parts(
+        config, scan, previous=scanned, parts=tmp_path / "bad", out=tmp_path / "merged", registry=[],
+        today="2026-12-26",
+    )  # fmt: skip
+    assert counts["links on record"] >= 0 and list((tmp_path / "merged" / "links" / "damaged").iterdir())
+
+
+def test_a_run_by_hand_with_no_inventory_starts_from_the_sites_start_pages(tmp_path: Path) -> None:
+    settings = tmp_path / "settings"
+    settings.mkdir()
+    write_settings(settings)
+    (settings / "link_finder.yaml").write_text(yaml.safe_dump(_grouped()), encoding="utf-8")
+    asked: list[str] = []
+
+    def fetch(url: str, hosts: frozenset[str]) -> bytes:
+        asked.append(url)
+        return _page("/a")
+
+    assert _part(tmp_path, tmp_path / "run", tmp_path / "run", fetch) == 2
+    assert _part(tmp_path, tmp_path / "run", tmp_path / "run", fetch) == 0 and len(asked) == 2

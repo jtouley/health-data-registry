@@ -107,8 +107,10 @@ def crawl_part(
     catalogued: frozenset[str] = frozenset(),
 ) -> int:
     """One job's share of the crawl, written under ``out``; the pages opened."""
+    # With no inventory to go on from (a run by hand), the sites are seeded from their start pages.
+    crawling = (previous / lf.INVENTORY).is_file()
     inventory = Inventory(
-        settings, scan, out=out, previous=previous, sitemaps=None, today=today, crawling=True
+        settings, scan, out=out, previous=previous, sitemaps=None, today=today, crawling=crawling
     )
     before = found_in(previous)
 
@@ -153,8 +155,7 @@ def merge_parts(
     )
     found: list[ds.FoundDashboard] = []
     merged = 0
-    for number in range(len(settings.groups()) + 1):
-        folder = parts / str(number)
+    for folder in sorted(parts.glob("*")):
         if (folder / lf.INVENTORY).is_file():
             inventory.merge(folder / lf.INVENTORY)
             found += [ds.FoundDashboard(**item) for item in found_in(folder)]

@@ -12,6 +12,7 @@ it says, per site, how far it has got. Nothing printed names an address.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -381,7 +382,11 @@ class Inventory:
             self._take()
         except sqlite3.DatabaseError:  # one damaged part costs only itself
             self.db.rollback()
-            print("::warning::A crawl job's part can't be read and was left out.", file=sys.stderr)
+            print("::warning::A crawl job's part can't be read; it is kept aside.", file=sys.stderr)
+            digest = hashlib.sha256(part.read_bytes()).hexdigest()[:12]
+            kept = self.path.parent.parent / "damaged" / f"{digest}.sqlite"
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(part, kept)
         if any(name == "part" for _, name, _ in self.db.execute("PRAGMA database_list")):
             self.db.execute("DETACH DATABASE part")
 
@@ -412,6 +417,7 @@ class Inventory:
         if body is not None:
             try:
                 run.found.extend(ds.dashboards_on(body, url, run.config))
+                run.saved()  # its dashboards are on disk before the inventory marks it opened
                 self.read(url, body)
             except Exception as e:  # a page too large to read is recorded; the run continues
                 run.fail(url, e)
@@ -441,7 +447,6 @@ class Inventory:
             self.db.commit()
             return
         run.done(url)
-        run.saved()
 
     # ------------------------------------------------------------------------------------------------- coverage
 

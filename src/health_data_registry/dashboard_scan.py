@@ -611,6 +611,7 @@ class PageRun:
             try:
                 self.found.extend(dashboards_on(body, page.loc, self.config))
                 if self.links is not None:
+                    self.saved()  # its dashboards are on disk before the inventory marks it opened
                     self.links.read(page.loc, body, page.lastmod)
             except Exception as e:  # a page too large to read is recorded; the run continues
                 self.fail(page.loc, e)

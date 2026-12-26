@@ -311,6 +311,7 @@ def test_the_save_script_stops_when_a_dataset_is_not_private(tmp_path: Path) -> 
     )
     uv.chmod(0o755)
     (tmp_path / "run" / "links").mkdir(parents=True)
+    (tmp_path / "host-state" / "hosts").mkdir(parents=True)
     env = {
         "PATH": f"{uv.parent}:/usr/bin:/bin", "SENT": str(tmp_path / "sent"), "PART": "1",
         "RUNNER_TEMP": str(tmp_path), "GITHUB_RUN_ID": "1",
@@ -318,3 +319,14 @@ def test_the_save_script_stops_when_a_dataset_is_not_private(tmp_path: Path) -> 
     (tmp_path / "save.sh").write_bytes((ROOT / "scripts" / "save_crawl_part.sh").read_bytes())
     done = subprocess.run(["/bin/bash", "save.sh"], cwd=tmp_path, env=env, capture_output=True, check=False)
     assert done.returncode != 0 and not (tmp_path / "sent").exists()
+
+
+def test_a_reserved_link_that_is_never_asked_for_keeps_its_turn(tmp_path: Path) -> None:
+    _scored(tmp_path, [(f"{HOST}/a.csv", "csv", 0.95)])
+    settings = lf.load_settings(FIXTURES)
+    assert settings is not None
+    lt.reserve(tmp_path, settings, ds.load_config(write_settings(tmp_path)), "2026-12-26")
+    record_refusal(tmp_path / "stops", "www.example.gov", 403)
+    asked: list[str] = []
+    _trial(tmp_path, tmp_path / "out", lambda url, hosts: asked.append(url) or _got(url, CSV))
+    assert not asked and discovery.read_csv(tmp_path / "out" / lt.TRIALS_CSV) == []
