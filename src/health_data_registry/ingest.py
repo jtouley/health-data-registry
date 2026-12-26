@@ -491,6 +491,8 @@ class Batched:
         self.ds, self.pages, self.fresh, self.files, self.host = ds, pages, fresh, files, host
         config = ds.entry.source.config()
         declared = [ds.entry.source.api_url, *getattr(config, "item_pages", [])]
+        if getattr(config, "reports", None):
+            declared = []  # no listing page: each address is a report, held once like any file
         self.listings = {*declared, *map(normalise, declared)}  # as declared, or as the adapter normalises it
 
     def _spent(self) -> bool:

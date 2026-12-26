@@ -1,0 +1,282 @@
+# St. Clair County Health Department's disease report (#1305, #1303). Read 26 December 2026 from one saved copy of the PDF.
+# Asked for by the maintainer on 26 December 2026. The department's reuse terms have not been read, so it is private.
+id: stclair_chd_cd_report
+title: 'St. Clair County, Michigan: reportable diseases, 2021-2025 and January-September 2026'
+summary: St. Clair County Health Department's own counts of reportable diseases in St. Clair County, Michigan, 2021-2026,
+  one row a disease and period. Private copy, never published (reuse terms not read).
+agency: St. Clair County Health Department
+publisher: St. Clair County Health Department
+level: county
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- stis
+- enteric
+- vector_borne
+- vaccine_preventable
+- respiratory
+- hepatitis
+- hiv
+- tb
+years:
+  start: 2021
+  end: 2026
+geography:
+- county
+shape: surveillance_series
+grain: 'One row is one printed line of the report (a disease, or a total or other line) for one column: a year, a part
+  year or a quarter. All rows are St. Clair County.'
+refresh: annual
+licence:
+  id: no-terms-read
+  name: the department's reuse terms have not been read; kept only in a private store, and never published
+  redistribution: false
+  terms_url: https://stclaircounty.org/PageBuilder/scchd/Uploads/Reportable%20Disease%20Update%203rd%20Quarter%202026.pdf
+citation: St. Clair County Health Department. Reportable Disease Update, January - September 2026 (issued November 9th,
+  2026). https://stclaircounty.org/PageBuilder/scchd/Uploads/Reportable%20Disease%20Update%203rd%20Quarter%202026.pdf
+  (accessed <retrieved_at>).
+apa:
+  author: St. Clair County Health Department
+  publisher: St. Clair County Health Department
+source:
+  type: pdf_table
+  host: stclaircounty.org
+  dataset: stclair-chd-cd-report
+  landing_url: https://stclaircounty.org/PageBuilder/scchd/Uploads/Reportable%20Disease%20Update%203rd%20Quarter%202026.pdf
+  api_url: https://stclaircounty.org/PageBuilder/scchd/Uploads/Reportable%20Disease%20Update%203rd%20Quarter%202026.pdf
+  government_host: true
+  min_interval_s: 10
+  fetching:
+    files_per_run: 5
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 30
+  pdf_table:
+    reports:
+    - https://stclaircounty.org/PageBuilder/scchd/Uploads/Reportable%20Disease%20Update%203rd%20Quarter%202026.pdf
+    layout: long
+    table:
+      cells: periods
+      periods:
+        columns:
+        - '2021'
+        - '2022'
+        - '2023'
+        - '2024'
+        - '2025'
+        - 2026*
+        notes_start: \*Third Quarter .*
+      suppression_marks:
+      - N/A
+  extensions:
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        place:
+        - then: St. Clair County, Michigan
+        record_kind:
+        - when:
+            row_label: Subtotal|Totals:|TOTAL
+          then: total
+        - then: line
+        condition:
+        - when:
+            row_label: Campylobacter
+          then: Campylobacteriosis
+        - when:
+            row_label: Candida Auris \(C\. Auris\)
+          then: Candida auris
+        - when:
+            row_label: Chlamydia
+          then: Chlamydia
+        - when:
+            row_label: Cryptosporidiosis
+          then: Cryptosporidiosis
+        - when:
+            row_label: Dengue Fever
+          then: Dengue
+        - when:
+            row_label: Giardiasis
+          then: Giardiasis
+        - when:
+            row_label: Gonorrhea
+          then: Gonorrhea
+        - when:
+            row_label: Streptococcal Disease, Invasive, Group A
+          then: Group A streptococcal disease, invasive
+        - when:
+            row_label: HIV \(new diagnosis\)
+          then: HIV
+        - when:
+            row_label: Hib
+          then: Haemophilus influenzae type b disease (Hib)
+        - when:
+            row_label: Hepatitis A
+          then: Hepatitis A
+        - when:
+            row_label: Hepatitis B Acute
+          then: Hepatitis B, acute
+        - when:
+            row_label: Hepatitis B Chronic
+          then: Hepatitis B, chronic
+        - when:
+            row_label: Hepatitis C Acute
+          then: Hepatitis C, acute
+        - when:
+            row_label: Hepatitis C Chronic
+          then: Hepatitis C, chronic
+        - when:
+            row_label: Histoplasmosis
+          then: Histoplasmosis
+        - when:
+            row_label: Legionellosis
+          then: Legionellosis
+        - when:
+            row_label: Lyme Disease
+          then: Lyme disease
+        - when:
+            row_label: Measles
+          then: Measles
+        - when:
+            row_label: Meningitis - Aseptic
+          then: Meningitis, aseptic
+        - when:
+            row_label: Meningitis – Bacterial Other
+          then: Meningitis, bacterial (other)
+        - when:
+            row_label: Meningitis- Meningococcal Disease
+          then: Meningococcal disease
+        - when:
+            row_label: Mumps
+          then: Mumps
+        - when:
+            row_label: Pertussis
+          then: Pertussis
+        - when:
+            row_label: Rabies Animal
+          then: Rabies in animals
+        - when:
+            row_label: Rubella
+          then: Rubella
+        - when:
+            row_label: Salmonellosis
+          then: Salmonellosis
+        - when:
+            row_label: Shiga toxin-producing E\. coli \(STEC\)
+          then: Shiga toxin-producing Escherichia coli (STEC)
+        - when:
+            row_label: Shigellosis
+          then: Shigellosis
+        - when:
+            row_label: Meningitis – Streptococcus pneumoniae invasive
+          then: Streptococcus pneumoniae meningitis, invasive
+        - when:
+            row_label: Streptococcus pneumoniae –Drug Resistant
+          then: Streptococcus pneumoniae, drug resistant
+        - when:
+            row_label: Syphilis
+          then: Syphilis
+        - when:
+            row_label: Chickenpox \(Varicella\)
+          then: Varicella
+        - when:
+            row_label: West Nile Virus
+          then: West Nile virus disease
+        year:
+        - when:
+            column_header: \*?(20\d\d)\*?
+          from: column_header
+          then: \1
+        period_type:
+        - when:
+            column_header: 2026\*
+          then: part year
+        - then: year
+        year_basis:
+        - when:
+            column_header: 2026\*
+          then: calendar
+        - then: not stated
+        count_printed:
+        - when:
+            cell_text: ([0-9][0-9,]*)
+          from: cell_text
+          then: \1
+        - when:
+            cell_text: ''
+          then: blank
+        - when:
+            cell_text: N/A
+          then: N/A
+        period_note:
+        - when:
+            column_header: 2026\*
+          then: 'Part year: January-September 2026.'
+        case_status_note:
+        - when:
+            column_header: 2026\*
+          then: Includes probable, suspect, confirmed and new cases; numbers may change (the report's footnote on 2026).
+codebook_url: https://stclaircounty.org/PageBuilder/scchd/Uploads/Reportable%20Disease%20Update%203rd%20Quarter%202026.pdf
+caveats:
+- Counts are the reported cases St. Clair County Health Department prints, not rates; the report prints no population
+  or interval.
+- Health departments count different case statuses and periods, so counts from two departments are not comparable as
+  printed, and are never added up.
+- The 2026 column is a part year, January-September 2026.
+- The report states which case statuses it counts for 2026 only, not for 2021-2025.
+- The "Respiratory Illness" line adds COVID-19, flu-like illness, influenza and RSV reports, so it is not one disease.
+conditions:
+  dimension: condition
+  source: The row labels of Reportable Disease Update, January - September 2026 (issued November 9th, 2026) (read 26
+    December 2026), written out as conditions; each row keeps its printed label.
+  labels:
+  - Campylobacteriosis
+  - Candida auris
+  - Chlamydia
+  - Cryptosporidiosis
+  - Dengue
+  - Giardiasis
+  - Gonorrhea
+  - Group A streptococcal disease, invasive
+  - HIV
+  - Haemophilus influenzae type b disease (Hib)
+  - Hepatitis A
+  - Hepatitis B, acute
+  - Hepatitis B, chronic
+  - Hepatitis C, acute
+  - Hepatitis C, chronic
+  - Histoplasmosis
+  - Legionellosis
+  - Lyme disease
+  - Measles
+  - Meningitis, aseptic
+  - Meningitis, bacterial (other)
+  - Meningococcal disease
+  - Mumps
+  - Pertussis
+  - Rabies in animals
+  - Rubella
+  - Salmonellosis
+  - Shiga toxin-producing Escherichia coli (STEC)
+  - Shigellosis
+  - Streptococcus pneumoniae meningitis, invasive
+  - Streptococcus pneumoniae, drug resistant
+  - Syphilis
+  - Varicella
+  - West Nile virus disease
+gbd:
+  location_column: place
+  causes:
+  - condition: Measles
+    cause: Measles
+    pathogen: null
+  - condition: Pertussis
+    cause: Pertussis
+    pathogen: null
+hosting: private
+private_store: records
+contract: contracts/stclair_chd_cd_report.odcs.yaml
+semantic_model: semantic/stclair_chd_cd_report.yaml
+status: draft

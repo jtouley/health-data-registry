@@ -1,0 +1,72 @@
+# 0.1.0: Ionia County's printed counts, never added up.
+dataset: ionia_chd_cd_report
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  non_additive: false
+  description: Ionia County.
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year the column counts.
+- name: condition
+  column: condition
+  type: categorical
+  non_additive: true
+  non_additive_reason: different diseases, and some are parts of others
+  description: The disease.
+- name: period_type
+  column: period_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: a part year and its quarters count the same cases
+  description: year, part year or quarter.
+- name: printed_label
+  column: printed_label
+  type: categorical
+  non_additive: true
+  non_additive_reason: different lines of the report
+  description: The line's label, as printed.
+measures:
+- name: cases
+  column: cases
+  kind: count
+  unit: cases
+  description: Reported cases in the period.
+metrics:
+- name: reported_cases
+  description: Reported cases of one disease in Ionia County for a year, as the health department prints them; never
+    added up.
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: 'The report prints no interval: these are counts of reported cases.'
+generic_series:
+- metric: reported_cases
+  measure: cases
+  location_dimension: place
+  time_dimension: year
+  filters:
+    period_type:
+    - year
+    - part year
+condition_synonyms:
+- synonym: whooping cough
+  labels:
+  - Pertussis
+  kind: other_name
+  source: https://ndc.services.cdc.gov/conditions/pertussis/
+  quote: Pertussis / Whooping Cough (Bordetella pertussis)
+  note: Whooping cough is another name for pertussis.
+- synonym: chickenpox
+  labels:
+  - Varicella
+  kind: other_name
+  source: https://ioniacounty.org/wp-content/uploads/2025/02/Communicable-Disease-5-yr-Annual-Update.pdf
+  quote: Chickenpox (Varicella)
+  note: The report's own row label.
