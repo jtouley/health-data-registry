@@ -11601,15 +11601,16 @@ sources:
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
   - name: detroit_dhd_epi_annual
-    description: 'Raw records of Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and
-      syphilis (Detroit Health Department Epidemiology Dashboard) as the adapter hands them on, every value as text:
-      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
-      model). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release. The server
-      reads the publisher''s records from this source''s own private copy, or from the publisher for a place the
-      copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
-      with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
+    description: 'Raw records of Detroit and Michigan annual cases and rates for TB, chlamydia, gonorrhea, hepatitis
+      B and C and syphilis (Detroit Health Department Epidemiology Dashboard) as the adapter hands them on, every
+      value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
+      (see the staging model). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public
+      release. The server reads the publisher''s records from this source''s own private copy, or from the publisher
+      for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic
+      fixture lake, with the var live_only_models set (the var and the live_only tag cover every source whose models
+      run in memory).'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.6.0
       contract: contracts/detroit_dhd_epi_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -11666,8 +11667,69 @@ sources:
     - name: worksheet
       data_type: varchar
       description: 'Publisher field worksheet, as text; read into worksheet (The yearly chart the row was read from,
-        which names the condition: TByear (tuberculosis), ChlamydiaYear, HepCyear (hepatitis C), SyphilisPSyear
-        (primary and secondary syphilis), SyphilisLyear (late syphilis), SyphilisCyear (congenital syphilis).)'
+        which names the condition: TByear (tuberculosis), ChlamydiaYear, GonorrheaYear, HepByear (hepatitis B),
+        HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (late syphilis),
+        SyphilisCyear (congenital syphilis).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: detroit_dhd_hiv_annual
+    description: 'Raw records of Detroit and Michigan yearly rates of new HIV diagnoses and HIV deaths (Detroit
+      Health Department Epidemiology Dashboard) as the adapter hands them on, every value as text: the columns staging
+      reads, as the publisher laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the
+      maintainer''s decision): never in the lake or a public release. The server reads the publisher''s records
+      from this source''s own private copy, or from the publisher for a place the copy doesn''t hold, and runs these
+      models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set (the
+      var and the live_only tag cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/detroit_dhd_hiv_annual.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Measure Names (alias)
+      - Measure Values
+      - YEAR(Year)
+      - hdr_read_date
+      - hdr_revised_after
+      - view
+      - worksheet
+      live_only: true
+    columns:
+    - name: Measure Names (alias)
+      data_type: varchar
+      description: Publisher field Measure Names (alias), as text; read into series_label (The chart's name for
+        the line the figure is on, such as 'Detroit Death Rate'.)
+    - name: Measure Values
+      data_type: varchar
+      description: Publisher field Measure Values, as text; read into rate (The rate per 100,000 population the
+        chart plots, as published and never recomputed.)
+    - name: YEAR(Year)
+      data_type: varchar
+      description: Publisher field YEAR(Year), as text; read into year (Calendar year of the chart's x-axis.)
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
+        read and showed this row, from the stored read it comes from. Not a date of illness, death or visit.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (When the publisher changed
+        this row between reads: the date of the last read that showed the earlier figure.)'
+    - name: view
+      data_type: varchar
+      description: Publisher field view, as text; read into view (The dashboard tab the row was read from (HIV);
+        for provenance.)
+    - name: worksheet
+      data_type: varchar
+      description: Publisher field worksheet, as text; read into worksheet (The chart the row was read from (HIV
+        Line); for provenance.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

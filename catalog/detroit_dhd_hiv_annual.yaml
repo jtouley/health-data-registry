@@ -1,0 +1,71 @@
+id: detroit_dhd_hiv_annual
+title: Detroit and Michigan yearly rates of new HIV diagnoses and HIV deaths (Detroit Health Department Epidemiology Dashboard)
+summary: "Detroit Health Department Epidemiology Dashboard, yearly HIV new-diagnosis and death rates for Detroit and Michigan. Private copy, never published (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+years: {start: 2019, end: null}
+geography: [city, state]
+shape: rate_table
+grain: "One row is one place (Detroit or Michigan), one of new diagnoses or deaths, and one calendar year, with the rate per 100,000 the chart shows."
+refresh: annual
+licence:
+  id: no-terms-stated
+  name: "no reuse terms stated by the publisher; kept only in a private store, and never published"
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu
+citation: "City of Detroit Health Department. Epidemiology Dashboard, HIV. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV (accessed <retrieved_at>)."
+apa:
+  author: "City of Detroit Health Department"
+  publisher: "City of Detroit"
+source:
+  type: tableau
+  host: codtableau.detroitmi.gov
+  dataset: EpidemiologyDashboard_17430955327340
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340
+  government_host: true
+  browser: true
+  tableau:
+    views:
+      - {view: HIV, worksheets: {"HIV Line": 77ae54a2f9df4ffb6af9e5ade1086068cbe34d0078233c63377bdb1a9f13c17e}}
+  extensions:
+    - name: label_columns
+      hook: staging
+      args:
+        columns:
+          place_label:
+            - {when: {"Measure Names (alias)": "(Detroit|Michigan) (Case|Death) Rate"}, from: "Measure Names (alias)", then: "\\1"}
+          outcome:
+            - {when: {"Measure Names (alias)": "(Detroit|Michigan) Case Rate"}, then: "New diagnoses"}
+            - {when: {"Measure Names (alias)": "(Detroit|Michigan) Death Rate"}, then: "Deaths"}
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV
+caveats:
+  - "Each rate is per 100,000 population, divided by the American Community Survey 2022 5-year estimate for Detroit (the tab prints it), for every year. Another source's rate may use another population."
+  - "The tab says all numbers are preliminary and subject to change, and names MDHHS and the American Community Survey as sources. It reads 'Data as of: September, 2025' (read 2026-12-26)."
+  - "Death rates stop a year before the new-diagnosis rates. The tab doesn't say whether a death counted is any death of a person with HIV or one caused by HIV."
+  - "The tab names no population for Michigan's rates."
+  - "Rates are never added, and Michigan already includes Detroit."
+  - "The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is used only to answer questions here."
+  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
+gbd:
+  location_column: null
+  causes:
+    - {condition: HIV, cause: HIV/AIDS, pathogen: null}
+    - {condition: HIV deaths, cause: HIV/AIDS, pathogen: null}
+conditions:
+  dimension: null
+  source: "The tab is titled HIV Yearly Trends and its chart counts Human Immunodeficiency Virus (HIV) only (read 2026-12-26)."
+  labels: [HIV, HIV deaths]
+hosting: private
+private_store: records
+history:
+  read_every_days: 7
+  key: ["view", "worksheet", "Measure Names (alias)", "YEAR(Year)"]
+  keep: latest_of_each
+contract: contracts/detroit_dhd_hiv_annual.odcs.yaml
+semantic_model: semantic/detroit_dhd_hiv_annual.yaml
+status: draft

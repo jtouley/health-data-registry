@@ -1,6 +1,6 @@
 id: detroit_dhd_epi_annual
-title: Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and syphilis (Detroit Health Department Epidemiology Dashboard)
-summary: "Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Private copy, never published (no terms of reuse stated)."
+title: Detroit and Michigan annual cases and rates for TB, chlamydia, gonorrhea, hepatitis B and C and syphilis (Detroit Health Department Epidemiology Dashboard)
+summary: "Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan, including gonorrhea and hepatitis B. Private copy, never published (no terms of reuse stated)."
 agency: Detroit Health Department
 publisher: City of Detroit Health Department (DHD)
 level: city
@@ -39,6 +39,8 @@ source:
       - {view: TB, worksheets: {TByear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Chlamydia, worksheets: {ChlamydiaYear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: HepC, worksheets: {HepCyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
+      - {view: Gonorrhea, worksheets: {GonorrheaYear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
+      - {view: HepB, worksheets: {HepByear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Syphilis-C, worksheets: {SyphilisCyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Syphilis-L, worksheets: {SyphilisLyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Syphilis-PS, worksheets: {SyphilisPSyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
@@ -51,12 +53,13 @@ caveats:
   - "Rates are never added; counts for Detroit and Michigan are never added together (Michigan already includes Detroit)."
   - "The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is used only to answer questions here."
   - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
-  - "The charts don't say whether hepatitis C counts are acute, chronic or both, whether cases are placed by residence or by reporting provider, or whether the latest year is final."
+  - "The charts don't say whether hepatitis B or C counts are acute, chronic or both, whether cases are placed by residence or by reporting provider, or whether the latest year is final."
 gbd:
   location_column: null
   causes:
     - {condition: TByear, cause: Tuberculosis, pathogen: null}
     - {condition: ChlamydiaYear, cause: Chlamydial infection, pathogen: null}
+    - {condition: GonorrheaYear, cause: Gonococcal infection, pathogen: null}
     - {condition: SyphilisPSyear, cause: Syphilis, pathogen: null}
     - {condition: SyphilisLyear, cause: Syphilis, pathogen: null}
     - {condition: SyphilisCyear, cause: Syphilis, pathogen: null}

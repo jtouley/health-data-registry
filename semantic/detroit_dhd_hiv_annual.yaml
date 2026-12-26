@@ -1,0 +1,20 @@
+dataset: detroit_dhd_hiv_annual
+version: 0.1.0
+dimensions:
+  - {name: outcome, column: outcome, type: categorical, non_additive: true, non_additive_reason: "new diagnoses and deaths are different things", description: "New diagnoses of HIV, or deaths."}
+  - {name: place, column: place_label, type: categorical, non_additive: true, non_additive_reason: "Michigan's figures include Detroit's", description: "Detroit or Michigan, as the chart names its lines."}
+  - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The calendar year the chart's x-axis places the figures in."}
+measures:
+  - {name: rate, column: rate, kind: rate, unit: "per 100,000 population", description: "The rate the dashboard plots."}
+metrics:
+  - name: annual_hiv_rate
+    description: "The dashboard's HIV rate for one outcome, place and year, read as published and never added up."
+    measure: rate
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+    uncertainty: none
+    uncertainty_reason: "The Detroit Health Department's chart gives no confidence interval for these rates."
+series:
+  - {condition: HIV, label: "New HIV diagnosis rate (Detroit Health Department)", metric: annual_hiv_rate, measure: rate, filters: {outcome: New diagnoses}, location_dimension: place, time_dimension: year}
+  - {condition: HIV deaths, label: "HIV death rate (Detroit Health Department)", metric: annual_hiv_rate, measure: rate, filters: {outcome: Deaths}, location_dimension: place, time_dimension: year}
