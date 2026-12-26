@@ -1,0 +1,49 @@
+dataset: who_gho_leprosy_new_cases
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: leprosy_new_cases
+  column: numeric_value
+  kind: count
+  unit: new cases per year
+  description: The number of new leprosy cases reported by national programmes for the year.
+metrics:
+- name: leprosy_new_cases
+  description: Leprosy (Hansen disease), new cases reported to WHO.
+  measure: leprosy_new_cases
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+series:
+- condition: WHS3_45
+  label: Leprosy (Hansen disease), new cases reported to WHO
+  metric: leprosy_new_cases
+  measure: cases
+  location_dimension: place
+  time_dimension: year
+condition_synonyms:
+- synonym: Hansen disease
+  labels:
+  - Number of new leprosy cases
+  kind: other_name
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/number-of-new-leprosy-cases
+  quote: Leprosy (Hansen disease)
+  note: WHO's indicator page links leprosy under this name.

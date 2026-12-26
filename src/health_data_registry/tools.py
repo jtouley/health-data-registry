@@ -783,7 +783,7 @@ def series_for(
     condition = _as_vaccination(registry, condition)
 
     def fits(s: Series) -> bool:
-        return _series_kind(s) == kind and (measure is None or s.measure == measure)
+        return _series_kind(s) == kind and s.is_of(measure)
 
     found = [
         (ds, s)
@@ -1471,7 +1471,7 @@ def with_linked(
             out += [
                 (ds, s)
                 for s in ds.condition_series(label)
-                if (s.metric, s.measure) in kinds and (measure is None or s.measure == measure)
+                if (s.metric, s.measure) in kinds and s.is_of(measure)
             ]
     return out
 
@@ -3040,7 +3040,8 @@ def _all_gates(ds: Dataset) -> list[str]:
 
 
 def declared_measures(ds: Dataset) -> set[str]:
-    return {s.measure for s in ds.semantic.series} | {g.measure for g in ds.semantic.generic_series}
+    of = {s.estimate_of for s in ds.semantic.series if s.estimate_of}
+    return of | {s.measure for s in ds.semantic.series} | {g.measure for g in ds.semantic.generic_series}
 
 
 def _all_series(ds: Dataset) -> list[Series]:

@@ -656,6 +656,8 @@ IdArea = Literal[
     "vaccine_preventable",
     "enteric",
     "vector_borne",
+    # Diseases on WHO's list of neglected tropical diseases with no closer area above (leprosy, rabies).
+    "neglected_tropical",
 ]
 
 
@@ -1277,6 +1279,9 @@ class Column:
     # customProperties.noteFor: the figure this text column says something about (a trend note printed beside a row, why
     # a year is not like the others): shown with each published figure, as it reads.
     note_for: str | None = None
+    # customProperties.noteUnless: the column whose value makes this note say nothing new, so it is left off that
+    # row (WHO's covered period "2022" on a 2022 row; "2021-2022" is said).
+    note_unless: str | None = None
     # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases"): from
     # the column's enum where the publisher documents the whole list, else from customProperties.flagCodes (_flag_codes).
     flag_codes: tuple[tuple[str, str], ...] = ()
@@ -2839,6 +2844,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 display_for=_text(cp.get("displayFor")),
                 printed_beside=_text(cp.get("printedBeside")),
                 note_for=_text(cp.get("noteFor")),
+                note_unless=_text(cp.get("noteUnless")),
                 flag_codes=_coded(codes),
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
@@ -3666,6 +3672,9 @@ class Series(_Strict):
     label: str
     metric: str
     measure: SeriesMeasure
+    # What a modelled estimate is an estimate of, where the question's measure must still reach it: "deaths" for
+    # WHO's estimated malaria deaths, so asking for deaths reads it and GBD's deaths call is offered.
+    estimate_of: Literal["deaths"] | None = None
     filters: dict[str, str | int | list[str | int]] = Field(default_factory=dict)
     location_dimension: str | None = None
     # For a series with no location_dimension: what its one figure per period covers, in plain words.
@@ -3743,6 +3752,16 @@ class Series(_Strict):
         return _check_asked_with(v)
 
     @model_validator(mode="after")
+    def _estimate_of_is_an_estimate(self) -> Series:
+        if self.estimate_of and self.measure != "estimate":
+            raise ValueError("estimate_of goes only on a series whose measure is estimate")
+        return self
+
+    def is_of(self, measure: str | None) -> bool:
+        """Whether a question for this measure is answered by the series."""
+        return measure is None or measure in (self.measure, self.estimate_of)
+
+    @model_validator(mode="after")
     def _never_alone_is_asked_with(self) -> Series:
         if not set(self.never_alone) <= set(self.asked_with):
             raise ValueError("never_alone lists only words the series also has in asked_with")
@@ -3805,7 +3824,7 @@ class Series(_Strict):
     def gbd_measure(self, declared: Mapping[str, str]) -> str | None:
         """The GBD measure that counts what this series counts: the one declared for its series measure, unless
         the series says why none does (no_gbd_measure)."""
-        return None if self.no_gbd_measure else declared.get(self.measure)
+        return None if self.no_gbd_measure else declared.get(self.estimate_of or self.measure)
 
     def why_no_gbd_measure(self, declared_none: Mapping[str, str]) -> str | None:
         """Why no GBD measure counts what this series counts, in plain words: the series' own reason
@@ -5636,6 +5655,13 @@ COVARIATE = "covariate"
 REFERENCE = "reference"
 
 
+def _check_note_unless(where: str, c: Column, columns: frozenset[str]) -> None:
+    if c.note_unless is not None and (c.note_for is None or c.note_unless not in columns):
+        raise RegistryError(
+            f"{where}: {c.name}: noteUnless goes beside noteFor and names another column of the contract"
+        )
+
+
 def _check_display_columns(where: str, contract: Contract) -> None:
     for c in contract.columns:
         if c.printed_beside is not None and c.printed_beside not in contract.column_names:
@@ -5647,6 +5673,7 @@ def _check_display_columns(where: str, contract: Contract) -> None:
                 f"{where}: {c.name} is a note for {c.note_for!r}; noteFor goes on a text (VARCHAR) column and names "
                 "another column of the contract"
             )
+        _check_note_unless(where, c, contract.column_names)
         if c.display_for is None:
             continue
         if c.physical_type != "VARCHAR" or c.display_for not in contract.column_names:

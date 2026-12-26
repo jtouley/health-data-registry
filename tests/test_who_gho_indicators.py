@@ -45,6 +45,15 @@ SOURCES = (
     "who_gho_rr_tb_incidence",
     "who_gho_rr_tb_testing_new",
     "who_gho_rr_tb_treatment_success",
+    "who_gho_pertussis_cases",
+    "who_gho_diphtheria_cases",
+    "who_gho_yellow_fever_cases",
+    "who_gho_leprosy_new_cases",
+    "who_gho_congenital_syphilis_cases",
+    "who_gho_rabies_deaths",
+    "who_gho_hpv_coverage",
+    "who_gho_pcv_coverage",
+    "who_gho_hib3_coverage",
 )
 PROV = live.LiveProvenance("live-20260101T000000Z-test", ("a" * 64,))
 
@@ -140,6 +149,14 @@ def test_a_measles_row_with_no_number_is_kept_and_is_not_zero(who_registry: Regi
         ("antiretroviral therapy coverage in South Africa", "who_gho_art_coverage"),
         ("gonorrhoea resistance to azithromycin", "who_gho_gonorrhoea_resistance"),
         ("new hepatitis C infections in Egypt", "who_gho_hcv_new_infections"),
+        ("whooping cough cases in the United Kingdom", "who_gho_pertussis_cases"),
+        ("diphtheria cases in Nigeria", "who_gho_diphtheria_cases"),
+        ("yellow fever cases in Africa", "who_gho_yellow_fever_cases"),
+        ("leprosy new cases in India", "who_gho_leprosy_new_cases"),
+        ("human rabies deaths in the Philippines", "who_gho_rabies_deaths"),
+        ("HPV vaccine coverage in Rwanda", "who_gho_hpv_coverage"),
+        ("pneumococcal vaccine coverage in Nigeria", "who_gho_pcv_coverage"),
+        ("Hib vaccine coverage in Ethiopia", "who_gho_hib3_coverage"),
     ],
 )
 def test_a_plain_question_finds_the_source(who_registry: Registry, question: str, ds: str) -> None:
@@ -183,6 +200,9 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
     ("asked", "sources"),
     [
         ("HIV deaths", []),
+        ("rabies deaths", ["who_gho_rabies_deaths"]),
+        ("Hansen disease", ["who_gho_leprosy_new_cases"]),
+        ("congenital syphilis", ["who_gho_congenital_syphilis_cases"]),
         ("HIV mortality", []),
         ("TB deaths", ["who_gho_tb_deaths"]),
         ("TB coverage", ["who_gho_tb_treatment_coverage"]),
@@ -215,13 +235,20 @@ def test_a_phrase_reaches_what_it_names_and_nothing_else(
 
 def test_only_a_reported_count_is_typed_as_a_count(who_registry: Registry) -> None:
     """A count gets an interval worked out from the number of events, which would stand in for WHO's own range on a
-    modelled figure. Measles cases are the one reported count of cases or deaths."""
+    modelled figure. Only figures national authorities reported are counts."""
     counts = {
         ds.id
         for ds in who_registry
         if ds.id.startswith("who_gho_") and any(m.kind in COUNT_KINDS for m in ds.semantic.measures)
     }
-    assert counts == {"who_gho_measles_cases"}
+    reported = (
+        "measles_cases",
+        "pertussis_cases",
+        "diphtheria_cases",
+        "yellow_fever_cases",
+        "leprosy_new_cases",
+    )
+    assert counts == {f"who_gho_{n}" for n in (*reported, "congenital_syphilis_cases", "rabies_deaths")}
 
 
 def test_malaria_deaths_keep_whos_own_range_in_a_rate_question(
@@ -256,3 +283,32 @@ def test_a_shared_word_alone_is_not_called_vaccination_coverage(who_registry: Re
 def test_a_misspelt_question_is_still_offered_the_death_series(who_registry: Registry, asked: str) -> None:
     offered = tools.near_spellings(who_registry, asked)
     assert any("death" in label.lower() for label in offered), offered
+
+
+def test_malaria_deaths_can_be_asked_for_by_measure(who_registry: Registry) -> None:
+    found = {ds.id for ds, _ in tools.series_for(who_registry, "malaria", measure="deaths")}
+    assert "who_gho_malaria_deaths" in found
+    (_, s), *_ = tools.series_for(who_registry, "malaria deaths", source_id="who_gho_malaria_deaths")
+    assert s.gbd_measure(who_registry.words.gbd_measure_for_series_measure) == "deaths"
+
+
+@pytest.mark.parametrize(
+    ("ds", "asked", "said"),
+    [
+        ("who_gho_congenital_syphilis_cases", "congenital syphilis", "stillbirths"),
+        ("who_gho_gonorrhoea_resistance", "gonorrhoea ciprofloxacin resistance", "covers 2021-2022"),
+    ],
+)
+def test_what_who_says_about_a_row_comes_with_its_figure(
+    who_registry: Registry, tmp_path: Path, ds: str, asked: str, said: str
+) -> None:
+    eng = _engine(who_registry, tmp_path / "lake", ds, _synthetic(ds))
+    out = tools.get_series(who_registry, eng, condition=asked, source_id=ds, fmt="json")
+    assert isinstance(out, dict), out
+    flags = [str(r[out["columns"].index("flag")]) for r in out["rows"]]
+    assert any(said in f for f in flags) and "covers 2022" not in " ".join(flags), out
+
+
+def test_a_question_asking_both_acute_and_chronic_hepatitis_b_keeps_chronic(who_registry: Registry) -> None:
+    found = tools.series_for(who_registry, "acute and chronic hepatitis B")
+    assert any("chronic" in s.condition.lower() for _, s in found), found

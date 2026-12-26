@@ -421,8 +421,16 @@ def _cell_flag_sql(
             f"CASE WHEN {m_col} IS NOT NULL AND {_q(margin.name)} IS NOT NULL THEN 'the publisher prints ' || "
             f"{_q(margin.name)} || ' beside this figure and doesn''t say what it is, so it isn''t an interval here' END"
         )
-    parts += [_q(c.name) for c in said]
+    parts += [_note_sql(c) for c in said]
     return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
+
+
+def _note_sql(note: Column) -> str:
+    """A row note as SQL; one with noteUnless is said only where it differs from that column."""
+    if note.note_unless is None:
+        return _q(note.name)
+    name, other = _q(note.name), _q(note.note_unless)
+    return f"CASE WHEN {name} IS DISTINCT FROM CAST({other} AS VARCHAR) THEN 'covers ' || {name} END"
 
 
 def _week_ending_sql(column: str) -> str:

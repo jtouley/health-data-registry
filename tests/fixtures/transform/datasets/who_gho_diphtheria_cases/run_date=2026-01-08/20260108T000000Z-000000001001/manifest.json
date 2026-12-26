@@ -1,0 +1,18 @@
+{
+  "dataset": "who_gho_diphtheria_cases",
+  "snapshot_id": "20260108T000000Z-000000001001",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/who_gho_diphtheria_cases.json"
+  ],
+  "raw_sha256": [
+    "e42830780423cd6d955927da17e80d423ff45eba098ab98b96698c3f845f7165"
+  ],
+  "row_count": 6,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}

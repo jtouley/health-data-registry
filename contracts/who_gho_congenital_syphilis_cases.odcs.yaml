@@ -1,0 +1,313 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: who_gho_congenital_syphilis_cases
+name: Congenital syphilis number of cases, reported
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'WHO Global Health Observatory indicator CaseCS: the number of reported congenital syphilis cases (live
+    births and stillbirths) in the year, by place and year.'
+  usage: Read one value for a place and year. Fetched from WHO at run time; never mirrored. A failed data check
+    comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
+  limitations: 'Case definitions vary between and within countries; WHO says underreporting and overreporting can
+    be a problem. Whether stillbirths are counted varies by country and by year, so a change over time can be a change of definition. The row''s comment, shown with the figure where WHO gives one, names the source and often says. WHO''s table has no region or global row (checked 2026-12-25). A missing country is not a zero. A country''s
+    count is not a rate. Don''t compare countries of different size without a population. WHO''s Terms and Conditions
+    for datasets apply: public health purposes only, no commercial promotion, only minimal changes without WHO''s
+    written authorization.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://ghoapi.azureedge.net/api/CaseCS
+    description: GHO OData endpoint for the indicator (fetched 2026-12-25, one page)
+  - type: businessDefinition
+    url: https://ghoapi.azureedge.net/api/Indicator
+    description: GHO indicator list giving the code and name
+  - type: businessDefinition
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/congenital-syphilis-number-of-reported-cases
+    description: 'WHO''s indicator metadata: definition and method (IMRID 4492, read 2026-12-25)'
+  - type: businessDefinition
+    url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+    description: WHO's Terms and Conditions for datasets (read 2026-11-25)
+context:
+  instructions: 'WHO indicator CaseCS: the number of reported congenital syphilis cases in the year; whether stillbirths are counted varies by country and year. One row is one place in one year. The figures are WHO''s, read live and never stored; give WHO''s
+    terms with them.'
+  constraints:
+  - id: who-terms
+    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+servers:
+- id: who_gho
+  server: ghoapi.azureedge.net
+  type: api
+  location: https://ghoapi.azureedge.net/api/CaseCS
+  description: OData v4 JSON; rows are under the 'value' array. The adapter keeps only the columns listed in the
+    schema.
+schema:
+- name: who_gho_congenital_syphilis_cases
+  physicalName: who_gho_congenital_syphilis_cases
+  physicalType: table
+  logicalType: object
+  description: One row per place and year.
+  dataGranularityDescription: place x year
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://ghoapi.azureedge.net/api/CaseCS
+  context:
+    instructions: Read one published value for a place and year.
+    constraints:
+    - id: a-missing-place-is-not-zero
+      constraint: Do not read a country or year with no row, or no number, as 0.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/CaseCS
+    - id: never-add-up-as-a-world-total
+      constraint: Do not present a sum of these rows as a world total; a country with no row or number is not in
+        it.
+    - id: definitions-differ
+      constraint: Do not compare countries, or one country's years, without saying that case definitions differ, including whether stillbirths are counted.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/congenital-syphilis-number-of-reported-cases
+    verifiedStatements:
+    - question: How many congenital syphilis cases did Brazil report by year?
+    - question: Does a country's reported congenital syphilis count include stillbirths?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'Every row is a country: the indicator had no region or global row on 2026-12-25.'
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place:
+        match: iso3
+        matchOnly: true
+        column: spatial_dim
+      time:
+        year: time_dim
+    description: A country by ISO 3166-1 alpha-3.
+  - property: idDimensions
+    value:
+      condition: indicator_code
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: time_dim
+      provisionalFlag: null
+    description: One indicator, so one condition. Its case definition varies by country and year (WHO's indicator metadata); many rows' comments say how.
+  properties:
+  - name: id
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: WHO's row identifier in the GHO database; used only for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Id
+  - name: indicator_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: GHO indicator code; always CaseCS.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: IndicatorCode
+    quality:
+    - id: indicator_is_the_one_asked_for
+      dimension: conformity
+      severity: error
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - CaseCS
+      mustBe: 0
+      description: The endpoint is the CaseCS indicator (GHO indicator list); a row for another indicator would
+        be a different measure.
+  - name: spatial_dim_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Kind of place: COUNTRY (the kinds this indicator had on 2026-12-25).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SpatialDimType
+    enum:
+    - value: COUNTRY
+    quality:
+    - id: place_kind_is_one_whos_data_had
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - COUNTRY
+      mustBe: 0
+      description: The kinds of place this indicator had on 2026-12-25. Another kind would be neither a country
+        nor a marked aggregate.
+  - name: spatial_dim
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Place code: ISO 3166-1 alpha-3 for countries (for example KEN).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SpatialDim
+    examples:
+    - KEN
+    - IND
+    quality:
+    - id: country_code_is_three_letters
+      dimension: conformity
+      severity: error
+      type: sql
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
+        '[A-Z]{3}')
+      mustBe: 0
+  - name: parent_location_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region code of the country; empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ParentLocationCode
+  - name: parent_location
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region name of the country; empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ParentLocation
+  - name: time_dim
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Calendar year (2004 to 2025 on 2026-12-25).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: TimeDim
+  - name: value_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO's display string for the value. Kept for display only; numbers come from the numeric columns.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Value
+  - name: numeric_value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The number of reported congenital syphilis cases in the year; whether stillbirths are counted varies by country and year.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: NumericValue
+    - property: unit
+      value: '1'
+    quality:
+    - id: value_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: WHO's unit is reported cases per year, so a value is never negative.
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value < 0
+      mustBe: 0
+    - id: some_values_present
+      dimension: completeness
+      severity: error
+      type: sql
+      description: 'Fill rate at error level: an all-empty value column passes every check on it.'
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value IS NOT NULL
+      mustBeGreaterThan: 0
+  - name: comments
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'WHO''s note on the row: the reporting source (such as ECDC or a WHO form) and, on many rows, whether
+      the country''s case definition includes stillbirths.'
+    customProperties:
+    - property: noteFor
+      value: numeric_value
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Comments
+  - name: date
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Date
+  quality:
+  - id: one_row_per_place_and_year
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one value per spatial_dim, time_dim (an exact structural fact of the full indicator on
+      2026-12-25).'
+    query: SELECT COUNT(*) FROM (SELECT spatial_dim, time_dim FROM {object} GROUP BY spatial_dim, time_dim HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: WHO-dataset-terms
+- property: redistribution
+  value: false
+- property: citation
+  value: 'World Health Organization. Global Health Observatory, indicator CaseCS: Congenital syphilis number of
+    cases, reported. https://ghoapi.azureedge.net/api/CaseCS'
+- property: refresh
+  value: annual
+- property: rateDenominator
+  value: 'none: the figure is a count of reported cases, not a rate'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: the indicator carries no reliability mark.'
+- property: openQuestions
+  value:
+  - 'Licence: the same WHO Terms and Conditions for datasets as who_gho_tb_incidence (public health purposes, no
+    commercial promotion, only minimal changes without WHO''s written authorization). Maintainer to confirm, as
+    for tuberculosis.'
+  - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
+    must move. Current status not checked.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-25'
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/congenital-syphilis-number-of-reported-cases
+    quotes:
+    - 'Definition: Number of reported congenital syphilis cases (live births and stillbirth) in the past 12 months.'
+    - Congenital syphilis case definitions vary between and within countries and regions.
+    - underreporting and overreporting can be a problem
+  - retrieved_at: '2026-12-25'
+    url: https://ghoapi.azureedge.net/api/CaseCS
+    raw_sha256: 95a1b9ee2ccc33d66101d3a486c54f60b4f6eb3ba56b558019168d1ba28e0a50
+    supports: 'Exact structural facts: one page; one row per spatial_dim, time_dim.'

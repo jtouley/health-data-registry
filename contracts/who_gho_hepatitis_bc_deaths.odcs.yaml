@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hepatitis_bc_deaths
 name: Hepatitis - Deaths caused by chronic hepatitis B and C
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -362,6 +362,8 @@ schema:
     description: 'WHO''s note on the row, filled on every row on 2026-12-25: where the figure is from (WHO modelled
       estimate, country-reported data or ECDC) and, on some rows, the months the data cover.'
     customProperties:
+    - property: noteFor
+      value: numeric_value
     - property: role
       value: attribute
     - property: sourceField

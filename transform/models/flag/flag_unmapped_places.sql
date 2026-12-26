@@ -136,6 +136,11 @@ from {{ ref('int_cdc_iis_covid_doses_place_keys') }} as src
 where src."jurisdiction" is not null and src.place_key is null and src."jurisdiction_partial_note" is null
 group by src."jurisdiction"
 union all
+select 'cdc_iis_flu_doses' as dataset, cast(src."jurisdiction" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_iis_flu_doses_place_keys') }} as src
+where src."jurisdiction" is not null and src.place_key is null and src."jurisdiction_partial_note" is null
+group by src."jurisdiction"
+union all
 select 'cdc_lyme_county' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county') }} as src) as src
 where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
@@ -412,10 +417,20 @@ from {{ ref('int_who_gho_art_coverage_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
+select 'who_gho_congenital_syphilis_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_congenital_syphilis_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
 select 'who_gho_country' as dataset, cast(src."country_code" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_country_place_keys') }} as src
 where src."country_code" is not null and src.place_key is null
 group by src."country_code"
+union all
+select 'who_gho_diphtheria_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_diphtheria_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
 union all
 select 'who_gho_dtp3_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_dtp3_coverage_place_keys') }} as src
@@ -457,8 +472,23 @@ from {{ ref('int_who_gho_hepb3_coverage_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
+select 'who_gho_hib3_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_hib3_coverage_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
 select 'who_gho_hiv_incidence' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_hiv_incidence_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_hpv_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_hpv_coverage_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_leprosy_new_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_leprosy_new_cases_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
@@ -484,6 +514,21 @@ group by src."spatial_dim"
 union all
 select 'who_gho_measles_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_measles_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_pcv_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_pcv_coverage_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_pertussis_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_pertussis_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_rabies_deaths' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_rabies_deaths_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
@@ -514,6 +559,11 @@ group by src."spatial_dim"
 union all
 select 'who_gho_tb_treatment_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_tb_treatment_coverage_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_yellow_fever_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_yellow_fever_cases_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 {% endif %}

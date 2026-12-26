@@ -496,7 +496,7 @@ def test_a_range_whose_level_the_publisher_doesnt_state_is_never_called_its_95_p
 
 
 def test_a_note_for_a_figure_is_said_beside_it_with_any_flag() -> None:
-    note = SimpleNamespace(name="figure_note")
+    note = SimpleNamespace(name="figure_note", note_unless=None)
     flag = SimpleNamespace(name="flag")
     for given, want in (((None, None), ["fell"]), ((flag, None), ["*; fell"])):
         said = _cell_flag_sql("n", cast(Any, given[0]), None, None, None, cast(Any, note))
