@@ -25,6 +25,7 @@ from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import csv_records
 from tests.conftest import CATALOG, CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
 from tests.smoke.fixtures import CLINICAL, NNDSS, NNDSS_ROWS, NNDSS_URL, ROOT, nndss
+from tests.toy_lake_helpers import toy_lake
 
 CAURIS = "C. auris, clinical"
 RELATION_COLUMNS = ["gbd_relationship", "gbd_reasons", "gbd_relationship_note"]
@@ -273,17 +274,7 @@ SAME_SCOPE = CONTRACT.replace(
 
 
 def _toy(tmp_path: Path, catalog: str = CATALOG, contract: str = SAME_SCOPE) -> tuple[Registry, Engine]:
-    reg = load_registry(
-        write_registry(tmp_path / "reg", catalog=catalog, contract=contract, semantic=SEMANTIC)
-    )
-    lake = tmp_path / "lake"
-    lake.mkdir()
-    f = tmp_path / "p.ndjson"
-    write_ndjson(f, RECORDS)
-    build_snapshot(
-        lake, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/resource/t.json", RECORDS)], [f]
-    )
-    return reg, Engine(registry=reg, lake=lake)
+    return toy_lake(tmp_path, catalog=catalog, contract=contract)
 
 
 def test_a_valid_same_measure_mapping_still_generates_the_intended_call(tmp_path: Path) -> None:
@@ -400,17 +391,7 @@ LATER_SYPHILIS = [
 def test_a_later_year_with_an_undeclared_scope_keeps_a_background_lookup(tmp_path: Path) -> None:
     """A mixed-year request: the 2023 row (scope undeclared) and the 2024 row (no GBD year) share one background call,
     listed once with both rows and both reasons (#913, data review finding 1; #1302)."""
-    reg = load_registry(
-        write_registry(tmp_path / "reg", catalog=CATALOG, contract=CONTRACT, semantic=SEMANTIC)
-    )
-    lake = tmp_path / "lake"
-    lake.mkdir()
-    f = tmp_path / "p.ndjson"
-    write_ndjson(f, LATER_SYPHILIS)
-    build_snapshot(
-        lake, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/resource/t.json", LATER_SYPHILIS)], [f]
-    )
-    eng = Engine(registry=reg, lake=lake)
+    reg, eng = toy_lake(tmp_path, semantic=SEMANTIC, records=LATER_SYPHILIS)
     out = _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"], year_start=2022,
                                            year_end=2025, fmt="json"))  # fmt: skip
     by_year = {r["year"]: r for r in _rows(out)}
@@ -439,19 +420,8 @@ NATION_SEMANTIC = (
 
 
 def test_a_whole_country_figure_is_not_called_part_of_a_place(tmp_path: Path) -> None:
-    reg = load_registry(
-        write_registry(tmp_path / "reg", catalog=CATALOG, contract=CONTRACT, semantic=NATION_SEMANTIC)
-    )
-    lake = tmp_path / "lake"
-    lake.mkdir()
-    f = tmp_path / "p.ndjson"
-    write_ndjson(f, RECORDS)
-    build_snapshot(
-        lake, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/resource/t.json", RECORDS)], [f]
-    )
-    out = _json(
-        tools.get_aligned_with_gbd(reg, Engine(registry=reg, lake=lake), condition="syphilis", fmt="json")
-    )
+    reg, eng = toy_lake(tmp_path, semantic=NATION_SEMANTIC, records=RECORDS)
+    out = _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", fmt="json"))
     nation = [r for r in _rows(out) if r["condition"] == "Syphilis (whole country)"]
     assert nation and all("partial_geography" not in r["gbd_reasons"] for r in nation)
     assert all(
@@ -536,19 +506,8 @@ ONLY_2024 = [
 def test_with_no_years_asked_a_lookup_for_rows_all_after_gbds_years_is_background(tmp_path: Path) -> None:
     """No years asked, and every observed row is after 2023: the answer-level GBD lookup is background, and it is
     listed with the call a keyed row already put there, once."""
-    reg = load_registry(
-        write_registry(tmp_path / "reg", catalog=CATALOG, contract=CONTRACT, semantic=NATION_SEMANTIC)
-    )
-    lake = tmp_path / "lake"
-    lake.mkdir()
-    f = tmp_path / "p.ndjson"
-    write_ndjson(f, ONLY_2024)
-    build_snapshot(
-        lake, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/resource/t.json", ONLY_2024)], [f]
-    )
-    out = _json(
-        tools.get_aligned_with_gbd(reg, Engine(registry=reg, lake=lake), condition="syphilis", fmt="json")
-    )
+    reg, eng = toy_lake(tmp_path, semantic=NATION_SEMANTIC, records=ONLY_2024)
+    out = _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", fmt="json"))
     assert out["rows"] and all(r[-1] == "" for r in out["rows"])
     context = " ".join(out["gbd_context"])
     assert "Syphilis 2024 (toy_cases)" in context  # the keyed state row's own lookup

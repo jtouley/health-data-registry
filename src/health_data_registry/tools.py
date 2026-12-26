@@ -250,6 +250,9 @@ class Result:
     first_page_only: frozenset[str] = frozenset()
     # query_sql answers under the columns its own SELECT names, as written, never reworded.
     raw_headers: bool = False
+    # The sources with something in this answer: a paged answer gives provenance and citation for these only
+    # (#1302). None: every source it read.
+    shown: set[str] | None = None
 
     def render(self, fmt: Fmt = "csv") -> Out:
         self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
@@ -5243,7 +5246,12 @@ def _dataset_notes(
     series: Sequence[Series] | None = None,
 ) -> list[str]:
     """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
-    notes = [f"{ds.id}: {method}"] if method else []
+    # A stored or live copy's attribution leads every series' method: it is said once, on its own line (#1302).
+    said_once = m.notes[0] if m.origin in ("publisher", "private") and getattr(m, "notes", None) else ""
+    if said_once and method.startswith(f"{said_once} "):
+        notes = [f"{ds.id}: {said_once}", f"{ds.id}: {method.removeprefix(f'{said_once} ')}"]
+    else:
+        notes = [f"{ds.id}: {method}"] if method else []
     notes += provenance_notes(ds, m)
     # A live read's first note (WHO's terms and attribution) is already in the method.
     notes += [f"{ds.id}: {n}" for n in other_notes(m) if n not in method]
@@ -6379,7 +6387,7 @@ def get_series(
         "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "
         "counts have none, and a source whose published range is not returned yet says so in its notes above. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
-    return Result(columns, rows, notes)
+    return Result(columns, rows, notes, shown={ds.id for ds, _ in answered})
 
 
 def condition_label_notes(answered: Sequence[tuple[Dataset, Series]], labels: Sequence[str]) -> list[str]:
@@ -7418,7 +7426,7 @@ def get_aligned_with_gbd(
                      call]
                 )  # fmt: skip
             notes += case_status_change_notes(ds, s, got)
-            if xw is None:
+            if xw is None and got:
                 # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
                 why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"
                 notes.append(
@@ -7487,7 +7495,7 @@ def get_aligned_with_gbd(
         keep = [i for i, c in enumerate(columns) if c not in JSON_ONLY_COLUMNS]
         columns = [columns[i] for i in keep]
         rows = [[r[i] for i in keep] for r in rows]
-    return Result(columns, rows, notes, extra=extra)
+    return Result(columns, rows, notes, extra=extra, shown={r.ds.id for r in answered})
 
 
 def get_rate(
@@ -8823,7 +8831,9 @@ def find_prior_work(
         )  # fmt: skip
     if not rows:
         notes.insert(0, none_matched)
-    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
+    listed = {str(r[0]) for r in rows}
+    listed |= {linked[0].id for i in listed if (linked := _text_store(registry, registry.get(i)))}
+    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)), shown=listed)
 
 
 def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
