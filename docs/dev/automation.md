@@ -792,14 +792,15 @@ adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX 
 
 ## Where a stopped read carries on
 
-One mechanism, `checkpoint.py`: each response is saved before the next is asked for.
+`checkpoint.py` saves each response before the next is asked for (a listing crawl keeps its own walk and uses it
+only to stop and flush).
 
 | Kind of read | Carries on | From | Never asks twice for |
 |---|---|---|---|
 | Private crawls (`ingest`: listings, fills, conference harvests) | in the next run | the saved responses in the source's private dataset | a saved response |
 | PubMed (`ingest --years all`) | in the next run | the saved responses, and the years stored since the crawl began | a saved batch, or a year this crawl stored |
-| Socrata refresh | in a new try of the same job | the pages already read, while `rowsUpdatedAt` is unchanged | a page of the same version |
-| Refresh with no version mark (OData and the rest), and sources read live | no: the source starts over | | |
+| Socrata refresh of one source, with retry waits and no row cap | in a new try of the same job | the pages already read, while `rowsUpdatedAt` (asked after the first page) is unchanged | a page of the same version |
+| Any other refresh (a run over many sources, a capped one, OData and the rest), and sources read live | no: the source starts over | | |
 
 A job that dies completely starts a refresh over: its pages are in a temporary folder that goes with the job, and
 nothing is stored between jobs for it. A server's read for a question never resumes.
