@@ -20,7 +20,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Final, Literal, NamedTuple
 from urllib.parse import urlencode
 
 import duckdb
@@ -8133,10 +8133,19 @@ def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> li
 RETRACTED = "RETRACTED"
 
 
-def _record_label(ds: Dataset, retracted: object) -> str:
-    """What a row is, a retraction said first."""
+# What PubMed's linked notices say about a paper, by their RefType (the retraction is its own column).
+_NOTICES: Final = {
+    "ExpressionOfConcernIn": "the journal has published an expression of concern about this paper",
+    "ErratumIn": "the journal has published a correction (erratum) to this paper",
+}
+
+
+def _record_label(ds: Dataset, retracted: object, corrections: object = None) -> str:
+    """What a row is, a retraction said first and any other notice after."""
     label = "published case report" if _record_type(ds) == "published_paper" else "meeting abstract"
-    return f"{RETRACTED} {label}" if retracted else label
+    label = f"{RETRACTED} {label}" if retracted else label
+    said = [words for kind, words in _NOTICES.items() if f"{kind}: " in str(corrections or "")]
+    return "; ".join([label, *said])
 
 
 def _match_notes(
@@ -8556,7 +8565,7 @@ def find_prior_work(
                 licence = linked[0].entry.licence.id
             row = [
                 ds.id,
-                _record_label(ds, retracted),
+                _record_label(ds, retracted, fixes),
                 conf,
                 y,
                 title,

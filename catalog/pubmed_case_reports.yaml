@@ -24,9 +24,9 @@ research_columns:
   text: abstract_text
   text_licence: copyright_notice
   record_type: published_paper
-  search: [mesh_headings, keywords]
-  # The stored element the abstract is made from, which the release leak check reads.
-  text_stored: abstract_parts
+  search: [mesh_headings, keywords, original_title, other_abstract_text]
+  # The stored elements the abstract is made from, which the release leak check reads.
+  text_stored: [abstract_parts, other_abstracts]
 models: private_tier
 citation: "<authors>. <title> <journal>. <published>;<volume>(<issue>):<pages>. PMID <pmid>. <page_url> (record from PubMed, U.S. National Library of Medicine, accessed <retrieved_at>)."
 apa:
@@ -53,6 +53,9 @@ source:
     # record by its own PubMed page; the request a row was read from stays in the store and in get_provenance.
     # Changing the term marks every stored year as read in part until it is read again (ingest --years all).
     records_per_fetch: 200
+    # What PubMed's service writes when it can't answer just now (the first seen 25 Dec 2026; the others reported by
+    # users of E-utilities). Any other unreadable answer is asked again too, alone.
+    busy_phrases: ["Search Backend failed", "External viewer error", "Status: Timeout", "proxy_stream()"]
     # The whole selection: 79,066 case reports on 25 Dec 2026. To widen to every infection (378,000), first make
     # the store cheaper to search (ADR 0031), and change the title, grain, summary and caveats to match; nothing in code names this selection.
     term: >-

@@ -17,6 +17,7 @@ import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -57,6 +58,16 @@ def years(ds: Dataset, asked: str | None, *, today: date | None = None) -> list[
     return [int(asked)] if first <= int(asked) <= this + 1 else []
 
 
+def outdated_years(lake: Path, ds: Dataset) -> list[int]:
+    """The stored years read under an earlier search term or record shape: a run reads them again by itself."""
+    folder = private.area(lake, ds.id)
+    return sorted(
+        int(p.removeprefix("year="))
+        for p in private.partitions(lake, ds)
+        if private.read_under_older(ds, private.read_manifest(folder, p) or {})
+    )
+
+
 @dataclass
 class HarvestSummary:
     source: str
@@ -90,7 +101,9 @@ def _row(
 ) -> dict[str, Any]:
     """PubMed's elements as sent, with the metadata this registry adds: the collection, the year searched, where and
     when it was read, and our word-rule tags over the record's plain text."""
-    plain = re.sub(r"<[^>]*>", " ", f"{record['article_title'] or ''} {record['abstract_parts'] or ''}")
+    words = ("abstract_parts", "vernacular_title", "other_abstracts")
+    text = " ".join(record[k] or "" for k in words)
+    plain = re.sub(r"<[^>]*>", " ", f"{record['article_title'] or ''} {text}")
     return {
         **record,
         "collection": name,
@@ -137,28 +150,41 @@ class _Pubmed:
         got = self.call(url)
         try:
             return parse(got.content), got
-        except eutils.EutilsBusy as e:
-            # A bare getter (no checkpoint) saved nothing, so there is nothing to drop.
-            if unanswered := getattr(self.ask, "unanswered", None):
-                unanswered(url, str(e))
+        except eutils.EutilsLayoutError as e:
+            # Only this answer is dropped and asked again; every other saved one stays.
+            self.drop(url, str(e))
             raise
+
+    def drop(self, url: str, why: str) -> None:
+        """Ask ``url`` again. A bare getter (no checkpoint) saved nothing, so there is nothing to drop."""
+        if unanswered := getattr(self.ask, "unanswered", None):
+            unanswered(url, why)
 
     def ids(self, term: str) -> list[str]:
         def search(part: str, limit: int) -> tuple[int, list[str]]:
             url = eutils.search_url(self.base, self.cfg.database, part, limit)
-            found, got = self.read(url, eutils.parse_search)
+            found, got = self.read(url, partial(eutils.parse_search, busy=self.cfg.busy_phrases))
             when = _when(got)
             self.searched_at = min(self.searched_at or when, when)
+            asked.append(url)
             return found
 
-        return eutils.all_ids(search, term, self.cfg.ids_per_search)
+        asked: list[str] = []
+        try:
+            return eutils.all_ids(search, term, self.cfg.ids_per_search)
+        except eutils.EutilsLayoutError as e:
+            # Answers that each read but don't add up (a count and its ids): this term's searches are asked again.
+            for url in asked:
+                self.drop(url, str(e))
+            raise
 
     def records(self, ids: list[str]) -> Iterator[_Fetch]:
         """The records of ``ids``, a fetch at a time."""
         for i in range(0, len(ids), self.cfg.records_per_fetch):
             batch = ids[i : i + self.cfg.records_per_fetch]
             url = eutils.fetch_url(self.base, self.cfg.database, batch)
-            yield _Fetch(batch, *self.read(url, eutils.parse_records))
+            parse = partial(eutils.parse_records, busy=self.cfg.busy_phrases)
+            yield _Fetch(batch, *self.read(url, parse))
 
 
 class _Fetch(NamedTuple):
@@ -202,7 +228,7 @@ def _stored_whole(lake: Path, ds: Dataset, partition: str, ids: list[str]) -> in
     manifest = private.read_manifest(private.area(lake, ds.id), partition)
     if not manifest or manifest.get("complete") is not True:
         return None
-    if manifest.get("search") != private.search_digest(ds):
+    if private.read_under_older(ds, manifest):
         return None
     held = {key[0] for key in private.stored_rows(lake, ds, partition)}
     return len(held) if set(ids) <= held | set(_held_elsewhere(lake, ds, partition)) else None
@@ -244,16 +270,17 @@ def harvest(
     # Written before the older year lets go of a moved record, so a failed write never loses one.
     private.write_rows(lake, ds, partition, list(rows.values()), complete=summary.complete,
                        replace=summary.complete, moving=True,
-                       search=private.search_digest(ds))  # fmt: skip
+                       search=private.search_digest(ds), shape=eutils.RECORD_SHAPE)  # fmt: skip
     _drop_moved(lake, ds, partition, set(rows))
     return summary
 
 
 def sweep_retractions(registry: Registry, lake: Path, ds: Dataset, *, get: Getter | None = None) -> list[str]:
-    """Re-read every record PubMed now marks retracted, whatever its year, into the stored year that holds it: the
-    weekly run reads only recent years, and a retraction can come long after. Returns the run's lines."""
+    """Re-read every record PubMed now marks with a notice (retraction, expression of concern, erratum), whatever its
+    year, into the stored year that holds it: the weekly run reads only recent years, and a notice can come long
+    after. Returns the run's lines."""
     pubmed = _Pubmed(registry, lake, ds, get)
-    ids = pubmed.ids(f"({pubmed.cfg.term}) AND {eutils.RETRACTED_TERM}")
+    ids = pubmed.ids(f"({pubmed.cfg.term}) AND {eutils.NOTICE_TERM}")
     stored = {
         key[0]: (p, held["retrieved_at"])
         for p in private.partitions(lake, ds)
@@ -268,7 +295,8 @@ def sweep_retractions(registry: Registry, lake: Path, ds: Dataset, *, get: Gette
                 continue
             private.write_rows(lake, ds, partition, [row], complete=private.is_complete(lake, ds, partition))
             changed += 1
-    return [f"{ds.id}: {len(ids)} retracted records on PubMed, {changed} of them held and read again"]
+    said = f"{len(ids)} records on PubMed with a retraction, concern or erratum, {changed} of them held and read again"
+    return [f"{ds.id}: {said}"]
 
 
 def _collection(ds: Dataset) -> str:

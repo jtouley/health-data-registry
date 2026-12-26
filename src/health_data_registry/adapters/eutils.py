@@ -32,8 +32,12 @@ from defusedxml import ElementTree as SafeET
 from health_data_registry.adapters import LayoutError
 
 # A record's creation date is never before this, nor after that: the bounds a split search starts from.
-# Every record PubMed marks retracted: the publication type, or a linked retraction notice (PubMed's filter).
-RETRACTED_TERM = '("Retracted Publication"[pt] OR hasretractionin)'
+# Every record with a notice a reader must see: retracted (the publication type, or a linked retraction notice), an
+# expression of concern or an erratum (PubMed's filters).
+NOTICE_TERM = '("Retracted Publication"[pt] OR hasretractionin OR hasexpressionofconcernin OR haserratumin)'
+# The elements of a record the harvest keeps (_record). Raise it when one is added: a year stored under an earlier
+# shape counts as read in part, and the next run reads it again.
+RECORD_SHAPE = "2"
 _CREATED_FROM, _CREATED_UNTIL = date(1900, 1, 1), date(3000, 1, 1)
 
 
@@ -47,10 +51,6 @@ class EutilsLayoutError(LayoutError):
         )
 
 
-# How PubMed's search service says it is down (seen 25 Dec 2026): a passing fault, not one in the term.
-_BUSY = "Search Backend failed"
-
-
 class EutilsBusy(EutilsLayoutError):
     """PubMed's service said it couldn't answer just now; the same request is worth sending again."""
 
@@ -62,13 +62,13 @@ class EutilsBusy(EutilsLayoutError):
         )
 
 
-def _unread(what: str, answer: bytes) -> EutilsLayoutError:
-    """The refusal of an answer that isn't a good one: busy when it says PubMed's search is down, in whatever
-    shape it says so."""
-    at = answer.find(_BUSY.encode())
-    if at < 0:
-        return EutilsLayoutError(what)
-    return EutilsBusy(answer[at : at + 200].decode(errors="replace"))
+def _unread(what: str, answer: bytes, busy: Sequence[str]) -> EutilsLayoutError:
+    """The refusal of an answer that isn't a good one: busy when it holds one of the phrases the catalog entry names
+    as PubMed saying it is down (a passing fault, not one in the term), in whatever shape it says so."""
+    for phrase in busy:
+        if (at := answer.find(phrase.encode())) >= 0:
+            return EutilsBusy(answer[at : at + 200].decode(errors="replace"))
+    return EutilsLayoutError(what)
 
 
 def year_term(term: str, year: int) -> str:
@@ -96,21 +96,21 @@ def fetch_url(base: str, database: str, ids: Sequence[str]) -> str:
 _NOTHING_FOUND = "No items found."
 
 
-def parse_search(content: bytes) -> tuple[int, list[str]]:
+def parse_search(content: bytes, busy: Sequence[str] = ()) -> tuple[int, list[str]]:
     """(how many records the term selects, the ids returned). ESearch answers a heading it doesn't know with a
     warning and a smaller count, not an error, so any warning or error but "No items found." is refused: a renamed
     heading never empties a stored year."""
     try:
         got = json.loads(content)["esearchresult"]
         if "ERROR" in got:
-            raise _unread(f"an error: {str(got['ERROR'])[:200]}", content)
+            raise _unread(f"an error: {str(got['ERROR'])[:200]}", content, busy)
         if problems := _problems(got):
-            raise _unread(f"a warning about the search term: {problems[:200]}", content)
+            raise _unread(f"a warning about the search term: {problems[:200]}", content, busy)
         return int(got["count"]), [str(i) for i in got["idlist"]]
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         if isinstance(e, EutilsLayoutError):
             raise
-        raise _unread("no search result", content) from e
+        raise _unread("no search result", content, busy) from e
 
 
 def _problems(got: Mapping[str, Any]) -> str:
@@ -178,6 +178,12 @@ def _abstract_part(part: Any) -> dict[str, str]:
     return {**held, "text": _inner(part) or ""}
 
 
+def _other_abstract(element: Any) -> dict[str, Any]:
+    held: dict[str, Any] = {k: v for k in ("Type", "Language") if (v := element.get(k)) is not None}
+    held["parts"] = [_abstract_part(a) for a in element.findall("AbstractText")]
+    return {**held, **_fields(element, ("CopyrightInformation",))}
+
+
 def _typed_ids(elements: Sequence[Any], attribute: str) -> list[dict[str, str | None]]:
     return [{attribute: e.get(attribute), "value": _text(e)} for e in elements]
 
@@ -213,6 +219,8 @@ def _record(node: Any) -> dict[str, str | None]:
         "record_status": citation.get("Status"),
         "article_title": _inner(article.find("ArticleTitle")),
         "abstract_parts": _listed([_abstract_part(a) for a in article.findall("Abstract/AbstractText")]),
+        "vernacular_title": _inner(article.find("VernacularTitle")),
+        "other_abstracts": _listed([_other_abstract(o) for o in citation.findall("OtherAbstract")]),
         "copyright_information": _inner(article.find("Abstract/CopyrightInformation")),
         "author_list": _listed([_fields(a, _AUTHOR) for a in article.findall("AuthorList/Author")]),
         "journal_title": _text(article.find("Journal/Title")),
@@ -242,12 +250,12 @@ def publication_year(record: Mapping[str, str | None]) -> int | None:
     return int(found.group(1)) if found else None
 
 
-def parse_records(content: bytes) -> list[dict[str, str | None]]:
+def parse_records(content: bytes, busy: Sequence[str] = ()) -> list[dict[str, str | None]]:
     """Every article of an EFetch answer. A book chapter (PubmedBookArticle) has another shape and isn't read."""
     try:
         root = SafeET.fromstring(content)
     except Exception as e:  # defusedxml's and expat's errors, whatever their class: a refusal
-        raise _unread("not readable XML", content) from e
+        raise _unread("not readable XML", content, busy) from e
     if root.tag != "PubmedArticleSet":
-        raise _unread(f"a {root.tag} document", content)
+        raise _unread(f"a {root.tag} document", content, busy)
     return [_record(node) for node in root.findall("PubmedArticle")]

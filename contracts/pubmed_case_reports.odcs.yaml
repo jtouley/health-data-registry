@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: pubmed_case_reports
 name: 'PubMed case reports of selected infections'
-version: 0.1.2
+version: 0.2.0
 status: draft
 domain: research_landscape
 description:
@@ -14,7 +14,7 @@ description:
   usage: PubMed's own elements are stored as sent; the pubmed_record staging step makes the readable columns. Filled
     by `health-data-registry ingest pubmed_case_reports` (eutils_harvest.py), a publication year at a time. find_prior_work
     searches it beside the conference abstracts, and fct_pubmed_case_reports models it in the private tier.
-  limitations: OtherAbstract elements, and element attributes beyond those the columns name, are not stored. Only records
+  limitations: Element attributes beyond those the columns name are not stored. Only records
     PubMed indexes under the catalog's search term with the publication type Case Reports. PubMed assigns headings and
     publication types after a record arrives, so the newest reports can be missing. Tags are from fixed word rules. Courtesy
     of the U.S. National Library of Medicine; a stored copy that may not hold the most current records. A publication year read
@@ -175,6 +175,24 @@ schema:
     description: 'PubMed''s AbstractText element: the abstract''s parts as a JSON array, each with its label where it
       has one and its text with inline markup. Names and text as PubMed sends them, inline markup included; an element''s
       other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: vernacular_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s VernacularTitle element: the title in the article''s own language, with its inline markup.
+      Names and text as PubMed sends them. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: other_abstracts
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s OtherAbstract elements as a JSON array: each with its Type (e.g. Publisher), its Language
+      where given, its parts and its copyright line. Text with inline markup, as PubMed sends it. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -399,8 +417,17 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The article's title, inline markup removed; a superscript is written after ^ (10^5). A title PubMed
-      translated from another language is shown in square brackets.
+    description: The article's title, inline markup removed; a superscript is written after ^ (10^5), and a formula
+      that can't be written in a line is said to be at the link. A title PubMed translated from another language is
+      shown in square brackets; where PubMed has no English title, this is the title in the article's own language.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: original_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The title in the article's own language, in plain text; empty where PubMed gives none.
     customProperties:
     - property: role
       value: attribute
@@ -409,8 +436,17 @@ schema:
     logicalType: string
     required: false
     description: The abstract in plain text, a superscript written after ^ (10^5); a structured abstract keeps each part's
-      label. Empty where the record has no Abstract element, as for many older records. Abstracts PubMed holds only as
-      OtherAbstract (another language or a publisher's own summary) are not read.
+      label. Where the record has no main abstract but another (another language or a publisher's own), that one,
+      headed by what it is. Empty where it has none, as for many older records.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: other_abstract_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Abstracts PubMed holds beside its main one, in plain text, each headed by what it is (supplied
+      by the publisher, or another) and its language code. Empty where there is none.'
     customProperties:
     - property: role
       value: attribute

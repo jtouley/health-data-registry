@@ -590,6 +590,7 @@ def write_rows(
     replace: bool = False,
     moving: bool = False,
     search: str | None = None,
+    shape: str | None = None,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
@@ -601,7 +602,7 @@ def write_rows(
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
     contract and harvester versions: its sha256 is the partition's version. ``search`` names what the source's
     search selected when the partition was last read through (search_digest), whether or not every record came
-    back; None keeps the one already recorded.
+    back; None keeps the one already recorded. ``shape`` does the same for the record elements kept (read_under_older).
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -650,6 +651,8 @@ def write_rows(
     }
     if searched := search or (before or {}).get("search"):
         manifest["search"] = searched
+    if shaped := shape or (before or {}).get("shape"):
+        manifest["shape"] = shaped
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
     tmp.chmod(0o600)
@@ -666,6 +669,18 @@ def search_digest(ds: Dataset) -> str | None:
     partition whose manifest records another, or none, was read before the term changed: it is not whole."""
     term = getattr(ds.entry.source.config(), "term", None)
     return None if term is None else hashlib.sha256(" ".join(term.split()).encode()).hexdigest()[:16]
+
+
+def read_under_older(ds: Dataset, manifest: Mapping[str, Any]) -> bool:
+    """Whether a partition of a source read by search term was read before its term changed, or before the harvest
+    kept the record elements it keeps now: such a year is not read in full. The shape is apart from the term's digest,
+    so an older server reading a newer store still knows its term."""
+    now = search_digest(ds)
+    if now is None:
+        return False
+    from health_data_registry.adapters.eutils import RECORD_SHAPE
+
+    return manifest.get("search") != now or manifest.get("shape") != RECORD_SHAPE
 
 
 # ------------------------------------------------------------------------------------------------ read

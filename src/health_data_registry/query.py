@@ -1669,11 +1669,11 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
 
 
 def _narrower_years(ds: Dataset, manifests: Sequence[Mapping[str, Any]]) -> set[str]:
-    """The partitions of a store read by search term that were read before the term last changed."""
-    from health_data_registry.private import search_digest
+    """The partitions of a store read by search term that were read before the term or the record shape last
+    changed (private.read_under_older)."""
+    from health_data_registry.private import read_under_older
 
-    now = search_digest(ds)
-    return {str(m.get("partition")) for m in manifests if now is not None and m.get("search") != now}
+    return {str(m.get("partition")) for m in manifests if read_under_older(ds, m)}
 
 
 def _read_in_full(manifests: Sequence[Mapping[str, Any]], narrower: set[str]) -> dict[str, bool]:

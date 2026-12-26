@@ -663,7 +663,7 @@ def _by_year(
 
 def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry import eutils_harvest
-    from health_data_registry.adapters.eutils import EutilsBusy, EutilsLayoutError
+    from health_data_registry.adapters.eutils import EutilsLayoutError
     from health_data_registry.fetch import FetchRefused
 
     get = crawl.wrap(
@@ -671,6 +671,8 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     )
     try:
         asked = eutils_harvest.years(job.ds, job.years)
+        if job.years is None:  # years stored under an earlier term or record shape are read again too
+            asked = sorted(set(asked) | set(eutils_harvest.outdated_years(job.lake, job.ds)))
     except eutils_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
     refused = (eutils_harvest.HarvestRefused, EutilsLayoutError, FetchRefused)
@@ -678,26 +680,13 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
         first = eutils_harvest.config(job.ds).first_year
         return Run(True, [f"{job.ds.id}: nothing to read for {job.years}; this source starts in {first}"])
 
-    def keeping(ask: Callable[[], Any]) -> Any:
-        """A saved answer that can't be read would be replayed, and fail every later run the same way, so all are
-        forgotten. A busy answer is already dropped and a failed request saved nothing: the rest are kept."""
-        try:
-            return ask()
-        except EutilsBusy:
-            raise
-        except EutilsLayoutError:
-            crawl.forget()
-            raise
-
     # A crawl of every year that stopped part way left its saved answers: the years it stored are not read again,
     # whatever size its requests were.
     resumed = job.years == ALL and bool(crawl.units)
 
     def read(year: int | None) -> Any:
-        return keeping(
-            lambda: eutils_harvest.harvest(
-                job.registry, job.lake, job.ds, int(year or 0), get=get, resumed=resumed
-            )
+        return eutils_harvest.harvest(
+            job.registry, job.lake, job.ds, int(year or 0), get=get, resumed=resumed
         )
 
     try:
@@ -705,9 +694,7 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
         if (
             run.done and job.years is None
         ):  # the weekly run reads recent years: fetch retractions elsewhere too
-            run.said += keeping(
-                lambda: eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
-            )
+            run.said += eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
     except refused as e:
         run = Run(False, [], failed=getattr(e, "message", str(e)))
     return run

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/pubmed_case_reports.odcs.yaml
     contract_id: pubmed_case_reports
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     primary_key: &id001
     - pmid
     staging_extensions:
@@ -71,6 +71,28 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: abstract_parts
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: vernacular_title
+    data_type: varchar
+    description: 'PubMed''s VernacularTitle element: the title in the article''s own language, with its inline markup.
+      Names and text as PubMed sends them. Not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: vernacular_title
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: other_abstracts
+    data_type: varchar
+    description: 'PubMed''s OtherAbstract elements as a JSON array: each with its Type (e.g. Publisher), its Language
+      where given, its parts and its copyright line. Text with inline markup, as PubMed sends it. Not for display.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: other_abstracts
       unit: null
       codes: []
       missing_codes: []
@@ -353,8 +375,9 @@ models:
         name: stg_pubmed_case_reports_year_not_null
   - name: title
     data_type: varchar
-    description: The article's title, inline markup removed; a superscript is written after ^ (10^5). A title PubMed
-      translated from another language is shown in square brackets.
+    description: The article's title, inline markup removed; a superscript is written after ^ (10^5), and a formula
+      that can't be written in a line is said to be at the link. A title PubMed translated from another language
+      is shown in square brackets; where PubMed has no English title, this is the title in the article's own language.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -362,15 +385,36 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: original_title
+    data_type: varchar
+    description: The title in the article's own language, in plain text; empty where PubMed gives none.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: original_title
+      unit: null
+      codes: []
+      missing_codes: []
   - name: abstract_text
     data_type: varchar
     description: The abstract in plain text, a superscript written after ^ (10^5); a structured abstract keeps each
-      part's label. Empty where the record has no Abstract element, as for many older records. Abstracts PubMed
-      holds only as OtherAbstract (another language or a publisher's own summary) are not read.
+      part's label. Where the record has no main abstract but another (another language or a publisher's own), that
+      one, headed by what it is. Empty where it has none, as for many older records.
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: abstract_text
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: other_abstract_text
+    data_type: varchar
+    description: Abstracts PubMed holds beside its main one, in plain text, each headed by what it is (supplied
+      by the publisher, or another) and its language code. Empty where there is none.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: other_abstract_text
       unit: null
       codes: []
       missing_codes: []

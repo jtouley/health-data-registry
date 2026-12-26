@@ -909,9 +909,9 @@ class ResearchColumns(_Strict):
     record_type: Literal["meeting_abstract", "published_paper"] = "meeting_abstract"
     # Columns searched for a condition, data set or place besides the title and text (a paper's subject headings).
     search: list[str] = Field(default_factory=list)
-    # Where ``text`` is made on each read, the stored column it is made from (a JSON value of the publisher's own
+    # Where ``text`` is made on each read, the stored columns it is made from (JSON values of the publisher's own
     # parts), so the release leak check can read what the store holds.
-    text_stored: str | None = None
+    text_stored: list[str] = Field(default_factory=list)
     ids: list[str] = Field(
         default_factory=list
     )  # PubMed ids an enriching API gave, kept when it can't be read
@@ -931,7 +931,7 @@ class ResearchColumns(_Strict):
             *self.ids,
             *self.index,
             *self.search,
-            self.text_stored,
+            *self.text_stored,
         ]
         if self.attribution is not None:
             out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
@@ -5326,7 +5326,7 @@ def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
     from health_data_registry.staging import made_fields, raw_fields
 
     cols = entry.research_columns
-    if cols is None or cols.text_stored is not None or cols.text not in made_fields(entry):
+    if cols is None or cols.text_stored or cols.text not in made_fields(entry):
         return
     if cols.text not in raw_fields(entry, [cols.text]):
         raise RegistryError(

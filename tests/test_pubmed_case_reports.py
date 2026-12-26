@@ -27,6 +27,7 @@ from health_data_registry.store import RawFetch
 from tests.private_store_helpers import a_row
 from tests.pubmed_helpers import SOURCE, FakePubmed, article, article_set, fetched, search_answer
 
+ERRATUM = "published case report; the journal has published a correction (erratum) to this paper"
 QUESTION = "Are there published case reports of Bartonella endocarditis in a 45-year-old man?"
 
 
@@ -206,7 +207,7 @@ def test_a_published_report_is_found_beside_the_conference_abstracts_and_said_to
     # The abstract holds the words as written, so it comes first; the report holds them apart.
     assert [(r["record_type"], r["pmid"]) for r in rows] == [
         ("meeting abstract", None),
-        ("published case report", "1"),
+        (ERRATUM, "1"),
     ]
     assert rows[1]["link"] == "https://pubmed.ncbi.nlm.nih.gov/1/"
     assert rows[1]["abstract_licence"] == "Synthetic notice."
@@ -242,7 +243,7 @@ def test_a_retracted_report_is_never_shown_without_saying_so(
     _harvest(catalogue, tmp_path, {"1": (2024, record)})
     engine = _engine(catalogue, tmp_path)
     out = tools.find_prior_work(catalogue, engine, conference="PubMed", fmt="json")
-    assert [r["record_type"] for r in _named(out)] == ["RETRACTED published case report"]
+    assert [r["record_type"].split("; ")[0] for r in _named(out)] == ["RETRACTED published case report"]
     assert any("RETRACTED" in n for n in out["notes"])  # type: ignore[index]
     # A query that keeps only the title is told too.
     got = tools.query_sql(engine, f"SELECT title FROM {SOURCE}", fmt="json")
@@ -421,7 +422,7 @@ def test_a_later_retraction_reaches_an_old_stored_year(catalogue: Registry, tmp_
     lines = eutils_harvest.sweep_retractions(
         catalogue, tmp_path, catalogue.get(SOURCE), get=Sweep({"1": (2001, retracted)})
     )
-    assert "2 retracted records on PubMed, 1 of them held" in lines[0]
+    assert "2 records on PubMed with a retraction, concern or erratum, 1 of them held" in lines[0]
     got = _engine(catalogue, tmp_path).query_sql(f"SELECT retracted, search_year FROM {SOURCE}")
     assert got["rows"] == [[True, 2001]]
     assert private.is_complete(tmp_path, catalogue.get(SOURCE), "year=2001")
@@ -495,17 +496,18 @@ def test_a_busy_answer_is_tried_again_after_growing_waits(
 
 
 def test_a_busy_fetch_is_busy_too_and_another_error_is_not() -> None:
+    busy = ("Search Backend failed",)
     with pytest.raises(eutils.EutilsBusy):
-        eutils.parse_records(b"<eEfetchResult><ERROR>Search Backend failed</ERROR></eEfetchResult>")
+        eutils.parse_records(b"<eEfetchResult><ERROR>Search Backend failed</ERROR></eEfetchResult>", busy)
     for body in (
         b"Search Backend failed: x",
         b'{"error": "Search Backend failed"}',
         b"<eEfetchResult><ERROR>Search Backend failed",
     ):
         with pytest.raises(eutils.EutilsBusy, match="Search Backend failed"):
-            eutils.parse_records(body)
+            eutils.parse_records(body, busy)
     with pytest.raises(eutils.EutilsLayoutError) as other:
-        eutils.parse_search(b'{"esearchresult": {"ERROR": "Invalid db name"}}')
+        eutils.parse_search(b'{"esearchresult": {"ERROR": "Invalid db name"}}', busy)
     assert not isinstance(other.value, eutils.EutilsBusy)
 
 
@@ -932,3 +934,96 @@ def test_a_stopped_crawl_of_every_year_is_carried_on_without_the_years_it_stored
     crawl.units = {"a saved request of a stopped run": {}}
     assert ingest.READERS["harvest"](job, crawl).done
     assert seen and all(seen)
+
+
+_MATH = 'xmlns:mml="http://www.w3.org/1998/Math/MathML"'
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("10<sup>5</sup> copies", "10^5 copies"),
+        ("log<sub>10</sub> of H<sub>2</sub>O", "log10 of H2O"),
+        (
+            f"<mml:math {_MATH}><mml:msup><mml:mn>10</mml:mn><mml:mn>5</mml:mn></mml:msup></mml:math>/mL",
+            "10^5/mL",
+        ),
+        (
+            f"<mml:math {_MATH}><mml:msup><mml:mn>10</mml:mn><mml:mrow><mml:mo>-</mml:mo><mml:mn>3</mml:mn>"
+            "</mml:mrow></mml:msup></mml:math>",
+            "10^(-3)",
+        ),
+        (f"<mml:math {_MATH}><mml:msub><mml:mi>CD</mml:mi><mml:mn>4</mml:mn></mml:msub></mml:math>", "CD_4"),
+        (
+            f"<mml:math {_MATH}><mml:mfrac><mml:mn>1</mml:mn><mml:mn>2</mml:mn></mml:mfrac></mml:math> dose",
+            "1/2 dose",
+        ),
+        (
+            f"<mml:math {_MATH}><mml:msup><mml:msup><mml:mn>2</mml:mn><mml:mn>3</mml:mn></mml:msup><mml:mn>4</mml:mn>"
+            "</mml:msup></mml:math>",
+            "[formula: read it at the PubMed link]",
+        ),
+    ],
+)
+def test_a_power_or_fraction_is_never_run_into_one_number(
+    catalogue: Registry, tmp_path: Path, written: str, read: str
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", abstract=[(None, f"Endocarditis: {written}.")]))})
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition="endocarditis", with_text=True, fmt="json"
+    )
+    assert _named(out)[0]["abstract_text"] == f"Endocarditis: {read}."
+
+
+def test_the_original_title_and_the_other_abstract_are_kept_searched_and_said(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    record = article(
+        "1", title="[Not Available].", abstract=(), vernacular="Endocardite a Bartonella.",
+        other_abstract="Un patient avec une valve synthetique.",
+    )  # fmt: skip
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition="valve synthetique", with_text=True, fmt="json"
+    )
+    row = _named(out)[0]
+    assert row["title"] == "Endocardite a Bartonella."
+    assert row["abstract_text"].startswith("[Abstract supplied by the publisher, language: fre] Un patient")
+    assert row["abstract_licence"] == "Other synthetic notice."
+
+
+def test_a_concern_or_erratum_is_said_beside_the_record_type(catalogue: Registry, tmp_path: Path) -> None:
+    record = article("1", title="Endocarditis.", notices=("ExpressionOfConcernIn", "RetractionIn"))
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis", fmt="json")
+    said = _named(out)[0]["record_type"]
+    assert said.startswith("RETRACTED published case report; ")
+    assert "expression of concern" in said and "erratum" not in said
+
+
+def test_an_unreadable_answer_drops_only_its_own_request(catalogue: Registry, tmp_path: Path) -> None:
+    dropped: list[str] = []
+
+    class Bad(FakePubmed):
+        def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+            got = super().__call__(url)
+            return fetched(url, b"<html>unknown</html>") if "efetch" in url else got
+
+        def unanswered(self, url: str, why: str) -> None:
+            dropped.append(url)
+
+    with pytest.raises(eutils.EutilsLayoutError):
+        eutils_harvest.harvest(
+            catalogue, tmp_path, catalogue.get(SOURCE), 2024, get=Bad({"1": (2024, article("1"))})
+        )
+    assert len(dropped) == 1 and "efetch" in dropped[0]
+
+
+def test_a_year_stored_in_an_earlier_shape_is_read_in_part_and_read_again(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    ds = catalogue.get(SOURCE)
+    assert eutils_harvest.outdated_years(tmp_path, ds) == []
+    monkeypatch.setattr(eutils, "RECORD_SHAPE", "a-later-shape")
+    assert eutils_harvest.outdated_years(tmp_path, ds) == [2024]

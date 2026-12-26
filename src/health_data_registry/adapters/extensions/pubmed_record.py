@@ -18,7 +18,8 @@ from health_data_registry.source_config import Strict
 # The elements this step reads, under the names the adapter keeps them by. ``search_year`` is metadata the harvest
 # adds: the publication year of the search that found the record, used where its date names none.
 INPUTS: Final = (
-    "pmid", "article_title", "abstract_parts", "copyright_information", "author_list", "journal_title",
+    "pmid", "article_title", "abstract_parts", "vernacular_title", "other_abstracts", "copyright_information",
+    "author_list", "journal_title",
     "medline_pgn", "pub_date", "article_ids", "elocation_ids", "language_list", "publication_type_list",
     "mesh_heading_list", "keyword_list", "comments_corrections_list", "search_year",
 )  # fmt: skip
@@ -32,10 +33,45 @@ class Args(Strict):
     """No arguments: the elements are PubMed's own."""
 
 
+# MathML, as PubMed sends it (the tags carry a namespace prefix). Only shapes that can be written in a line without
+# changing what they say are rewritten; a formula with any other is not flattened.
+_NS: Final = r"(?:[\w-]+:)?"
+_LEAF: Final = rf"<{_NS}(?:mi|mn|mo|mtext)(?:\s[^>]*)?>[^<]*</{_NS}(?:mi|mn|mo|mtext)>"
+_ATOM: Final = rf"(?:{_LEAF}|<{_NS}mrow[^>]*>\s*{_LEAF}\s*</{_NS}mrow>)"
+_ROW: Final = rf"<{_NS}mrow[^>]*>\s*(?:{_LEAF}\s*){{2,}}</{_NS}mrow>"
+_TWO: Final = (("msup", "^"), ("msub", "_"), ("mfrac", "/"))
+_UNREAD: Final = (
+    rf"</{_NS}(?:msup|msub|msubsup|mfrac|msqrt|mroot|mmultiscripts|mover|munder|munderover|mtable|menclose)>"
+)
+FORMULA: Final = "[formula: read it at the PubMed link]"
+
+
+def _element(tag: str, *parts: str) -> str:
+    return rf"<{_NS}{tag}(?:\s[^>]*)?>\s*" + "".join(rf"({p})\s*" for p in parts) + rf"</{_NS}{tag}>"
+
+
+def _math(value: str) -> str:
+    """``value`` with its MathML powers, indices, fractions and roots written in a line."""
+    text = (
+        rf"regexp_replace({value}, '<{_NS}annotation(?:-xml)?[\s>].*?</{_NS}annotation(?:-xml)?>', '', 'gs')"
+    )
+    rules = [(_element(tag, _ATOM, _ATOM), rf"\1{mark}\2") for tag, mark in _TWO]
+    # A fraction of several terms would need brackets on both sides; a power or index of several takes them here.
+    rules += [(_element(tag, _ATOM, _ROW), rf"\1{mark}(\2)") for tag, mark in _TWO[:2]]
+    rules += [(_element("msubsup", _ATOM, _ATOM, _ATOM), r"\1_\2^\3"), (_element("msqrt", _ATOM), r"√\1")]
+    for pattern, written in rules:
+        text = f"regexp_replace({text}, '{pattern}', '{written}', 'g')"
+    whole = rf"<{_NS}math[\s>].*?</{_NS}math>"
+    return (
+        f"CASE WHEN regexp_matches({text}, '{_UNREAD}') "
+        f"THEN regexp_replace({text}, '{whole}', '{FORMULA}', 'gs') ELSE {text} END"
+    )
+
+
 def _plain(value: str) -> str:
     """Text with its inline markup removed, XML's five escapes read and runs of space collapsed; NULL for none. A
-    superscript is written after ``^``, so 10<sup>5</sup> reads 10^5 and never 105."""
-    text = f"regexp_replace(regexp_replace({value}, '<sup( [^>]*)?>', '^', 'g'), '<[^>]*>', '', 'g')"
+    superscript is written after ``^``, so 10<sup>5</sup> reads 10^5 and never 105; MathML likewise (_math)."""
+    text = f"regexp_replace(regexp_replace({_math(value)}, '<sup( [^>]*)?>', '^', 'g'), '<[^>]*>', '', 'g')"
     for escaped, char in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "''"), ("&amp;", "&")):
         text = f"replace({text}, '{escaped}', '{char}')"
     return f"nullif(trim(regexp_replace({text}, '\\s+', ' ', 'g')), '')"
@@ -77,11 +113,35 @@ def _columns() -> dict[str, str]:
         + "), ''))"
     )
     wanted = ", ".join(f"'{t}'" for t in _RETRACTION_LINKS)
+    others = _array(
+        "other_abstracts",
+        '[{"Type":"VARCHAR","Language":"VARCHAR","CopyrightInformation":"VARCHAR",'
+        '"parts":[{"Label":"VARCHAR","text":"VARCHAR"}]}]',
+    )
+    other = (
+        "'[' || CASE WHEN x.Type = 'Publisher' THEN 'Abstract supplied by the publisher' ELSE 'Additional abstract' "
+        "END || coalesce(', language: ' || x.Language, '') || '] ' || "
+        + _joined("x.parts", part.replace("x.", "y."), " ").replace("lambda x:", "lambda y:")
+    )
+    main = _joined(abstract, part, "\n")
+    others_text = _joined(others, other, "\n")
+    title, original = _plain('"article_title"'), _plain('"vernacular_title"')
     return {
         "year": f"coalesce(nullif(regexp_extract({date}, '\\b(1[7-9]\\d\\d|20\\d\\d)\\b', 1), ''), \"search_year\")",
-        "title": _plain('"article_title"'),
-        "abstract_text": _joined(abstract, part, "\n"),
-        "copyright_notice": _plain('"copyright_information"'),
+        "title": (
+            f"CASE WHEN regexp_full_match({title}, '\\[Not [Aa]vailable\\]\\.?') "
+            f"THEN coalesce({original}, {title}) ELSE {title} END"
+        ),
+        "original_title": original,
+        "abstract_text": f"coalesce({main}, {others_text})",
+        "other_abstract_text": others_text,
+        "copyright_notice": (
+            f"coalesce({_plain(chr(34) + 'copyright_information' + chr(34))}, CASE WHEN {main} IS NULL THEN "
+            + _plain(
+                f"list_filter({others}, lambda x: x.CopyrightInformation IS NOT NULL)[1].CopyrightInformation"
+            )
+            + " END)"
+        ),
         "authors": _joined(authors, _plain(author)),
         "journal": '"journal_title"',
         "pages": '"medline_pgn"',
