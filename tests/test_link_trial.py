@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -162,13 +164,12 @@ def test_the_commands_print_counts_and_never_an_address(
     monkeypatch.setattr(ds, "browser_fetch_page", lambda *a, **k: lambda url, hosts: b"")
     # No real 10-second waits, and no whole catalog loaded three times over.
     monkeypatch.setattr(lt, "Pace", lambda seconds: Pace(seconds, sleep=lambda s: None))
-    monkeypatch.setattr(lt, "load_registry", lambda root: [])
     monkeypatch.setattr(lf, "load_registry", lambda root: [])
     monkeypatch.delenv(discovery.KEY_ENV, raising=False)
     monkeypatch.setenv("HDR_HOST_STOPS", str(tmp_path / "hosts"))
     token = REFUSALS.set(None)
     try:
-        assert lt.command(ROOT, settings, previous, tmp_path / "out", tmp_path / "hosts") == 0
+        assert lt.command(settings, previous, tmp_path / "out", tmp_path / "hosts") == 0
     finally:
         REFUSALS.reset(token)
     settings_read = lf.load_settings(FIXTURES)
@@ -179,12 +180,12 @@ def test_the_commands_print_counts_and_never_an_address(
     )
     inventory.add(lf.Link(f"{HOST}/p", "", "", "toy", f"{HOST}/x", "page"))
     inventory.close()
-    assert lf.score_command(ROOT, settings, previous, tmp_path / "scored") == 0
+    assert lf.score_command(ROOT, settings, previous, tmp_path / "scored") == 1  # no key: nothing scored
     said = capsys.readouterr().out
     assert "read: 1" in said and "waiting: 1" in said and "example" not in said
     assert lf.check_command(ROOT, settings, None, None) == 1  # no key: nothing is asked
     (settings / "link_finder.yaml").unlink()
-    assert lt.command(ROOT, settings, previous, tmp_path / "out", tmp_path / "hosts") == 1
+    assert lt.command(settings, previous, tmp_path / "out", tmp_path / "hosts") == 1
     assert lf.score_command(ROOT, settings, previous, tmp_path / "out") == 1
 
 
@@ -234,3 +235,20 @@ def test_a_link_found_inside_a_file_is_never_sent(tmp_path: Path) -> None:
     link = lf.Link(f"{HOST}/a.csv", "", "", "", f"{HOST}/more.pdf", "pdf")
     rule = lf.rule_for(link, 1, 1, settings, {}, frozenset({f"{HOST}/a.csv"}))
     assert rule == "found inside a file: not sent to the screen"
+
+
+def test_a_file_that_cannot_be_kept_costs_only_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _scored(tmp_path, [(f"{HOST}/a.csv", "csv", 0.95), (f"{HOST}/b.csv", "csv", 0.9)])
+    keep = lt._keep
+
+    def breaks(out: Path, row: Mapping[str, str], *a: Any) -> dict[str, Any]:
+        if row["url"].endswith("a.csv"):
+            raise OSError("no room")
+        return keep(out, row, *a)
+
+    monkeypatch.setattr(lt, "_keep", breaks)
+    _trial(tmp_path, tmp_path / "out", lambda url, hosts: _got(url, CSV))
+    rows = {r["url"]: r["status"] for r in discovery.read_csv(tmp_path / "out" / lt.TRIALS_CSV)}
+    assert rows == {f"{HOST}/a.csv": "not kept", f"{HOST}/b.csv": "read"}

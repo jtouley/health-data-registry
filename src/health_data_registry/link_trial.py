@@ -29,10 +29,11 @@ from health_data_registry.crawl import REFUSALS
 from health_data_registry.crawl_jobs import keeping_refusals, record_refusal
 from health_data_registry.fetch import FetchResult
 from health_data_registry.link_profile import Profile, Table, file_links, profile
-from health_data_registry.registry import is_government_host, load_registry
+from health_data_registry.registry import is_government_host
 from health_data_registry.sitemaps import BrowserRobots, Pace
 
 TRIALS_CSV: Final = lf.LINKS_DIR / "latest" / "trials.csv"
+MAX_MINUTES: Final = 60  # the workflow's step allows longer, so the run ends itself first
 COLUMNS: Final = ("url", "status", "tried_at", "sha256", "format", "person_level", "rows", "draft", "note")
 _SUFFIX: Final = {
     "csv": ".csv",
@@ -134,6 +135,26 @@ def _keep(
     }  # fmt: skip
 
 
+def _one(
+    line: dict[str, Any],
+    run: ds.PageRun,
+    fetch: Get,
+    out: Path,
+    row: Mapping[str, str],
+    today: str,
+    inside: list[dict[str, str]],
+) -> None:
+    """Fetch one link and keep what came, into its line of trials.csv."""
+    got = run.load(row["url"], row["url"], fetch)
+    if got is None:
+        line.update(status="refused or not read", note=run.failures[-1].reason)
+        return
+    try:
+        line.update(_keep(out, row, got, run.config, today, inside))
+    except Exception as e:  # one file that can't be kept costs only itself
+        line.update(status="not kept", note=private_settings.where(e))
+
+
 def trial(
     previous: Path,
     out: Path,
@@ -157,6 +178,7 @@ def trial(
             queue.append(row)
     hosts = frozenset(urlsplit(r["url"]).hostname or "" for r in queue)
     run = ds.PageRun(scan, hosts, pace, robots, ds.Checkpoint())
+    run.stop_at = run.clock() + MAX_MINUTES * 60
     fetch = keeping_refusals(get, stops)
     before = discovery.read_csv(previous / TRIALS_CSV)
     inside = discovery.read_csv(previous / lf.FILE_LINKS_CSV)
@@ -168,17 +190,18 @@ def trial(
 
     save()
     for row in queue:
+        if run.clock() >= run.stop_at:
+            break
         url = row["url"]
         # A host another job was refused by isn't asked, and its link keeps its turn.
         if stopped_until(urlsplit(url).hostname or "", root=stops) or not run.may_open(url):
             continue
-        got = run.load(url, url, fetch)
-        if got is None:
-            why = run.failures[-1].reason
-            done.append({"url": url, "status": "refused or not read", "tried_at": today, "note": why})
-        else:
-            read += 1
-            done.append(_keep(out, row, got, scan, today, inside))
+        # Written before the fetch: a run that dies here has still had this link's one turn.
+        line = {"url": url, "status": "tried", "tried_at": today}
+        done.append(line)
+        save()
+        _one(line, run, fetch, out, row, today, inside)
+        read += line["status"] == "read"
         save()
     return {
         "links tried": run.loads,
@@ -198,8 +221,7 @@ def add_arguments(p: Any) -> None:
     p.add_argument("--hosts", type=Path, required=True, help="folder of recorded refusals (host-state)")
 
 
-def _run(root: Path, settings: Path, previous: Path, out: Path, hosts: Path) -> dict[str, int]:
-    registry = load_registry(root)
+def _run(settings: Path, previous: Path, out: Path, hosts: Path) -> dict[str, int]:
     links = lf.load_settings(settings)
     if links is None:
         raise ds.ScanError(f"there is no {private_settings.LINK_FINDER} in the settings folder")
@@ -207,9 +229,8 @@ def _run(root: Path, settings: Path, previous: Path, out: Path, hosts: Path) -> 
     pace = Pace(scan.pace_s)
     wanted = frozenset(urlsplit(r["url"]).hostname or "" for r in candidates(previous, links.trial.cutoff))
     wanted = frozenset(h for h in wanted if is_government_host(h) and h not in scan.skip_hosts)
-    robots = ds.robots_for(
-        wanted, ds.reviewed_government_hosts(registry), ds.browser_fetch_page(wanted, rendered=False), pace
-    )
+    # robots.txt is obeyed: a found file is not a reviewed source.
+    robots = ds.robots_for(wanted, frozenset(), ds.browser_fetch_page(wanted, rendered=False), pace)
     os.environ[STOPS_ENV] = str(hosts)
     REFUSALS.set(partial(record_refusal, hosts))  # a refused robots.txt is recorded too
     return trial(
@@ -218,11 +239,11 @@ def _run(root: Path, settings: Path, previous: Path, out: Path, hosts: Path) -> 
     )  # fmt: skip
 
 
-def command(root: Path, settings: Path, previous: Path, out: Path, hosts: Path) -> int:
+def command(settings: Path, previous: Path, out: Path, hosts: Path) -> int:
     """``link-trial``: counts only are printed."""
     with private_settings.quiet_logs():
         try:
-            counts = _run(root, settings, previous, out, hosts)
+            counts = _run(settings, previous, out, hosts)
         except (ds.ScanError, private_settings.SettingsUnavailable) as e:
             print(f"::error::{e}", file=sys.stderr)
             return 1

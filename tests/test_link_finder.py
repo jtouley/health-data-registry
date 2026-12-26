@@ -204,6 +204,11 @@ def test_the_workflows_commands_parse(monkeypatch: pytest.MonkeyPatch) -> None:
     # Only the step that asks the screen holds its key, and the steps that read publishers hold no token.
     keyed = [s["name"] for s in jobs["score"]["steps"] if "DISCOVERY_SCREEN_KEY" in str(s.get("env"))]
     assert keyed == ["Score"]
+    # A day with nothing due never takes the shared queue, and every job that reads a publisher keeps its refusals.
+    assert "concurrency" not in jobs["due"] and jobs["scan"]["needs"] == "due"
+    for job in ("scan", "crawl", "crawl-shared", "trial"):
+        kept = [s for s in jobs[job]["steps"] if "naming ops host-state" in s.get("run", "")]
+        assert [s["if"] for s in kept] == ["always()"], job
     for job, step in (("trial", "Trial pull"), ("crawl", "Crawl"), ("crawl-shared", "Crawl")):
         assert "env" not in next(s for s in jobs[job]["steps"] if s.get("name") == step)
     # The shared group takes turns with the other publisher reads, never two at once; each other group alone.

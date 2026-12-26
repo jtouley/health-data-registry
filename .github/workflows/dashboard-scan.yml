@@ -38,18 +38,77 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Outside publisher-reads, so a day with nothing to do never takes a place another workflow's job is waiting for.
+  due:
+    name: Is this run due?
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: crawl
+    timeout-minutes: 15
+    outputs:
+      run: ${{ steps.due.outputs.run }}
+      links: ${{ steps.due.outputs.links }}
+      backlog: ${{ steps.due.outputs.backlog }}
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      # Mondays and runs started by hand always go. Another day goes only for pages the crawl hasn't opened yet.
+      - name: Is this run due?
+        id: due
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          uv run --no-sync python -m health_data_registry.private_settings fetch \
+            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml --optional link_finder.yaml
+          run=true
+          links=false
+          backlog=false
+          if [ -f "$RUNNER_TEMP/settings/link_finder.yaml" ]; then links=true; fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%u)" != 1 ]; then
+            never=0
+            if [ "$links" = true ]; then
+              index=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+              uv run --no-sync python -m health_data_registry.naming assert-private "$index"
+              uv run --no-sync hf download "$index" --repo-type dataset --include "links/latest/coverage.json" \
+                --local-dir previous > /dev/null 2>&1 \
+                || { echo "::error::The link coverage could not be read."; exit 1; }
+              never=$(uv run --no-sync python -c 'import json,pathlib; p=pathlib.Path("previous/links/latest/coverage.json"); print(json.loads(p.read_text())["never_opened"] if p.is_file() else 0)')
+            fi
+            if [ "$never" = 0 ]; then
+              run=false
+              links=false
+              echo "Nothing is waiting to be opened, so this run does nothing."
+            else
+              backlog=true
+            fi
+          fi
+          { echo "run=$run"; echo "links=$links"; echo "backlog=$backlog"; } >> "$GITHUB_OUTPUT"
+
   scan:
     # One reader of government sites at a time, across workflows (fill-private.yml).
     concurrency:
       group: publisher-reads
       cancel-in-progress: false
     name: Scan health pages for dashboards
-    if: github.ref == 'refs/heads/main'
+    needs: due
+    if: github.ref == 'refs/heads/main' && needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     environment: crawl
     timeout-minutes: 120
     outputs:
-      links: ${{ steps.due.outputs.links }}
+      links: ${{ needs.due.outputs.links }}
       shared: ${{ steps.groups.outputs.shared }}
       groups: ${{ steps.groups.outputs.groups }}
     container:
@@ -99,31 +158,8 @@ jobs:
             --include "links/latest/*" --local-dir previous > /dev/null 2>&1 \
             || { echo "::error::The last scan could not be read."; exit 1; }
 
-      # Mondays and runs started by hand always go. Another day goes only for pages the crawl hasn't opened yet.
-      - name: Is this run due?
-        id: due
-        run: |
-          run=true
-          links=false
-          if [ -f "$RUNNER_TEMP/settings/link_finder.yaml" ]; then links=true; fi
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%u)" != 1 ]; then
-            never=$(uv run --no-sync python -c 'import json,pathlib; p=pathlib.Path("previous/links/latest/coverage.json"); print(json.loads(p.read_text())["never_opened"] if p.is_file() else 0)')
-            if [ "$links" = false ] || [ "$never" = 0 ]; then
-              run=false
-              links=false
-              echo "Nothing is waiting to be opened, so this run does nothing."
-            fi
-          fi
-          { echo "run=$run"; echo "links=$links"; } >> "$GITHUB_OUTPUT"
-
-      - name: Which crawl jobs
-        id: groups
-        if: steps.due.outputs.links == 'true'
-        run: uv run --no-sync health-data-registry link-groups --settings "$RUNNER_TEMP/settings" >> "$GITHUB_OUTPUT"
-
       # A host that gave a job of ours a refusal isn't asked by this one either, until its wait is over.
       - name: Read the recorded refusals
-        if: steps.due.outputs.run == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
@@ -135,12 +171,23 @@ jobs:
           fi
 
       - name: Scan
-        if: steps.due.outputs.run == 'true'
         # Longer than the scan's own time budget (dashboard_scan.MAX_RUN_S), shorter than the job's, so a hang
         # fails this step and the upload still runs.
         timeout-minutes: 100
         run: |
-          uv run --no-sync health-data-registry dashboard-scan --settings "$RUNNER_TEMP/settings" --sitemaps copies --out run --previous previous
+          uv run --no-sync health-data-registry dashboard-scan --settings "$RUNNER_TEMP/settings" --sitemaps copies --out run --previous previous ${{ needs.due.outputs.backlog == 'true' && '--backlog' || '' }}
+
+      - name: Upload any refusal
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          [ -d "$RUNNER_TEMP/host-state/hosts" ] || exit 0
+          state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$state"
+          uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
+            --exclude "*.tmp" --commit-message "Dashboard scan ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+            || { echo "::error::The refusal record could not be uploaded."; exit 1; }
 
       - name: Upload to the source index
         if: ${{ !cancelled() }}
@@ -160,6 +207,11 @@ jobs:
               --exclude "*.tmp" --commit-message "Links ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
               || { echo "::error::The links could not be uploaded."; exit 1; }
           fi
+
+      - name: Which crawl jobs
+        id: groups
+        if: ${{ !cancelled() && needs.due.outputs.links == 'true' }}
+        run: uv run --no-sync health-data-registry link-groups --settings "$RUNNER_TEMP/settings" >> "$GITHUB_OUTPUT"
 
   crawl-shared:
     name: Crawl the shared sites
@@ -216,7 +268,7 @@ jobs:
           if [ -d "previous/links/parts/${GITHUB_RUN_ID}/0" ]; then from="previous/links/parts/${GITHUB_RUN_ID}/0"; fi
           uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "0" --minutes 60
       - name: Upload this job's part and any refusal
-        if: ${{ !cancelled() }}
+        if: always()
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           PART: 0
@@ -291,7 +343,7 @@ jobs:
           from=previous
           uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "${{ matrix.group }}" --minutes 90
       - name: Upload this job's part and any refusal
-        if: ${{ !cancelled() }}
+        if: always()
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           PART: ${{ matrix.group }}
@@ -462,28 +514,32 @@ jobs:
         timeout-minutes: 70
         run: |
           uv run --no-sync health-data-registry link-trial --settings "$RUNNER_TEMP/settings" --previous previous --out run --hosts "$RUNNER_TEMP/host-state"
-      - name: Upload the files, reports, drafts and any refusal
-        if: ${{ !cancelled() }}
+      - name: Upload the files, reports and drafts
+        if: always()
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |
-          if [ -d "$RUNNER_TEMP/host-state/hosts" ]; then
-            state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
-            uv run --no-sync python -m health_data_registry.naming assert-private "$state"
-            uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
-              --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
-              || { echo "::error::The refusal record could not be uploaded."; exit 1; }
-          fi
           [ -d run/links ] || exit 0
           repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
           uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
           uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
             --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
             || { echo "::error::The trial's files could not be uploaded."; exit 1; }
+      - name: Upload any refusal
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          [ -d "$RUNNER_TEMP/host-state/hosts" ] || exit 0
+          state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$state"
+          uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
+            --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+            || { echo "::error::The refusal record could not be uploaded."; exit 1; }
 
   report-failed:
     name: Open or update the dashboard-scan issue
-    needs: [scan, crawl-shared, crawl, merge, score, trial]
+    needs: [due, scan, crawl-shared, crawl, merge, score, trial]
     # A job dropped from the queue it shares ends as cancelled, and is reported like a failure.
     if: ${{ always() && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
@@ -501,13 +557,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          JOBS: ${{ toJSON(needs) }}
           TITLE: "Dashboard scan needs attention"
           LABELS: "type: data,area: data,priority: p2"
         run: |
           {
-            echo "The dashboard scan failed: $RUN_URL"
+            failed=$(echo "$JOBS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
+            echo "The dashboard scan's run failed ($failed): $RUN_URL"
             echo
-            echo "The run log says why. A refusal is recorded and not worked around. Failed pages are listed in"
-            echo "the private source-index dataset under dashboards/latest/failures.json."
+            echo "The run log says why. A refusal is recorded and not worked around. Failed pages of the scan are"
+            echo "listed in the private source-index dataset under dashboards/latest/failures.json; the link jobs keep"
+            echo "theirs in links/latest/."
           } > body.md
           scripts/alert_issue.sh "$(cat body.md)"

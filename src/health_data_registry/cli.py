@@ -1211,6 +1211,7 @@ def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | No
             a.sitemaps,
             a.out,
             a.previous,
+            a.backlog,
         )
     if a.cmd in ("link-score", "link-check", "link-trial", "link-groups", "link-crawl", "link-merge"):
         return _link_command(a)
@@ -1232,7 +1233,7 @@ def _link_command(a: Any) -> int:
     if a.cmd == "link-trial":
         from health_data_registry import link_trial
 
-        return link_trial.command(root, a.settings, a.previous, a.out, a.hosts)
+        return link_trial.command(a.settings, a.previous, a.out, a.hosts)
     return link_finder.score_command(root, a.settings, a.previous, a.out)
 
 

@@ -24,6 +24,7 @@ import io
 import json
 import logging
 import math
+import os
 import re
 import sys
 import time
@@ -37,7 +38,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 import yaml
 
 from health_data_registry import private_settings
-from health_data_registry.access import ScopeRefused, normalise, redact_url
+from health_data_registry.access import STOPS_ENV, ScopeRefused, normalise, redact_url
 from health_data_registry.adapters.html import PageTooLarge, parse_html
 from health_data_registry.adapters.tableau import split_chunks
 from health_data_registry.fetch import FetchRefused
@@ -975,6 +976,7 @@ def weekly_run(
     pace: Pace | None = None,
     clock: Callable[[], float] = time.monotonic,
     inventory: Inventory | None = None,
+    backlog: bool = False,
 ) -> Report:
     """One weekly scan: health pages, Tableau tabs, catalog marks, source-index files. Never loads a dashboard.
     The index and then the checkpoint are written after every page, so a run that stops early keeps what it
@@ -988,6 +990,9 @@ def weekly_run(
     pages = page_list(sitemaps, config)
     allowed = allowed_scan_hosts(config)
     checkpoint = read_checkpoint(previous / INDEX_DIR if previous is not None else None)
+    listed = len(pages)
+    if backlog:  # a day between the weekly scans: nothing already opened or failed is asked again
+        pages = [p for p in pages if p.loc not in checkpoint.scanned and p.loc not in checkpoint.failed]
     prior = read_index_csv(previous / INDEX_CSV) if previous is not None else []
     day = (today or datetime.now(UTC).date()).isoformat()
     links = inventory or open_inventory(
@@ -1006,7 +1011,7 @@ def weekly_run(
     record_settings(out, source)
     run = PageRun(config, allowed, pace or Pace(config.pace_s), robots, checkpoint, save, clock, links=links)
     run.open_pages(pages, fetch or browser_fetch_page(allowed))
-    queue = _tab_queue(records(run), config, checkpoint)
+    queue = [] if backlog else _tab_queue(records(run), config, checkpoint)
     list_tableau_tabs(run, queue, fetch_view or browser_fetch_view(allowed), day)
     save(run)
     count = None
@@ -1014,7 +1019,7 @@ def weekly_run(
         links.write_coverage(out)
         count = links.link_count()
         links.close()
-    return Report(records(run), len(pages), run.tried, len(run.opened), bool(run.stopped), count)
+    return Report(records(run), listed, run.tried, len(run.opened), bool(run.stopped), count)
 
 
 def open_inventory(
@@ -1024,10 +1029,24 @@ def open_inventory(
     from health_data_registry import link_finder
     from health_data_registry.site_crawl import Inventory
 
-    links = link_finder.load_settings(settings)
+    try:
+        links = link_finder.load_settings(settings)
+    except ScanError as e:  # quotes no setting; the command fails at its end
+        print(f"::warning::{e} The dashboard scan runs without it.", file=sys.stderr)
+        return None
     if links is None:
         return None
     return Inventory(links, config, out=out, previous=previous, sitemaps=sitemaps, today=day)
+
+
+def _links_unusable(settings: Path) -> bool:
+    from health_data_registry import link_finder
+
+    try:
+        link_finder.load_settings(settings)
+    except ScanError:
+        return True
+    return False
 
 
 def add_arguments(p: Any) -> None:
@@ -1037,9 +1056,27 @@ def add_arguments(p: Any) -> None:
     p.add_argument("--sitemaps", type=Path, required=True, help="local copy of the private sitemaps dataset")
     p.add_argument("--out", type=Path, required=True, help="folder the source-index files are written to")
     p.add_argument("--previous", type=Path, default=None, help="last run's source-index folder, for resume")
+    p.add_argument("--backlog", action="store_true", help="only pages never opened, no Tableau tabs")
 
 
-def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Path | None) -> int:
+def _recording[T](get: Callable[[str, frozenset[str]], T]) -> Callable[[str, frozenset[str]], T]:
+    """``get``, with a refusal written where the jobs' shared record of refusals is kept (STOPS_ENV), so the jobs
+    after this one, and the next run, leave that host alone."""
+    from functools import partial
+
+    from health_data_registry.crawl import REFUSALS
+    from health_data_registry.crawl_jobs import keeping_refusals, record_refusal
+
+    root = os.environ.get(STOPS_ENV, "").strip()
+    if not root:
+        return get
+    REFUSALS.set(partial(record_refusal, Path(root)))  # a refused robots.txt too
+    return keeping_refusals(get, Path(root))
+
+
+def command(
+    root: Path, settings: Path, sitemaps: Path, out: Path, previous: Path | None, backlog: bool = False
+) -> int:
     """0 when the scan did its work; 1, with the reason, when it stopped or needs a person."""
     package = logging.getLogger("health_data_registry")
     level = package.level
@@ -1065,8 +1102,9 @@ def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Pat
             sitemaps=sitemaps,
             out=out,
             previous=previous,
-            fetch=browser_fetch_page(allowed, allow=robots.allowed),
-            fetch_view=browser_fetch_view(allowed, allow=robots.allowed),
+            fetch=_recording(browser_fetch_page(allowed, allow=robots.allowed)),
+            fetch_view=_recording(browser_fetch_view(allowed, allow=robots.allowed)),
+            backlog=backlog,
             registry=registry,
             robots=robots,
             pace=paced,
@@ -1081,6 +1119,9 @@ def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Pat
     finally:
         package.setLevel(level)
     print(report.summary())
+    if _links_unusable(settings):
+        print(f"::error::{private_settings.LINK_FINDER} can't be used.", file=sys.stderr)
+        return 1
     if problem := report.problem():
         print(f"::error::{problem}", file=sys.stderr)
         return 1

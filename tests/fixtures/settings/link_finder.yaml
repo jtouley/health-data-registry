@@ -26,6 +26,7 @@ join:
   score: 0.8
   max_new_per_run: 1
   cap: 5
+  max_joined: 3
   suffixes:
   - .gov
   - .mi.us

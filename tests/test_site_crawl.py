@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 from health_data_registry import crawl_jobs
@@ -43,7 +44,7 @@ def _settings(**over: Any) -> dict[str, Any]:
 
 def _run(
     tmp_path: Path, pages: dict[str, bytes], links: dict[str, Any], *, previous: Path | None = None,
-    day: int = 26, refuse: str = "", failing: tuple[int, ...] = (),
+    day: int = 26, refuse: str = "", failing: tuple[int, ...] = (), backlog: bool = False, crawl: bool = True,
 ) -> tuple[list[str], Path, ds.Report]:  # fmt: skip
     settings = tmp_path / "settings"
     settings.mkdir(exist_ok=True)
@@ -69,8 +70,10 @@ def _run(
     report = ds.weekly_run(
         root=ROOT, settings=settings, sitemaps=copies, out=scanned, robots=None, previous=previous, fetch=fetch,
         fetch_view=lambda url, hosts: ds.View(b"<html></html>", ()), today=today, registry=[],
-        pace=Pace(10, sleep=lambda s: None),
+        pace=Pace(10, sleep=lambda s: None), backlog=backlog,
     )  # fmt: skip
+    if not crawl:
+        return opened, out, report
     config, scan = crawl_jobs.settings_in(settings)
     parts = tmp_path / f"parts{number}"
     for group in range(len(config.groups()) + 1):
@@ -200,3 +203,35 @@ def test_a_failed_job_costs_only_its_own_sites(tmp_path: Path) -> None:
     opened, again, _ = _run(tmp_path, pages, _grouped(), previous=out, day=27)
     assert any(u.startswith(A) for u in opened) and not any(u.startswith(B) for u in opened)
     assert _coverage(again)["sites"]["county.example.gov"]["opened"] == 2  # kept through the merge
+
+
+def test_a_backlog_day_asks_only_for_what_was_never_opened(tmp_path: Path) -> None:
+    _, out, _ = _run(tmp_path, SITE_A, _settings(join=None, max_pages_per_run=1))
+    opened, _, report = _run(tmp_path, SITE_A, _settings(join=None), previous=out, day=27, backlog=True)
+    assert f"{A}/health/one" not in opened and report.problem() == ""
+
+
+def test_an_unusable_link_file_costs_the_links_and_not_the_scan(tmp_path: Path) -> None:
+    opened, out, _ = _run(tmp_path, SITE_A, {"version": 1}, failing=(0,), crawl=False)
+    assert opened == [f"{A}/health/one"] and (out / "dashboards").exists() is False
+    assert not (out.parent / "scan0" / lf.INVENTORY).exists()
+
+
+def test_joining_needs_a_never_list_and_stops_at_its_total(tmp_path: Path) -> None:
+    links = _settings()
+    del links["join"]["never"]
+    (tmp_path / "link_finder.yaml").write_text(yaml.safe_dump(links), encoding="utf-8")
+    with pytest.raises(ds.ScanError):
+        lf.load_settings(tmp_path)
+
+
+def test_a_host_named_never_after_it_joined_is_left(tmp_path: Path) -> None:
+    pages = {f"{A}/health/one": _page("https://health.example.mi.us/x")}
+    _, out, _ = _run(tmp_path, pages, _settings())
+    lf.write_csv(out / lf.SCORED_CSV, ["url", "michigan_health"],
+                 [{"url": "https://health.example.mi.us/x", "michigan_health": "0.95"}])  # fmt: skip
+    _, again, _ = _run(tmp_path, pages, _settings(), previous=out, day=27)
+    links = _settings()
+    links["join"]["never"] = ["example.mi.us"]
+    _, third, _ = _run(tmp_path, pages, links, previous=again, day=28)
+    assert "health.example.mi.us" not in _coverage(third)["sites"]

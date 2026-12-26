@@ -107,7 +107,7 @@ class Inventory:
         for name, start in self.db.execute(
             "SELECT site, start FROM sites WHERE joined_on IS NOT NULL"
         ).fetchall():
-            if name not in self.sites:
+            if name not in self.sites and self._may_join(urlsplit(start).hostname or ""):
                 self._joined(name, start)
         if not crawling:
             if previous is not None:
@@ -139,6 +139,16 @@ class Inventory:
     def hosts(self) -> frozenset[str]:
         return frozenset(h for s in self.sites.values() for h in s.hosts)
 
+    def _may_join(self, host: str) -> bool:
+        """Whether today's settings let this host be a joined site: asked again for one already joined."""
+        join = self.settings.join
+        return (
+            join is not None
+            and not host.endswith(tuple(join.never))
+            and host.endswith(tuple(join.suffixes))
+            and self._may_open(host)
+        )
+
     def _joined(self, name: str, start: str) -> None:
         join = self.settings.join
         if join is not None:
@@ -158,6 +168,7 @@ class Inventory:
         if join is None:
             return
         new = 0
+        total = self.db.execute("SELECT COUNT(*) FROM sites WHERE joined_on IS NOT NULL").fetchone()[0]
         for row in sorted(rows, key=lambda r: -lf.as_score(r.get(lf.SITE_QUESTION))):
             url = row["url"]
             host = (urlsplit(url).hostname or "").lower()
@@ -166,13 +177,13 @@ class Inventory:
                 or not url.startswith("https://")
                 or self._site_of(url) is not None
                 or host in self.scan.skip_hosts
-                or host.endswith(tuple(join.never))
+                or host.endswith(tuple(join.never))  # nor is it listed for a person
                 or not self._linked_from_health(url)
             ):
                 continue
-            if not (host.endswith(tuple(join.suffixes)) and is_government_host(host)):
+            if not self._may_join(host):
                 self.db.execute("INSERT OR IGNORE INTO for_person VALUES (?)", (host,))
-            elif new < join.max_new_per_run:
+            elif new < join.max_new_per_run and total + new < join.max_joined:
                 new += 1
                 name = host.removeprefix("www.")
                 start = f"https://{host}/"
@@ -228,8 +239,11 @@ class Inventory:
         known = self.db.execute("SELECT lastmod FROM pages WHERE url = ?", (url,)).fetchone()
         if known is not None:
             if lastmod and known[0] != lastmod:  # the publisher says it changed: opened again
+                self.seq += 1
                 self.db.execute(
-                    "UPDATE pages SET lastmod = ?, state = 'queued' WHERE url = ?", (lastmod, url)
+                    "UPDATE pages SET lastmod = ?, state = 'queued', tier = COALESCE(tier, ?), "
+                    "seq = COALESCE(seq, ?) WHERE url = ?",
+                    (lastmod, self._tier(site, url, text), self.seq, url),
                 )
             return
         # A pattern already over its cap was counted when first met; a listed page is the publisher's own, never a trap.

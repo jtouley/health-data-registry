@@ -132,7 +132,8 @@ class Join(Strict):
     max_new_per_run: int = Field(ge=0, le=20)
     cap: int = Field(ge=1, le=500)
     suffixes: list[str] = Field(min_length=1)
-    never: list[str] = Field(default_factory=list)  # hosts ending so never join (federal, other states)
+    never: list[str] = Field(min_length=1)  # hosts ending so never join (federal, other states): no default
+    max_joined: int = Field(ge=1, le=200)  # sites joined in all
     group: str = "main"  # the crawl job group joined sites go to
 
 
@@ -533,7 +534,7 @@ def score(
             rows[url]["screen_note"] = why
     ranked = sorted(rows.values(), key=lambda r: (-as_score(r.get(SCORE)), str(r["url"])))
     write_csv(out / SCORED_CSV, columns, ranked)
-    return _counts(rows.values(), asked)
+    return _counts(rows.values(), asked) | {"to ask": len(pending)}
 
 
 def _counts(rows: Iterable[Mapping[str, Any]], asked: Asked) -> dict[str, int]:
@@ -631,7 +632,11 @@ def score_command(root: Path, settings: Path, previous: Path, out: Path) -> int:
     print("; ".join(f"{k}: {v}" for k, v in counts.items()))
     if refused:
         print(f"::error::{discovery.REFUSED_KEY}.", file=sys.stderr)
-    return 1 if refused else 0
+        return 1
+    if counts["to ask"] and not counts["screened"]:
+        print("::error::no link was scored: check the screen's key, model and questions.", file=sys.stderr)
+        return 1
+    return 0
 
 
 def check_command(root: Path, settings: Path, previous: Path | None, negatives: Path | None) -> int:
@@ -642,6 +647,7 @@ def check_command(root: Path, settings: Path, previous: Path | None, negatives: 
         print(f"Set {discovery.KEY_ENV} to the screen's key.", file=sys.stderr)
         return 1
     known = known_links(load_registry(root), negatives or root / "eval" / "plain_links.yaml", previous)
+    known = sorted(known, key=lambda pair: not pair[1])[: screen.max_per_run]  # the run's cap holds here too
     asked = ask([link for link, _ in known], screen, key)
     print(f"{len(asked.answers)} of {len(known)} known links scored (screen {screen.version})")
     print("score band   links  lead to data")
