@@ -16,9 +16,9 @@ description:
     contracts` into transform/models/marts/fct_mdhhs_vpd_annual.sql from int_mdhhs_vpd_annual; the source contract
     (contracts/mdhhs_vpd_annual.odcs.yaml) holds every fact about the numbers.
   limitations: 'The same limits and open questions as the source contract, which lists them. Statewide counts only:
-    no rates, counties or hepatitis A. No report held prints 2015, 2016 or 2017. What a row counts changes over
-    the years (H. influenzae ages, suspect mumps cases, how varicella was counted); the figure carries MDHHS''s
-    note where it gives one.'
+    no rates, counties or hepatitis A. 2015, 2016 and 2017 are not available from MDHHS''s page: its report links
+    answered "page not found" on 26 December 2026. What a row counts changes over the years (H. influenzae ages,
+    suspect mumps cases, how varicella was counted); the figure carries MDHHS''s note where it gives one.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/mdhhs_vpd_annual.odcs.yaml

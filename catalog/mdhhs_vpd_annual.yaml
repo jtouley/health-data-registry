@@ -165,8 +165,9 @@ caveats:
   are a separate source and are never added to or merged with these.'
 - A year two reports print has a figure from each. An answer reads the newest report's; the earlier ones stay in the table
   (report_edition says which report).
-- No report held prints 2015, 2016 or 2017. MDHHS's page links reports for 2015-2018 that no longer open; 2018 comes from
-  the 2019 report.
+- 'MDHHS''s own links to its 2015, 2016, 2017 and 2018 reports answered ''page not found'' on 26 December 2026, so 2015,
+  2016 and 2017 aren''t available from MDHHS''s page (2018 comes from the 2019 report). CDC''s National Notifiable Diseases
+  Surveillance System (NNDSS) is the other place to look for those years; this registry''s NNDSS tables start in 2022.'
 - 'The H. influenzae row changes what it counts: all invasive disease (to 2004), under 5 years (2005-2014), under 15 years
   (2018 on). These are separate conditions, never joined into one series. In the last two, MDHHS prints serotype b cases in
   parentheses.'

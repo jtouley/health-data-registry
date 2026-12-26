@@ -12,9 +12,9 @@ description:
     summaries, 1995-2014 and 2018-2025.
   usage: Read one disease's statewide count for a year, or compare years. Each year's figure comes from the newest report
     that prints it. Read from this source's private copy of the PDFs, never published.
-  limitations: 'Statewide counts only: no rates, counties or hepatitis A. No report held prints 2015, 2016 or 2017. What a
-    row counts changes over the years (H. influenzae ages, suspect mumps cases, how varicella was counted); the figure carries
-    MDHHS''s note where it gives one.'
+  limitations: 'Statewide counts only: no rates, counties or hepatitis A. 2015, 2016 and 2017 are not available from MDHHS''s
+    page: its report links answered "page not found" on 26 December 2026. What a row counts changes over the years (H. influenzae
+    ages, suspect mumps cases, how varicella was counted); the figure carries MDHHS''s note where it gives one.'
 context:
   instructions: Michigan's reported cases of vaccine-preventable diseases by year, as MDHHS's annual summaries print them.
     For CDC's notifiable disease figures by state, use cdc_nndss_annual_tables or cdc_nndss_weekly, never added to these.
