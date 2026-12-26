@@ -569,8 +569,8 @@ models:
   - name: estimate
     data_type: double
     description: 'CDC''s weighted estimate: a percentage of the row''s population (estimate_type percent) or a median
-      HIV stigma score on a 0-100 scale (median). Empty where CDC printed a dash, or nothing (some rows with a count
-      of 0 leave the percentage blank); a value CDC marks ''*'' is kept, with the mark in estimate_mark.'
+      HIV stigma score on a 0-100 scale (median). Empty where CDC printed a dash; a value CDC marks ''*'' is kept,
+      with the mark in estimate_mark.'
     meta:
       logical_type: number
       physical_type: DOUBLE

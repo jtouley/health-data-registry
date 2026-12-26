@@ -462,7 +462,7 @@ schema:
     logicalType: string
     required: false
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC withheld
-      it (no number). Each report''s own notes give the criteria.'
+      it (no number). Each report''s Table 19 notes and methods section give the criteria.'
     authoritativeDefinitions: *id001
     enum:
     - value: '*'
@@ -473,10 +473,8 @@ schema:
     - value: —
       label: withheld
       description: 'Not published: CDC does not report estimates with a coefficient of variation of 0.30 or more (from 2019
-        also a denominator sample size under 30), as each report''s methods section or table notes state. Never zero.'
-    - value: –
-      label: withheld
-      description: 'Not published: the 2019 report prints a short dash in place of a withheld value. Never zero.'
+        also a denominator sample size under 30). The 2018 and 2019 Table 19 notes state no criterion of their own; for those
+        cycles this is what their methods sections say of the report as a whole. Never zero.'
     customProperties:
     - property: role
       value: attribute
@@ -693,3 +691,13 @@ customProperties:
     quotes:
     - 'Rights: Public Domain'
     supports: Licence.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/94009
+    quotes:
+    - Data are not reported for estimates with a coefficient of variation ≥0.30.
+    supports: 'The 2018 report''s methods section: what a dash means there.'
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/110355
+    quotes:
+    - Data are not reported for estimates derived from a denominator size <30 or with a coefficient of variation ≥0.30.
+    supports: 'The 2019 report''s methods section: what a dash means there.'

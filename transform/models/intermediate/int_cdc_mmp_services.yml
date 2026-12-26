@@ -548,13 +548,13 @@ models:
   - name: estimate_mark
     data_type: varchar
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC
-      withheld it (no number). Each report''s own notes give the criteria. Codes (publisher''s codebook): * = Marked
-      by CDC as to be interpreted with caution: 2015-2018 reports, a wide interval (absolute CI width 0.30 or more,
-      or 0.05 to 0.30 with a relative width over 130%, as they word it); 2019 on, an absolute width of 30 or more,
-      or 5 to 30 with a relative width over 130%, or an estimate of 0% or 100%.; — = Not published: CDC does not
-      report estimates with a coefficient of variation of 0.30 or more (from 2019 also a denominator sample size
-      under 30), as each report''s methods section or table notes state. Never zero.; – = Not published: the 2019
-      report prints a short dash in place of a withheld value. Never zero..'
+      withheld it (no number). Each report''s Table 19 notes and methods section give the criteria. Codes (publisher''s
+      codebook): * = Marked by CDC as to be interpreted with caution: 2015-2018 reports, a wide interval (absolute
+      CI width 0.30 or more, or 0.05 to 0.30 with a relative width over 130%, as they word it); 2019 on, an absolute
+      width of 30 or more, or 5 to 30 with a relative width over 130%, or an estimate of 0% or 100%.; — = Not published:
+      CDC does not report estimates with a coefficient of variation of 0.30 or more (from 2019 also a denominator
+      sample size under 30). The 2018 and 2019 Table 19 notes state no criterion of their own; for those cycles
+      this is what their methods sections say of the report as a whole. Never zero..'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -563,7 +563,6 @@ models:
       codes:
       - '*'
       - —
-      - –
       missing_codes: []
   - name: interval_low
     data_type: double
