@@ -1,0 +1,197 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_hiv_annual
+name: Detroit and Michigan yearly HIV new-diagnosis and death rates (Detroit Health Department)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Yearly rates of newly diagnosed HIV and of HIV deaths, per 100,000 population, for Detroit and Michigan, as the Detroit Health Department's Epidemiology Dashboard charts them."
+  usage: "Read one outcome, place and year. Compare Detroit with Michigan side by side; never add rates. Read from this source's private copy of dated reads of the dashboard; when the copy can't be read, the dashboard is read live for that answer."
+  limitations: "A dashboard, not a dataset: the meaning of a figure is in the tab's footnote, not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV", description: "Dashboard tab read, with its footnote (read 2026-12-26)"}
+context:
+  instructions: "One row is one outcome (new diagnoses or deaths), one place and one year, a rate per 100,000. For HIV case counts or breakdowns by age, sex or race use detroit_dhd_epi_demographics; for Michigan HIV surveillance in detail use the MDHHS HIV sources."
+  constraints:
+    - id: rates-never-added
+      constraint: "Do not add rates, and do not add Detroit to Michigan: Michigan includes Detroit."
+    - id: not-counts
+      constraint: "Do not turn a rate into a count: the tab names no population for Michigan and only one year's estimate for Detroit."
+    - id: deaths-not-defined
+      constraint: "Do not say that a death rate counts deaths caused by HIV without saying that the tab does not say what counts as an HIV death."
+  verifiedStatements:
+    - question: "Is the rate of new HIV diagnoses in Detroit higher than in Michigan?"
+    - question: "Has Detroit's rate of new HIV diagnoses changed since 2019?"
+servers:
+  - id: detroit_tableau
+    server: codtableau.detroitmi.gov
+    type: api
+    location: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340
+    description: "Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession answer (adapters/tableau.py)."
+schema:
+  - name: detroit_dhd_hiv_annual
+    physicalName: detroit_dhd_hiv_annual
+    physicalType: table
+    logicalType: object
+    description: "One row per outcome, place and year."
+    dataGranularityDescription: "outcome (new diagnoses, deaths) x place (Detroit, Michigan) x calendar year"
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "The chart has one row per series and year, no total."
+      - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        description: "The chart's series names begin with the place: Detroit is the city (US-26163/detroit) and Michigan the whole state, Detroit included."
+        value:
+          place:
+            match: label
+            column: place_label
+            places:
+              Detroit: {key: US-26163/detroit, level: city}
+              Michigan: {key: US-26, level: state}
+          time: {year: year}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year
+          provisionalFlag: null
+        description: "Every row is HIV. No field carries case definition, case status or provisional status; the tab's footnote says all numbers are preliminary."
+    properties:
+      - name: view
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The dashboard tab the row was read from (HIV); for provenance."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: view}
+      - name: worksheet
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The chart the row was read from (HIV Line); for provenance."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: worksheet}
+      - name: series_label
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The chart's name for the line the figure is on, such as 'Detroit Death Rate'."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "Measure Names (alias)"}
+      - name: place_label
+        primaryKey: true
+        primaryKeyPosition: 1
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Detroit (the city) or Michigan (the whole state, Detroit included), from the start of the line's name."
+        enum: [{value: Detroit}, {value: Michigan}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: place_label}
+      - name: outcome
+        primaryKey: true
+        primaryKeyPosition: 2
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the rate is of: newly diagnosed HIV ('New diagnoses', the chart's Case Rate) or deaths ('Deaths', its Death Rate)."
+        enum: [{value: New diagnoses}, {value: Deaths}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: outcome}
+      - name: year
+        primaryKey: true
+        primaryKeyPosition: 3
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Calendar year of the chart's x-axis."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "YEAR(Year)"}
+      - name: rate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The rate per 100,000 population the chart plots, as published and never recomputed."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "Measure Values"}
+          - {property: unit, value: "per 100,000 population"}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hdr_read_date}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: hdr_revised_after}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
+    quality:
+      - id: one_row_per_outcome_place_year
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one row per outcome, place and year."
+        query: "SELECT COUNT(*) FROM (SELECT place_label, outcome, year FROM {object} GROUP BY place_label, outcome, year HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: rate_not_negative
+        dimension: conformity
+        severity: error
+        type: sql
+        description: "A rate is not below zero."
+        query: "SELECT COUNT(*) FROM {object} WHERE rate < 0"
+        mustBe: 0
+      - id: some_rates_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Fill rate: at least one row carries a rate (every row did on 2026-12-26)."
+        query: "SELECT COUNT(*) FROM {object} WHERE rate IS NOT NULL"
+        mustBeGreaterThan: 0
+      - id: both_places_each_year
+        dimension: coverage
+        severity: warn
+        type: sql
+        description: "Each outcome and year has a Detroit row and a Michigan row (2026-12-26)."
+        query: "SELECT COUNT(*) FROM (SELECT outcome, year FROM {object} GROUP BY outcome, year HAVING COUNT(*) <> 2)"
+        mustBe: 0
+customProperties:
+  - {property: licence, value: no-terms-stated}
+  - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'the Detroit Health Department states no terms of reuse; the maintainer decided on 23 Dec 2026 to keep a private copy, never published'}
+  - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
+  - {property: citation, value: "City of Detroit Health Department. Epidemiology Dashboard, HIV. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV"}
+  - {property: refresh, value: annual}
+  - {property: rateDenominator, value: "per 100,000 of the American Community Survey 2022 5-year estimate for Detroit, printed on the tab; the tab names none for Michigan (read 2026-12-26)"}
+  - {property: geographyBasis, value: "residence: the Notes/Resources tab says a person first reported to live in Detroit is removed once their address is updated (read 2026-12-26)"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: the chart marks no value as suppressed or unreliable."}}
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV?:embed=y&:showVizHome=no&:toolbar=no
+        raw_sha256: 1207eebb8f3740594ff0cd738cf5787d60dd5ca3f6e43eff2b7b81bc0deccef4
+        read: "HIV Line: 22 rows, Detroit and Michigan new-diagnosis rates 2019-2024 and death rates 2019-2023. Footnote: rates per 100,000 use the ACS 2022 5-year estimate for Detroit; all numbers preliminary; persons with unknown race are excluded from age, sex and race/ethnicity data. Sources: MDHHS, ACS, Michigan BRFSS."
+  - property: openQuestions
+    value:
+      - "Is a death rate deaths of people with HIV from any cause, or deaths caused by HIV?"
+      - "Which population divides Michigan's rates, and does the 2022 estimate divide every year's Detroit rate?"
+      - "Is the latest year final? The tab says all numbers are preliminary."
+      - "Licence: no terms of use are stated. Storage decided: maintainer, 23 Dec 2026 (private store, never published)."

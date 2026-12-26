@@ -1,0 +1,20 @@
+dataset: detroit_dhd_epi_demographics
+version: 0.1.0
+dimensions:
+  - {name: condition, column: condition, type: categorical, non_additive: true, non_additive_reason: "each is a different condition", description: "The disease the tab is about."}
+  - {name: breakdown, column: breakdown, type: categorical, non_additive: true, non_additive_reason: "each breakdown splits the same cases", description: "Age, sex, race, ethnicity, or race and ethnicity."}
+  - {name: group, column: group_label, type: categorical, non_additive: true, non_additive_reason: "the chart's total repeats its groups", description: "The group as the chart labels it."}
+  - {name: period_covered, column: period_covered, type: categorical, non_additive: false, description: "The years counted together."}
+measures:
+  - {name: cases, column: cases, kind: count, unit: "cases", description: "Cases in the group over the period."}
+  - {name: share, column: share, kind: percent, unit: "proportion (0 to 1) as published; the dashboard shows it as a percent", description: "The group's share of the chart's cases."}
+metrics:
+  - name: cases_by_group
+    description: "Cases of one condition by one breakdown, over the years the tab states."
+    measure: cases
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+    uncertainty: none
+    uncertainty_reason: "A count, with no interval."
+series: []

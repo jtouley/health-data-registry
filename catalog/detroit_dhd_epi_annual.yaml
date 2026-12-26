@@ -1,6 +1,6 @@
 id: detroit_dhd_epi_annual
-title: Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and syphilis (Detroit Health Department Epidemiology Dashboard)
-summary: "Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan. Private copy, never published (no terms of reuse stated)."
+title: Detroit and Michigan annual cases and rates for TB, chlamydia, gonorrhea, hepatitis B and C and syphilis (Detroit Health Department Epidemiology Dashboard)
+summary: "Detroit Health Department Epidemiology Dashboard, annual cases and rates for Detroit and Michigan, including gonorrhea and hepatitis B. Private copy, never published (no terms of reuse stated)."
 agency: Detroit Health Department
 publisher: City of Detroit Health Department (DHD)
 level: city
@@ -39,6 +39,8 @@ source:
       - {view: TB, worksheets: {TByear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Chlamydia, worksheets: {ChlamydiaYear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: HepC, worksheets: {HepCyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
+      - {view: Gonorrhea, worksheets: {GonorrheaYear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
+      - {view: HepB, worksheets: {HepByear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Syphilis-C, worksheets: {SyphilisCyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Syphilis-L, worksheets: {SyphilisLyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Syphilis-PS, worksheets: {SyphilisPSyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
@@ -49,12 +51,14 @@ source:
       - &total {view: TB, worksheet: TByear, field: SUM(Cases), where: {Location: Michigan Case Rate}, label: cases across Michigan, number: before}
       - {<<: *total, view: Chlamydia, worksheet: ChlamydiaYear}
       - {<<: *total, view: HepC, worksheet: HepCyear}
+      - {<<: *total, view: Gonorrhea, worksheet: GonorrheaYear}
+      - {<<: *total, view: HepB, worksheet: HepByear}
       - {<<: *total, view: Syphilis-C, worksheet: SyphilisCyear}
       - {<<: *total, view: Syphilis-L, worksheet: SyphilisLyear}
       - {<<: *total, view: Syphilis-PS, worksheet: SyphilisPSyear}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources
 caveats:
-  - "Rates are per 100,000 population, or per 100,000 live births for congenital syphilis, as each chart's title says. The tuberculosis tab divides by 2020 Census counts, printed on the tab; the chlamydia, hepatitis C, primary and secondary syphilis and latent syphilis tabs say American Community Survey 1-year estimates; the congenital syphilis tab names no population for its rates. So a tuberculosis rate and the other rates don't share a population, and another source's rate may use another."
+  - "Rates are per 100,000 population, or per 100,000 live births for congenital syphilis, as each chart's title says. The tuberculosis tab divides by 2020 Census counts, printed on the tab; the chlamydia, gonorrhea, hepatitis B, hepatitis C, primary and secondary syphilis and latent syphilis tabs say American Community Survey 1-year estimates; the congenital syphilis tab names no population for its rates. So a tuberculosis rate and the other rates don't share a population, and another source's rate may use another."
   - "Every tab says its case counts include confirmed and probable cases reported in the Michigan Disease Surveillance System, and that all numbers are preliminary and subject to change. The case definitions are CDC's, which the Notes/Resources tab links to (https://ndc.services.cdc.gov/); it doesn't name the year of definition used."
   - "Latent syphilis: the tab says that as of the June 12, 2025 update its numbers were corrected to include unknown duration or late syphilis cases, so don't compare them with an earlier copy of the same tab."
   - "Detroit's yearly counts can be small (20 to 27 tuberculosis cases a year in 2019 to 2022): a few cases more or fewer can look like a trend."
@@ -62,12 +66,13 @@ caveats:
   - "Rates are never added; counts for Detroit and Michigan are never added together (Michigan already includes Detroit)."
   - "The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is used only to answer questions here."
   - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
-  - "Cases are placed by where the person lives: the Notes/Resources tab says someone first reported to live in Detroit is removed once their address is updated, and a case's status can change, for example from probable to confirmed. The pages don't say whether hepatitis C counts are acute, chronic or both."
+  - "Cases are placed by where the person lives: the Notes/Resources tab says someone first reported to live in Detroit is removed once their address is updated, and a case's status can change, for example from probable to confirmed. The pages don't say whether hepatitis B or C counts are acute, chronic or both."
 gbd:
   location_column: null
   causes:
     - {condition: TByear, cause: Tuberculosis, pathogen: null}
     - {condition: ChlamydiaYear, cause: Chlamydial infection, pathogen: null}
+    - {condition: GonorrheaYear, cause: Gonococcal infection, pathogen: null}
     - {condition: SyphilisPSyear, cause: Syphilis, pathogen: null}
     - {condition: SyphilisLyear, cause: Syphilis, pathogen: null}
     - {condition: SyphilisCyear, cause: Syphilis, pathogen: null}
@@ -82,7 +87,7 @@ history:
   keep: latest_of_each
 conditions:
   source: "The yearly charts' worksheet names, as the contract's worksheet column lists them"
-  labels: [TByear, ChlamydiaYear, HepCyear, SyphilisPSyear, SyphilisLyear, SyphilisCyear]
+  labels: [TByear, ChlamydiaYear, GonorrheaYear, HepByear, HepCyear, SyphilisPSyear, SyphilisLyear, SyphilisCyear]
 contract: contracts/detroit_dhd_epi_annual.odcs.yaml
 semantic_model: semantic/detroit_dhd_epi_annual.yaml
 status: draft

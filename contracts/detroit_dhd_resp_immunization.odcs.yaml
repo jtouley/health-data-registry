@@ -2,14 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_immunization
 name: Detroit respiratory immunization coverage and doses
-version: 0.1.2
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
   purpose: Coverage by age, coverage by week and doses by week from the Respiratory Virus Dashboard Immunization
     tab.
-  usage: Read one vaccine and age group, or one vaccine and week. Never add coverage. Read live; never stored.
-  limitations: 'A dashboard: the layout hash stops the load if columns change.'
+  usage: "Read one vaccine and age group, or one vaccine and week in one season. Never add coverage. Read from this source's private copy of dated reads of the dashboard, never published; when the copy can't be read, the current season is read live for that answer."
+  limitations: 'A dashboard: an earlier season is read once and a later correction to it isn''t picked up, and the layout hash stops the load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
@@ -27,7 +27,14 @@ schema:
   physicalType: table
   logicalType: object
   description: One row per chart, vaccine, and age group or week.
-  dataGranularityDescription: worksheet x vaccine x age group or week
+  dataGranularityDescription: worksheet x vaccine x age group or week x season
+  context:
+    instructions: Read a week together with its season.
+    constraints:
+      - id: week-with-season
+        constraint: "Do not give a week's figure without its season: a week at the edge of two seasons can appear in both."
+      - id: not-across-seasons
+        constraint: "Do not compare cumulative coverage across seasons without saying that each season's coverage starts again."
   customProperties:
   - property: conformedDimensions
     value:
@@ -112,6 +119,19 @@ schema:
       value: true
       description: Not every worksheet of this source carries this field; a row from another chart leaves
         it empty.
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The season picked on the dashboard for the weekly charts, such as 2025-2026. Empty on Coverage by Age.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Season
+    - property: mayBeEmpty
+      value: true
+      description: The Coverage by Age chart has no season.
   - name: coverage
     physicalType: DOUBLE
     logicalType: number
@@ -181,14 +201,37 @@ schema:
       description: Written only on a suppressed mark.
     - property: flagFor
       value: doses
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: "The date (UTC) of the stored read the row comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, vaccination or visit."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed the row between two stored reads.
   quality:
   - id: grain_unique
     dimension: uniqueness
     severity: error
     type: sql
-    description: 'Grain: one row per chart, vaccine, and age group or week.'
-    query: SELECT COUNT(*) FROM (SELECT worksheet, vaccine, age_group, week_ending FROM {object} GROUP BY
-      worksheet, vaccine, age_group, week_ending HAVING COUNT(*) > 1)
+    description: 'Grain: one row per chart, vaccine, and age group or week, in one season.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, vaccine, age_group, week_ending, season FROM {object} GROUP BY
+      worksheet, vaccine, age_group, week_ending, season HAVING COUNT(*) > 1)
     mustBe: 0
   - id: some_coverage_present
     dimension: completeness
@@ -239,6 +282,12 @@ customProperties:
   value: false
 - property: citation
   value: City of Detroit Health Department. Detroit respiratory immunization coverage and doses. https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
+- property: tier
+  value: private
+- property: licenceNote
+  value: the Detroit Health Department states no terms of reuse; dated reads are kept in this source's own private store, never published
+- property: attribution
+  value: Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.
 - property: refresh
   value: weekly
 - property: geographyBasis

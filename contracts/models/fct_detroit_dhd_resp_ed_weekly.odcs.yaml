@@ -1,9 +1,9 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_resp_ed_weekly
-name: Fact - Share of Detroit emergency department visits diagnosed as COVID-19, influenza or RSV, by week (Detroit Health
+name: Fact - Share of Detroit emergency department visits and hospitalizations diagnosed as COVID-19, influenza or RSV, by week (Detroit Health
   Department Respiratory Virus Dashboard)
-version: 0.3.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -85,9 +85,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'The share of all emergency department visits in the week that were diagnosed with this illness, exactly
-      as the chart''s data carry it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent of All ED Visits''
-      (so 0.0042 would show as 0.42%). Never recomputed.'
+    description: 'The share of all visits of the row''s visit type in the week that were diagnosed with this illness, exactly
+      as the chart''s data carry it: a fraction (0.0042 is 0.42%). Never recomputed.'
     customProperties:
     - property: role
       value: measure
@@ -119,6 +118,39 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: visit_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Which visits the share is of, from the chart''s axis title: ''Emergency department visits'' or ''Hospitalizations''.
+      A read stored before the title was kept was of emergency department visits.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: axis_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The chart's axis title, which names the base of the share.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's season the row was read under, such as 2025-2026.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The share as the percent the dashboard's page prints (times 100).
+    customProperties:
+    - property: role
+      value: measure
   - name: is_total_row
     physicalType: BOOLEAN
     logicalType: boolean
@@ -154,6 +186,22 @@ schema:
           - text: 'not published: the publisher wrote '''
           - share_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
+  - name: percent_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Whether percent was read in this row: 'published' where the share was, else why not."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: percent
+            filled: true
+          then: published
+        otherwise: "not published: the publisher's share for this row is empty"
   - name: snapshot_id
     physicalType: VARCHAR
     logicalType: string

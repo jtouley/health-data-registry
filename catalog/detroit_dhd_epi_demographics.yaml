@@ -1,0 +1,114 @@
+id: detroit_dhd_epi_demographics
+title: Detroit HIV, sexually transmitted infection, hepatitis and tuberculosis cases by age, sex, race and ethnicity (Detroit Health Department Epidemiology Dashboard)
+summary: "Detroit Health Department Epidemiology Dashboard, Detroit cases by age, sex, race and ethnicity for tuberculosis, chlamydia, gonorrhea, hepatitis B and C, syphilis and HIV, over several years together. Private copy, never published (no terms of reuse stated)."
+agency: Detroit Health Department
+publisher: City of Detroit Health Department (DHD)
+level: city
+country: US
+research_areas: [infectious_disease]
+id_areas: [tb, stis, hepatitis, hiv]
+years: {start: 2019, end: null}
+geography: [city]
+shape: frequency_table
+grain: "One row is one condition, one breakdown (age, sex, race or ethnicity) and one group, counted over all the years the tab's title states together, in Detroit."
+refresh: annual
+licence:
+  id: no-terms-stated
+  name: "no reuse terms stated by the publisher; kept only in a private store, and never published"
+  redistribution: false
+  terms_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu
+citation: "City of Detroit Health Department. Epidemiology Dashboard. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu (accessed <retrieved_at>)."
+apa:
+  author: "City of Detroit Health Department"
+  publisher: "City of Detroit"
+source:
+  type: tableau
+  host: codtableau.detroitmi.gov
+  dataset: EpidemiologyDashboard_17430955327340
+  landing_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu
+  api_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340
+  government_host: true
+  browser: true
+  tableau:
+    views:
+      - {view: TB, worksheets: {"TB Age": 52437c9757b0b77f0ae43be249874e4fd8fdb8c4022bda07d9afc4fca48f16d8, "TB Ethnicity": 453d29ee0c6eb7135b1f5e24e76904dde6feb11ccb8411dd766b8e03a570dd72, "TB Race": e5763a5fef0f4d7ff8a3b970cd604edbb140320a32a3f2ba4010a3785dd34d0d, "TB Sex": f7c824cb685509ec11383c2ba0d275ddf70cdfd203b1c438806207922fe20219}, period_text: ".* Trends (\\d{4}-\\d{4})", suppressed_by: {"AGG(Counts)": "AGG(Count Suppressed)"}, suppression_words: ["<6"]}
+      - {view: Chlamydia, worksheets: {"Chlamydia Age": 52437c9757b0b77f0ae43be249874e4fd8fdb8c4022bda07d9afc4fca48f16d8, "Chlamydia Ethnicity": 6d6f8fa8e51dde9872d2afa83dec0d5647538332730990e66368f3400ee5dccd, "Chlamydia Race": e5763a5fef0f4d7ff8a3b970cd604edbb140320a32a3f2ba4010a3785dd34d0d, "Chlamydia Sex": 74cc317732d82bcf4227d38d5bc77c7579d974a6ae6d499189e74a9876579c22}, period_text: ".* Trends (\\d{4}-\\d{4})", suppressed_by: {"AGG(Counts)": "AGG(Count Suppressed)"}, suppression_words: ["<6"]}
+      - {view: Gonorrhea, worksheets: {"Gonorrhea Age": 52437c9757b0b77f0ae43be249874e4fd8fdb8c4022bda07d9afc4fca48f16d8, "Gonorrhea Ethnicity": 453d29ee0c6eb7135b1f5e24e76904dde6feb11ccb8411dd766b8e03a570dd72, "Gonorrhea Race": e5763a5fef0f4d7ff8a3b970cd604edbb140320a32a3f2ba4010a3785dd34d0d, "Gonorrhea Sex": f7c824cb685509ec11383c2ba0d275ddf70cdfd203b1c438806207922fe20219}, period_text: ".* Trends (\\d{4}-\\d{4})", suppressed_by: {"AGG(Counts)": "AGG(Count Suppressed)"}, suppression_words: ["<6"]}
+      - {view: HepB, worksheets: {"Hep B Age": 52437c9757b0b77f0ae43be249874e4fd8fdb8c4022bda07d9afc4fca48f16d8, "Hep B Ethnicity": 453d29ee0c6eb7135b1f5e24e76904dde6feb11ccb8411dd766b8e03a570dd72, "Hep B Race": e5763a5fef0f4d7ff8a3b970cd604edbb140320a32a3f2ba4010a3785dd34d0d, "Hep B Sex": f7c824cb685509ec11383c2ba0d275ddf70cdfd203b1c438806207922fe20219}, period_text: ".* Trends (\\d{4}-\\d{4})", suppressed_by: {"AGG(Counts)": "AGG(Count Suppressed)"}, suppression_words: ["<6"]}
+      - {view: HepC, worksheets: {"Hep C Age": 52437c9757b0b77f0ae43be249874e4fd8fdb8c4022bda07d9afc4fca48f16d8, "Hep C Ethnicity": 453d29ee0c6eb7135b1f5e24e76904dde6feb11ccb8411dd766b8e03a570dd72, "Hep C Race": e5763a5fef0f4d7ff8a3b970cd604edbb140320a32a3f2ba4010a3785dd34d0d, "Hep C Sex": f7c824cb685509ec11383c2ba0d275ddf70cdfd203b1c438806207922fe20219}, period_text: ".* Trends (\\d{4}-\\d{4})", suppressed_by: {"AGG(Counts)": "AGG(Count Suppressed)"}, suppression_words: ["<6"]}
+      - {view: Syphilis-PS, worksheets: {"Syphilis PS Age": 52437c9757b0b77f0ae43be249874e4fd8fdb8c4022bda07d9afc4fca48f16d8, "Syphilis PS Ethnicity": 453d29ee0c6eb7135b1f5e24e76904dde6feb11ccb8411dd766b8e03a570dd72, "Syphilis PS Race": e5763a5fef0f4d7ff8a3b970cd604edbb140320a32a3f2ba4010a3785dd34d0d, "Syphilis PS Sex": f7c824cb685509ec11383c2ba0d275ddf70cdfd203b1c438806207922fe20219}, period_text: ".* Trends (\\d{4}-\\d{4})", suppressed_by: {"AGG(Counts)": "AGG(Count Suppressed)"}, suppression_words: ["<6"]}
+      - {view: Syphilis-L, worksheets: {"Syphilis L Age": 52437c9757b0b77f0ae43be249874e4fd8fdb8c4022bda07d9afc4fca48f16d8, "Syphilis L Ethnicity": 453d29ee0c6eb7135b1f5e24e76904dde6feb11ccb8411dd766b8e03a570dd72, "Syphilis L Race": e5763a5fef0f4d7ff8a3b970cd604edbb140320a32a3f2ba4010a3785dd34d0d, "Syphilis L Sex": f7c824cb685509ec11383c2ba0d275ddf70cdfd203b1c438806207922fe20219}, period_text: ".* Trends (\\d{4}-\\d{4})", suppressed_by: {"AGG(Counts)": "AGG(Count Suppressed)"}, suppression_words: ["<6"]}
+      - {view: Syphilis-C, worksheets: {"Syphilis C Ethnicity": 453d29ee0c6eb7135b1f5e24e76904dde6feb11ccb8411dd766b8e03a570dd72, "Syphilis C Race": e5763a5fef0f4d7ff8a3b970cd604edbb140320a32a3f2ba4010a3785dd34d0d, "Syphilis C Sex": f7c824cb685509ec11383c2ba0d275ddf70cdfd203b1c438806207922fe20219}, period_text: ".* Trends (\\d{4}-\\d{4})"}
+      - {view: HIV, worksheets: {"HIVage": cedaa17a0b2f2525ed4ba11b2c9aeb8deb48cc99986dcac95abc5d6d19bbaa81, "HIVrace": 83bb2cf9146660c899b292645bede9350e74ce5c25ee38e468325f21081b88cc, "HIVsex": 83bb2cf9146660c899b292645bede9350e74ce5c25ee38e468325f21081b88cc}, only_marks: {HIVrace: {"Category (alias)": null}, HIVsex: {"Category (alias)": null}}}
+  extensions:
+    - name: label_columns
+      hook: staging
+      args:
+        columns:
+          condition:
+            - {when: {view: "TB"}, then: "Tuberculosis"}
+            - {when: {view: "Chlamydia"}, then: "Chlamydia"}
+            - {when: {view: "Gonorrhea"}, then: "Gonorrhea"}
+            - {when: {view: "HepB"}, then: "Hepatitis B"}
+            - {when: {view: "HepC"}, then: "Hepatitis C"}
+            - {when: {view: "Syphilis-PS"}, then: "Primary and secondary syphilis"}
+            - {when: {view: "Syphilis-L"}, then: "Latent syphilis"}
+            - {when: {view: "Syphilis-C"}, then: "Congenital syphilis"}
+            - {when: {view: "HIV"}, then: "HIV"}
+          breakdown:
+            - {when: {worksheet: "HIVage|.* Age"}, then: "age"}
+            - {when: {worksheet: "HIVrace"}, then: "race_ethnicity"}
+            - {when: {worksheet: "HIVsex|.* Sex"}, then: "sex"}
+            - {when: {worksheet: ".* Ethnicity"}, then: "ethnicity"}
+            - {when: {worksheet: ".* Race"}, then: "race"}
+          group_label:
+            - {when: {worksheet: ".* Age", "Age Range": "(.+)"}, from: "Age Range", then: "\\1"}
+            - {when: {worksheet: ".* Ethnicity", "Hispanic_Ethnicity (group) (alias)": "(.+)"}, from: "Hispanic_Ethnicity (group) (alias)", then: "\\1"}
+            - {when: {worksheet: ".* Race", "Race (group) (alias)": "(.+)"}, from: "Race (group) (alias)", then: "\\1"}
+            - {when: {worksheet: ".* Sex", "Sex1 (alias)": "(.+)"}, from: "Sex1 (alias)", then: "\\1"}
+            - {when: {worksheet: "HIV(age|race|sex)", "Category (alias)": "(.+)"}, from: "Category (alias)", then: "\\1"}
+            - {when: {worksheet: ".* Ethnicity", "Hispanic_Ethnicity (group) (alias)": ""}, then: "All"}
+            - {when: {worksheet: ".* Race", "Race (group) (alias)": ""}, then: "All"}
+            - {when: {worksheet: ".* Sex", "Sex1 (alias)": ""}, then: "All"}
+          cases_shown:
+            - {when: {worksheet: ".* Age", "AGG(Count Suppressed) (alias)": "(.+)"}, from: "AGG(Count Suppressed) (alias)", then: "\\1"}
+            - {when: {worksheet: ".* (Ethnicity|Race|Sex)", "AGG(Counts) (alias)": "(.+)"}, from: "AGG(Counts) (alias)", then: "\\1"}
+            - {when: {worksheet: "HIV(age|race|sex)", "SUM(Total) (alias)": "(.+)"}, from: "SUM(Total) (alias)", then: "\\1"}
+          share_shown:
+            - {when: {worksheet: ".* Age", "AGG(Counts) (alias)": "(.+)"}, from: "AGG(Counts) (alias)", then: "\\1"}
+            - {when: {worksheet: ".* (Ethnicity|Race|Sex)", "CNT(Disease Type) (alias)": "(.+)"}, from: "CNT(Disease Type) (alias)", then: "\\1"}
+            - {when: {worksheet: "HIV(age|race|sex)", "SUM(Total) #2 (alias)": "(.+)"}, from: "SUM(Total) #2 (alias)", then: "\\1"}
+codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources
+caveats:
+  - "Each figure counts all the years its tab's title states together (the period_covered column), not one year. The HIV tab's charts state no period."
+  - "The shares are of the cases the chart counts, as a fraction (0.25 is 25%). The dashboard's totals on different charts of one tab needn't match."
+  - "Where the age chart marks a count as suppressed ('<6'), the mark is kept and neither a count nor a share is given."
+  - "Congenital syphilis has no age chart. The HIV tab's race and ethnicity chart is one split; the other tabs show race and ethnicity separately."
+  - "Persons with unknown race are left out of the HIV tab's age, sex, race and ethnicity charts, as its footnote says."
+  - "Don't add counts across breakdowns: each splits the same cases."
+  - "The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is used only to answer questions here."
+  - "Answers read the private copy of the dashboard, read every four weeks and dated; earlier reads are kept. With no stored read to use, the dashboard is read live for that answer only, without the history."
+gbd:
+  location_column: null
+  causes:
+    - {condition: Tuberculosis, cause: Tuberculosis, pathogen: null}
+    - {condition: Chlamydia, cause: Chlamydial infection, pathogen: null}
+    - {condition: Gonorrhea, cause: Gonococcal infection, pathogen: null}
+    - {condition: Primary and secondary syphilis, cause: Syphilis, pathogen: null}
+    - {condition: Latent syphilis, cause: Syphilis, pathogen: null}
+    - {condition: Congenital syphilis, cause: Syphilis, pathogen: null}
+    - {condition: HIV, cause: HIV/AIDS, pathogen: null}
+conditions:
+  dimension: condition
+  source: "The name of the dashboard tab the chart is on (read 2026-12-26)"
+  labels: ["Tuberculosis", "Chlamydia", "Gonorrhea", "Hepatitis B", "Hepatitis C", "Primary and secondary syphilis", "Latent syphilis", "Congenital syphilis", "HIV"]
+hosting: private
+private_store: records
+history:
+  read_every_days: 28
+  key: ["view", "worksheet", "Age Range", "Hispanic_Ethnicity (group) (alias)", "Race (group) (alias)", "Sex1 (alias)", "Category (alias)"]
+  keep: latest_of_each
+  replaced_whole_by: ["view", "worksheet"]
+contract: contracts/detroit_dhd_epi_demographics.odcs.yaml
+semantic_model: semantic/detroit_dhd_epi_demographics.yaml
+status: draft

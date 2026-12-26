@@ -21,7 +21,7 @@ from typing import IO, TYPE_CHECKING, Annotated, Any, Final, Literal, cast, get_
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
+from pydantic import Field, PrivateAttr, ValidationError, ValidationInfo, field_validator, model_validator
 
 from health_data_registry import geo, golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
@@ -49,6 +49,7 @@ from health_data_registry.source_config import (
     SocrataConfig,
     Strict,
     TypeName,
+    safe_pattern,
     scope_pattern,
 )
 
@@ -274,6 +275,16 @@ class TableauView(_Strict):
     # Which of a worksheet's marks are read: worksheet -> field -> the value it holds, or null for any value. A
     # map draws each place once per layer, and a table may print its totals beside its rows.
     only_marks: Annotated[dict[str, dict[str, str | None]], LATER] = {}
+    # A filter the publisher doesn't revise the past values of (a season): the view is read once for each value in
+    # the dashboard's own filter list other than the one the page opens on, until a stored read holds it. A value
+    # that has just stopped being the one opened on is read once more. A live read never opens such a view.
+    each_past: Annotated[str | None, LATER] = None
+    # Filters whose selected value the adapter writes on each row of the worksheets they apply to, from the
+    # dashboard's own filter list, for a filter left at its default (the season the page opens on).
+    reports: Annotated[tuple[str, ...], LATER] = ()
+    # A pattern with one group, matched whole against the dashboard's own text boxes (a title such as
+    # "TB Trends 2019-2025"): what the group holds is written on each row as "period". Exactly one value must match.
+    period_text: Annotated[str | None, LATER] = None
 
     @model_validator(mode="after")
     def _selection(self) -> TableauView:
@@ -301,6 +312,28 @@ class TableauView(_Strict):
             raise ValueError(f"only_marks names a worksheet this view doesn't read: {unknown[0]}")
         if any(not fields for fields in self.only_marks.values()):
             raise ValueError("only_marks names at least one field for a worksheet")
+        return self
+
+    @model_validator(mode="after")
+    def _written(self) -> TableauView:
+        """What else the adapter writes on a row, and which views are read once."""
+        if reserved := sorted({"view", "worksheet", "period"} & set(self.reports)):
+            raise ValueError(f"reports can't name {reserved[0]}: the adapter writes that field on every row")
+        if both := sorted(set(self.filters) & set(self.reports)):
+            raise ValueError(f"reports names {both[0]}, which filters already writes")
+        if any(not n.strip() or len(n) > 100 for n in self.reports) or len(set(self.reports)) != len(
+            self.reports
+        ):
+            raise ValueError("reports lists filter names, each once")
+        past = self.each_past
+        if past is not None and (
+            not past.strip() or past in {"view", "worksheet", "period", *self.filters, *self.reports}
+        ):
+            raise ValueError("each_past names one filter that neither filters nor reports writes")
+        if self.period_text is not None:
+            if self.period is not None:
+                raise ValueError("a view declares period or period_text, not both")
+            safe_pattern(self.period_text, groups=1)
         return self
 
     @field_validator("suppressed_by")
@@ -360,11 +393,32 @@ class Tableau(_Strict):
     # the picture the scheduled job keeps.
     notes_view: str | None = Field(default=None, min_length=1)
     printed_totals: list[PrintedTotal] = []
+    # The addresses a source's stored reads already fetched, so a past value of an each_past filter is read once.
+    # Set by the job that reads (history.holding), never by a catalog entry.
+    _held: frozenset[str] = PrivateAttr(default=frozenset())
+
+    @property
+    def held(self) -> frozenset[str]:
+        return self._held
+
+    def holding(self, urls: Iterable[str]) -> Tableau:
+        """This block, told which addresses the stored reads already fetched."""
+        out = self.model_copy()
+        out._held = frozenset(urls)
+        return out
 
     @model_validator(mode="after")
     def _tabs(self) -> Tableau:
         if unknown := sorted({t.view for t in self.printed_totals} - {v.view for v in self.views}):
             raise ValueError(f"printed_totals names views that aren't read: {', '.join(unknown)}")
+        reported: set[tuple[str, str]] = set()
+        for v in self.views:
+            if v.each_past is not None and (v.view, v.each_past) not in reported:
+                raise ValueError(
+                    f"each_past: {v.each_past} needs an earlier view of the tab {v.view} that reports it, which says "
+                    "the value the page opens on"
+                )
+            reported |= {(v.view, name) for name in v.reports}
         return self
 
 
@@ -958,9 +1012,12 @@ class History(_Strict):
     # Publisher fields only the stored reads hold: the publisher replaced the page that sent them. The contract
     # still reads them from those reads, and the drift check doesn't ask the publisher for them.
     retired_fields: list[str] = Field(default_factory=list)
-    # Key fields the registry began to write after some reads were stored (a dashboard filter's value): those reads
+    # Fields the registry began to write after some reads were stored (a dashboard filter's value): those reads
     # hold none, and are still read, with the field empty.
     added_fields: list[str] = Field(default_factory=list)
+    # What an added field held on reads stored before it was written, where how those reads were made fixes it (the
+    # filter value the dashboard opened on). A field not named here is empty on them.
+    earlier_values: dict[str, str] = Field(default_factory=dict)
     # With latest_of_each: the fields that name one published table (a split of one year). The newest read that has
     # a table replaces it whole, so a category the publisher took out of it is not served beside the new figures.
     replaced_whole_by: list[str] = Field(default_factory=list)
@@ -5275,7 +5332,15 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
         raise RegistryError(
             f"{entry.id}: history.retired_fields names {unknown[0]!r}, which the source doesn't read"
         )
-    for name in ("added_fields", "replaced_whole_by"):
+    if unknown := [f for f in entry.history.added_fields if f not in read]:
+        raise RegistryError(
+            f"{entry.id}: history.added_fields names {unknown[0]!r}, which the source doesn't read"
+        )
+    if unknown := sorted(set(entry.history.earlier_values) - set(entry.history.added_fields)):
+        raise RegistryError(
+            f"{entry.id}: history.earlier_values names {unknown[0]!r}, which is not in history.added_fields"
+        )
+    for name in ("replaced_whole_by",):
         if unknown := [f for f in getattr(entry.history, name) if f not in entry.history.key]:
             raise RegistryError(
                 f"{entry.id}: history.{name} names {unknown[0]!r}, which is not in history.key"

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_resp_immunization.odcs.yaml
     contract_id: fct_detroit_dhd_resp_immunization
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -129,6 +129,42 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: doses_flag
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The season picked on the dashboard for the weekly charts, such as 2025-2026. Empty on Coverage
+      by Age.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: season
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) of the stored read the row comes from. A later read that found the dashboard unchanged
+      is noted as a check and stored once. Not a date of illness, vaccination or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_immunization_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: revised_after
       unit: null
       codes: []
       missing_codes: []

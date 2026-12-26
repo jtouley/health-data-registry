@@ -3,11 +3,12 @@ dataset: detroit_dhd_epi_annual
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
 # 0.2.1 (ADR 0018, issue #226): a sum over rows with a suppressed one gives the sum of the rows that have a number,
 # with suppressed_rows, instead of no total.
-version: 0.3.0
+version: 0.4.0
+# 0.4.0: gonorrhea and hepatitis B, added from their yearly charts.
 # 0.3.0: the rate's unit and the latent syphilis label, from the dashboard's footnotes.
 # 0.2.2 is a label change: the tuberculosis series say "(TB)", so a question for TB finds them.
 dimensions:
-  - {name: condition, column: worksheet, type: categorical, non_additive: true, non_additive_reason: "each is a different condition", description: "The condition, by the code of the dashboard's yearly chart: TByear = tuberculosis; ChlamydiaYear = chlamydia; HepCyear = hepatitis C (acute, chronic or both is not stated); SyphilisPSyear = primary and secondary syphilis; SyphilisLyear = latent syphilis; SyphilisCyear = congenital syphilis. Each is a different condition, so their counts are never added together."}
+  - {name: condition, column: worksheet, type: categorical, non_additive: true, non_additive_reason: "each is a different condition", description: "The condition, by the code of the dashboard's yearly chart: TByear = tuberculosis; ChlamydiaYear = chlamydia; GonorrheaYear = gonorrhea; HepByear = hepatitis B (acute, chronic or both is not stated); HepCyear = hepatitis C (acute, chronic or both is not stated); SyphilisPSyear = primary and secondary syphilis; SyphilisLyear = latent syphilis; SyphilisCyear = congenital syphilis. Each is a different condition, so their counts are never added together."}
   - {name: place, column: location_label, type: categorical, non_additive: true, non_additive_reason: "Michigan's figures include Detroit's", description: "Detroit or Michigan, as the chart's legend names them ('Detroit Case Rate', 'Michigan Case Rate'). Michigan's figures include Detroit's, so the two are never added together."}
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "The calendar year (January to December) the chart's x-axis places the cases in, as the dashboard labels it; not an MMWR year. Whether a case is placed by its report, diagnosis or onset date is not stated."}
 measures:
@@ -37,6 +38,10 @@ series:
   - {condition: TByear, label: "Tuberculosis (TB) case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: TByear}, location_dimension: place, time_dimension: year}
   - {condition: ChlamydiaYear, label: "Chlamydia cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: ChlamydiaYear}, location_dimension: place, time_dimension: year}
   - {condition: ChlamydiaYear, label: "Chlamydia case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: ChlamydiaYear}, location_dimension: place, time_dimension: year}
+  - {condition: GonorrheaYear, label: "Gonorrhea cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: GonorrheaYear}, location_dimension: place, time_dimension: year}
+  - {condition: GonorrheaYear, label: "Gonorrhea case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: GonorrheaYear}, location_dimension: place, time_dimension: year}
+  - {condition: HepByear, label: "Hepatitis B cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: HepByear}, location_dimension: place, time_dimension: year}
+  - {condition: HepByear, label: "Hepatitis B case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: HepByear}, location_dimension: place, time_dimension: year}
   - {condition: HepCyear, label: "Hepatitis C cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: HepCyear}, location_dimension: place, time_dimension: year}
   - {condition: HepCyear, label: "Hepatitis C case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: HepCyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisPSyear, label: "Primary and secondary syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisPSyear}, location_dimension: place, time_dimension: year}

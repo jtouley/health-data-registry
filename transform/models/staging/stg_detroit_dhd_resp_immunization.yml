@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
     contract_id: detroit_dhd_resp_immunization
-    contract_version: 0.1.2
+    contract_version: 0.3.0
     primary_key: []
   columns:
   - name: view
@@ -76,6 +76,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The season picked on the dashboard for the weekly charts, such as 2025-2026. Empty on Coverage
+      by Age.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season
+      unit: null
+      codes: []
+      missing_codes: []
   - name: coverage
     data_type: double
     description: Cumulative coverage as the chart's data carry it, in percent (0 to 100). Empty on Doses by Week.
@@ -113,6 +124,31 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: SUM(Doses) flag
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) of the stored read the row comes from. A later read that found the dashboard unchanged
+      is noted as a check and stored once. Not a date of illness, vaccination or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_immunization_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_revised_after
       unit: null
       codes: []
       missing_codes: []

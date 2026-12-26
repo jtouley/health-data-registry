@@ -885,7 +885,9 @@ DASHBOARDS = (
     "detroit_dhd_covid_deaths_daily",
     "detroit_dhd_covid_demographics",
     "detroit_dhd_epi_annual",
+    "detroit_dhd_resp_ed_demographics",
     "detroit_dhd_resp_ed_weekly",
+    "detroit_dhd_resp_immunization",
     "mdhhs_measles_county",
 )
 
@@ -901,6 +903,7 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
         "stihiv_abstracts": "rows", "stjude_abstracts": "rows",
         "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records", "mdhhs_vpd_annual": "records",
         "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
+        "detroit_dhd_epi_demographics": "records", "detroit_dhd_hiv_annual": "records",
         "mdhhs_imm_report_cards": "records", "mdhhs_school_imm_status": "records",
         **dict.fromkeys(DASHBOARDS, "records"),
     }  # fmt: skip

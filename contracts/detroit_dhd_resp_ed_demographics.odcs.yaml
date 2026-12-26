@@ -1,24 +1,23 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_demographics
-name: Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus Dashboard,
-  Illness)
-version: 0.2.0
+name: Detroit emergency department visit and hospitalization shares by age and by race and ethnicity (Respiratory
+  Virus Dashboard, Illness)
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: The Illness tab's splits of COVID-19, influenza and RSV emergency department visits by age band
-    and by race and ethnicity.
-  usage: Read one diagnosis and one group. Never add shares. The weekly share of all visits is detroit_dhd_resp_ed_weekly.
-    Read live; never stored.
-  limitations: 'A dashboard, not a dataset: the period is not a column of this table, and the layout hash stops the
-    load if columns change.'
+  purpose: The Illness tab's splits of COVID-19, influenza and RSV emergency department visits and hospitalizations
+    by age band and by race and ethnicity, by season.
+  usage: "Read one diagnosis and one group in one season and visit type. Never add shares. Read from this source's private copy of dated reads of the dashboard, never published; when the copy can't be read, the current season is read live for that answer. The weekly share of all visits is detroit_dhd_resp_ed_weekly."
+  limitations: 'A dashboard, not a dataset: each row says its season and visit type but no date or week, an earlier season is read once and a later correction to it isn''t picked up, and the layout
+    hash stops the load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
     description: Dashboard view read (fetched 2026-12-23)
 context:
-  instructions: "Shares for COVID-19, influenza and RSV emergency department visits in Detroit, split by age group and by race and ethnicity, from the city's respiratory virus dashboard. They are for the season the page's filter opens on; no row carries a date or week."
+  instructions: "Shares for COVID-19, influenza and RSV emergency department visits and hospitalizations in Detroit, split by age group and by race and ethnicity, from the city's respiratory virus dashboard. Each row says its season and visit type; none carries a date or week."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -31,8 +30,8 @@ schema:
   physicalName: detroit_dhd_resp_ed_demographics
   physicalType: table
   logicalType: object
-  description: One row per chart, diagnosis and demographic group.
-  dataGranularityDescription: worksheet x diagnosis x demographic
+  description: One row per chart, diagnosis, demographic group, visit type and season.
+  dataGranularityDescription: worksheet x diagnosis x demographic x visit type x season
   context:
     instructions: "Read one illness and one age group or race and ethnicity group."
     constraints:
@@ -42,8 +41,10 @@ schema:
         constraint: "Do not turn a share into a number of visits, cases or people."
       - id: shares-not-added
         constraint: "Do not add shares across illnesses, age groups or race and ethnicity groups: each share is out of its own illness's visits, so different illnesses have different bases."
-      - id: no-period
-        constraint: "Do not say which week or period a share covers, or compare it over time. They are for the season the page's filter opens on, and no row carries it or a date."
+      - id: season-and-type
+        constraint: "Do not give a share without its season and visit type, or as a week's figure: the charts carry no date."
+      - id: not-across-bases
+        constraint: "Do not compare an emergency department share with a hospitalization share as if they were out of the same visits."
     verifiedStatements:
       - question: "Which age groups make up the largest share of Detroit emergency department visits for RSV?"
       - question: "How do influenza emergency department visit shares in Detroit differ by race and ethnicity?"
@@ -69,7 +70,7 @@ schema:
       organismResistance: null
       period: null
       provisionalFlag: null
-    description: Diagnosis1 names the condition. The period (the season the page's filter opens on) is not a column of this table.
+    description: Diagnosis1 names the condition. The period is the season column; no row carries a date.
   properties:
   - name: view
     physicalType: VARCHAR
@@ -113,6 +114,27 @@ schema:
       value: dimension
     - property: sourceField
       value: Diagnosis1
+  - name: visit_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "Which visits the share is of: 'Emergency department visits' or 'Hospitalizations', from the dashboard's Visit Type filter."
+    enum: [{value: Emergency department visits}, {value: Hospitalizations}]
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: visit_type_shown
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The season picked on the dashboard, such as 2025-2026.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Season1
   - name: share
     physicalType: DOUBLE
     logicalType: number
@@ -126,6 +148,18 @@ schema:
       value: SUM(Count)
     - property: unit
       value: proportion (0 to 1) as published; the dashboard shows it as a percent
+  - name: percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: "The share as the percent the dashboard's chart prints: share times 100."
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: percent_shown
+    - property: unit
+      value: percent
   - name: share_flag
     physicalType: VARCHAR
     logicalType: string
@@ -142,21 +176,44 @@ schema:
       description: Written only on a suppressed mark.
     - property: flagFor
       value: share
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: "The date (UTC) of the stored read the row comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, vaccination or visit."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed the row between two stored reads.
   quality:
   - id: shares_add_to_one
     dimension: consistency
     severity: warn
     type: sql
     description: "An illness's shares on one chart don't add up to 100%, so they may not all be shares of that illness's own visits."
-    query: "SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis HAVING ABS(SUM(share) - 1) > 0.001) AS g"
+    query: "SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis, visit_type, season HAVING ABS(SUM(share) - 1) > 0.001) AS g"
     mustBe: 0
   - id: grain_unique
     dimension: uniqueness
     severity: error
     type: sql
-    description: 'Grain: one row per chart, diagnosis and demographic group.'
-    query: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic FROM {object} GROUP BY worksheet,
-      diagnosis, demographic HAVING COUNT(*) > 1)
+    description: 'Grain: one row per chart, diagnosis, demographic group, visit type and season.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic, visit_type, season FROM {object} GROUP BY worksheet,
+      diagnosis, demographic, visit_type, season HAVING COUNT(*) > 1)
     mustBe: 0
   - id: some_share_present
     dimension: completeness
@@ -189,6 +246,12 @@ customProperties:
 - property: citation
   value: City of Detroit Health Department. Detroit emergency department visit shares by age and by race and
     ethnicity (Respiratory Virus Dashboard, Illness). https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
+- property: tier
+  value: private
+- property: licenceNote
+  value: the Detroit Health Department states no terms of reuse; dated reads are kept in this source's own private store, never published
+- property: attribution
+  value: Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.
 - property: refresh
   value: weekly
 - property: geographyBasis
@@ -220,9 +283,12 @@ customProperties:
       years. Race and ethnicity: Hispanic, NH Black/African American, NH White, NH Other. No suppression markers.
       Case Timestamp shows a date with a year; it is not a column of these charts.'
     not_read: Diagnoses by Week is detroit_dhd_resp_ed_weekly. Geometry is not on these charts.
+  - retrieved_at: '2026-12-26'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no&:toolbar=no&Visit%20Type=inpt&Season1=2025-2026
+    raw_sha256: 24d872511e96b1db116d1c02b22e7bbb7cec2da6e48a655f9f9b0f40ade6af4e
+    read: "Diagnoses by Age and by RaceEth under Visit Type = inpt, titled 'Respiratory Illness Hospitalizations by Age' and by Race/Ethnicity. The Visit Type filter offers visits and inpt; the Season1 filter offers 2019-2020 to 2026-2027. No age or race chart is sent for 2019-2020 hospitalizations."
 - property: openQuestions
   value:
-  - 'Period: the charts follow the page''s season filter (2026-2027 when read on 2026-12-26) and no row carries
-    it or a date, so no time series is defined.'
-  - 'Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution
-    are acceptable.'
+  - 'Period: the charts follow the page''s season filter and carry no date, so a figure is a season''s and no time
+    series is defined. Which dates of the season the current one covers is not stated.'
+  - 'Licence: no terms of use are stated. Dated reads are kept in this source''s own private store and never published.'

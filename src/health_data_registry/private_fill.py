@@ -193,7 +193,7 @@ def _fill_part(
 
     try:
         unread: list[str] = []
-        records, fetches, person_level = _read_part(ds, get, fields, part, unread)
+        records, fetches, person_level = _read_part(_holding(lake, ds), get, fields, part, unread)
         why = _judged(ds, records, fetches, person_level, summary)
     except BatchFull:  # the stored copy stays; a later part may still be read from files already saved
         summary.pending.append(part.name)
@@ -217,6 +217,23 @@ def _fill_part(
         )
     _keep(lake, ds, part.name, records, fetches, person_level, summary, unread)
     return True
+
+
+def _stored(lake: Path, ds: Dataset) -> tuple[list[history.Read], set[str]]:
+    """A dated source's stored reads, and every address their pages were fetched from."""
+    from health_data_registry import private
+
+    reads, manifests, _ = private.history_reads(private.area(lake, ds.id), ds)
+    return reads, {str(page["url"]) for m in manifests for page in m.get("pages") or []}
+
+
+def _holding(lake: Path, ds: Dataset) -> Dataset:
+    """``ds`` told which dashboard pages the stored reads already fetched, so a past value isn't read twice."""
+    spec = ds.entry.source.tableau
+    if ds.entry.history is None or spec is None or not any(v.each_past for v in spec.views):
+        return ds
+    _reads, fetched = _stored(lake, ds)
+    return history.holding(ds, fetched)
 
 
 def _judged(
