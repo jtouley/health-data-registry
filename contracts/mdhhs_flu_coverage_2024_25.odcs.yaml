@@ -1,18 +1,18 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_flu_coverage_2024_25
-name: Michigan flu vaccination coverage by county, age, sex and race, 2024-25 (MDHHS flu dashboard file)
+name: Michigan influenza immunization coverage by county, age, sex and race, 2024-25 (MDHHS dashboard file)
 version: 0.1.0
 status: draft
 domain: infectious_disease
 description:
   purpose: Percent vaccinated against influenza so far in the 2024-25 season, by county, age group, sex, race and ethnicity
-    and week, with the population divided by, from MDHHS's retired flu dashboard.
+    and week, with the population divided by, from MDHHS's retired influenza dashboard.
   usage: Read one group's figure; week 52 is the end of the season. Read from this source's private copy, never published.
   limitations: No county or all-age totals. Running percentages, some over 100. The dashboard stopped updating on 1 July 2025.
 context:
   instructions: Percent vaccinated against influenza so far in the 2024-25 season, by county, age group, sex, race and ethnicity
-    and week, with the population divided by, from MDHHS's retired flu dashboard.
+    and week, with the population divided by, from MDHHS's retired influenza dashboard.
 servers:
 - id: michigan_gov
   server: www.michigan.gov

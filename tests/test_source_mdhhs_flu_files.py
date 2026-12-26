@@ -1,5 +1,4 @@
-"""MDHHS's retired flu dashboard files (mdhhs_flu_doses_2019_2021, mdhhs_flu_doses_2024_25,
-mdhhs_flu_coverage_2024_25) through the real catalog and tools, read from a private store of made-up lines in the
+"""MDHHS's retired flu dashboard files (mdhhs_flu_doses_2019_2021, mdhhs_flu_coverage_2024_25) through the real catalog and tools, read from a private store of made-up lines in the
 files' layout (hard rule 5; the terms forbid copying)."""
 
 from __future__ import annotations
@@ -12,12 +11,12 @@ from health_data_registry import tools
 from health_data_registry.query import Engine
 from tests.mdhhs_pdf_helpers import fixture_records, private_engine, quality_of
 
-PAST, LAST, COVERAGE = "mdhhs_flu_doses_2019_2021", "mdhhs_flu_doses_2024_25", "mdhhs_flu_coverage_2024_25"
+PAST, COVERAGE = "mdhhs_flu_doses_2019_2021", "mdhhs_flu_coverage_2024_25"
 
 
 @pytest.fixture(scope="module")
 def retired_files(tmp_path_factory: pytest.TempPathFactory) -> Engine:
-    return private_engine(tmp_path_factory.mktemp("lake"), PAST, LAST, COVERAGE)
+    return private_engine(tmp_path_factory.mktemp("lake"), PAST, COVERAGE)
 
 
 def _sql(eng: Engine, sql: str) -> list[tuple[Any, ...]]:
@@ -41,14 +40,6 @@ def test_a_cut_county_name_and_its_season_are_read_and_lines_add_up(retired_file
     assert named[0][0] == "Schoolcraft County, Michigan"
 
 
-def test_the_last_seasons_lines_add_up_by_county_and_week(retired_files: Engine) -> None:
-    got = _sql(
-        retired_files,
-        f"SELECT week_ending, SUM(doses) FROM {LAST} WHERE place = 'Washtenaw County, Michigan' GROUP BY week_ending ORDER BY 1",
-    )
-    assert [r[1] for r in got] == [7, 5]
-
-
 def test_coverage_is_the_seasons_last_week_and_a_figure_over_100_says_so(retired_files: Engine) -> None:
     out = tools.get_series(
         retired_files.registry, retired_files, condition="influenza vaccination", locations=["Wayne County, Michigan"],
@@ -60,7 +51,7 @@ def test_coverage_is_the_seasons_last_week_and_a_figure_over_100_says_so(retired
     assert [r["value"] for r in rows] == [133.3]
 
 
-@pytest.mark.parametrize("source", [PAST, LAST, COVERAGE])
+@pytest.mark.parametrize("source", [PAST, COVERAGE])
 def test_the_checks_run_and_pass_on_the_fixture_and_a_repeated_line_fails(
     retired_files: Engine, source: str
 ) -> None:

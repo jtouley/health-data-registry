@@ -1,8 +1,8 @@
 # MDHHS's flu dashboard: the coverage file. Asked for by the maintainer on 26 December 2026 (#1278).
 id: mdhhs_flu_coverage_2024_25
-title: Michigan flu vaccination coverage by county, age, sex and race, 2024-25 (MDHHS flu dashboard file)
-summary: Running influenza vaccination coverage by county, age group, sex and race and ethnicity through each week of 2024-25,
-  from MDHHS's retired flu dashboard. Private copy, never published.
+title: Michigan influenza immunization coverage by county, age, sex and race, 2024-25 (MDHHS dashboard file)
+summary: Running influenza immunization coverage by county, age group, sex and race and ethnicity through each week of 2024-25,
+  from MDHHS's retired influenza dashboard. Private copy, never published.
 agency: Michigan Department of Health and Human Services
 publisher: Michigan Department of Health and Human Services (MDHHS), Division of Immunization
 level: state
