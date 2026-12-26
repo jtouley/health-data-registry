@@ -702,7 +702,8 @@ def _after_steps(
         raise ContractLayoutRefused(f"{contract.id}: {e}") from e
     person_level = ""
     try:
-        check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
+        staged = sorted(fields if fields is not None else made_fields(entry))
+        check_grain(f"{entry.id} (staged)", staged, figures=contract.area_figures)
     except RowLevelRefused as e:
         if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
             raise

@@ -1588,6 +1588,38 @@ LOAD_MODES = ("snapshot", "incremental")
 
 
 @dataclass(frozen=True)
+class AreaFigure:
+    """A figure a contract declares to be a published figure about an area (hard rule 4): in the table ``table`` (a
+    dashboard's "<view>/<worksheet>"), the field ``field`` holds a percent of the area's people, or a count of a group
+    of them, never one person's value. The row guard (adapters/row_guard.py) takes it as a figure only there, only
+    where every person-level field is an area, and only where each value reads as ``kind`` says."""
+
+    table: str
+    field: str
+    kind: str  # "percent" or "count"
+
+
+def _area_figures(value: Any, where: str) -> tuple[AreaFigure, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not value:
+        raise RegistryError(f"{where}: publishedAreaFigures lists one or more figures")
+    out = []
+    for item in value:
+        if (
+            not isinstance(item, Mapping)
+            or set(item) != {"table", "field", "is"}
+            or item["is"] not in ("percent", "count")
+            or any(not isinstance(item[k], str) or not item[k].strip() for k in ("table", "field"))
+        ):
+            raise RegistryError(
+                f"{where}: each publishedAreaFigures item names a table, a field and is: percent or count, not {item!r}"
+            )
+        out.append(AreaFigure(item["table"], item["field"], item["is"]))
+    return tuple(out)
+
+
+@dataclass(frozen=True)
 class RawLoad:
     """How a source lands in raw (contract property rawLoad). Raw is append-only either way.
 
@@ -2381,6 +2413,8 @@ class Contract:
     gbd_scope: Mapping[str, GbdScope] = field(default_factory=dict)
     # The case statuses each condition label's counts hold, by year, where the publisher says they changed.
     case_status_spans: tuple[CaseStatusSpan, ...] = ()
+    # The published area figures the row guard may take as figures (publishedAreaFigures); none by default.
+    area_figures: tuple[AreaFigure, ...] = ()
 
     def case_status_in(self, condition: str, year: int) -> str | None:
         """The case status the publisher says this label's counts hold in this year, if the contract declares one."""
@@ -3030,6 +3064,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         conformed=conformed,
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
+        area_figures=_area_figures(obj_custom.get("publishedAreaFigures"), expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
         provisional_column=provisional_column,
         dataset_status=dataset_status,
@@ -5327,11 +5362,26 @@ def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
         )
 
 
+def _check_area_figures(entry: CatalogEntry, contract: Contract) -> None:
+    """Each declared area figure names a table this source's dashboard reads: a declaration that names anything else
+    is refused when the catalog loads, so it can never widen what another source is read with."""
+    if not contract.area_figures:
+        return
+    spec = entry.source.tableau
+    tables = {f"{v.view}/{w}" for v in spec.views for w in v.worksheets} if spec else set()
+    if unknown := [a.table for a in contract.area_figures if a.table not in tables]:
+        raise RegistryError(
+            f"{entry.id}: publishedAreaFigures names the table {unknown[0]!r}, which is not a view/worksheet this "
+            "source reads"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
     _check_place_is(entry, contract, semantic)
     _check_history_key(entry, contract)
+    _check_area_figures(entry, contract)
     # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
     # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
     crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}
