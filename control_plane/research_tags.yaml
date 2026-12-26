@@ -24,7 +24,11 @@ tag_rules:
   condition_tags:
     hiv: ['\bhiv\b', '\bpwh\b', '\bplwh\b', 'antiretroviral', '(?-i:\bART\b)', 'human immunodeficiency virus',
           '(?-i:\bAIDS[- ](?:[Dd]efining|[Aa]ssociated|[Rr]elated))', '(?-i:\b[Aa]nd AIDS\b)']
-    hiv_prevention: ['(?-i:\bP[Rr][Ee]P\b)', 'pre-exposure prophylaxis', '(?-i:\bPEP\b)', 'lenacapavir', 'cab-la']
+    # A bare PEP, but not doxy-PEP or doxy PEP (antibiotic STI prophylaxis, tagged stis below); HIV-PEP and nPEP count.
+    # Written with \u escapes: typographic hyphens, dashes and the non-breaking space.
+    hiv_prevention: ['(?-i:\bP[Rr][Ee]P\b)', 'pre-exposure prophylaxis',
+                     "(?-i:(?:^|(?:[^ \u00a0Yy]|[^Xx][Yy])[-\u2010-\u2015\u2212 \u00a0]|[^-A-Za-z\u2010-\u2015\u2212 \u00a0])PEP\\b)",
+                     '(?-i:\bnPEP\b)', 'lenacapavir', 'cab-la']
     hepatitis_b: ['hepatitis b', '\bhbv\b']
     hepatitis_c: ['hepatitis c', '\bhcv\b']
     tuberculosis: ['tuberculosis', '(?-i:(?:^|[^0-9\s]|[^0-9]\s)\bTB\b)', 'mycobacterium',
@@ -32,7 +36,11 @@ tag_rules:
     covid19: ['covid', 'sars-cov-2', 'coronavirus[- ](?:disease[- ])?(?:20)?19', '\bmis-c\b[^a-z]']
     mpox: ['\bmpox\b', 'monkeypox']
     syphilis: ['syphilis']
-    stis: ['gonorr', 'chlamydia', 'sexually transmitted', '(?-i:\bSTIs?\b)']
+    stis: ['gonorr', 'chlamydia', 'sexually transmitted', '(?-i:\bSTIs?\b)',
+           # Both end in [^a-z], so a search for doxy-PEP reads those words and not the whole tag.
+           "\\bdoxy(?:cycline)?[-\u2010-\u2015\u2212 \u00a0]?pep[^a-z]",
+           "doxycycline post[-\u2010-\u2015\u2212 \u00a0]?exposure prophylaxis[^a-z]"]
+    antimicrobial_stewardship: ['\b(?:antimicrobial|antibiotic|antifungal|antiviral)[- ]stewardship']
     cryptococcal: ['cryptococ']
     hpv: ['\bhpv\b', 'papillomavirus', 'anal cancer', 'cervical cancer']
     cmv: ['\bcmv\b', 'cytomegalovirus']
