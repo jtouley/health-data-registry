@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_detroit_dhd_measles_vaccination
-  description: One row per chart, labelled group, and year when the chart has one.
+  description: 'One row per chart, labelled group, and year or ZIP code when the chart has one. Staging reshapes
+    the raw load (label_columns): one row per raw row; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -13,8 +14,13 @@ models:
   meta:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_id: detroit_dhd_measles_vaccination
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     primary_key: []
+    staging_extensions:
+    - name: label_columns
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   columns:
   - name: view
     data_type: varchar
@@ -53,6 +59,16 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: zip_code
+    data_type: varchar
+    description: The ZIP code on the MMR by Zip map. Empty on the other charts.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Zip Code (alias)
+      unit: null
+      codes: []
+      missing_codes: []
   - name: year
     data_type: bigint
     description: The calendar year on MMR by Year. Empty on the age charts.
@@ -65,11 +81,12 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Coverage as the chart's data carry it, in percent (0 to 100).
+    description: Coverage in percent (0 to 100), as the chart's data carry it, or on the ZIP map as the page prints
+      it. Empty where the map shows no figure for a ZIP code.
     meta:
       logical_type: number
       physical_type: DOUBLE
-      source_field: Measure Values
+      source_field: coverage_shown
       unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from health_data_registry import source_config
 from health_data_registry.adapters.errors import LayoutError
-from health_data_registry.registry import CatalogEntry
+from health_data_registry.registry import AreaFigure, CatalogEntry
 from health_data_registry.source_config import Strict
 from health_data_registry.store import RawFetch
 
@@ -178,20 +178,26 @@ def adapter_type(entry: CatalogEntry) -> AdapterType:
     return t
 
 
-def guard_page(name: str, page: Page, *, live: bool = False) -> Page:
+def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[AreaFigure] = ()) -> Page:
     """Hard rule 4's detection, for every page of every type: each table the page was read from, then the records
     handed on. A type cannot opt out: this is the only way a page leaves ``pages``.
 
     Ingestion gets the data in (ADR 0029): a page that reads as one row per person is handed on with the flag
     (``person_level``), and nothing is refused or deleted for it. What the flag holds back is serving: a live
     read, which answers from the page itself, is still refused here.
+
+    ``figures`` are the source contract's declared area figures, each taken for its own table (and for the records,
+    whose rows from that table carry it); with none passed the check is as strict as it can be.
     """
     from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
     try:
         for table in page.tables:
-            check_grain(f"{name}: {table.name}", list(table.fields), table.rows)
-        check_grain(name, list(dict.fromkeys(k for r in page.records for k in r)), page.records)
+            mine = [f for f in figures if f.table == table.name]
+            check_grain(f"{name}: {table.name}", list(table.fields), table.rows, figures=mine)
+        check_grain(
+            name, list(dict.fromkeys(k for r in page.records for k in r)), page.records, figures=figures
+        )
     except RowLevelRefused as e:
         if live:
             raise
@@ -392,6 +398,7 @@ def pages(
     lake: Path | None = None,
     scope: Mapping[str, frozenset[str]] | None = None,
     requests: RequestBudget | None = None,
+    figures: Sequence[AreaFigure] = (),
 ) -> Iterator[Page]:
     """Every page of a source, each checked by the row-level guard before it is handed on (hard rule 4).
 
@@ -424,7 +431,7 @@ def pages(
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):
-        yield guard_page(name, page, live=live)
+        yield guard_page(name, page, live=live, figures=figures)
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

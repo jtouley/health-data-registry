@@ -11756,13 +11756,13 @@ sources:
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
   - name: detroit_dhd_measles_vaccination
-    description: 'Raw records of MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department
-      Measles Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for
-      a wide table the adapter''s structural reshaping of them (see the staging model). Live-only (ADR 0009): never
+    description: 'Raw records of MMR and childhood-series coverage in Detroit by age, year and ZIP code (Detroit
+      Health Department Measles Dashboard) as the adapter hands them on, every value as text: the columns staging
+      reads, as the publisher laid them out; staging reshapes them (label_columns). Live-only (ADR 0009): never
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
       load: snapshot
       load_key: []
@@ -11771,8 +11771,10 @@ sources:
       source_fields:
       - Measure Names (alias)
       - Measure Values
+      - Measure Values (alias)
       - Measure Values flag
       - YEAR(Year) (alias)
+      - Zip Code (alias)
       - view
       - worksheet
       live_only: true
@@ -11783,8 +11785,14 @@ sources:
         series, as labelled. Empty when the yearly chart's measure name is read separately.)
     - name: Measure Values
       data_type: varchar
-      description: Publisher field Measure Values, as text; read into coverage (Coverage as the chart's data carry
-        it, in percent (0 to 100).)
+      description: 'Publisher field Measure Values, as text: read for what the row''s labels stand for, and kept
+        as sent (label_columns), into coverage (Coverage in percent (0 to 100), as the chart''s data carry it, or
+        on the ZIP map as the page prints it. Empty where the map shows no figure for a ZIP code.)'
+    - name: Measure Values (alias)
+      data_type: varchar
+      description: 'Publisher field Measure Values (alias), as text: read for what the row''s labels stand for,
+        and kept as sent (label_columns), into coverage (Coverage in percent (0 to 100), as the chart''s data carry
+        it, or on the ZIP map as the page prints it. Empty where the map shows no figure for a ZIP code.)'
     - name: Measure Values flag
       data_type: varchar
       description: Publisher field Measure Values flag, as text; read into coverage_flag (A suppression marker on
@@ -11793,6 +11801,10 @@ sources:
       data_type: varchar
       description: Publisher field YEAR(Year) (alias), as text; read into year (The calendar year on MMR by Year.
         Empty on the age charts.)
+    - name: Zip Code (alias)
+      data_type: varchar
+      description: Publisher field Zip Code (alias), as text; read into zip_code (The ZIP code on the MMR by Zip
+        map. Empty on the other charts.)
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)

@@ -220,7 +220,7 @@ def test_a_person_level_pull_is_kept_flagged_and_never_stops_the_run(
 ) -> None:
     before = sorted(p.relative_to(kept) for p in kept.rglob("*") if p.is_file())
 
-    def refuse(*_args: object) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
         raise row_guard.RowLevelRefused("one row per person")
 
     reg = toy(tmp_path, CONTRACT)

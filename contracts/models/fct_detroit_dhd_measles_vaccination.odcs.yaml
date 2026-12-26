@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_measles_vaccination
 name: Fact - MMR coverage in Detroit by age and year
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -39,6 +39,9 @@ schema:
         grain: year
   - property: source
     value: detroit_dhd_measles_vaccination
+  - property: placeKeyWhere
+    description: A row with a ZIP code is about part of the city, so it takes no key.
+    value: {column: zip_code, filled: false}
   - property: totalRows
     value: none
   - property: tableShape
@@ -66,6 +69,14 @@ schema:
     required: false
     description: The age group or coverage series, as labelled. Empty when the yearly chart's measure name
       is read separately.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: zip_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ZIP code on the MMR by Zip map. Empty on the other charts.
     customProperties:
     - property: role
       value: dimension
@@ -153,7 +164,7 @@ schema:
     - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
     physicalType: VARCHAR
     logicalType: string
-    required: true
+    required: false
     description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label. This source is read live: the column is the dbt build''s alone, because a live read has no dim_place.'
     customProperties:
     - property: role

@@ -50,6 +50,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
+from health_data_registry.registry import AreaFigure
 from health_data_registry.source_config import LINE_FIELDS, LONG_FIELDS
 
 
@@ -194,8 +195,62 @@ def _ones_share(values: Iterable[Any]) -> tuple[int, int]:
     return ones, seen
 
 
-def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, Any]] = ()) -> None:
+# The person-level kinds that name a place: a declared area figure is taken as a figure only beside these.
+_AREA_KINDS: Final = frozenset({"zip", "city"})
+_PERCENT_VALUE: Final = re.compile(r"^(100(\.0+)?|\d{1,2}(\.\d+)?)\s*%$")
+_COUNT_VALUE: Final = re.compile(r"^(\d{1,3}(,\d{3})+|\d+)$")
+
+
+def _area_values(field: str, areas: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What ``field`` (or its display text) holds on each row that names an area, blanks left out."""
+    out = []
+    for r in rows:
+        if not any(str(v or "").strip() for k, v in r.items() if unwrap(k) in areas):
+            continue
+        for k, v in r.items():
+            if unwrap(k) == field and str(v if v is not None else "").strip():
+                out.append(str(v).strip())
+    return out
+
+
+def _declared_figures(
+    figures: Sequence[AreaFigure],
+    fields: Sequence[str],
+    kinds: Mapping[str, str],
+    rows: Sequence[Mapping[str, Any]],
+) -> dict[str, str]:
+    """The fields of this table a declaration makes figures (field -> percent or count). None unless every
+    person-level field is an area; a field only where it is there and, when rows are read, each of its values beside
+    an area reads as declared, and at least one does. With no rows (the staged-fields check) the name decides, the
+    rows having been checked as the page was read."""
+    if not kinds or not set(kinds.values()) <= _AREA_KINDS:
+        return {}
+    areas = [unwrap(f) for f in kinds]
+    out: dict[str, str] = {}
+    for figure in figures:
+        named = [f for f in fields if f not in kinds and unwrap(f) == figure.field]
+        if not named:
+            continue
+        if rows:
+            values = _area_values(figure.field, areas, rows)
+            form = _PERCENT_VALUE if figure.kind == "percent" else _COUNT_VALUE
+            if not values or not all(form.match(v) for v in values):
+                continue
+        out.update(dict.fromkeys(named, figure.kind))
+    return out
+
+
+def check_grain(
+    name: str,
+    fields: Sequence[str],
+    rows: Sequence[Mapping[str, Any]] = (),
+    *,
+    figures: Sequence[AreaFigure] = (),
+) -> None:
     """Raise RowLevelRefused when the table ``name`` (with these fields, and optionally rows) is one row per person.
+
+    ``figures`` are the area figures this table's source contract declares (none unless passed): each counts as a
+    figure for the "no count" rule alone, and only as ``_declared_figures`` says. Every other rule stands.
 
     The message names the table and the fields that gave it away, never a value.
     """
@@ -213,7 +268,8 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
         return
     # A population or estimate field is a count only when it holds numbers on the rows read; with no rows (the
     # staged-fields check), or with text in it, it never silences the "no count" rule.
-    measures = [f for f in fields if f not in kinds and _is_measure_on(f, rows)]
+    declared = _declared_figures(figures, fields, kinds, rows)
+    measures = [f for f in fields if f not in kinds and (f in declared or _is_measure_on(f, rows))]
     if not measures:
         raise RowLevelRefused(
             f"{name} has one row per case ({', '.join(person)} for each row, and no count), so its rows aren't served: "
@@ -224,7 +280,7 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
             f"{name} gives a person's date ({', '.join(dates)}) next to their {', '.join(traits)}, which is close "
             "to one row per person, so its rows aren't served: this registry serves population counts only."
         )
-    counts = [m for m in measures if not _NOT_A_COUNT.search(_norm(m))]
+    counts = [m for m in measures if declared.get(m) != "percent" and not _NOT_A_COUNT.search(_norm(m))]
     ones = seen = 0
     for m in counts:
         o, n = _ones_share(r.get(m) for r in rows)

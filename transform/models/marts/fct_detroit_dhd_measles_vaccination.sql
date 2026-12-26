@@ -6,6 +6,7 @@ select
   "view" as "view",
   "worksheet" as "worksheet",
   "group_label" as "group_label",
+  "zip_code" as "zip_code",
   "year" as "year",
   "coverage" as "coverage",
   "coverage_flag" as "coverage_flag",
@@ -13,5 +14,5 @@ select
   case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256",
-  'US-26163/detroit' as "place_key"
+  case when "zip_code" is null then 'US-26163/detroit' end as "place_key"
 from {{ ref('int_detroit_dhd_measles_vaccination') }}
