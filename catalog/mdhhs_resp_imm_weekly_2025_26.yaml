@@ -1,0 +1,380 @@
+# MDHHS's 2025-26 season workbook of the respiratory immunization dashboard. Asked for by the maintainer on 26 December 2026 (#1278).
+id: mdhhs_resp_imm_weekly_2025_26
+title: Michigan respiratory immunization coverage by county, age and week, 2025-26 (MDHHS season workbook)
+summary: Weekly 2025-26 immunization coverage and doses for influenza, COVID-19 and RSV, statewide and by county, by age group
+  and race and ethnicity, from MDHHS's season workbook. Private copy, never published.
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS), Division of Immunization
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+- respiratory
+years:
+  start: 2025
+  end: 2026
+geography:
+- state
+- county
+shape: surveillance_series
+grain: 'One row is one line of one sheet of MDHHS''s workbook: one vaccine, place, group and week.'
+refresh: irregular
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, and
+    never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Seasonal Respiratory Immunization Dashboard, Season 2025-26 data
+  file. https://www.michigan.gov/mdhhs/keep-mi-healthy/infectious-diseases/seasonal-respiratory-viruses/respiratory-disease-reports
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+  publisher: Michigan Department of Health and Human Services
+source:
+  type: https_file
+  host: www.michigan.gov
+  dataset: mdhhs-resp-imm-weekly-2025-26
+  landing_url: https://www.michigan.gov/mdhhs/keep-mi-healthy/infectious-diseases/seasonal-respiratory-viruses/respiratory-disease-reports
+  api_url: https://www.michigan.gov/mdhhs/keep-mi-healthy/infectious-diseases/seasonal-respiratory-viruses/respiratory-disease-reports
+  government_host: true
+  browser: true
+  min_interval_s: 10
+  fetching:
+    files_per_run: 20
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 6
+    version_params:
+    - rev
+  scope_paths:
+  - /mdhhs/keep-mi-healthy/infectious-diseases/seasonal-respiratory-viruses/respiratory-disease-reports
+  - /mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/Chronic-Disease/Seasonal-Respiratory-Viruses/respimms[A-Za-z0-9_-]+\.xlsx
+  https_file:
+    format: xlsx
+    sheets:
+    - COVID19_Statewide
+    - COVID19_County
+    - Influenza_Statewide
+    - Influenza_County
+    - RSV_Infant_Statewide
+    - RSV_Infant_county
+    - RSV_adult_Statewide
+    - RSV_adult_county
+    sheet_field: sheet_name
+    row_field: row_number
+    linked:
+      link_text_pattern: (Season 2025-26)
+      field: season_file
+    max_document_bytes: 50000000
+    max_uncompressed_bytes: 500000000
+  extensions:
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        place:
+        - when:
+            Geography: Michigan
+          then: Michigan
+        - when:
+            Geography: Alcona
+          then: Alcona County, Michigan
+        - when:
+            Geography: Alger
+          then: Alger County, Michigan
+        - when:
+            Geography: Allegan
+          then: Allegan County, Michigan
+        - when:
+            Geography: Alpena
+          then: Alpena County, Michigan
+        - when:
+            Geography: Antrim
+          then: Antrim County, Michigan
+        - when:
+            Geography: Arenac
+          then: Arenac County, Michigan
+        - when:
+            Geography: Baraga
+          then: Baraga County, Michigan
+        - when:
+            Geography: Barry
+          then: Barry County, Michigan
+        - when:
+            Geography: Bay
+          then: Bay County, Michigan
+        - when:
+            Geography: Benzie
+          then: Benzie County, Michigan
+        - when:
+            Geography: Berrien
+          then: Berrien County, Michigan
+        - when:
+            Geography: Branch
+          then: Branch County, Michigan
+        - when:
+            Geography: Calhoun
+          then: Calhoun County, Michigan
+        - when:
+            Geography: Cass
+          then: Cass County, Michigan
+        - when:
+            Geography: Charlevoix
+          then: Charlevoix County, Michigan
+        - when:
+            Geography: Cheboygan
+          then: Cheboygan County, Michigan
+        - when:
+            Geography: Chippewa
+          then: Chippewa County, Michigan
+        - when:
+            Geography: Clare
+          then: Clare County, Michigan
+        - when:
+            Geography: Clinton
+          then: Clinton County, Michigan
+        - when:
+            Geography: Crawford
+          then: Crawford County, Michigan
+        - when:
+            Geography: Delta
+          then: Delta County, Michigan
+        - when:
+            Geography: Detroit
+          then: Detroit
+        - when:
+            Geography: Dickinson
+          then: Dickinson County, Michigan
+        - when:
+            Geography: Eaton
+          then: Eaton County, Michigan
+        - when:
+            Geography: Emmet
+          then: Emmet County, Michigan
+        - when:
+            Geography: Genesee
+          then: Genesee County, Michigan
+        - when:
+            Geography: Gladwin
+          then: Gladwin County, Michigan
+        - when:
+            Geography: Gogebic
+          then: Gogebic County, Michigan
+        - when:
+            Geography: Grand Traverse
+          then: Grand Traverse County, Michigan
+        - when:
+            Geography: Gratiot
+          then: Gratiot County, Michigan
+        - when:
+            Geography: Hillsdale
+          then: Hillsdale County, Michigan
+        - when:
+            Geography: Houghton
+          then: Houghton County, Michigan
+        - when:
+            Geography: Huron
+          then: Huron County, Michigan
+        - when:
+            Geography: Ingham
+          then: Ingham County, Michigan
+        - when:
+            Geography: Ionia
+          then: Ionia County, Michigan
+        - when:
+            Geography: Iosco
+          then: Iosco County, Michigan
+        - when:
+            Geography: Iron
+          then: Iron County, Michigan
+        - when:
+            Geography: Isabella
+          then: Isabella County, Michigan
+        - when:
+            Geography: Jackson
+          then: Jackson County, Michigan
+        - when:
+            Geography: Kalamazoo
+          then: Kalamazoo County, Michigan
+        - when:
+            Geography: Kalkaska
+          then: Kalkaska County, Michigan
+        - when:
+            Geography: Kent
+          then: Kent County, Michigan
+        - when:
+            Geography: Keweenaw
+          then: Keweenaw County, Michigan
+        - when:
+            Geography: Lake
+          then: Lake County, Michigan
+        - when:
+            Geography: Lapeer
+          then: Lapeer County, Michigan
+        - when:
+            Geography: Leelanau
+          then: Leelanau County, Michigan
+        - when:
+            Geography: Lenawee
+          then: Lenawee County, Michigan
+        - when:
+            Geography: Livingston
+          then: Livingston County, Michigan
+        - when:
+            Geography: Luce
+          then: Luce County, Michigan
+        - when:
+            Geography: Mackinac
+          then: Mackinac County, Michigan
+        - when:
+            Geography: Macomb
+          then: Macomb County, Michigan
+        - when:
+            Geography: Manistee
+          then: Manistee County, Michigan
+        - when:
+            Geography: Marquette
+          then: Marquette County, Michigan
+        - when:
+            Geography: Mason
+          then: Mason County, Michigan
+        - when:
+            Geography: Mecosta
+          then: Mecosta County, Michigan
+        - when:
+            Geography: Menominee
+          then: Menominee County, Michigan
+        - when:
+            Geography: Midland
+          then: Midland County, Michigan
+        - when:
+            Geography: Missaukee
+          then: Missaukee County, Michigan
+        - when:
+            Geography: Monroe
+          then: Monroe County, Michigan
+        - when:
+            Geography: Montcalm
+          then: Montcalm County, Michigan
+        - when:
+            Geography: Montmorency
+          then: Montmorency County, Michigan
+        - when:
+            Geography: Muskegon
+          then: Muskegon County, Michigan
+        - when:
+            Geography: Newaygo
+          then: Newaygo County, Michigan
+        - when:
+            Geography: Oakland
+          then: Oakland County, Michigan
+        - when:
+            Geography: Oceana
+          then: Oceana County, Michigan
+        - when:
+            Geography: Ogemaw
+          then: Ogemaw County, Michigan
+        - when:
+            Geography: Ontonagon
+          then: Ontonagon County, Michigan
+        - when:
+            Geography: Osceola
+          then: Osceola County, Michigan
+        - when:
+            Geography: Oscoda
+          then: Oscoda County, Michigan
+        - when:
+            Geography: Otsego
+          then: Otsego County, Michigan
+        - when:
+            Geography: Ottawa
+          then: Ottawa County, Michigan
+        - when:
+            Geography: Presque Isle
+          then: Presque Isle County, Michigan
+        - when:
+            Geography: Roscommon
+          then: Roscommon County, Michigan
+        - when:
+            Geography: Saginaw
+          then: Saginaw County, Michigan
+        - when:
+            Geography: Sanilac
+          then: Sanilac County, Michigan
+        - when:
+            Geography: Schoolcraft
+          then: Schoolcraft County, Michigan
+        - when:
+            Geography: Shiawassee
+          then: Shiawassee County, Michigan
+        - when:
+            Geography: St\. Clair
+          then: St. Clair County, Michigan
+        - when:
+            Geography: St\. Joseph
+          then: St. Joseph County, Michigan
+        - when:
+            Geography: Tuscola
+          then: Tuscola County, Michigan
+        - when:
+            Geography: Van Buren
+          then: Van Buren County, Michigan
+        - when:
+            Geography: Washtenaw
+          then: Washtenaw County, Michigan
+        - when:
+            Geography: Wayne
+          then: Wayne County, Michigan
+        - when:
+            Geography: Wexford
+          then: Wexford County, Michigan
+        - when:
+            Geography: No County
+          then: No County
+        week_starting:
+        - when:
+            Week_Start_Date: (.*)
+          from: Week_Start_Date
+          then: \1
+          day_number: true
+        week_ending:
+        - when:
+            Week_End_Date: (.*)
+          from: Week_End_Date
+          then: \1
+          day_number: true
+codebook_url: https://www.michigan.gov/mdhhs/keep-mi-healthy/infectious-diseases/seasonal-respiratory-viruses/respiratory-disease-reports
+caveats:
+- 'MDHHS: data come from immunizations reported to the Michigan Care Improvement Registry (MCIR). Reporting is required for
+  people under 20 and encouraged, not required, for adults, and vaccines given outside Michigan may be missing.'
+- 'MDHHS: population figures are US 2020 Census estimates; age is the age at the time of immunization and county is the county
+  of residence.'
+- 'MDHHS does not show a group with fewer than 50 people in its population and/or fewer than 10 people vaccinated: those cells
+  are empty, never zero.'
+- MDHHS shows the share of doses by race and ethnicity (Proportion) instead of coverage, because race is recorded differently
+  in MCIR and the Census.
+- Coverage is the running figure for the season so far (RSV for adults has no season), and percents are never added or averaged.
+- Influenza seasons run 1 July to 30 June; COVID-19 and RSV seasons differ, as the workbook's Read Me says.
+- MDHHS's dashboard sources (mdhhs_resp_imm_*) read the same registry data as charts; MDHHS updates both, so their figures
+  can differ by the day they were read.
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. These files are kept in a private
+  copy used only to answer questions here: never published, never in a public release, and the terms are shown with every
+  answer.'
+conditions:
+  dimension: null
+  source: The vaccines the workbook's sheets name, read 26 Dec 2026
+  labels:
+  - Influenza
+  - COVID-19
+  - RSV
+gbd:
+  location_column: place
+  causes: []
+hosting: private
+private_store: records
+contract: contracts/mdhhs_resp_imm_weekly_2025_26.odcs.yaml
+semantic_model: semantic/mdhhs_resp_imm_weekly_2025_26.yaml
+status: draft

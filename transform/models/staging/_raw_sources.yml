@@ -14164,6 +14164,834 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_resp_imm_weekly_2023_24
+    description: 'Raw records of Michigan respiratory immunization coverage by county, age and week, 2023-24 (MDHHS
+      season workbook) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_resp_imm_weekly_2023_24.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Cumulative
+      - Cumulative_Cvg
+      - Demographic_Type
+      - Disease_Week
+      - Doses
+      - Geography
+      - Geography_Type
+      - Population
+      - Proportion
+      - Season
+      - Vaccine_Type
+      - Week_End_Date
+      - Week_Start_Date
+      - demographic
+      - demographic2
+      - demographic_type2
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - row_number
+      - season_file
+      - sheet_name
+      - Cumulative (number format)
+      - Cumulative_Cvg (number format)
+      - Demographic_Type (number format)
+      - Disease_Week (number format)
+      - Doses (number format)
+      - Geography (number format)
+      - Geography_Type (number format)
+      - Population (number format)
+      - Proportion (number format)
+      - Season (number format)
+      - Vaccine_Type (number format)
+      - Week_End_Date (number format)
+      - Week_Start_Date (number format)
+      - demographic (number format)
+      - demographic2 (number format)
+      - demographic_type2 (number format)
+      live_only: true
+    columns:
+    - name: Cumulative
+      data_type: varchar
+      description: Publisher field Cumulative, as text; read into cumulative (Running total for the season, as printed.)
+    - name: Cumulative_Cvg
+      data_type: varchar
+      description: Publisher field Cumulative_Cvg, as text; read into coverage (Percent of the population vaccinated
+        so far in the season, as printed.)
+    - name: Demographic_Type
+      data_type: varchar
+      description: Publisher field Demographic_Type, as text; read into demographic_type (AgeGroup, RaceEthnicity
+        or Total, as printed; may be empty.)
+    - name: Disease_Week
+      data_type: varchar
+      description: Publisher field Disease_Week, as text; read into disease_week (The week of the season as printed.)
+    - name: Doses
+      data_type: varchar
+      description: Publisher field Doses, as text; read into doses (Doses in the week; empty where MDHHS does not
+        show the group.)
+    - name: Geography
+      data_type: varchar
+      description: Publisher field Geography, as text; read into geography_printed (The place as printed.)
+    - name: Geography_Type
+      data_type: varchar
+      description: Publisher field Geography_Type, as text; read into geography_type (Statewide or County.)
+    - name: Population
+      data_type: varchar
+      description: Publisher field Population, as text; read into population (The population MDHHS divides by; empty
+        where MDHHS does not show the group.)
+    - name: Proportion
+      data_type: varchar
+      description: Publisher field Proportion, as text; read into race_share (Percent of doses in the race and ethnicity
+        group, as printed, instead of coverage.)
+    - name: Season
+      data_type: varchar
+      description: Publisher field Season, as text; read into season (The season as printed; empty on RSV for adults,
+        which has none.)
+    - name: Vaccine_Type
+      data_type: varchar
+      description: Publisher field Vaccine_Type, as text; read into vaccine (Influenza, COVID-19, RSV-Infant or
+        RSV-50+, as printed.)
+    - name: Week_End_Date
+      data_type: varchar
+      description: Publisher field Week_End_Date, as text; read into data_as_of_week_end (The workbook's Week_End_Date
+        cell as stored (a day number).)
+    - name: Week_Start_Date
+      data_type: varchar
+      description: Publisher field Week_Start_Date, as text; read into week_start_printed (The workbook's Week_Start_Date
+        cell as stored (a day number).)
+    - name: demographic
+      data_type: varchar
+      description: Publisher field demographic, as text; read into demographic (The age group, race and ethnicity
+        group or Total, as printed.)
+    - name: demographic2
+      data_type: varchar
+      description: Publisher field demographic2, as text; read into demographic2 (The second grouping value; the
+        text Null.)
+    - name: demographic_type2
+      data_type: varchar
+      description: Publisher field demographic_type2, as text; read into demographic_type2 (A second grouping the
+        workbook leaves as the text Null.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the file''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The file''s address (metadata the adapter adds).)'
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The line's row in its sheet, from
+        2.)
+    - name: season_file
+      data_type: varchar
+      description: Publisher field season_file, as text; read into season_file (The text of the link MDHHS's page
+        gives the file the row was read from.)
+    - name: sheet_name
+      data_type: varchar
+      description: Publisher field sheet_name, as text; read into sheet_name (The workbook sheet the line is on.)
+    - name: Cumulative (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Cumulative_Cvg (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative_Cvg was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Demographic_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Demographic_Type was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Disease_Week (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Disease_Week was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Doses (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Doses was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Geography (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Geography was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Geography_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Geography_Type was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Population (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Population was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Proportion (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Proportion was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Season (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Season was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Vaccine_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Vaccine_Type was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Week_End_Date (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Week_End_Date was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Week_Start_Date (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Week_Start_Date was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: demographic (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: demographic2 (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic2 was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: demographic_type2 (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic_type2 was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_resp_imm_weekly_2024_25
+    description: 'Raw records of Michigan respiratory immunization coverage by county, age and week, 2024-25 (MDHHS
+      season workbook) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_resp_imm_weekly_2024_25.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Cumulative
+      - Cumulative_Cvg
+      - Demographic_Type
+      - Disease_Week
+      - Doses
+      - Geography
+      - Geography_Type
+      - Population
+      - Proportion
+      - Season
+      - Vaccine_Type
+      - Week_End_Date
+      - Week_Start_Date
+      - demographic
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - row_number
+      - season_file
+      - sheet_name
+      - Cumulative (number format)
+      - Cumulative_Cvg (number format)
+      - Demographic_Type (number format)
+      - Disease_Week (number format)
+      - Doses (number format)
+      - Geography (number format)
+      - Geography_Type (number format)
+      - Population (number format)
+      - Proportion (number format)
+      - Season (number format)
+      - Vaccine_Type (number format)
+      - Week_End_Date (number format)
+      - Week_Start_Date (number format)
+      - demographic (number format)
+      live_only: true
+    columns:
+    - name: Cumulative
+      data_type: varchar
+      description: Publisher field Cumulative, as text; read into cumulative (Running total for the season, as printed.)
+    - name: Cumulative_Cvg
+      data_type: varchar
+      description: Publisher field Cumulative_Cvg, as text; read into coverage (Percent of the population vaccinated
+        so far in the season, as printed.)
+    - name: Demographic_Type
+      data_type: varchar
+      description: Publisher field Demographic_Type, as text; read into demographic_type (AgeGroup, RaceEthnicity
+        or Total, as printed; may be empty.)
+    - name: Disease_Week
+      data_type: varchar
+      description: Publisher field Disease_Week, as text; read into disease_week (The week of the season as printed.)
+    - name: Doses
+      data_type: varchar
+      description: Publisher field Doses, as text; read into doses (Doses in the week; empty where MDHHS does not
+        show the group.)
+    - name: Geography
+      data_type: varchar
+      description: Publisher field Geography, as text; read into geography_printed (The place as printed.)
+    - name: Geography_Type
+      data_type: varchar
+      description: Publisher field Geography_Type, as text; read into geography_type (Statewide or County.)
+    - name: Population
+      data_type: varchar
+      description: Publisher field Population, as text; read into population (The population MDHHS divides by; empty
+        where MDHHS does not show the group.)
+    - name: Proportion
+      data_type: varchar
+      description: Publisher field Proportion, as text; read into race_share (Percent of doses in the race and ethnicity
+        group, as printed, instead of coverage.)
+    - name: Season
+      data_type: varchar
+      description: Publisher field Season, as text; read into season (The season as printed; empty on RSV for adults,
+        which has none.)
+    - name: Vaccine_Type
+      data_type: varchar
+      description: Publisher field Vaccine_Type, as text; read into vaccine (Influenza, COVID-19, RSV-Infant or
+        RSV-50+, as printed.)
+    - name: Week_End_Date
+      data_type: varchar
+      description: Publisher field Week_End_Date, as text; read into data_as_of_week_end (The workbook's Week_End_Date
+        cell as stored (a day number).)
+    - name: Week_Start_Date
+      data_type: varchar
+      description: Publisher field Week_Start_Date, as text; read into week_start_printed (The workbook's Week_Start_Date
+        cell as stored (a day number).)
+    - name: demographic
+      data_type: varchar
+      description: Publisher field demographic, as text; read into demographic (The age group, race and ethnicity
+        group or Total, as printed.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the file''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The file''s address (metadata the adapter adds).)'
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The line's row in its sheet, from
+        2.)
+    - name: season_file
+      data_type: varchar
+      description: Publisher field season_file, as text; read into season_file (The text of the link MDHHS's page
+        gives the file the row was read from.)
+    - name: sheet_name
+      data_type: varchar
+      description: Publisher field sheet_name, as text; read into sheet_name (The workbook sheet the line is on.)
+    - name: Cumulative (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Cumulative_Cvg (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative_Cvg was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Demographic_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Demographic_Type was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Disease_Week (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Disease_Week was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Doses (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Doses was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Geography (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Geography was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Geography_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Geography_Type was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Population (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Population was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Proportion (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Proportion was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Season (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Season was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Vaccine_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Vaccine_Type was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Week_End_Date (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Week_End_Date was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Week_Start_Date (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Week_Start_Date was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: demographic (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_resp_imm_weekly_2025_26
+    description: 'Raw records of Michigan respiratory immunization coverage by county, age and week, 2025-26 (MDHHS
+      season workbook) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_resp_imm_weekly_2025_26.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Cumulative
+      - Cumulative_Cvg
+      - Demographic_Type
+      - Disease_Week
+      - Doses
+      - Geography
+      - Geography_Type
+      - Population
+      - Proportion
+      - Season
+      - Vaccine_Type
+      - Week_End_Date
+      - Week_Start_Date
+      - demographic
+      - demographic2
+      - demographic_type2
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - row_number
+      - season_file
+      - sheet_name
+      - Cumulative (number format)
+      - Cumulative_Cvg (number format)
+      - Demographic_Type (number format)
+      - Disease_Week (number format)
+      - Doses (number format)
+      - Geography (number format)
+      - Geography_Type (number format)
+      - Population (number format)
+      - Proportion (number format)
+      - Season (number format)
+      - Vaccine_Type (number format)
+      - Week_End_Date (number format)
+      - Week_Start_Date (number format)
+      - demographic (number format)
+      - demographic2 (number format)
+      - demographic_type2 (number format)
+      live_only: true
+    columns:
+    - name: Cumulative
+      data_type: varchar
+      description: Publisher field Cumulative, as text; read into cumulative (Running total for the season, as printed.)
+    - name: Cumulative_Cvg
+      data_type: varchar
+      description: Publisher field Cumulative_Cvg, as text; read into coverage (Percent of the population vaccinated
+        so far in the season, as printed.)
+    - name: Demographic_Type
+      data_type: varchar
+      description: Publisher field Demographic_Type, as text; read into demographic_type (AgeGroup, RaceEthnicity
+        or Total, as printed; may be empty.)
+    - name: Disease_Week
+      data_type: varchar
+      description: Publisher field Disease_Week, as text; read into disease_week (The week of the season as printed.)
+    - name: Doses
+      data_type: varchar
+      description: Publisher field Doses, as text; read into doses (Doses in the week; empty where MDHHS does not
+        show the group.)
+    - name: Geography
+      data_type: varchar
+      description: Publisher field Geography, as text; read into geography_printed (The place as printed.)
+    - name: Geography_Type
+      data_type: varchar
+      description: Publisher field Geography_Type, as text; read into geography_type (Statewide or County.)
+    - name: Population
+      data_type: varchar
+      description: Publisher field Population, as text; read into population (The population MDHHS divides by; empty
+        where MDHHS does not show the group.)
+    - name: Proportion
+      data_type: varchar
+      description: Publisher field Proportion, as text; read into race_share (Percent of doses in the race and ethnicity
+        group, as printed, instead of coverage.)
+    - name: Season
+      data_type: varchar
+      description: Publisher field Season, as text; read into season (The season as printed; empty on RSV for adults,
+        which has none.)
+    - name: Vaccine_Type
+      data_type: varchar
+      description: Publisher field Vaccine_Type, as text; read into vaccine (Influenza, COVID-19, RSV-Infant or
+        RSV-50+, as printed.)
+    - name: Week_End_Date
+      data_type: varchar
+      description: Publisher field Week_End_Date, as text; read into data_as_of_week_end (The workbook's Week_End_Date
+        cell as stored (a day number).)
+    - name: Week_Start_Date
+      data_type: varchar
+      description: Publisher field Week_Start_Date, as text; read into week_start_printed (The workbook's Week_Start_Date
+        cell as stored (a day number).)
+    - name: demographic
+      data_type: varchar
+      description: Publisher field demographic, as text; read into demographic (The age group, race and ethnicity
+        group or Total, as printed.)
+    - name: demographic2
+      data_type: varchar
+      description: Publisher field demographic2, as text; read into demographic2 (The second grouping value; the
+        text Null.)
+    - name: demographic_type2
+      data_type: varchar
+      description: Publisher field demographic_type2, as text; read into demographic_type2 (A second grouping the
+        workbook leaves as the text Null.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the file''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The file''s address (metadata the adapter adds).)'
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The line's row in its sheet, from
+        2.)
+    - name: season_file
+      data_type: varchar
+      description: Publisher field season_file, as text; read into season_file (The text of the link MDHHS's page
+        gives the file the row was read from.)
+    - name: sheet_name
+      data_type: varchar
+      description: Publisher field sheet_name, as text; read into sheet_name (The workbook sheet the line is on.)
+    - name: Cumulative (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Cumulative_Cvg (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative_Cvg was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Demographic_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Demographic_Type was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Disease_Week (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Disease_Week was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Doses (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Doses was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Geography (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Geography was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Geography_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Geography_Type was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Population (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Population was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Proportion (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Proportion was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Season (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Season was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Vaccine_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Vaccine_Type was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Week_End_Date (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Week_End_Date was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Week_Start_Date (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Week_Start_Date was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: demographic (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: demographic2 (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic2 was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: demographic_type2 (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic_type2 was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: mdhhs_resp_imm_weekly_2026_27
+    description: 'Raw records of Michigan respiratory immunization coverage by county, age and week, 2026-27 (MDHHS
+      season workbook) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_resp_imm_weekly_2026_27.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Cumulative
+      - Cumulative_Cvg
+      - Demographic_Type
+      - Disease_Week
+      - Doses
+      - Geography
+      - Geography_Type
+      - Population
+      - Proportion
+      - Season
+      - Vaccine_Type
+      - Week_End_Date
+      - Week_Start_Date
+      - demographic
+      - demographic2
+      - demographic_type2
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - row_number
+      - season_file
+      - sheet_name
+      - Cumulative (number format)
+      - Cumulative_Cvg (number format)
+      - Demographic_Type (number format)
+      - Disease_Week (number format)
+      - Doses (number format)
+      - Geography (number format)
+      - Geography_Type (number format)
+      - Population (number format)
+      - Proportion (number format)
+      - Season (number format)
+      - Vaccine_Type (number format)
+      - Week_End_Date (number format)
+      - Week_Start_Date (number format)
+      - demographic (number format)
+      - demographic2 (number format)
+      - demographic_type2 (number format)
+      live_only: true
+    columns:
+    - name: Cumulative
+      data_type: varchar
+      description: Publisher field Cumulative, as text; read into cumulative (Running total for the season, as printed.)
+    - name: Cumulative_Cvg
+      data_type: varchar
+      description: Publisher field Cumulative_Cvg, as text; read into coverage (Percent of the population vaccinated
+        so far in the season, as printed.)
+    - name: Demographic_Type
+      data_type: varchar
+      description: Publisher field Demographic_Type, as text; read into demographic_type (AgeGroup, RaceEthnicity
+        or Total, as printed; may be empty.)
+    - name: Disease_Week
+      data_type: varchar
+      description: Publisher field Disease_Week, as text; read into disease_week (The week of the season as printed.)
+    - name: Doses
+      data_type: varchar
+      description: Publisher field Doses, as text; read into doses (Doses in the week; empty where MDHHS does not
+        show the group.)
+    - name: Geography
+      data_type: varchar
+      description: Publisher field Geography, as text; read into geography_printed (The place as printed.)
+    - name: Geography_Type
+      data_type: varchar
+      description: Publisher field Geography_Type, as text; read into geography_type (Statewide or County.)
+    - name: Population
+      data_type: varchar
+      description: Publisher field Population, as text; read into population (The population MDHHS divides by; empty
+        where MDHHS does not show the group.)
+    - name: Proportion
+      data_type: varchar
+      description: Publisher field Proportion, as text; read into race_share (Percent of doses in the race and ethnicity
+        group, as printed, instead of coverage.)
+    - name: Season
+      data_type: varchar
+      description: Publisher field Season, as text; read into season (The season as printed; empty on RSV for adults,
+        which has none.)
+    - name: Vaccine_Type
+      data_type: varchar
+      description: Publisher field Vaccine_Type, as text; read into vaccine (Influenza, COVID-19, RSV-Infant or
+        RSV-50+, as printed.)
+    - name: Week_End_Date
+      data_type: varchar
+      description: Publisher field Week_End_Date, as text; read into data_as_of_week_end (The workbook's Week_End_Date
+        cell as stored (a day number).)
+    - name: Week_Start_Date
+      data_type: varchar
+      description: Publisher field Week_Start_Date, as text; read into week_start_printed (The workbook's Week_Start_Date
+        cell as stored (a day number).)
+    - name: demographic
+      data_type: varchar
+      description: Publisher field demographic, as text; read into demographic (The age group, race and ethnicity
+        group or Total, as printed.)
+    - name: demographic2
+      data_type: varchar
+      description: Publisher field demographic2, as text; read into demographic2 (The second grouping value; the
+        text Null.)
+    - name: demographic_type2
+      data_type: varchar
+      description: Publisher field demographic_type2, as text; read into demographic_type2 (A second grouping the
+        workbook leaves as the text Null.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the file''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The file''s address (metadata the adapter adds).)'
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The line's row in its sheet, from
+        2.)
+    - name: season_file
+      data_type: varchar
+      description: Publisher field season_file, as text; read into season_file (The text of the link MDHHS's page
+        gives the file the row was read from.)
+    - name: sheet_name
+      data_type: varchar
+      description: Publisher field sheet_name, as text; read into sheet_name (The workbook sheet the line is on.)
+    - name: Cumulative (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Cumulative_Cvg (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative_Cvg was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Demographic_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Demographic_Type was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Disease_Week (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Disease_Week was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Doses (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Doses was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Geography (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Geography was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Geography_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Geography_Type was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Population (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Population was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Proportion (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Proportion was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Season (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Season was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Vaccine_Type (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Vaccine_Type was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Week_End_Date (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Week_End_Date was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Week_Start_Date (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Week_Start_Date was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: demographic (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: demographic2 (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic2 was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: demographic_type2 (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell demographic_type2 was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: mdhhs_school_imm_status
     description: 'Raw records of Immunization and waiver status by school building: kindergarten, seventh grade
       and new entrants (MDHHS) as the adapter hands them on, every value as text: the columns staging reads, as

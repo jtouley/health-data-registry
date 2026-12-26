@@ -397,6 +397,26 @@ from {{ ref('int_mdhhs_resp_imm_summary_places_place_keys') }} as src
 where src."place" is not null and src.place_key is null
 group by src."place"
 union all
+select 'mdhhs_resp_imm_weekly_2023_24' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_resp_imm_weekly_2023_24_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
+select 'mdhhs_resp_imm_weekly_2024_25' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_resp_imm_weekly_2024_25_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
+select 'mdhhs_resp_imm_weekly_2025_26' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_resp_imm_weekly_2025_26_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
+select 'mdhhs_resp_imm_weekly_2026_27' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_resp_imm_weekly_2026_27_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
 select 'mdhhs_school_imm_status' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_mdhhs_school_imm_status_place_keys') }} as src
 where src."county" is not null and src.place_key is null

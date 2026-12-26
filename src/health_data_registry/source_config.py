@@ -790,7 +790,14 @@ class HttpsFileConfig(Strict):
     # (a member's columns another lacks are absent from its rows), and every record carries the member it came from
     # under this field (metadata the adapter adds, declared in the contract). Never with a declared request.
     member_field: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
-    sheet: str | None = None  # xlsx only, and required unless cells: by name, never by position
+    sheet: str | None = (
+        None  # xlsx only: by name, never by position; one of sheet, sheets (or cells) is required
+    )
+    # Opt-in, xlsx only: several sheets of one workbook that share one header, read in the order named as one table,
+    # each record naming its sheet under sheet_field (metadata the adapter adds). A sheet whose header differs from
+    # the first's is refused. Never with sheet, zip_member or zip_members.
+    sheets: Annotated[list[str] | None, LATER] = Field(default=None, min_length=2, max_length=20)
+    sheet_field: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
     header_row: int = cap(1, ceiling=1_000)  # 1-based
     # Label rows printed above the header row (a header over several rows: 'Diagnosis, 2024' over 'Persons aged >=13
     # years' over 'No.'): each column's label is its cells in those rows and the header row, top to bottom, joined by
@@ -858,7 +865,7 @@ class HttpsFileConfig(Strict):
     @property
     def _sheet_settled(self) -> bool:
         """Which sheet is read is said: by name, or for cells, as the workbook's only one."""
-        return self.sheet is not None or self.cells
+        return self.sheet is not None or self.sheets is not None or self.cells
 
     def added_fields(self) -> list[str]:
         """The metadata fields the config adds to every record (row_field, member_field, printed_fields and
@@ -868,6 +875,7 @@ class HttpsFileConfig(Strict):
             for f in (
                 self.linked.field if self.linked else None,
                 self.row_field,
+                self.sheet_field,
                 self.member_field,
                 *(p.field for p in self.printed_fields),
                 *(lv.field for lv in self.section_rows),
@@ -912,7 +920,7 @@ class HttpsFileConfig(Strict):
                 "expected_sha256 pins one file, so it can't be used with a request that declares more than one body"
             )
         if (self.format == "xlsx") != self._sheet_settled:
-            raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
+            raise ValueError("an xlsx file names its sheet (sheet: or sheets:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
         if self.zip_member is not None and self.zip_members is not None:
@@ -979,6 +987,20 @@ class HttpsFileConfig(Strict):
                 raise ValueError(
                     "query_years.echo_field is one of json_records.document_fields, so every row keeps it"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _check_sheets(self) -> HttpsFileConfig:
+        if (self.sheets is None) != (self.sheet_field is None):
+            raise ValueError("sheets names several sheets and sheet_field names each record's one: give both")
+        if self.sheets is None:
+            return self
+        if self.sheet is not None or self.zip_member is not None or self.zip_members is not None:
+            raise ValueError(
+                "sheets reads one workbook's sheets: never with sheet, zip_member or zip_members"
+            )
+        if len(set(self.sheets)) != len(self.sheets):
+            raise ValueError("sheets names a sheet twice, so its rows would load twice")
         return self
 
     @model_validator(mode="after")
