@@ -29,6 +29,10 @@ the figure is suppressed, so a small place whose every count is suppressed is st
 (hard rule 4): a page whose only measures are blank is read as having no count, since a blank says nothing about
 what the column holds.
 
+A name with "birth" in it is not read as a birth date when it says coverage and holds numbers, or is a rank
+("..._Rank") and holds whole numbers: it is a figure about a group. This holds only in a table with no other
+person-level field, and such a field is never taken as a count.
+
 The PDF reader's own fields are matched by their whole names (source_config): the fields it writes on each line,
 "page_number" and "row_number" among them, say where a value was printed and are never counts; "cell_text", the
 value as printed, is one.
@@ -148,6 +152,29 @@ def person_kind(field: str) -> str | None:
     return next((kind for kind, p in _PERSON_KINDS if p.search(n) and not (bounded and kind == "age")), None)
 
 
+_COVERAGE: Final = re.compile(r"(^|_)(coverage|covg)($|_)")
+_RANK: Final = re.compile(r"_rank$")
+
+
+def _is_birth_figure(field: str, rows: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether "birth" in this name is part of a figure's name, not a person's birth date: a coverage that holds
+    numbers, or a rank that holds whole numbers. Blanks and marks ("*", ".") are skipped; with no rows (the
+    staged-fields check, its rows checked as they were read) the name decides."""
+    n = _norm(field)
+    words = n.split("_")
+    if "birth" not in words or person_kind("_".join(w for w in words if w != "birth")) is not None:
+        return False
+    if _RANK.search(n):
+        form = re.compile(r"^\d+(\.0+)?$")
+    elif _COVERAGE.search(n):
+        form = re.compile(r"^\d+(\.\d+)?\s*%?$")
+    else:
+        return False
+    values = [str(v).strip() for r in rows if (v := r.get(field)) is not None]
+    figures = [v for v in values if any(ch.isalnum() for ch in v)]
+    return not rows or (bool(figures) and all(form.match(v) for v in figures))
+
+
 def is_measure_field(field: str) -> bool:
     """A field that counts or rates a group (Cases, Rate per 100,000, SUM(Number of Records))."""
     return bool(_AGGREGATED.match(str(field))) or bool(_MEASURE.search(_norm(field)))
@@ -206,6 +233,8 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
             "population counts only."
         )
     kinds = {f: k for f in fields if (k := person_kind(f)) is not None}
+    if all(k == "date" and _is_birth_figure(f, rows) for f, k in kinds.items()):
+        return
     person = list(kinds)
     dates = [f for f, k in kinds.items() if k == "date"]
     traits = [f for f, k in kinds.items() if k in ("age", "sex")]

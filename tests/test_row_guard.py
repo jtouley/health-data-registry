@@ -479,3 +479,52 @@ def test_counts_that_are_all_suppressed_are_still_counts(mark: str) -> None:
     check_grain("t", ["Sex", "Race", "Cases"], [{"Sex": "F", "Race": "White", "Cases": mark}] * 2)
     with pytest.raises(RowLevelRefused):  # a mark in another column says nothing about a count
         check_grain("t", ["Sex", "Race", "Town note"], [{"Sex": "F", "Race": "White", "Town note": mark}] * 2)
+
+
+# Made-up county coverage columns whose names hold "birth": figures about a group, not birth dates.
+_BIRTH_FIGURES = ["county", "birthDoseCovg", "Birth_Coverage_Percent", "birthDose_Rank"]
+
+
+def _birth_figures(*values: object) -> list[dict[str, object]]:
+    return [dict(zip(_BIRTH_FIGURES, ("Toy", *values), strict=True))] * 2
+
+
+@pytest.mark.parametrize("values", [("81.2", "79%", "3"), (".", "*", "."), ("0.81", "95.0 %", "12.0")])
+def test_coverage_and_rank_columns_named_for_birth_are_not_birth_dates(values: tuple[object, ...]) -> None:
+    if values[0] == ".":  # nothing but marks says nothing about what a column holds
+        with pytest.raises(RowLevelRefused, match="no count"):
+            check_grain("t", _BIRTH_FIGURES, _birth_figures(*values))
+        return
+    check_grain("t", _BIRTH_FIGURES, _birth_figures(*values))
+    check_grain("t", _BIRTH_FIGURES)  # the staged-fields check: the rows were checked as they were read
+
+
+@pytest.mark.parametrize(
+    "values",
+    [("2019-03-04", "80", "3"), ("81", "Medicaid", "3"), ("81", "80", "3.5"), ("81", "80", "second")],
+)
+def test_a_birth_column_holding_something_else_is_still_refused(values: tuple[object, ...]) -> None:
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", _BIRTH_FIGURES, _birth_figures(*values))
+
+
+@pytest.mark.parametrize("other", ["Age", "Sex", "ZIP", "Race", "Onset Date", "Birth"])
+@pytest.mark.parametrize("figure", ["Birth_Coverage", "birth_rank", "Coverage", "Rank"])
+def test_a_patient_list_with_a_coverage_or_rank_column_is_still_refused(other: str, figure: str) -> None:
+    fields = [other, "Sex" if other != "Sex" else "Age", figure]
+    rows = [{f: str(n) for f in fields} for n in range(2, 6)]
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", fields, rows)
+
+
+def test_a_patient_list_with_a_birth_date_is_still_refused() -> None:
+    with pytest.raises(RowLevelRefused, match="identifies individual people"):
+        check_grain(
+            "t", ["Birth Date", "birthDoseCovg"], [{"Birth Date": "2019-03-04", "birthDoseCovg": "1"}]
+        )
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain(
+            "t",
+            ["Birth", "ZIP", "Insurance Coverage"],
+            [{"Birth": "3", "ZIP": "4", "Insurance Coverage": "1"}],
+        )
