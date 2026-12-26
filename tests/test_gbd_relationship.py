@@ -68,7 +68,9 @@ def test_a_same_scope_same_measure_in_period_row_is_a_comparable_candidate() -> 
     [
         ({"year": 2025}, "context_only", "year_outside_coverage", "GBD's estimates end in 2023, so GBD has no figure for 2025"),
         ({"period_incomplete": True}, "context_only", "period_incomplete",
-         "this figure is provisional or covers only part of 2023, and GBD's is for the whole year"),
+         "this figure covers only part of 2023, or may, and GBD's is for the whole year"),
+        ({"period_provisional": True}, "context_only", "period_provisional",
+         "this figure for 2023 is provisional and may still change"),
         ({"pathogen": "Candida spp.", "scope": "broader", "condition": "C. auris (clinical cases)",
           "gbd_measure": "deaths"}, "context_only", "broader_pathogen_scope",
          "GBD's Candida spp. covers more than C. auris (clinical cases)"),
@@ -197,7 +199,8 @@ def test_a_mixed_year_request_keeps_each_year_with_its_own_relationship(
     assert "year_outside_coverage" not in same_year["gbd_reasons"]
     assert "broader_pathogen_scope" in same_year["gbd_reasons"].split(";")
     # A year-end running total is provisional, so it is never set against GBD's figure for the whole year (#917).
-    assert "period_incomplete" in same_year["gbd_reasons"].split(";")
+    assert "period_provisional" in same_year["gbd_reasons"].split(";")
+    assert "period_incomplete" not in same_year["gbd_reasons"].split(";")  # a whole year, not yet final
     assert (
         "GBD's Candida spp. covers more than C. auris (clinical cases)" in same_year["gbd_relationship_note"]
     )
@@ -571,3 +574,17 @@ def test_a_gbdscope_change_is_classed_metadata_and_needs_only_a_patch_bump() -> 
         assert change.classes == {"metadata"}
     assert not problems(classify({**doc, "version": "9.9.9"}, {**flipped, "version": "9.9.10"}, config), config,
                         decided_to_new=False)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("status", "part"),
+    [
+        ("provisional: as published at year end (through week 52)", False),
+        ("provisional: the publisher marks this row", False),
+        ("provisional: running total so far (through week 50)", True),
+        ("incomplete: total last published at week 40", True),
+        ("provisional: covers only through 2025-06-30, not the whole year", True),
+    ],
+)
+def test_a_provisional_year_is_not_called_part_of_a_year(status: str, part: bool) -> None:
+    assert tools._part_of_period(status) is part

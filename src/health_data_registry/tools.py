@@ -41,6 +41,7 @@ from health_data_registry.publisher_advice import Figures, Read, advice_notes, s
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
+    PART_COUNT_PERIODS,
     SQL_NEXT_STEP,
     SQL_NEXT_STEPS,
     Engine,
@@ -7013,6 +7014,7 @@ BACKGROUND_REASONS = frozenset(
         "year_outside_coverage",
         "measure_unsupported",  # a pathogen row: GBD's pathogen lookup is offered in a measure it has (#1302)
         "period_incomplete",
+        "period_provisional",
         "broader_pathogen_scope",
         "narrower_pathogen_scope",
         "scope_undeclared",
@@ -7087,6 +7089,13 @@ def _years_said(years: set[str]) -> str:
     """A few years named one by one; a long run as its first and last."""
     ordered = sorted(years)
     return ", ".join(ordered) if len(ordered) <= 3 else f"{ordered[0]} to {ordered[-1]}"
+
+
+def _part_of_period(status: str) -> bool:
+    """Whether a row's status says its figure covers only part of its period, or may: a year or week still running,
+    one that stops part way, or whose last day isn't stated. A provisional figure for a whole year is not one."""
+    parts = ("incomplete", *(p.lower() for p in PART_COUNT_PERIODS))
+    return any(said.startswith(parts) for said in status.lower().split("; "))
 
 
 def _pathogen_deaths_said(measure: str) -> str:
@@ -7375,7 +7384,8 @@ def get_aligned_with_gbd(
                         condition=s.label,
                         measure=s.measure,
                         year=row_year,
-                        period_incomplete=not_final(r.status, r.observation_type),
+                        period_incomplete=_part_of_period(r.status),
+                        period_provisional=not_final(r.status, r.observation_type),
                         mapped=xw is not None,
                         no_cause=ds.entry.gbd.no_cause,
                         cause=xw.cause if xw else None,
