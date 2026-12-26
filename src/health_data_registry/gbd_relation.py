@@ -42,18 +42,20 @@ REASONS: dict[str, tuple[Relationship, str]] = {
     ),
     "period_incomplete": (
         "context_only",
-        "this figure is provisional or covers only part of {year}, and GBD's is for the whole year",
+        "this figure covers only part of {year}, or may, and GBD's is for the whole year",
     ),
+    "period_provisional": ("context_only", "this figure for {year} is provisional and may still change"),
     "broader_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers more than {condition}"),
     "narrower_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers less than {condition}"),
     "scope_undeclared": (
         "unresolved",
-        "GBD's {gbd_scope_name} isn't stated to count the same infections as {condition}",
+        "GBD's {gbd_scope_name} may cover more than {condition}: it isn't stated to count the same infections",
     ),
     "measure_no_gbd_counterpart": ("context_only", "no GBD measure counts what this {measure} figure counts"),
     "measure_unsupported": (
         "context_only",
-        "GBD's pathogen lookup gives only {pathogen_measures}, not {gbd_measure}, so no pathogen lookup fits this row",
+        "GBD's pathogen lookup gives only {pathogen_measures}, not {gbd_measure}, so it has no counterpart for this "
+        "row",
     ),
     "measure_undeclared": ("unresolved", "no GBD measure is listed as matching this {measure} figure"),
     "partial_geography": ("context_only", "this row covers {area}; GBD models the whole place"),
@@ -119,7 +121,8 @@ class RowFacts:
     )
     unkeyed_area: str | None = None  # one figure for an area with no place breakdown (a nation, pooled sites)
     basis_unresolved: bool = False
-    period_incomplete: bool = False  # the row's status says its period is provisional or not the whole year
+    period_incomplete: bool = False  # the row's status says it covers only part of its period, or may
+    period_provisional: bool = False  # the row's status says the figure is provisional
     located: bool = True  # the place has a GBD location name
     gbd_last_year: int = 0
 
@@ -128,7 +131,9 @@ def _time_reasons(f: RowFacts) -> list[str]:
     """Why the row's year or period isn't the one GBD's figure is for. A year past GBD's last says only that."""
     if f.year is not None and f.year > f.gbd_last_year:
         return ["year_outside_coverage"]
-    return ["period_incomplete"] if f.period_incomplete else []
+    if f.period_incomplete:
+        return ["period_incomplete"]
+    return ["period_provisional"] if f.period_provisional else []
 
 
 def relate(f: RowFacts) -> Relation:

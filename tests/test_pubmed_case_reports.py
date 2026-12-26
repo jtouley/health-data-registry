@@ -1141,3 +1141,32 @@ def test_a_retracted_paper_is_never_offered_to_be_read(catalogue: Registry, tmp_
     _harvest(catalogue, tmp_path, {"1": (2024, record)})
     out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis", fmt="json")
     assert isinstance(out, dict) and "find_related_articles" not in " ".join(out["outside_registry"])
+
+
+def test_a_listed_meeting_abstract_gets_one_follow_on_search(catalogue: Registry, tmp_path: Path) -> None:
+    row = a_row(
+        "10.1093/ofid/ofad500.001",
+        year=2024,
+        title="Bartonella endocarditis cluster",
+        authors="Ann Doe; Bo Li",
+    )
+    private.write_rows(tmp_path, catalogue.get("idweek_abstracts"), "year=2024", [row], complete=True)
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition="Bartonella endocarditis", fmt="json"
+    )
+    assert isinstance(out, dict)
+    said = [line for line in out["outside_registry"] if "OpenAlex connector: search_works" in line]
+    assert len(said) == 1
+    assert (
+        "raw_author_name.search:Doe" in said[0]
+        and "'from_year', " not in said[0]
+        and "from_year=2024" in said[0]
+    )
+    assert "likely follow-on paper" in said[0]
+
+
+def test_a_data_source_names_the_search_for_papers_that_use_it(catalogue: Registry) -> None:
+    out = tools.describe_dataset(catalogue, "cdc_nndss_weekly", fmt="json")
+    assert isinstance(out, dict)
+    [said] = out["outside_registry"]
+    assert "search_in='fulltext'" in said and "not that the data was used" in said

@@ -2560,6 +2560,8 @@ def _age_adjust_counts(
             "zero would understate the rate, so no age-adjusted rate is shown. Use get_rate for the crude rate.",
             fmt,
             refused="suppressed_age_group",
+            next_step=f"Run get_rate(condition={condition!r}, year={year}, locations=[{location!r}]) for the crude "
+            "rate, and say in your write-up that it is not age-adjusted.",
         )
     try:
         d = [_count(counts[g], "an age group's count") for g in groups]

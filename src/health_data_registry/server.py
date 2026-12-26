@@ -96,6 +96,7 @@ never says whether GBD or local data is right.
 ━━━ TOOL ROUTING ━━━
 Intent → tool. Each tool's own description carries its arguments and caveats.
   which sources could answer a question in plain words: suggest_datasets(question=...)
+  help planning a study: suggest_datasets(question=...) puts a plan ahead of its table; run its calls in order
   find sources on a topic, place level or years: search_datasets(topic=..., geography=..., year_start=...)
   what one source holds, its condition labels and allowed filter values: describe_dataset(source_id) \
 (read condition_labels and dimension_values before filtering)
@@ -117,7 +118,8 @@ locations=[...])
   published case reports and conference abstracts: find_prior_work(condition=..., dataset=..., years=...)
   after find_prior_work, the PubMed connector calls it lists under "Outside this registry" (outside_registry in \
 JSON) read a paper or search wider. If that connector isn't available, say once per chat what it adds and that \
-Settings, then Connectors, turns it on, and give the links instead. Say a paper's notices first.
+Settings, then Connectors, turns it on, and give the links instead. Say a paper's notices first. Same paper from \
+two places: match by PMID, then DOI, then title and first author.
   public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
 find_unloaded_data(topic=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
@@ -138,8 +140,9 @@ can't mean.
 source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
 → Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-listed under "Outside this registry" (outside_registry in JSON), in the "IHME GBD connector call" column (suggested_gbd_call in JSON) or under "IHME \
-GBD connector call to run next"; name only a GBD cause a response names, never one of your own.
+in the "IHME GBD connector call" column (suggested_gbd_call in JSON), under "Outside this registry" \
+(outside_registry in JSON), or as background under "GBD lookups" (gbd_context in JSON), which you run when GBD was \
+asked for, saying how its figure differs; name only a GBD cause a response names, never one of your own.
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
 or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
 then ask for it by that name. Rows of a chosen series are never hidden.
@@ -479,7 +482,8 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's
-        figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. This
+        figure could be its counterpart, plus the exact IHME GBD connector calls: on a row only where GBD's figure
+        could be its counterpart, else listed after the table as background, saying why. This
         server never calls GBD and never judges the two against each other."""
         return safe(
             "get_aligned_with_gbd",
