@@ -64,7 +64,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear, HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (latent syphilis, including unknown duration or late), SyphilisCyear (congenital syphilis)."
+        description: "The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear, HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (latent syphilis, including unknown duration or late, by the tab's footnote), SyphilisCyear (congenital syphilis)."
         enum: [{value: TByear}, {value: ChlamydiaYear}, {value: HepCyear}, {value: SyphilisPSyear}, {value: SyphilisLyear}, {value: SyphilisCyear}]
         customProperties:
           - {property: role, value: dimension}
@@ -180,8 +180,8 @@ customProperties:
   - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
   - {property: citation, value: "City of Detroit Health Department. Epidemiology Dashboard. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu"}
   - {property: refresh, value: annual}
-  - {property: rateDenominator, value: "as the tabs state it (read 2026-12-26): tuberculosis per 100,000 of the 2020 Census population (Detroit 639,111; Michigan 10,077,331); chlamydia, hepatitis C, primary and secondary and latent syphilis per 100,000 of American Community Survey 1-year estimates; congenital syphilis per 100,000 live births, its population source not named"}
-  - {property: geographyBasis, value: "unresolved: the dashboard does not say whether cases are counted by residence"}
+  - {property: rateDenominator, value: "as the tabs state it (read 2026-12-26): tuberculosis per 100,000 of the 2020 Census population counts printed on the tab; chlamydia, hepatitis C, primary and secondary and latent syphilis per 100,000 of American Community Survey 1-year estimates; congenital syphilis per 100,000 live births, its population source not named"}
+  - {property: geographyBasis, value: "residence: the Notes/Resources tab says a person first reported to live in Detroit is removed once their address is updated (read 2026-12-26)"}
   - {property: unreliableRule, value: {kind: none, description: "None stated for the yearly charts: no value in them is marked suppressed or unreliable. (Other charts on the same dashboard show '<6' for small counts; those charts are not read here.)"}}
   - property: evidence
     value:
@@ -203,7 +203,6 @@ customProperties:
       - "Congenital syphilis: the tab does not name the source of its live births (it lists the American Community Survey and MDHHS Vital Statistics among its data sources)."
       - "Which year of American Community Survey 1-year estimate divides each year's rate, and what stands for 2020, is not stated."
       - "Is hepatitis C acute, chronic or both? Which year's CDC case definition is used for each condition? Neither is stated."
-      - "Is a case counted by the person's residence in Detroit, or by the reporting provider? (geographyBasis is unresolved until then.)"
       - "Years: the STI and hepatitis charts end in 2024 and TB in 2025 (2026-12-26); every tab says all numbers are preliminary and subject to change."
       - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."
       - "GBD causes: hepatitis C is not mapped (GBD splits acute hepatitis C from cirrhosis and liver cancer due to hepatitis C; which one the dashboard's count matches is not stated)."

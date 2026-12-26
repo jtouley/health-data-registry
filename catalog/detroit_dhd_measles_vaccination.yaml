@@ -52,9 +52,11 @@ caveats:
 - 'The MMR by Zip map is not read: its worksheet names two ZIP fields and a figure called Measure Values,
   and the person-level guard refuses a ZIP table whose figure is not named as a count.'
 - The Detroit Health Department states no terms for reuse.
-- "The age charts follow the tab's year selector, which opens on all years; their rows carry no period."
+- "The MMR by Age and Series by Age bars span all years, the tab's year selector's default; their rows carry no period."
 - "Coverage is the percent of a population that completed a dose or series, from MDHHS Immunization Report Cards; a year's figure is the average of that year's quarters. MMR-only coverage is not available before 2025."
 - "The childhood series (4313314, ages 19 to 35 months) is at least 1 MMR, 4 DTaP, 3 polio, 3 Hib, 3 hepatitis B, 1 varicella and 4 PCV doses; the adolescent series (132321, ages 13 to 17) is 2 MMR, 1 Tdap, 3 polio, 3 hepatitis B, 2 varicella and 1 MenACWY doses."
+- "\"MMR (2 doses)\" by year is ages 13 to 17; 2 doses at ages 4 to 6 is on the page's map only. MMR 1 dose is ages 19 to 35 months."
+- "The latest year's figure runs only to the page's \"Data as of\" date (30 June 2026 when read on 26 December 2026)."
 gbd:
   location_column: null
   causes:

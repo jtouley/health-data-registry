@@ -82,6 +82,8 @@ def test_changed_wording_is_listed_privately_and_only_counted_in_the_log(
     assert "TB changed (2 lines new, 1 gone)" in said
     assert "Footnote" not in said and "1,234" not in said
     assert records(later)[0]["new_lines"]  # the first read: everything is new, and nothing was rewritten
+    unsaid = record["we_say_unstated"]  # what we say the publisher leaves unsaid, to read beside the page
+    assert unsaid and set(unsaid) < set(epi.entry.caveats)
 
 
 def test_without_text_recognition_another_picture_is_kept_and_said(tmp_path: Path, epi: Dataset) -> None:

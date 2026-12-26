@@ -48,6 +48,8 @@ OCR_TIMEOUT_S: Final = 120.0
 
 _log = logging.getLogger(__name__)
 _CLOCK: Final = re.compile(r"\b\d{1,2}:\d{2}(:\d{2})?(\s*[AaPp]\.?[Mm]\.?)?")
+# A caveat of ours that says the publisher leaves something unsaid: listed beside each kept page, for a reviewer.
+_UNSAID: Final = re.compile(r"\b(not stated|(do|does)(n't| not) (say|state)|state[sd]? no)\b", re.IGNORECASE)
 _NUMBER: Final = r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 
 Ocr = Callable[[Path], str | None]
@@ -163,7 +165,8 @@ class PageKeeper:
     def _keep(self, url: str, picture: PagePicture, data: bytes | None) -> None:
         view = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
         spec = self.ds.entry.source.tableau
-        assert spec is not None  # noqa: S101 - only a Tableau source's getter is given a keeper
+        if spec is None:  # only a Tableau source's getter is given a keeper
+            return
         self.taken += 1
         folder = self.folder / re.sub(r"[^A-Za-z0-9._-]", "_", view)
         for made in (
@@ -209,6 +212,7 @@ class PageKeeper:
             "new_lines": added,
             "gone_lines": removed,
             "totals": checks,
+            "we_say_unstated": [c for c in self.ds.entry.caveats if _UNSAID.search(c)],
         }
         path = folder / f"{name}{RECORD_SUFFIX}"
         path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

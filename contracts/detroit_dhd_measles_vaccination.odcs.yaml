@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_vaccination
 name: MMR coverage in Detroit by age and year
-version: 0.1.3
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -151,6 +151,13 @@ schema:
     - property: flagFor
       value: coverage
   quality:
+  - id: age_bar_within_yearly_figures
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: "An MMR by Age bar is lower than every yearly figure for the same age and dose on the same page, which an average of those years can't be; the page doesn't explain it. Read the yearly figures (MMR (1 dose), MMR (2 doses)) beside the bar."
+    query: "SELECT COUNT(*) FROM (SELECT a.group_label FROM {object} AS a JOIN {object} AS y ON y.worksheet = 'MMR by Year' AND y.group_label = CASE a.group_label WHEN '19-35 months' THEN 'MMR (1 dose)' ELSE 'MMR (2 doses)' END WHERE a.worksheet = 'MMR by Age' GROUP BY a.group_label, a.coverage HAVING a.coverage < MIN(y.coverage))"
+    mustBe: 0
   - id: grain_unique
     dimension: uniqueness
     severity: error
