@@ -159,6 +159,7 @@ class Settings(Strict):
     number_cap: int = Field(ge=1, le=100_000)  # pages of one address pattern with numbers in it
     health_words: list[str]  # in an address or link text: open these first
     last_words: list[str]  # news and press releases: open these last
+    first_words: list[str] = Field(default_factory=list)  # publications and reports: open these first
     join: Join | None = None
     # The group whose hosts other scheduled jobs also read: it crawls in publisher-reads, in turn with them.
     shared_group: str = "shared"
@@ -626,13 +627,41 @@ def score(
     return counts | _known(out, settings, rows)
 
 
+# A query that only tells a cache which copy is wanted (?t=1700000000), not which file.
+_STAMPS: Final = frozenset({"t", "v", "ver", "version", "ts", "cb", "_"})
+_STAMP: Final = re.compile(r"[0-9a-f.\-]*", re.I)
+
+
+def bare_host(host: str) -> str:
+    return host.lower().removeprefix("www.")
+
+
+def _same_file(url: str, aliases: Mapping[str, str]) -> tuple[str, str, tuple[tuple[str, str], ...]]:
+    """What two addresses of one file share: the site under any declared name, the path and the real query."""
+    parts = urlsplit(url)
+    host = bare_host(parts.hostname or "")
+    query = tuple(
+        sorted(
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if not (k.lower() in _STAMPS and _STAMP.fullmatch(v))
+        )
+    )
+    return aliases.get(host, host), parts.path, query
+
+
 def _known(out: Path, settings: Settings, rows: Mapping[str, Mapping[str, Any]]) -> dict[str, int]:
     """How the reports found by hand fare: ``links/latest/known.csv``, and counts."""
     if not settings.known_links:
         return {}
     urls = [clean_address(url) or url for url in settings.known_links]
-    held = {bare(url): row for url, row in rows.items()}
-    found = [held.get(bare(url), {}) for url in urls]
+    aliases = {
+        bare_host(other): bare_host(site.host)
+        for site in settings.sites
+        for other in (site.host, *site.aliases)
+    }
+    held = {_same_file(url, aliases): row for url, row in rows.items()}
+    found = [held.get(_same_file(url, aliases), {}) for url in urls]
     write_csv(
         out / KNOWN_CSV,
         ("url", "found", SCORE, "rule"),

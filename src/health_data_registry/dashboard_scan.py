@@ -648,6 +648,17 @@ def allowed_scan_hosts(config: Config) -> frozenset[str]:
     return frozenset(h for h in wanted if h not in config.skip_hosts and is_government_host(h))
 
 
+class Landed(bytes):
+    """A page's bytes, with the address it was finally read from after any redirect."""
+
+    final_url: str
+
+    def __new__(cls, body: bytes, final_url: str) -> Landed:
+        page = super().__new__(cls, body)
+        page.final_url = final_url
+        return page
+
+
 def browser_fetch_page(
     allowed_hosts: frozenset[str],
     *,
@@ -674,6 +685,8 @@ def browser_fetch_page(
             allow=allow,
             keep_page_on_stray=keep_page,
         )
+        if keep_page and got.page.final_url != url:  # the link finder reads links against it
+            return Landed(got.page.content, got.page.final_url)
         return got.page.content
 
     return fetch

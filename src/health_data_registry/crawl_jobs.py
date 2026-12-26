@@ -94,12 +94,16 @@ def keeping_pages(fetch: ds.FetchPage, folder: Path) -> ds.FetchPage:
 
     def one(url: str, hosts: frozenset[str]) -> bytes:
         kept = kept_page(folder, url)
+        landed = kept.with_suffix(".url")
         if kept.is_file():
-            return kept.read_bytes()
+            body = kept.read_bytes()
+            return ds.Landed(body, landed.read_text(encoding="utf-8")) if landed.is_file() else body
         body = fetch(url, hosts)
         if lf.is_file(body):  # listed as a file, not kept
             return body
         folder.mkdir(parents=True, exist_ok=True)
+        if isinstance(body, ds.Landed):
+            ds.write_text(landed, body.final_url)
         part = kept.with_suffix(".tmp")
         part.write_bytes(body)
         part.replace(kept)  # whole or not there: a killed run leaves no half page to reuse

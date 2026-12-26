@@ -368,8 +368,8 @@ def test_a_killed_job_loses_no_dashboard_of_an_opened_page(
     _, scanned, _ = _run(tmp_path, pages, _grouped(), failing=(1,))
     read = Inventory.read
 
-    def killed(self: Inventory, url: str, body: bytes, lastmod: str | None = None) -> None:
-        read(self, url, body, lastmod)
+    def killed(self: Inventory, url: str, body: bytes, lastmod: str | None = None, **kw: Any) -> None:
+        read(self, url, body, lastmod, **kw)
         raise KeyboardInterrupt  # the job dies as soon as the page is marked opened
 
     with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
@@ -525,3 +525,50 @@ def test_a_www_and_a_bare_address_are_one_page_at_one_pace(tmp_path: Path) -> No
     pace.wait(f"{B}/a")
     pace.wait("https://www.county.example.gov/b")
     assert waits == [10]
+
+
+def test_no_tidy_requeue_or_restart_lowers_a_sites_count_for_the_day(tmp_path: Path) -> None:
+    links = _grouped()
+    links["sites"][1]["cap"] = 2
+    _folder_with(tmp_path, links)
+    page = _page("/a", "/b", "/c")
+    assert _crawl_pages(tmp_path, lambda url: page) == 2
+    with sqlite3.connect(tmp_path / "run" / lf.INVENTORY) as db:
+        db.execute("DELETE FROM pages WHERE state = 'opened'")  # as a tidy or a by-hand requeue might
+        db.execute("INSERT INTO links VALUES ('mailto:a@example.gov', '', '', '', '', 'mail', '')")
+    assert _crawl_pages(tmp_path, lambda url: page) == 0
+    with sqlite3.connect(tmp_path / "run" / lf.INVENTORY) as db:
+        assert not db.execute("SELECT 1 FROM links WHERE url LIKE 'mailto:%'").fetchone()
+
+
+def test_a_redirected_page_is_read_and_filed_where_it_ended_up(tmp_path: Path) -> None:
+    _folder_with(tmp_path, _grouped())
+    landed = f"{B}/health-department/"
+    asked: list[str] = []
+
+    def answer(url: str) -> bytes:
+        asked.append(url)
+        if url == f"{B}/":
+            return ds.Landed(_page("annual", landed), landed)
+        return _page()
+
+    assert _crawl_pages(tmp_path, answer) == 2
+    assert asked == [
+        f"{B}/",
+        f"{B}/health-department/annual",
+    ]  # relative to where it landed, which isn't asked
+    states = {url: state for state, url in _queued(tmp_path / "run")}
+    assert states[f"{B}/"] == "moved" and states[landed] == "opened"
+
+
+def test_first_words_go_ahead_and_a_new_word_reorders_what_waits(tmp_path: Path) -> None:
+    links = _grouped()
+    links["sites"][1]["cap"] = 1
+    _folder_with(tmp_path, links)
+    asked: list[str] = []
+    page = _page("/data", "/zzz", "/communicable-disease")
+    assert _crawl_pages(tmp_path, lambda url: asked.append(url) or page) == 1
+    links["first_words"] = ["communicable disease"]
+    (tmp_path / "settings" / "link_finder.yaml").write_text(yaml.safe_dump(links), encoding="utf-8")
+    assert _crawl_pages(tmp_path, lambda url: asked.append(url) or page, day="2026-12-27") == 1
+    assert asked[-1] == f"{B}/communicable-disease"

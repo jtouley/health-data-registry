@@ -546,6 +546,10 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
      read against its `<base href>`. Never plugin folders, `xmlrpc.php`, `wp-json`, feeds or image stores; nothing
      under `/_api/` is opened or kept. An address that turns out to be a file is listed as one. `www.` and the bare
      host are one page at one pace. Mail and phone links are counted, not kept.
+   - **Where a page ended up:** links are read against the address after any redirect, and the page is filed there.
+   - **Order** follows the settings' words: `first_words` (publications, reports) ahead, then `health_words`, then
+     the rest, `last_words` last. What is queued is re-ordered when the words change.
+   - **A day's cap** is counted per site on its own, so no tidy, requeue or restart lowers it.
    - **A server error or timeout** is asked again twice in the same run, 5 and 10 minutes later, then in the next run.
    - **Redirects** are judged before they are followed: the page's own redirect off its hosts refuses the page; an
      image's or script's is dropped and the page kept; `http` on an allowed host is asked for by `https`.
@@ -598,7 +602,7 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
 - **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
   `nav_min_pages`, `skip_link_hosts`; `sites` (each `host`, `aliases`, `start`, `sitemap` (a name in
   `dashboard_scan.yaml`), `health` path prefixes, `cap`), `max_pages_per_run`, `recheck_days`, `query_cap`,
-  `number_cap`, `health_words`, `last_words`, `shared_group` (each site and `join` also name a `group`); `join` (`score`, `max_new_per_run`, `max_joined`, `cap`, `suffixes`, `never`);
+  `number_cap`, `health_words`, `last_words`, `first_words` (optional), `shared_group` (each site and `join` also name a `group`); `join` (`score`, `max_new_per_run`, `max_joined`, `cap`, `suffixes`, `never`);
   `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
   `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,
   `michigan_health`); `trial` (`cutoff`,

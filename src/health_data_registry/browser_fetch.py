@@ -694,7 +694,7 @@ class _Redirects:
         secure = "https://" + url[len("http://") :]
         if not (self.keep_page and url.startswith("http://") and request_allowed(secure, self.allowed_hosts)):
             return None
-        self.upgraded.add(url)
+        self.upgraded.add(_plain(url))
         return secure
 
     def _leaving(self, event: Any, url: str) -> bool:
@@ -708,7 +708,7 @@ class _Redirects:
         if own_redirect:
             self.strays.append(url)
         elif self.keep_page:
-            self.unsent[url] += 1
+            self.unsent[_plain(url)] += 1
         else:
             self.blocked.append(url)
 
@@ -726,10 +726,10 @@ class _Redirects:
         forgiven = self.unsent.copy()  # one for each step dropped, never every use of its address
         astray = list(self.blocked)  # stopped here, so no answer comes to be judged by
         for url in self.strays:
-            if url in self.upgraded:
+            if _plain(url) in self.upgraded:
                 continue
-            if forgiven[url] > 0:
-                forgiven[url] -= 1
+            if forgiven[_plain(url)] > 0:
+                forgiven[_plain(url)] -= 1
                 continue
             astray.append(url)
         return astray
@@ -743,6 +743,13 @@ _NO_NEW_CONTEXTS: Final = """(() => {
     ["_self", "_top", "_parent"].includes(target) ? open(url, target, features) : null;
   window.SharedWorker = undefined;
 })()"""
+
+
+def _plain(url: str) -> str:
+    """One spelling of an address: DevTools writes a bare host with a slash, a Location header may not."""
+    parts = urlsplit(url)
+    host = parts.netloc.lower().removesuffix(":80").removesuffix(":443")
+    return f"{parts.scheme}://{host}{parts.path or '/'}?{parts.query}"
 
 
 def _closed_by_robots(host: str) -> FetchRefused:

@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Final
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import discovery
@@ -48,6 +48,7 @@ CREATE INDEX IF NOT EXISTS seen_page ON seen(page_url);
 CREATE TABLE IF NOT EXISTS sites(site TEXT PRIMARY KEY, start TEXT, joined_on TEXT, refused_on TEXT);
 CREATE TABLE IF NOT EXISTS patterns(pattern TEXT PRIMARY KEY, site TEXT, queued INTEGER, set_aside INTEGER);
 CREATE TABLE IF NOT EXISTS for_person(host TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS counted(site TEXT, day TEXT, opened INTEGER, PRIMARY KEY(site, day));
 CREATE TABLE IF NOT EXISTS part_group(name TEXT PRIMARY KEY, opened INTEGER DEFAULT 0);
 """
 
@@ -59,6 +60,10 @@ _TAKE_ALL: Final = (
     "INSERT OR IGNORE INTO for_person SELECT * FROM part.for_person",
     "UPDATE links SET kind = 'file' WHERE url IN (SELECT url FROM part.links WHERE kind = 'file')",
 )
+_UNKEPT: Final = {
+    "links": "DELETE FROM links WHERE url LIKE 'mailto:%' OR url LIKE 'tel:%'",
+    "seen": "DELETE FROM seen WHERE url LIKE 'mailto:%' OR url LIKE 'tel:%'",
+}
 _TWIN: Final = {
     "pages": "SELECT 1 FROM pages WHERE url = ?",
     "links": "SELECT 1 FROM links WHERE url = ?",
@@ -67,6 +72,7 @@ _TAKE_SITE: Final = (
     "INSERT OR REPLACE INTO pages SELECT * FROM part.pages WHERE site = ?",
     "INSERT OR REPLACE INTO patterns SELECT * FROM part.patterns WHERE site = ?",
     "INSERT OR REPLACE INTO sites SELECT * FROM part.sites WHERE site = ?",
+    "INSERT OR REPLACE INTO counted SELECT * FROM part.counted WHERE site = ?",
 )
 
 
@@ -206,19 +212,38 @@ class Inventory:
 
     def _linked_from_health(self, url: str) -> bool:
         found = self.db.execute(
-            "SELECT 1 FROM seen JOIN pages ON pages.url = seen.page_url WHERE seen.url = ? AND pages.tier = 0",
+            "SELECT 1 FROM seen JOIN pages ON pages.url = seen.page_url WHERE seen.url = ? AND pages.tier <= 0",
             (url,),
         ).fetchone()
         return found is not None
 
     # ------------------------------------------------------------------------------------------------- the queue
 
+    def _rank(self) -> None:
+        """Order what is queued by today's words."""
+        queued = self.db.execute(
+            "SELECT p.url, p.site, COALESCE(l.text, '') FROM pages p LEFT JOIN links l ON l.url = p.url "
+            "WHERE p.state = 'queued'"
+        ).fetchall()
+        self.db.executemany(
+            "UPDATE pages SET tier = ? WHERE url = ?",
+            [
+                (self._tier(self.sites[site], url, text), url)
+                for url, site, text in queued
+                if site in self.sites
+            ],
+        )
+
     def _tier(self, site: Site, url: str, text: str) -> int:
-        """0: a health or data page. 2: news and press releases, last. 1: the rest."""
+        """-1: an address or link text with a first word (publications, reports). 0: a health or data page.
+        2: news and press releases, last. 1: the rest."""
         path = urlsplit(url).path
         words = f"{path} {text}".lower()
         if any(w in words for w in self.settings.last_words):
             return 2
+        spaced = unquote(words).replace("-", " ").replace("_", " ")
+        if any(w in spaced for w in self.settings.first_words):
+            return -1
         health = any(path.startswith(p) for p in site.health) or any(
             w in words for w in self.settings.health_words
         )
@@ -321,9 +346,25 @@ class Inventory:
         )
         self.db.execute("INSERT OR IGNORE INTO seen VALUES (?, ?)", (link.url, link.page_url))
 
-    def read(self, url: str, body: bytes, lastmod: str | None = None) -> None:
-        """Record every link on an opened page, queue the site's own pages among them, and mark the page."""
+    def _moved(self, site: Site, url: str, final: str) -> str:
+        """``url`` led to ``final``: the page is filed there, and neither address is asked again."""
+        final = self._twin("pages", final)
+        if final == url:
+            return url
+        self.seq += 1
+        self.db.execute(
+            "INSERT OR IGNORE INTO pages(url, site, tier, seq) VALUES (?, ?, ?, ?)",
+            (final, site.name, self._tier(site, final, ""), self.seq),
+        )
+        self.db.execute("UPDATE pages SET state = 'moved', opened_on = ? WHERE url = ?", (self.today, url))
+        return final
+
+    def read(self, url: str, body: bytes, lastmod: str | None = None, *, final: str | None = None) -> None:
+        """Record every link on an opened page, queue the site's own pages among them, and mark the page.
+        Links are read against ``final``, the address the page was read from after any redirect."""
         site = self._site_of(url)
+        if site is not None and final is not None:
+            url = self._moved(site, url, final)
         is_page = body.lstrip()[:1] == b"<"
         clicked = lf.clicked(body, url) if is_page else frozenset()
         for link in lf.links_on(body, url, self.scan, self.today) if is_page else []:
@@ -351,8 +392,22 @@ class Inventory:
 
     # --------------------------------------------------------------------------------------------------- the run
 
+    def _count(self, site: str, taken: Counter[str], one: int) -> None:
+        taken[site] += one
+        self.db.execute("INSERT OR REPLACE INTO counted VALUES (?, ?, ?)", (site, self.today, taken[site]))
+
     def _tidy(self) -> None:
         """What an inventory from before these rules still holds, and a killed job's waiting pages."""
+        # An inventory from before the count was kept has it in its pages: taken before any is deleted.
+        self.db.execute(
+            "INSERT OR IGNORE INTO counted SELECT site, opened_on, COUNT(*) FROM pages WHERE opened_on = ? "
+            "GROUP BY site",
+            (self.today,),
+        )
+        # 6: mail and phone addresses an older run stored
+        for table in ("links", "seen"):
+            self.db.execute(_UNKEPT[table])
+        self._rank()
         self.db.execute("UPDATE pages SET state = 'queued' WHERE state IN ('not saved', 'waiting')")
         self.db.execute("DELETE FROM links WHERE instr(lower(url), '/_api/') > 0")
         self.db.execute("DELETE FROM pages WHERE instr(lower(url), '/_api/') > 0")
@@ -393,15 +448,12 @@ class Inventory:
         """Open this group's queued pages until the job's pages or time are used, or nothing is queued. Each
         site gets a share in proportion to its cap, so their waits overlap, a large site reaches its cap and
         can't crowd out the rest. Pages any job opened today count against a site's cap. The pages opened."""
+        self._tidy()
+        # Pages opened today, by any job: kept apart from the pages, so no tidy, requeue or restart lowers it.
         taken: Counter[str] = Counter(
-            dict(
-                self.db.execute(
-                    "SELECT site, COUNT(*) FROM pages WHERE opened_on = ? GROUP BY site", (self.today,)
-                ).fetchall()
-            )
+            dict(self.db.execute("SELECT site, opened FROM counted WHERE day = ?", (self.today,)).fetchall())
         )
         self.db.execute("INSERT OR IGNORE INTO part_group(name) VALUES (?)", (group,))
-        self._tidy()
         self.db.commit()
         sites = [s for s in self.sites.values() if s.group == group and not self._refused_lately(s.name)]
         # What an earlier third or turn of this run opened (this job's part says) counts against its pages.
@@ -417,11 +469,11 @@ class Inventory:
                 break
             site, url = turn
             opened += 1
-            taken[site.name] += 1
+            self._count(site.name, taken, 1)
             self.db.execute("UPDATE part_group SET opened = ? WHERE name = ?", (earlier + opened, group))
             if not self._open(run, fetch, site, url):  # not kept, in a replay: it takes no one's turn
                 opened -= 1
-                taken[site.name] -= 1
+                self._count(site.name, taken, -1)
                 self.db.execute("UPDATE part_group SET opened = ? WHERE name = ?", (earlier + opened, group))
         # Still waiting when the run ended: the next run asks again.
         self.db.execute(
@@ -491,9 +543,10 @@ class Inventory:
             self.db.commit()
         elif body is not None:
             try:
-                run.found.extend(ds.dashboards_on(body, url, run.config))
+                final = lf.clean_address(getattr(body, "final_url", url)) or url
+                run.found.extend(ds.dashboards_on(body, final, run.config))
                 run.saved()  # its dashboards are on disk before the inventory marks it opened
-                self.read(url, body)
+                self.read(url, body, final=final)
             except Exception as e:  # a page too large to read is recorded; the run continues
                 run.fail(url, e)
                 body = None

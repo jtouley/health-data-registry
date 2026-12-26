@@ -283,3 +283,14 @@ def test_an_escaped_interface_address_is_read_as_its_server_reads_it(
     assert lf.openable(
         f"{HOST}/%255Fapi/t"
     )  # escaped twice: its server reads "%5Fapi", which isn't the interface
+
+
+def test_a_known_file_is_found_under_a_cache_stamp_or_an_alias(tmp_path: Path) -> None:
+    there = f"{HOST}/files/toy.pdf?t=1700000000"
+    other = f"{HOST}/files/toy.pdf?documentID=2"
+    _index(tmp_path, [_link(there), _link(other)])
+    settings = _settings()
+    site = settings.sites[0].model_copy(update={"aliases": ["old.example.gov"]})
+    known = ["https://old.example.gov/files/toy.pdf", f"{HOST}/files/toy.pdf?documentID=3"]
+    changed = settings.model_copy(update={"sites": [site], "known_links": known})
+    assert lf.score(tmp_path, tmp_path, changed, "key", [], post=_screen([]))["known found"] == 1

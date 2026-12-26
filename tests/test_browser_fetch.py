@@ -1475,7 +1475,7 @@ def test_every_request_is_judged_before_it_is_sent(keep_page: bool) -> None:
 def test_a_dropped_step_forgives_one_use_of_its_address_only() -> None:
     guard = _guard(_Devtools(), keep_page=True)
     stray = "https://cdn.example.com/same"
-    guard.unsent[stray] += 1
+    guard.unsent[bf._plain(stray)] += 1
     guard.strays += [stray, stray]  # the dropped step's answer, and one another process really followed
     assert guard.sent_astray() == [stray]
 
@@ -1578,3 +1578,11 @@ def test_the_default_refuses_what_main_refused(steps: list[tuple[Any, ...]], exp
     except FetchRefused as e:
         said = "robots" if e.code == "robots_disallowed" else e.code
     assert said == expected
+
+
+def test_an_upgraded_step_is_known_however_the_address_is_written() -> None:
+    devtools = _Devtools()
+    guard = _guard(devtools, keep_page=True)
+    devtools.step("one", "http://www.example.gov/")  # DevTools' spelling
+    guard.strays.append("http://www.example.gov")  # the Location header's
+    assert devtools.said == [("one", "fulfillRequest")] and guard.sent_astray() == []

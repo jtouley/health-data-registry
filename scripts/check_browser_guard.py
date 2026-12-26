@@ -2,12 +2,15 @@
 """A live check of browser_fetch's request guard in a real Chromium, run by hand (no CI job launches a browser).
 
 Local HTTPS servers under made-up names; nothing outside is asked. Each case pins what a caller without
-``keep_page_on_stray`` gets, and that the refused host is asked nothing. Needs ``openssl`` and port 443.
+``keep_page_on_stray`` gets, and that the refused host is asked nothing. Certificate checks stay on: the one
+certificate made for the run is trusted in a throwaway home folder. Needs ``openssl``, ``certutil``
+(libnss3-tools) and port 443. It only ever reaches localhost.
 ``HDR_CHROMIUM`` names another Chromium than Playwright's own.
 """
 
 from __future__ import annotations
 
+import functools
 import os
 import ssl
 import subprocess
@@ -77,23 +80,23 @@ class Site(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def chromium() -> Iterator[Any]:
-    """Playwright, with its launch told to find the made-up names here and to accept their certificate."""
+def chromium(home: str) -> Iterator[Any]:
+    """Playwright, with its launch told to find the made-up names here, in ``home``, whose store trusts them."""
     with sync_playwright() as pw:
 
         class Launcher:
             def launch(self, **options: Any) -> Any:
                 options["args"] = [
                     "--no-proxy-server",
-                    "--ignore-certificate-errors",
                     "--host-resolver-rules=MAP *.test 127.0.0.1",
                 ]
+                options["env"] = {**options.get("env", {}), "HOME": home}
                 return pw.chromium.launch(executable_path=os.environ.get("HDR_CHROMIUM") or None, **options)
 
         yield type("Playwright", (), {"chromium": Launcher()})()
 
 
-def outcome(name: str) -> str:
+def outcome(name: str, home: str) -> str:
     current[0] = name
     asked.clear()
     try:
@@ -103,7 +106,7 @@ def outcome(name: str) -> str:
             capture=("/data/",) if "data" in name else (),
             allow=lambda url: not url.endswith("/closed"),
             resolve=lambda host: ["127.0.0.1"],
-            playwright=chromium,
+            playwright=functools.partial(chromium, home),
             timeout=15,
             capture_wait=2,
         )
@@ -119,9 +122,17 @@ def main() -> int:
         cert, key = Path(folder) / "c.pem", Path(folder) / "k.pem"
         subprocess.run(
             ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=a.test",
+             "-addext", "subjectAltName=DNS:a.test,DNS:bad.test,DNS:c.other.test",
              "-keyout", str(key), "-out", str(cert)],
             check=True, capture_output=True,
         )  # fmt: skip
+        store = Path(folder) / ".pki" / "nssdb"
+        store.mkdir(parents=True)
+        nss = ["certutil", "-d", f"sql:{store}"]
+        subprocess.run([*nss, "-N", "--empty-password"], check=True, capture_output=True)
+        subprocess.run(
+            [*nss, "-A", "-t", "C,,", "-n", "check", "-i", str(cert)], check=True, capture_output=True
+        )
         server = ThreadingHTTPServer(("127.0.0.1", 443), Site)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(cert, key)
@@ -129,7 +140,7 @@ def main() -> int:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         wrong = 0
         for name, (_, expected) in CASES.items():
-            said = outcome(name)
+            said = outcome(name, folder)
             sent = [path for host, path in asked if host == "bad.test" or path == "/closed"]
             good = said == expected and not sent
             wrong += not good
