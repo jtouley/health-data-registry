@@ -40,6 +40,21 @@ unit_tests:
   - input: ref('int_hivglasgow_abstracts')
     rows:
     - {doi: 10.1/hivglasgow, conference: "HIV Glasgow Congress on Drug Therapy in HIV Infection", year: 2012, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-hivglasgow", _raw_sha256: h-hivglasgow}
+  - input: ref('int_chest_abstracts')
+    rows:
+    - {doi: 10.1/chest, conference: "CHEST Annual Meeting", year: 2023, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-chest", _raw_sha256: h-chest}
+  - input: ref('int_ats_abstracts')
+    rows:
+    - {doi: 10.1/ats, conference: "ATS International Conference", year: 2025, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-ats", _raw_sha256: h-ats}
+  - input: ref('int_asn_abstracts')
+    rows:
+    - {doi: 10.1/asn, conference: "ASN Kidney Week", year: 2023, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-asn", _raw_sha256: h-asn}
+  - input: ref('int_acc_abstracts')
+    rows:
+    - {doi: 10.1/acc, conference: "ACC Annual Scientific Session", year: 2023, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-acc", _raw_sha256: h-acc}
+  - input: ref('int_aha_abstracts')
+    rows:
+    - {doi: 10.1/aha, conference: "AHA Scientific Sessions", year: 2023, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-aha", _raw_sha256: h-aha}
   expect:
     rows:
     - {source_id: apic_abstracts, doi: 10.1/a, conference: APIC Annual Conference, year: 2024, abstract_tier: private, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-aaa", store_sha256: h1}
@@ -50,6 +65,11 @@ unit_tests:
     - {source_id: stihiv_abstracts, doi: 10.1/stihiv, conference: "STI & HIV World Congress", year: 2013, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-stihiv", store_sha256: h-stihiv}
     - {source_id: bashh_abstracts, doi: 10.1/bashh, conference: "BASHH Annual Conference", year: 2016, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-bashh", store_sha256: h-bashh}
     - {source_id: hivglasgow_abstracts, doi: 10.1/hivglasgow, conference: "HIV Glasgow Congress on Drug Therapy in HIV Infection", year: 2012, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-hivglasgow", store_sha256: h-hivglasgow}
+    - {source_id: chest_abstracts, doi: 10.1/chest, conference: "CHEST Annual Meeting", year: 2023, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-chest", store_sha256: h-chest}
+    - {source_id: ats_abstracts, doi: 10.1/ats, conference: "ATS International Conference", year: 2025, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-ats", store_sha256: h-ats}
+    - {source_id: asn_abstracts, doi: 10.1/asn, conference: "ASN Kidney Week", year: 2023, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-asn", store_sha256: h-asn}
+    - {source_id: acc_abstracts, doi: 10.1/acc, conference: "ACC Annual Scientific Session", year: 2023, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-acc", store_sha256: h-acc}
+    - {source_id: aha_abstracts, doi: 10.1/aha, conference: "AHA Scientific Sessions", year: 2023, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-aha", store_sha256: h-aha}
 - name: fct_research_abstract_tags_one_row_per_tag_trimmed_and_never_added
   model: fct_research_abstract_tags
   config:

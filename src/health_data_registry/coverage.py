@@ -62,6 +62,7 @@ class Vocabulary:
     general_words: tuple[tuple[tuple[str, ...], tuple[str, ...], str], ...]  # (names, condition tags, kinds)
     literature_connectors: tuple[tuple[str, str], ...]  # (id, name)
     not_a_meeting: frozenset[str]
+    meeting_beside_literature_word: frozenset[str]
     place_lead: frozenset[str]
     question_words: frozenset[str]
     population_words: tuple[str, ...]
@@ -181,6 +182,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
         general_words=_general_words(raw),
         literature_connectors=tuple((c["id"], c["name"]) for c in connectors),
         not_a_meeting=frozenset(_words_of(raw, "not_a_meeting")),
+        meeting_beside_literature_word=frozenset(_words_of(raw, "meeting_beside_literature_word")),
         place_lead=frozenset(_words_of(raw, "place_lead")),
         question_words=frozenset(_words_of(raw, "question_words")),
         population_words=_words_of(raw, "population_words"),

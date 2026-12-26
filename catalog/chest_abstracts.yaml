@@ -1,0 +1,142 @@
+id: chest_abstracts
+title: CHEST Annual Meeting abstracts (Chest supplements)
+agency: American College of Chest Physicians
+publisher: >-
+  CHEST Annual Meeting abstracts as published in the journal Chest
+level: international
+country: null
+research_areas:
+- infectious_disease
+- research_landscape
+id_areas:
+- respiratory
+- tb
+- hais_amr
+years:
+  start: 2023
+  end: null
+geography:
+- world
+shape: registry
+grain: 'One row is one CHEST abstract (one DOI) in one conference year: title, authors as published,
+  journal, the DOI link, its licence, our own rule-based tags and, where an API returns it, its text.'
+refresh: annual
+licence:
+  id: doi-abstracts-mixed
+  redistribution: false
+  terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+hosting: private
+private_store: rows
+# This meeting covers far more than infectious disease, so only abstracts with one of these condition tags
+# (control_plane/research_tags.yaml) are served (hard rule 11); the private store keeps every abstract.
+infection_tags: [hiv, hiv_prevention, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
+  cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, cre, clabsi, cauti, ssi, pneumonia, sepsis,
+  endocarditis, cardiac_device_infection, vascular_graft_infection, mediastinitis, empyema, abscess,
+  necrotizing_infection, skin_soft_tissue_infection, bone_joint_infection, cns_infection, fungal,
+  nontuberculous_mycobacteria, bacterial, viral, parasitic, tick_mosquito_animal_borne,
+  urinary_tract_infection, other_infection]
+# The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
+# its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
+# and the columns every conference's rows share in the research index.
+research_columns:
+  text: abstract_text
+  text_tier: abstract_tier
+  text_licence: abstract_licence
+  ids: [pubmed_pmid, pmcid]
+  attribution: {authors: authors, title: title, journal: journal, doi_url: doi_url, licence: abstract_licence}
+  provenance:
+    openalex: {source_url: openalex_source_url, raw_sha256: openalex_raw_sha256, retrieved_at: openalex_retrieved_at}
+    europepmc: {source_url: europepmc_source_url, raw_sha256: europepmc_raw_sha256,
+                retrieved_at: europepmc_retrieved_at}
+  index: [abstract_number, year, title, authors, session_type, session_title, category, page_url, poster_url,
+          condition_tags, design_tags, data_source_tags, geography_tags, pubmed_pmid, retrieved_at]
+# Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
+models: private_tier
+citation: <authors>. <title>. Chest <volume>(<issue>):<pages>. https://doi.org/<doi>
+  (abstract, CHEST <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "American College of Chest Physicians"
+  publisher: "Elsevier"
+source:
+  portal: doi
+  # The title, journal and text are stored as sent, markup included; this step reads them as plain text.
+  extensions:
+  - {name: inline_markup, hook: staging, args: {columns: [title, journal, abstract_text]}}
+  host: api.crossref.org
+  dataset: journals/0012-3692
+  landing_url: https://journal.chestnet.org/
+  api_url: https://api.crossref.org/journals/0012-3692/works
+  conference: chest
+  conference_name: CHEST Annual Meeting
+  supplements:
+  - year: 2023
+    issn: 0012-3692
+    volume: '164'
+    issue: '4'
+    page_prefix: A
+    doi_prefix: 10.1016/j.chest.
+    from_pub_date: '2023-10-01'
+    until_pub_date: '2023-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: Chest volume 164, issue 4 holds 4,113 works with pages starting A under DOIs
+      starting 10.1016/j.chest., one DOI per abstract, with no abstract text. The same issue has a page Crossref
+      lists under the title ''CHEST Annual Meeting 2023 October 8-11, 2023'', which is the publisher''s
+      statement of the meeting and year.'
+  - year: 2024
+    issn: 0012-3692
+    volume: '166'
+    issue: '4'
+    page_prefix: A
+    doi_prefix: 10.1016/j.chest.
+    from_pub_date: '2024-10-01'
+    until_pub_date: '2024-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: Chest volume 166, issue 4 holds 3,692 works with pages starting A under DOIs
+      starting 10.1016/j.chest., one DOI per abstract, with no abstract text. The same issue has a page Crossref
+      lists under the title ''CHEST Annual Meeting 2024 October 6-9, 2024'', which is the publisher''s statement
+      of the meeting and year.'
+  - year: 2025
+    issn: 0012-3692
+    volume: '168'
+    issue: '4'
+    page_prefix: A
+    doi_prefix: 10.1016/j.chest.
+    from_pub_date: '2025-10-01'
+    until_pub_date: '2025-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: Chest volume 168, issue 4 holds 4,074 works with pages starting A under DOIs
+      starting 10.1016/j.chest., one DOI per abstract, with no abstract text. The same issue has a page Crossref
+      lists under the title ''CHEST Annual Meeting 2025 October 19-22, 2025'', which is the publisher''s
+      statement of the meeting and year.'
+  - year: 2026
+    issn: 0012-3692
+    volume: '170'
+    issue: '4'
+    page_prefix: A
+    doi_prefix: 10.1016/j.chest.
+    from_pub_date: '2026-10-01'
+    until_pub_date: '2026-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: Chest volume 170, issue 4 holds 4,772 works with pages starting A under DOIs
+      starting 10.1016/j.chest., one DOI per abstract, with no abstract text. No publisher statement read here
+      names the meeting or its year for this supplement; the meeting and year are inferred from the October
+      issue 4 matching 2023 to 2025 and are an open question until the maintainer confirms them.'
+  enrich_hosts:
+  - api.openalex.org
+  - www.ebi.ac.uk
+codebook_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+caveats:
+- An abstract is not a peer-reviewed paper; many are never published in full.
+- A case report describes one patient or a few; it is not a rate or a count of cases.
+- 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal supplement published under one DOI each.'
+- No abstract text comes from any of these APIs for most or all of this meeting's records, so a row is often the title, authors, meeting, year and DOI link only; a tag, or an abstract's selection as an infection one, then comes from the title alone, and many infection abstracts whose title names no infection are not shown.
+- Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent.
+- Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
+- Many records are titled only WITHDRAWN (abstracts withdrawn from the supplement); they carry no infection word and are not shown.
+- 'Only abstracts whose title or text holds one of the registry''s words for an infection are shown: an infection named another way, such as myocarditis or glomerulonephritis with no organism or infection word, is not.'
+- The pneumonia word also matches interstitial, organizing, eosinophilic, hypersensitivity and lipoid pneumonia, so some abstracts about lung disease that isn't an infection are shown.
+- Non-infective endocarditis (marantic, Libman-Sacks, Loeffler) is shown under the endocarditis word although it isn't an infection.
+- Fibrosing mediastinitis is shown under the mediastinitis word, although it is usually not an active infection.
+contract: contracts/chest_abstracts.odcs.yaml
+semantic_model: semantic/chest_abstracts.yaml
+status: draft

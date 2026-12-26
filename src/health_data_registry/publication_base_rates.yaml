@@ -163,6 +163,31 @@ conferences:
     aliases: [hivglasgow, hiv glasgow]
     acceptance_rate: unknown
     abstract_to_paper: unknown
+  - name: CHEST Annual Meeting
+    full_name: CHEST Annual Meeting
+    aliases: [chest, chest annual meeting, chest meeting, accp]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
+  - name: ATS International Conference
+    full_name: American Thoracic Society International Conference
+    aliases: [ats, ats conference, ats international conference, american thoracic society]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
+  - name: ASN Kidney Week
+    full_name: ASN Kidney Week
+    aliases: [asn, asn kidney week, kidney week]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
+  - name: ACC Annual Scientific Session
+    full_name: American College of Cardiology Annual Scientific Session
+    aliases: [acc, acc scientific session]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
+  - name: AHA Scientific Sessions
+    full_name: American Heart Association Scientific Sessions
+    aliases: [aha, aha scientific sessions, aha sessions]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
   - name: ASM Microbe
     full_name: ASM Microbe
     aliases: [asm, asm microbe]

@@ -108,6 +108,16 @@ def test_only_infection_abstracts_are_served_and_the_store_keeps_every_one(
     assert len(private.held_rows(lake, reg.get(ID))) == 3 and stored.read_bytes() == before
 
 
+def test_a_title_only_tag_selects_by_the_title_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _root(tmp_path, infection_tags_title_only=["zebra_fever"])
+    monkeypatch.setenv("HDR_REGISTRY", str(root))
+    reg, lake = _stored(root, tmp_path)
+    assert _served(reg, lake) == [BY_TITLE]
+    entry = reg.get(ID).entry
+    wider = entry.model_copy(update={"infection_tags_title_only": None})
+    assert private.selection_digest(entry) != private.selection_digest(wider)
+
+
 def test_every_answer_surface_says_the_selection_can_miss_abstracts(
     tagged_root: Path, tmp_path: Path
 ) -> None:
@@ -314,6 +324,7 @@ def test_a_partition_that_changed_while_read_is_refused(tagged_root: Path, tmp_p
     ("entry", "message"),
     [
         ({"infection_tags": ["zebra_feber"]}, "no condition tag"),
+        ({"infection_tags_title_only": ["other_topic"]}, "not in infection_tags"),
         ({"infection_tags": []}, "at least 1 item"),
         ({"infection_tags": None}, "infection_tags is blank"),
         ({"research_columns": None}, "needs portal: doi"),
@@ -326,11 +337,9 @@ def test_the_registry_refuses_a_selection_it_cannot_make(
         load_registry(_root(tmp_path, **entry))
 
 
-def test_no_source_in_the_repo_is_served_by_infection_tag_yet() -> None:
-    assert not [ds.id for ds in load_registry(REPO) if ds.entry.served_by_infection_tag], (
-        "the first source served by infection tag: check that find_prior_work and suggest_datasets say it is a "
-        "selection (test_find_prior_work_says_it_shows_a_selection), then take this test out"
-    )
+def test_the_sources_served_by_infection_tag_are_the_meetings_wider_than_infectious_disease() -> None:
+    served = {ds.id for ds in load_registry(REPO) if ds.entry.served_by_infection_tag}
+    assert served == {"acc_abstracts", "aha_abstracts", "asn_abstracts", "ats_abstracts", "chest_abstracts"}
 
 
 def test_a_rule_ending_in_a_non_letter_matches_the_last_word(tagged_root: Path, tmp_path: Path) -> None:

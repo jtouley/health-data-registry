@@ -207,6 +207,17 @@ def test_a_restart_on_a_new_machine_asks_for_nothing_twice(catalogue: Registry, 
     assert first.urls + second.urls == whole.urls
 
 
+def test_an_api_that_could_not_be_read_leaves_the_crawl_to_go_on_from(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    down = Apis()
+    down.epmc_fails = True
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", down), sleep=lambda _: None) == 1
+    back = Recording(Apis())
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", back)) == 0
+    assert {urlsplit(u).hostname for u in back.urls} == {doi.EUROPEPMC_HOST}
+
+
 def test_a_run_restores_then_keeps_its_stores_and_its_checkpoint(catalogue: Registry, tmp_path: Path) -> None:
     hub = FakeHub()
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", Apis()), api=hub) == 0
@@ -667,7 +678,7 @@ def test_a_harvest_asks_for_the_years_the_run_names_through_its_checkpoint(
         assert conference == "idweek" and enrich
         seen.append(year)
         get(f"u{year}")
-        return SimpleNamespace(lines=list)
+        return SimpleNamespace(lines=list, retry=False)
 
     monkeypatch.setattr(doi_harvest, "harvest", harvest)
     get = Recording()
@@ -751,7 +762,7 @@ def test_a_harvest_given_no_getter_reads_with_its_own_sources_polite_one(
     def harvest(registry: Any, lake: Path, conference: str, *, year: Any, get: Any, enrich: bool) -> Any:
         assert (registry, lake) == (catalogue, tmp_path)
         get("u")
-        return SimpleNamespace(lines=lambda: [f"{conference} looked at"])
+        return SimpleNamespace(lines=lambda: [f"{conference} looked at"], retry=False)
 
     monkeypatch.setattr(doi_harvest, "harvest", harvest)
     ds = ingest.dataset(catalogue, "idweek")
@@ -765,7 +776,8 @@ def test_the_polite_getter_of_a_harvest_is_held_to_its_sources_hosts_and_pace_an
     ds = ingest.dataset(catalogue, "idweek")
     get = doi_harvest.getter(catalogue, tmp_path, ds)
     assert get.policy is not None
-    assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, doi_harvest.CRAWL_DELAY_BUDGET_S)
+    budget = doi_harvest.CRAWL_DELAY_BUDGET_S * len(ds.entry.source.supplements)
+    assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, budget)
     assert {host: get.pace_for(host) for host in doi.MIN_INTERVAL_S} == dict(doi.MIN_INTERVAL_S)
     reach: list[Any] = []
 
@@ -786,7 +798,7 @@ def test_every_year_asked_for_is_reported_and_one_that_stops_fails_the_run(
     def harvest(_r: Any, _lake: Path, _c: str, *, year: Any, get: Any, enrich: bool) -> Any:
         if year == 2025:
             raise doi_harvest.HarvestRefused("the last year is refused")
-        return SimpleNamespace(lines=lambda: [f"year {year} stored"])
+        return SimpleNamespace(lines=lambda: [f"year {year} stored"], retry=False)
 
     monkeypatch.setattr(doi_harvest, "harvest", harvest)
     ds = ingest.dataset(catalogue, "idweek")

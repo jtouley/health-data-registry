@@ -4,9 +4,21 @@
 select *
 from (values
     (cast(null as varchar), cast(null as varchar), cast(null as bigint), cast(null as bigint), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as date), cast(null as bigint), cast(null as bigint), cast(null as varchar), cast(null as varchar))
+    -- acc_abstracts
+    , ('acc_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2023' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    -- end of acc_abstracts
+    -- aha_abstracts
+    , ('aha_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2023' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    -- end of aha_abstracts
     -- apic_abstracts
     , ('apic_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.1', cast(null as varchar), cast(null as date), cast('2017' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of apic_abstracts
+    -- asn_abstracts
+    , ('asn_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2023' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    -- end of asn_abstracts
+    -- ats_abstracts
+    , ('ats_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2025' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    -- end of ats_abstracts
     -- bashh_abstracts
     , ('bashh_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast('2017' as bigint), 'world', cast(null as varchar))
     -- end of bashh_abstracts
@@ -35,6 +47,9 @@ from (values
     -- census_county_pop
     , ('census_county_pop', 'USA', cast('2020' as bigint), cast('2025' as bigint), 'full', 'census_place', 'year', 'whole', cast(null as varchar), 'https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv', 'Structural, checked live 2026-11-24 and 2026-11-27: SUMLEV 040 rows for each of the 50 states and DC and SUMLEV 050 rows for each of their counties (62 for New York), every year 2020-2025; each state''s population equals the sum of its counties (0 mismatches of 306), and the 51 state rows sum to the United States row of NST-EST2025-ALLDATA.', '0.4.0', '0.3.0', cast('2026-11-27' as date), cast('2020' as bigint), cast('2025' as bigint), 'nation state county', 'the 50 states and DC and their counties, with no territory and no national row of its own (the United States population is the sum of the 51 state rows)')
     -- end of census_county_pop
+    -- chest_abstracts
+    , ('chest_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2023' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    -- end of chest_abstracts
     -- croi_abstracts_index
     , ('croi_abstracts_index', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.3', cast(null as varchar), cast(null as date), cast('2022' as bigint), cast('2026' as bigint), 'world', cast(null as varchar))
     -- end of croi_abstracts_index

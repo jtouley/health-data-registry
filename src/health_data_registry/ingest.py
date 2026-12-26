@@ -278,11 +278,19 @@ def _harvest(job: Job, crawl: checkpoint.Crawl) -> Run:
 
     get = crawl.wrap(job.get if job.get is not None else doi_harvest.getter(job.registry, job.lake, job.ds))
     conference = str(job.ds.entry.source.conference)
-    return _by_year(
-        _harvest_years(job),
-        lambda year: doi_harvest.harvest(job.registry, job.lake, conference, year=year, get=get, enrich=True),
-        (doi_harvest.HarvestRefused, ApiLayoutError, FetchRefused),
-    )
+    unread: list[int] = []  # years an enriching API is still to be read for
+
+    def read(year: int | None) -> Any:
+        summary = doi_harvest.harvest(job.registry, job.lake, conference, year=year, get=get, enrich=True)
+        if summary.retry:
+            unread.append(summary.year)
+        return summary
+
+    run = _by_year(_harvest_years(job), read, (doi_harvest.HarvestRefused, ApiLayoutError, FetchRefused))
+    if run.done and unread:
+        years = ", ".join(map(str, unread))
+        return Run(False, run.said, failed=f"an API that adds to the abstracts couldn't be read for {years}")
+    return run
 
 
 def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:

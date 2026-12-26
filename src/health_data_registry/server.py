@@ -785,7 +785,9 @@ def build_server(
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
         SHEA, APIC, ICID, CROI, stjude (St. Jude/PIDS), ipasc (pediatric antimicrobial stewardship), stihiv (STI &
-        HIV World Congress), BASHH, hivglasgow or PubMed. A condition of several words is also found when a record holds all of them
+        HIV World Congress), BASHH, hivglasgow,
+        CHEST, ATS, ASN Kidney Week (asn), ACC, AHA or PubMed.
+        A condition of several words is also found when a record holds all of them
         apart; those holding it as written come first. count_by (conference, year, tag) counts the abstracts instead of listing them.
         Each abstract comes with the text held for it, its authors, journal, licence and link (with_text=false
         gives the short list without the text): cite it and put its findings in your own words. A CROI abstract's

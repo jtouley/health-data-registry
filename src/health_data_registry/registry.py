@@ -942,6 +942,11 @@ class CatalogEntry(_Strict):
     # the private store keeps them all. The selection is made on each read, by the rules of that day, over each
     # abstract's title and text (private.served_rows), and INFECTION_ONLY_CAVEAT joins the caveats.
     infection_tags: list[str] | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
+    # Those of infection_tags whose words count only in the title: in the text they mostly match something else at
+    # this meeting, such as a laboratory study.
+    infection_tags_title_only: list[str] | None = Field(
+        default=None, min_length=1, exclude_if=lambda v: v is None
+    )
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -1091,6 +1096,10 @@ class CatalogEntry(_Strict):
 
     @model_validator(mode="after")
     def _infection_tags_select_stored_abstracts(self) -> CatalogEntry:
+        if unlisted := sorted(set(self.infection_tags_title_only or []) - set(self.infection_tags or [])):
+            raise ValueError(
+                f"infection_tags_title_only names tags not in infection_tags: {', '.join(unlisted)}"
+            )
         if self.infection_tags is None:
             return self
         if self.source.conference is None or self.private_store != "rows" or self.research_columns is None:

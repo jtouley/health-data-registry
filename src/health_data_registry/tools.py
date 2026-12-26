@@ -2715,15 +2715,24 @@ def _meeting_of(ds: Dataset) -> str | None:
     return found.name if found else ds.entry.source.conference_name or key
 
 
+def _words_naming_no_meeting(question: str) -> frozenset[str]:
+    """The meeting aliases that don't name one in this question: some never do, and a society's bare name or
+    initials do only beside a literature phrase."""
+    if _LITERATURE.search(question):
+        return _VOCAB.not_a_meeting
+    return _VOCAB.not_a_meeting | _VOCAB.meeting_beside_literature_word
+
+
 def _meetings_named(registry: Registry, question: str) -> tuple[list[str], list[str]]:
     """The meetings a question names, by the publication outlook's names and aliases or an abstract source's own
     conference name, in the order they appear; and the words that named them."""
     from health_data_registry.publication import load_base_rates  # publication imports this module
 
+    skipped = _words_naming_no_meeting(question)
     terms: dict[str, str] = {}
     for c in load_base_rates().conferences:
         for t in (c.name, c.full_name, *c.aliases):
-            if t.lower() not in _VOCAB.not_a_meeting:
+            if t.lower() not in skipped:
                 terms[t.lower()] = c.name
     for ds in registry:
         if (m := _meeting_of(ds)) and ds.entry.source.conference_name:
