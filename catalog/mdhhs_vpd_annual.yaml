@@ -21,8 +21,8 @@ years:
 geography:
 - state
 shape: surveillance_series
-grain: 'One row is one printed figure of one report''s table: one disease, one year (all cases it counts, or cases under 5
-  years) and the report that printed it. A year printed by two reports has a row from each.'
+grain: 'One row is one printed figure of one report''s table: one disease, one calendar period (all cases it counts, or cases
+  under age 5) and the report that printed it. A period printed by two reports has a row from each.'
 refresh: annual
 licence:
   id: michigan-gov-policies

@@ -39,8 +39,8 @@ measures:
   description: Reported cases in the year.
 metrics:
 - name: reported_cases
-  description: Reported cases of one disease in Michigan for a year, from MDHHS's newest report that prints the year; never
-    added up.
+  description: Reported cases of one disease in Michigan, annual, from MDHHS's newest report that prints them; never added
+    up.
   measure: cases
   aggregation: none
   exclude_total_rows: false
