@@ -79,6 +79,10 @@ class SitePace(Pace):
         super().wait(lf.bare(url))
 
 
+def _nothing_asked(url: str, hosts: frozenset[str]) -> bytes:
+    raise ds.ScanError("a replay asks for nothing, and this page was not kept")
+
+
 def kept_page(folder: Path, url: str) -> Path:
     """Where a run by hand keeps ``url``'s text."""
     return folder / hashlib.sha256(url.encode()).hexdigest()
@@ -96,7 +100,9 @@ def keeping_pages(fetch: ds.FetchPage, folder: Path) -> ds.FetchPage:
         if lf.is_file(body):  # listed as a file, not kept
             return body
         folder.mkdir(parents=True, exist_ok=True)
-        kept.write_bytes(body)
+        part = kept.with_suffix(".tmp")
+        part.write_bytes(body)
+        part.replace(kept)  # whole or not there: a killed run leaves no half page to reuse
         return body
 
     return one
@@ -246,7 +252,11 @@ def _crawl(root: Path, a: Any) -> str:
     robots = None
     if not a.replay:
         robots = ds.robots_for(allowed, frozenset(), ds.browser_fetch_page(allowed, rendered=False), pace)
-    fetch = ds.browser_fetch_page(allowed, allow=None if robots is None else robots.allowed)
+    fetch: ds.FetchPage
+    if robots is None:
+        fetch = _nothing_asked  # a replay has no fetcher at all
+    else:
+        fetch = ds.browser_fetch_page(allowed, allow=robots.allowed, keep_page=True)
     if a.pages:
         fetch = keeping_pages(fetch, a.pages)
     os.environ[STOPS_ENV] = str(a.hosts)

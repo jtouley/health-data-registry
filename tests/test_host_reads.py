@@ -396,6 +396,9 @@ def test_the_browser_asks_conditionally_and_reads_a_304(monkeypatch: pytest.Monk
         def route(self, pattern: str, handler: Any) -> None:
             self.handler = handler
 
+        def add_init_script(self, script: str) -> None:
+            return None
+
         def route_web_socket(self, pattern: str, handler: Any) -> None:
             return None
 

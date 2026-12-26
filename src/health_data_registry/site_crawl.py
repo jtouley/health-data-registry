@@ -34,6 +34,7 @@ from health_data_registry.source_config import Fetching
 
 MAX_SEGMENTS: Final = 12  # a deeper path is a page linking into itself, again and again
 _DIGITS: Final = re.compile(r"\d+")
+ELSEWHERE: Final = "start page is on a host outside the site's (such as its website vendor's)"
 RETRIES: Final = 2  # a server error or timeout is asked again this often in the same run
 RETRY_WAIT_S: Final = 300  # before the first retry, and twice this before the second
 _SCHEMA: Final = """
@@ -507,30 +508,45 @@ class Inventory:
         run.done(url)
         return True
 
-    def _not_opened(self, run: ds.PageRun, site: Site, url: str) -> None:
-        # A server error, a timeout or a dropped connection says nothing about the page: never a month's rest.
-        passing = run.last_code in ("timeout", "connect_failed") or (
-            run.last_code == "http_error" and (run.last_status or 0) >= 500
+    def _passing(self, run: ds.PageRun) -> bool:
+        """A server error, a timeout or a dropped connection says nothing about the page: never a month's rest. A
+        refusal of ours that will not change (``final``: a workbook, several downloads) is not one."""
+        if run.last_final:
+            return False
+        server = run.last_code == "http_error" and (run.last_status or 0) >= 500
+        return server or run.last_code in ("timeout", "connect_failed")
+
+    def _try_again(self, run: ds.PageRun, url: str) -> None:
+        """Wait and ask again in this run, else leave it for the next."""
+        self.tries[url] += 1
+        again = self.tries[url] <= RETRIES
+        if again:
+            self.later.append((run.clock() + RETRY_WAIT_S * self.tries[url], url))
+        self.db.execute(
+            "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
+            (
+                "waiting" if again else "unreachable",
+                None if again else self.today,
+                run.failures[-1].reason,
+                url,
+            ),
         )
-        if passing:
-            self.tries[url] += 1
-            again = self.tries[url] <= RETRIES
-            if again:
-                self.later.append((run.clock() + RETRY_WAIT_S * self.tries[url], url))
-            self.db.execute(
-                "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
-                ("waiting" if again else "unreachable", None if again else self.today,
-                 run.failures[-1].reason, url),
-            )  # fmt: skip
-            self.db.commit()
+        self.db.commit()
+
+    def _not_opened(self, run: ds.PageRun, site: Site, url: str) -> None:
+        if self._passing(run):
+            self._try_again(run, url)
             return
         closed = run.last_code == "robots_disallowed"
+        reason = "closed by robots.txt" if closed else run.failures[-1].reason
+        if run.last_code == "redirect_refused" and url in site.start:
+            reason = f"{ELSEWHERE}: {reason}"
         self.db.execute(
             "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
             (
                 "closed by robots.txt" if closed else "failed",
                 self.today,
-                "closed by robots.txt" if closed else run.failures[-1].reason,
+                reason,
                 url,
             ),
         )
@@ -560,6 +576,9 @@ class Inventory:
             ).fetchone()[0]
             refused = self._refused_lately(name)
             never += 0 if refused else fresh
+            elsewhere = self.db.execute(
+                "SELECT COUNT(*) FROM pages WHERE site = ? AND instr(reason, ?) = 1", (name, ELSEWHERE)
+            ).fetchone()[0]
             kinds = self.db.execute(
                 "SELECT l.kind, COUNT(DISTINCT l.url) FROM links l JOIN seen s ON s.url = l.url JOIN pages p "
                 "ON p.url = s.page_url WHERE p.site = ? GROUP BY l.kind",
@@ -569,7 +588,7 @@ class Inventory:
                 "known": sum(states.values()), "opened": states.get("opened", 0), "left": states.get("queued", 0),
                 "failed": states.get("failed", 0) + states.get("unreachable", 0),
                 "files": states.get("file", 0), "set_aside": states.get("set aside", 0), "refused": refused,
-                "closed_by_robots": states.get("closed by robots.txt", 0),
+                "closed_by_robots": states.get("closed by robots.txt", 0), "start_elsewhere": bool(elsewhere),
                 "links": dict(kinds),
             }  # fmt: skip
         patterns = self.db.execute(

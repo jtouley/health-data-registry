@@ -542,6 +542,7 @@ class PageRun:
     tried: int = 0
     last_code: str | None = None  # the last failure's refusal code, when it was a refusal
     last_status: int | None = None
+    last_final: bool = False  # the failure will not change however often it is asked
     stop_at: float = 0.0
     links: Inventory | None = None
 
@@ -577,6 +578,7 @@ class PageRun:
         reason = _reason(err)
         self.last_code = getattr(err, "code", None)
         self.last_status = getattr(err, "status", None)
+        self.last_final = bool(getattr(err, "final", False))
         self.failures.append(PageFailure(url, reason))
         self.checkpoint.failed.pop(url, None)  # to the back of the line
         self.checkpoint.failed[url] = reason
@@ -647,7 +649,11 @@ def allowed_scan_hosts(config: Config) -> frozenset[str]:
 
 
 def browser_fetch_page(
-    allowed_hosts: frozenset[str], *, rendered: bool = True, allow: Callable[[str], bool] | None = None
+    allowed_hosts: frozenset[str],
+    *,
+    rendered: bool = True,
+    allow: Callable[[str], bool] | None = None,
+    keep_page: bool = False,
 ) -> FetchPage:
     """Open one page with browser_fetch: honest user agent, host allowlist, no other client. ``rendered`` gives
     the document after its scripts ran, so a dashboard a script adds is seen; ``allow`` is robots.txt, asked for
@@ -661,7 +667,13 @@ def browser_fetch_page(
         ):  # read now: a robots.txt asked for inside a load would start a browser within one
             for host in sorted(hosts - {_host(url)}):
                 allow(f"https://{host}/")
-        got = browser_fetch(url, allowed_hosts=hosts or allowed_hosts, rendered=rendered, allow=allow)
+        got = browser_fetch(
+            url,
+            allowed_hosts=hosts or allowed_hosts,
+            rendered=rendered,
+            allow=allow,
+            keep_page_on_stray=keep_page,
+        )
         return got.page.content
 
     return fetch

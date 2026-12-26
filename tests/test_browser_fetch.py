@@ -317,6 +317,9 @@ def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]
             record["route_pattern"] = pattern
             self.router = handler
 
+        def add_init_script(self, script: str) -> None:
+            record["init_script"] = script
+
         def route_web_socket(self, pattern: str, handler: Callable[[Any], None]) -> None:
             record["socket_pattern"] = pattern
             self.socket_router = handler
@@ -1409,6 +1412,9 @@ class _Devtools:
     def new_cdp_session(self, page: Any) -> _Devtools:
         return self
 
+    def add_init_script(self, script: str) -> None:
+        self.script = script
+
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
         self.paused = handler
 
@@ -1428,27 +1434,57 @@ class _Devtools:
         )
 
 
-def test_a_redirect_is_judged_before_it_is_sent() -> None:
-    devtools = _Devtools()
+def _guard(devtools: _Devtools, *, keep_page: bool) -> bf._Redirects:
     guard = bf._Redirects(
-        frozenset({"www.example.gov"}), lambda url: "cdn.example.com" not in url,
-        lambda url: "/closed" not in url, [],
+        frozenset({"www.example.gov"}), lambda url: url.startswith("https://") and "cdn.example.com" not in url,
+        lambda url: "/closed" not in url, [], keep_page,
     )  # fmt: skip
     guard.watch(devtools, object())
-    devtools.step("first", "https://cdn.example.com/x", first=True)  # route() has judged a first request
+    return guard
+
+
+@pytest.mark.parametrize("keep_page", [True, False])
+def test_every_request_is_judged_before_it_is_sent(keep_page: bool) -> None:
+    devtools = _Devtools()
+    guard = _guard(devtools, keep_page=keep_page)
+    # A cross-origin restart of a fetch or module script carries no redirect mark: it is judged all the same.
+    devtools.step("restart", "https://cdn.example.com/x", kind="Fetch", first=True)
+    devtools.step("restart-closed", "https://www.example.gov/closed", kind="Script", first=True)
     devtools.step("image", "https://cdn.example.com/a.png", kind="Image")
     devtools.step("frame", "https://cdn.example.com/f", frame="child")
     devtools.step("page", "https://cdn.example.com/page")
     devtools.step("closed", "https://www.example.gov/closed")
     devtools.step("plain", "http://www.example.gov/health")
     devtools.step("fine", "https://www.example.gov/health")
-    assert devtools.said == [
-        ("first", "continueRequest"), ("image", "failRequest"), ("frame", "failRequest"),
-        ("page", "failRequest"), ("closed", "failRequest"), ("plain", "fulfillRequest"),
-        ("fine", "continueRequest"),
-    ]  # fmt: skip
-    assert guard.sent_astray() == ["https://cdn.example.com/page"]  # only the page's own refuses the load
+    said = dict(devtools.said)
+    assert [n for n, v in said.items() if v == "continueRequest"] == ["fine"]
+    assert said["plain"] == ("fulfillRequest" if keep_page else "failRequest")
+    own = ["https://cdn.example.com/page"] + ([] if keep_page else ["http://www.example.gov/health"])
+    assert guard.strays == own  # the page's own always refuses
     assert guard.closed == ["https://www.example.gov/closed"]
+    assert bool(guard.unsent) is keep_page  # without it, a dropped step's answer refuses the load
+
+
+def test_a_dropped_step_forgives_one_use_of_its_address_only() -> None:
+    guard = _guard(_Devtools(), keep_page=True)
+    stray = "https://cdn.example.com/same"
+    guard.unsent[stray] += 1
+    guard.strays += [stray, stray]  # the dropped step's answer, and one another process really followed
+    assert guard.sent_astray() == [stray]
+    assert guard.sent_astray([stray]) == [stray, stray]  # a first request route() stopped forgives nothing
+
+
+def test_what_allow_raises_in_a_pause_is_raised_after_the_load() -> None:
+    def broken(url: str) -> bool:
+        raise FetchRefused("blocked", "refused", status=403)
+
+    devtools = _Devtools()
+    guard = bf._Redirects(frozenset(), lambda url: True, broken, [])
+    guard.watch(devtools, object())
+    devtools.step("one", "https://www.example.gov/a")
+    assert devtools.said == [("one", "failRequest")]
+    with pytest.raises(FetchRefused, match="refused"):
+        guard.judged("www.example.gov", [])
 
 
 def test_the_crawl_reads_every_hosts_robots_before_the_browser_opens(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -255,6 +256,7 @@ _NEVER_OPEN: Final = re.compile(
 )
 # A platform's own programming interface (Wix's hands out access tokens here): never opened, never kept.
 _NEVER_KEEP: Final = "/_api/"
+_COUNT_KEY: Final = os.urandom(16)
 
 
 def openable(url: str) -> bool:
@@ -283,15 +285,18 @@ def _address(raw: str, page_url: str) -> tuple[str, str] | None:
     if lowered.startswith(("mailto:", "tel:")):
         # Counted, never kept: an address or number is a person's, and leads to no data.
         kind = "mail" if lowered.startswith("m") else "phone"
-        return f"{kind}:{hashlib.sha256(raw.encode()).hexdigest()[:12]}", kind
+        # Keyed with a value made for this process only, so no address can be confirmed by guessing it.
+        return f"{kind}:{hmac.new(_COUNT_KEY, raw.encode(), 'sha256').hexdigest()[:12]}", kind
     try:
         absolute = urljoin(page_url, raw)
     except ValueError:  # kept as a count (coverage's links by kind), never the text itself
         return f"unreadable:{hashlib.sha256(raw.encode()).hexdigest()[:12]}", "unreadable"
+    if _NEVER_KEEP in absolute.lower():
+        return None
     if absolute.lower().startswith("http://"):  # recorded, never fetched
         return redact_url(absolute), ""
     clean = clean_address(absolute)
-    return None if clean is None or _NEVER_KEEP in clean.lower() else (clean, "")
+    return None if clean is None else (clean, "")
 
 
 def _raw_links(el: Element) -> Iterable[str]:
