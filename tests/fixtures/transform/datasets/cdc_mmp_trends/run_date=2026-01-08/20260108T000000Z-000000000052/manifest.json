@@ -1,0 +1,18 @@
+{
+  "dataset": "cdc_mmp_trends",
+  "snapshot_id": "20260108T000000Z-000000000052",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/cdc_mmp_trends/report.pdf"
+  ],
+  "raw_sha256": [
+    "5252525252525252525252525252525252525252525252525252525252525252"
+  ],
+  "row_count": 17,
+  "licence": "synthetic",
+  "redistribution": true,
+  "partial": false
+}

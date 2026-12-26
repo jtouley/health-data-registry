@@ -1,0 +1,380 @@
+dataset: cdc_mmp_trends
+version: 0.1.0
+dimensions:
+- name: year
+  column: cycle_year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year the June-to-May data collection cycle began.
+- name: place
+  column: geography
+  type: categorical
+  non_additive: true
+  non_additive_reason: the estimates are for the United States only
+  description: The United States.
+- name: cycle
+  column: report_cycle
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: The report cycle that prints the figure (CDC's 2022 report restates earlier years).
+  per_figure: true
+  said_always: true
+- name: respondents
+  column: count_text
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: 'CDC''s ''No.'': an unweighted number of survey respondents (those giving the answer, or those a median score is of), as printed; not a number of people with HIV.'
+  per_figure: true
+  said_always: true
+- name: mark
+  column: estimate_mark
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: 'CDC''s mark: ''*'' read with caution, a dash withheld.'
+  per_figure: true
+- name: gender
+  column: gender
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside the gender groups
+  description: Transgender women on that priority-population row, or All.
+- name: age
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside the 18–24 row
+  description: 18–24 on that priority-population row, or All.
+- name: race
+  column: race_ethnicity
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside the groups
+  description: 'All: these tables are not broken down by it.'
+- name: orientation
+  column: sexual_orientation
+  type: categorical
+  non_additive: true
+  non_additive_reason: All sits beside the groups
+  description: 'All: these tables are not broken down by it.'
+- name: priority
+  column: priority_population
+  type: categorical
+  non_additive: true
+  non_additive_reason: priority populations overlap each other and the other groups
+  description: A National HIV/AIDS Strategy priority population, or All.
+- name: measure
+  column: measure
+  type: categorical
+  non_additive: true
+  non_additive_reason: each outcome is a different figure
+  description: The outcome.
+measures:
+- name: percent
+  column: estimate
+  kind: percent
+  unit: '%'
+  description: CDC's weighted percentage of the population with the outcome.
+- name: percent_lower
+  column: interval_low
+  kind: lower_bound
+  unit: '%'
+  description: Lower end of CDC's 95% interval.
+- name: percent_upper
+  column: interval_high
+  kind: upper_bound
+  unit: '%'
+  description: Upper end of CDC's 95% interval.
+- name: score
+  column: estimate
+  kind: estimate
+  unit: median score, 0 (no stigma) to 100 (high stigma)
+  description: CDC's weighted median HIV stigma score.
+- name: score_lower
+  column: interval_low
+  kind: lower_bound
+  unit: median score, 0 (no stigma) to 100 (high stigma)
+  description: Lower end of CDC's 95% interval.
+- name: score_upper
+  column: interval_high
+  kind: upper_bound
+  unit: median score, 0 (no stigma) to 100 (high stigma)
+  description: Upper end of CDC's 95% interval.
+metrics:
+- name: art_prescription
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with a prescription of ART, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'art_prescription'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: art_dose_adherence
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with 100% ART dose adherence in the past 30 days, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'art_dose_adherence'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: sustained_viral_suppression
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with sustained viral suppression over the past 12 months, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'sustained_viral_suppression'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: cd4_200_or_more
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with a geometric mean CD4 count of 200 or more, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'cd4_200_or_more'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: good_self_rated_health
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with good or better self-rated health, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'good_self_rated_health'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: unmet_need_mental_health
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with unmet need for mental health services (among those who needed them), as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'unmet_need_mental_health'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: unstable_housing_or_homelessness
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with unstable housing or homelessness in the past 12 months, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'unstable_housing_or_homelessness'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: unemployment
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with unemployment at the time of interview, not counting those unable to work, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'unemployment'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: food_insecurity
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with hunger or food insecurity in the past 12 months, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'food_insecurity'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: stigma_past_12_months
+  description: CDC MMP trend-table weighted median HIV stigma score (0 none to 100 high) of U.S. adults with diagnosed HIV, 2018-2022 cycles (Table 28, titled 'during the 12 months before interview'), as
+    published, with its 95% interval.
+  measure: score
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'stigma_past_12_months'
+  uncertainty:
+    lower: score_lower
+    upper: score_upper
+series:
+- condition: HIV
+  label: 'Adults with diagnosed HIV: a prescription of ART (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: art_prescription
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - art
+  - antiretroviral
+  - treatment
+  - prescription
+  - prescribed
+- condition: HIV
+  label: 'Adults with diagnosed HIV: 100% ART dose adherence in the past 30 days (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: art_dose_adherence
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - adherence
+  - adherent
+  - doses
+  - missed doses
+- condition: HIV
+  label: 'Adults with diagnosed HIV: sustained viral suppression over the past 12 months (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: sustained_viral_suppression
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - viral suppression
+  - suppressed
+  - viral load
+  - sustained
+- condition: HIV
+  label: 'Adults with diagnosed HIV: a geometric mean CD4 count of 200 or more (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: cd4_200_or_more
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - cd4
+- condition: HIV
+  label: 'Adults with diagnosed HIV: good or better self-rated health (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: good_self_rated_health
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - self-rated health
+  - quality of life
+- condition: HIV
+  label: 'Adults with diagnosed HIV: unmet need for mental health services (among those who needed them) (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: unmet_need_mental_health
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - mental health
+  - unmet need
+  - unmet needs
+- condition: HIV
+  label: 'Adults with diagnosed HIV: unstable housing or homelessness in the past 12 months (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: unstable_housing_or_homelessness
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - housing
+  - unstable housing
+  - homeless
+  - homelessness
+- condition: HIV
+  label: 'Adults with diagnosed HIV: unemployment at the time of interview, not counting those unable to work (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: unemployment
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - unemployment
+  - unemployed
+  - job
+- condition: HIV
+  label: 'Adults with diagnosed HIV: hunger or food insecurity in the past 12 months (%), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: food_insecurity
+  measure: percent
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - food
+  - hunger
+  - food insecurity
+- condition: HIV
+  label: 'Adults with diagnosed HIV: median HIV stigma score for the past 12 months (95% interval), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
+  metric: stigma_past_12_months
+  measure: estimate
+  filters:
+    gender: All
+    age: All
+    race: All
+    orientation: All
+    priority: All
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - stigma
+breakdowns:
+- by: sex
+  dimension: gender
+  label: '{label}, gender: {value}'
+  source: the trend tables' priority-population row
+  label_groups:
+    Transgender women: transgender woman
+- by: age_group
+  dimension: age
+  label: '{label}, ages {value}'
+  source: the trend tables' priority-population row for persons aged 18 to 24
+  note: The trend tables print one age group, 18 to 24.

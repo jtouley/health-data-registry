@@ -300,6 +300,8 @@ def _titled_spec(declared: PdfTitled, t: PdfTitledTable) -> TitledSpec:
             for block in t.blocks
         ),
         rows=t.rows,
+        first_row=t.first_row,
+        last_row=t.last_row,
         headings=compile_pattern(declared.headings),
         furniture=compile_pattern(declared.furniture) if declared.furniture else None,
         label_below=compile_pattern(declared.label_below) if declared.label_below else None,

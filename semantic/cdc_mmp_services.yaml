@@ -1,0 +1,510 @@
+dataset: cdc_mmp_services
+version: 0.1.0
+dimensions:
+- name: year
+  column: cycle_year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year the June-to-May data collection cycle began.
+- name: place
+  column: geography
+  type: categorical
+  non_additive: true
+  non_additive_reason: the estimates are for the United States only
+  description: The United States.
+- name: cycle
+  column: cycle
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: The data collection cycle, as the report's cover prints it.
+  per_figure: true
+  said_always: true
+- name: respondents
+  column: count_text
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: 'CDC''s ''No.'': an unweighted number of survey respondents (those giving the answer, or those a median score is of), as printed; not a number of people with HIV.'
+  per_figure: true
+  said_always: true
+- name: mark
+  column: estimate_mark
+  type: categorical
+  non_additive: true
+  non_additive_reason: the values are different survey estimates, never added
+  description: 'CDC''s mark: ''*'' read with caution, a dash withheld.'
+  per_figure: true
+- name: service
+  column: service
+  type: categorical
+  non_additive: true
+  non_additive_reason: one person can report several services
+  description: The service.
+- name: response
+  column: response
+  type: categorical
+  non_additive: true
+  non_additive_reason: Total sits beside Yes and No
+  description: Yes, No or Total.
+- name: measure
+  column: measure
+  type: categorical
+  non_additive: true
+  non_additive_reason: each column is a different figure
+  description: Received, or needed but not received, and of whom.
+measures:
+- name: percent
+  column: estimate
+  kind: percent
+  unit: '%'
+  description: CDC's weighted percentage of adults with diagnosed HIV giving the answer.
+- name: percent_lower
+  column: interval_low
+  kind: lower_bound
+  unit: '%'
+  description: Lower end of CDC's 95% interval.
+- name: percent_upper
+  column: interval_high
+  kind: upper_bound
+  unit: '%'
+  description: Upper end of CDC's 95% interval.
+metrics:
+- name: received_service
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV who received the service in the past 12 months, among all adults with diagnosed HIV, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'received_service'
+  - response = 'Yes'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: needed_not_received
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV who needed but did not receive the service in the past 12 months, among all adults with diagnosed HIV, as published, with its
+    95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'needed_not_received'
+  - response = 'Yes'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: needed_not_received_among_need
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV who needed but did not receive the service, among those who had a need for it, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - measure = 'needed_not_received_among_need'
+  - response = 'Yes'
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+series:
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received HIV case management services in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: HIV case management services
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id001
+  - case management
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive HIV case management services, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: HIV case management services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive HIV case management services, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: HIV case management services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id001
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received medicine through the AIDS Drug Assistance Program (ADAP) in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Medicine through ADAP
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id002
+  - adap
+  - drug assistance
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive medicine through the AIDS Drug Assistance Program (ADAP), of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Medicine through ADAP
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id002
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive medicine through the AIDS Drug Assistance Program (ADAP), of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring
+    Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Medicine through ADAP
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id002
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received professional help remembering to take HIV medicines (adherence support) in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Adherence support services
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id003
+  - adherence support
+  - help remembering
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive professional help remembering to take HIV medicines (adherence support), of all adults with HIV (%), United States (CDC Medical Monitoring
+    Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Adherence support services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id003
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive professional help remembering to take HIV medicines (adherence support), of those who needed it (2021 and 2022 cycles) (%), United States
+    (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Adherence support services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id003
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received patient navigation services in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Patient navigation services
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id004
+  - navigation
+  - navigator
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive patient navigation services, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Patient navigation services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id004
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive patient navigation services, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Patient navigation services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id004
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received HIV peer group support in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: HIV peer group support
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id005
+  - peer
+  - support group
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive HIV peer group support, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: HIV peer group support
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id005
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive HIV peer group support, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: HIV peer group support
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id005
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received dental care in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Dental care
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id006
+  - dental
+  - dentist
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive dental care, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Dental care
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id006
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive dental care, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Dental care
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id006
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received mental health services in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Mental health services
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id007
+  - mental health services
+  - counselor
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive mental health services, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Mental health services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id007
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive mental health services, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Mental health services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id007
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received drug or alcohol counseling or treatment in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Drug or alcohol counseling or treatment
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id008
+  - substance use treatment
+  - alcohol counseling
+  - drug treatment
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive drug or alcohol counseling or treatment, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Drug or alcohol counseling or treatment
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id008
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive drug or alcohol counseling or treatment, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Drug or alcohol counseling or treatment
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id008
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received domestic violence services in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Domestic violence services
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id009
+  - domestic violence services
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive domestic violence services, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Domestic violence services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id009
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive domestic violence services, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Domestic violence services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id009
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received interpreter services (2015-2017 reports) in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Interpreter services
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id010
+  - interpreter
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive interpreter services (2015-2017 reports), of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Interpreter services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id010
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received SNAP or WIC food benefits in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: SNAP or WIC
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id011
+  - snap
+  - wic
+  - food stamps
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive SNAP or WIC food benefits, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: SNAP or WIC
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id011
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive SNAP or WIC food benefits, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: SNAP or WIC
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id011
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received transportation assistance in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Transportation assistance
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id012
+  - transportation
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive transportation assistance, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Transportation assistance
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id012
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive transportation assistance, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Transportation assistance
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id012
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received meal or food services (soup kitchens, food pantries, food banks and the like) in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Meal or food services
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id013
+  - meal
+  - food bank
+  - food pantry
+  - food services
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive meal or food services (soup kitchens, food pantries, food banks and the like), of all adults with HIV (%), United States (CDC Medical Monitoring
+    Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Meal or food services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id013
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive meal or food services (soup kitchens, food pantries, food banks and the like), of those who needed it (2021 and 2022 cycles) (%), United States
+    (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Meal or food services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id013
+- condition: HIV
+  label: 'Adults with diagnosed HIV: received shelter or housing services in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: received_service
+  measure: percent
+  filters:
+    service: Shelter or housing services
+  location_dimension: place
+  time_dimension: year
+  asked_with: &id014
+  - shelter
+  - housing
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive shelter or housing services, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received
+  measure: percent
+  filters:
+    service: Shelter or housing services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id014
+- condition: HIV
+  label: 'Adults with diagnosed HIV: needed but did not receive shelter or housing services, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: needed_not_received_among_need
+  measure: percent
+  filters:
+    service: Shelter or housing services
+  location_dimension: place
+  time_dimension: year
+  asked_with: *id014
