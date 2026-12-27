@@ -1,0 +1,250 @@
+# Spike: Blood Browser vs. our current scraping stack
+
+Evaluated on 27 Dec 2026 against `main` at `84ad1ee`. No production code, workflow, or dependency was changed.
+The spike ran inside isolated Docker containers with no secrets mounted and no write access to the repository.
+
+- **Candidate:** [`context-dot-dev/blood-browser`](https://github.com/context-dot-dev/blood-browser) `v0.1.10`
+  (MIT, image `ghcr.io/context-dot-dev/blood-browser@sha256:c350ee7dcf4ab943f9ea030df991d8e16610b0da112b3cbf8e86e525afde5f37`,
+  first released 25 Dec 2026; 26.9 MB binary, 199 MB container image).
+- **Current baselines:**
+  - Plain HTTPS + stdlib HTML parser: `src/health_data_registry/fetch.py` + `src/health_data_registry/adapters/html.py`
+    (used by `socrata`, `odata`, `https_file`, `html_table`, `pdf_table`, `dashboard_export` AtlasPlus, `doi`,
+    `eutils`, `openalex`).
+  - Browser fetcher: `src/health_data_registry/browser_fetch.py` on `playwright==1.66.0` / Chromium revision 1259 in
+    `mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0`
+    (3.62 GB container image, used by 43 `browser: true` catalog sources and 11 jobs across 8 workflows).
+
+## Verdict
+
+**Do not adopt Blood Browser for production scraping today.** Keep `fetch.py` + `adapters/html.py` for static and
+API sources, and keep pinned Playwright Chromium (`browser_fetch.py`) for browser-backed sources.
+
+| Scraping workload in this repo | Sources / jobs | Blood Browser verdict | Primary reason |
+|---|---|---|---|
+| Static HTML, APIs, CSV/XLSX/PDF over plain HTTPS (`fetch.py`, `adapters/html.py`) | ~140+ catalog sources | **Worse** | `fetch.py` is 2.7×–36× faster, uses 0 MB browser RAM, enforces strict DNS pinning and clinical HTML rules (`10<sup>5</sup>` → `10^5`, body-span refusal). |
+| Akamai-protected government sites (`www.michigan.gov`: PDFs, XLSX, sitemaps, dashboard scan, site crawl, document watch) | 7 catalog sources + `sitemaps.yml`, `dashboard-scan.yml`, `document-watch.yml`, `fill-private.yml` | **Broken (showstopper)** | Akamai returned `403` (`blocked`) to Blood Browser with our honest User-Agent from the exact same container/IP where Chromium got `200 OK` (783 KB, 97 file links). Valid file downloads also time out (`Page.download*` missing). |
+| Tableau Server dashboards (`mdhhstableau-public.michigan.gov`, `codtableau.detroitmi.gov`) | 36 catalog sources (`fill-dashboards.yml`, `keep-live.yml`, `drift-check.yml`) | **Works functionally, worse overall** | Captures `/bootstrapSession/` with exact `layout_hash` and row parity, but was **14–35% slower** than Chromium on both live dashboards, omitted county map dots on MDHHS Measles screenshots, failed **10/14** redirect-guard tests (sending disallowed requests over the wire), and has no security audit or renderer sandbox. |
+| Container footprint / cold pull time | 11 browser jobs across 8 workflows | **Much better (199 MB vs. 3.62 GB)** | Blood Browser's clearest advantage (~8 s vs. ~80 s cold pull). If pull speed is the goal, trimming our Playwright image to Chromium-only (dropping unused Firefox and WebKit) captures much of the savings without changing engines or weakening security. |
+
+## Container test setup
+
+To follow Blood Browser's own security warning ("don't run it on a machine with secrets you can't afford to lose"),
+every test ran inside ephemeral Docker containers (`--rm --shm-size=1g`) built from the pinned Playwright image plus
+`/usr/local/bin/blood-browser` (`v0.1.10`), Python `3.13.14`, Tesseract `5.3.4`, and the locked `health-data-registry`
+package with `[browser]`:
+
+- **Suite A (guards & CDP compatibility)** and **Suite B (benchmarks & fidelity)** ran offline (`--network=none`)
+  against a local TLS 1.2+ server on `127.0.0.1:443`. Certificate verification remained enabled throughout.
+  *Note:* `scripts/check_browser_guard.py` trusts a single self-signed leaf certificate via NSS (`certutil -t C,,`),
+  which Chromium accepts but Blood Browser rejects with `net::ERR_CERT_AUTHORITY_INVALID`. Using a proper test CA
+  (`basicConstraints=critical,CA:TRUE`, `keyCertSign`) signing a leaf server certificate trusted in both NSS and
+  `/usr/local/share/ca-certificates/` allowed both engines to verify TLS cleanly.
+- **Suite C (live catalogued targets)** ran in a secret-free container under [ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md):
+  honest `fetch.USER_AGENT` (`health-data-registry/0.1.8 (+https://github.com/jtouley/health-data-registry)`),
+  catalogued public URLs only, at least 12 seconds between same-host requests, no evasion, and no retries after a
+  block.
+
+## Image and binary footprint
+
+| Artifact | Size | Cold pull time (this VM) | Notes |
+|---|---:|---:|---|
+| `blood-browser` binary (`v0.1.10`, linux-x64) | 26.9 MB | — | 13.6 MB gzipped release asset; single static-like executable |
+| `ghcr.io/context-dot-dev/blood-browser:latest` | 199 MB | ~8 s | Ubuntu 24.04 + fonts + `blood-browser` |
+| `mcr.microsoft.com/playwright/python:v1.66.0-noble` | 3.62 GB | ~80 s | Includes unused Firefox (322 MB), WebKit (292 MB), ffmpeg (5.1 MB), plus Chromium (424 MB) and `chromium_headless_shell` (291 MB) |
+
+## Suite A: `browser_fetch.py` security guards and CDP compatibility
+
+Ran all 14 redirect/SSRF cases from `scripts/check_browser_guard.py` plus 12 extended `browser_fetch.py` invariant
+tests against three modes:
+
+1. `chromium` — Playwright `chromium.launch()` (current production path).
+2. `blood_launch` — Playwright `chromium.launch(executable_path="/usr/local/bin/blood-browser")`.
+3. `blood_cdp` — Playwright `chromium.connect_over_cdp("http://127.0.0.1:9222")` against `blood-browser serve --cdp`.
+
+| Suite | `chromium` | `blood_launch` | `blood_cdp` |
+|---|---:|---:|---:|
+| `check_browser_guard.py` (14 cases) | **14 / 14** | **4 / 14** | **4 / 14** |
+| Extended `browser_fetch.py` invariants (12 cases) | **12 / 12** | **10 / 12** | **10 / 12** |
+
+### Confirmed failures and root causes
+
+1. **Multi-session CDP `Fetch.enable` collision leaks 10 of 14 redirect guards (and breaks 307 HTTPS upgrades).**
+   - Failed guard cases (both `blood_launch` and `blood_cdp`): `script redirected`, `module redirected`,
+     `crossorigin script redirected`, `fetch redirected`, `no-cors fetch redirected`, `worker's fetch redirected`,
+     `second data answer redirected`, `frame redirected`, `page redirected` (all sent requests to `bad.test/stray`
+     over the wire), and `redirect to a closed path` (sent a request to `a.test/closed`, violating `robots.txt`).
+   - Passing guard cases (4/14): `plain`, `first request off the hosts`, `frame of another allowed host`, and
+     `popup by a scripted click` (all blocked at initial `route()` before any redirect).
+   - **Root cause verified directly:** `browser_fetch.py` registers both `context.route("**/*", route)` (Playwright's
+     internal CDP session enables `Fetch`) and `_Redirects.watch()` on a second CDP session
+     (`context.new_cdp_session(page)` calling `Fetch.enable`). On Chromium, each CDP session owns its own pause state.
+     On Blood Browser `v0.1.10`, both sessions share one `InterceptionId`: Playwright's internal session immediately
+     continues redirect hops (as Playwright's `route()` ignores redirects), releasing the request onto the network and
+     invalidating the ID. When `_Redirects` calls `Fetch.failRequest`, Blood Browser answers
+     `Protocol error (Fetch.failRequest): Invalid InterceptionId.` (which `browser_fetch.py:660` suppresses). Running
+     the same test without `context.route()` confirmed that a single CDP `Fetch` session *does* block `bad.test/stray`
+     before it hits the wire; the leak happens specifically when `context.route()` and a second `Fetch` session coexist.
+   - `browser_fetch` still raised `redirect_refused` / `robots_disallowed` afterward from `on_response`, so a casual
+     test that only checked the exception code would miss that **the disallowed host and `robots.txt`-closed path were
+     actually requested on the network**.
+   - The same interaction broke `ext/http_upgrade_307` (`keep_page_on_stray=True` upgrading a redirect to
+     `http://a.test/upgraded-page` via `Fetch.fulfillRequest` 307): Playwright's route handler aborted the `http://`
+     step before `_Redirects` could fulfill it.
+
+2. **Valid file downloads hang until `timeout` (`ext/download_pdf_ok`).**
+   - `browser_fetch.py:461-462` (`_DownloadProgress`) subscribes to `Page.downloadWillBegin` and
+     `Page.downloadProgress`.
+   - Blood Browser (`pkg/app/cdp_download.blood:149,156,172`) emits only `Browser.downloadWillBegin` and
+     `Browser.downloadProgress`, never `Page.download*`.
+   - Consequently, a 45-byte synthetic PDF (`Content-Disposition: attachment`) hung for the full 10 s test timeout
+     (90 s in production) before raising `FetchRefused("timeout")`. This breaks browser-fetched PDFs and spreadsheets
+     (`mdhhs_imm_report_cards`, `mdhhs_school_imm_status`, `mdhhs_hiv_trends`, `mdhhs_sti_trends`, `mdhhs_vpd_annual`,
+     and `link_trial.py`).
+   - (`ext/download_oversized_abort` passed incidentally only because `_ByteCap`'s `Network.dataReceived` closed the
+     page early; `ext/download_workbook_refused` passed because `_workbook_download` checked Playwright's download
+     event before `_DownloadProgress.wait()`.)
+
+3. **`--host-resolver-rules` does not special-case Chromium's `~NOTFOUND` sentinel.**
+   - Blood Browser parses `--host-resolver-rules` in CDP/WebDriver mode (`pkg/app/cdp_cli.blood`,
+     `pkg/netio/conn.blood:160-182`), but `mapped_host()` has no handling for `~NOTFOUND`: passing
+     `MAP a.test 127.0.0.1,MAP * ~NOTFOUND` maps unmapped hosts to the literal hostname `"~NOTFOUND"` and sends it to
+     system DNS (`io.dns_ask`) rather than failing closed locally without emitting a DNS query.
+   - In addition, `blood-browser serve --cdp` fixes `--host-resolver-rules` at server startup, so a long-lived CDP
+     daemon cannot apply `browser_fetch.py`'s per-load IP pinning (`_launch_options`) across different hosts.
+   - The standalone CLI (`blood-browser html ...`) rejects `--host-resolver-rules` altogether.
+
+4. **Conditional `304 Not Modified` works, with a 5-second stall (`ext/conditional_304`).**
+   - Both engines raised `NotModified` via `Network.responseReceivedExtraInfo`, but Blood Browser took `6,241 ms` vs.
+     Chromium's `909 ms` because the abandoned 304 load entered `_await_download`'s 5-second wait loop.
+
+### What passed cleanly on Blood Browser in Suite A
+
+Honest `fetch.USER_AGENT` on the wire, streaming `_ByteCap` via `Network.dataReceived` (cut off a 10 MiB chunked
+stream after 262 KB vs. Chromium's 393 KB), 16 MiB `/bootstrapSession/` capture via `_LargeBodies` (exact sha256
+match; Blood Browser retains up to `KEEP_BODIES = 256 MiB` in `pkg/app/cdp_net.blood:52`), `.twbx` workbook refusal
+(`final=True`), WebSocket closing (`context.route_web_socket`), `rendered=True` JS DOM capture, Akamai challenge-page
+detection, and synthetic dashboard 2× DPR screenshot + Tesseract OCR (canvas text and small footnotes read cleanly).
+
+## Suite B: Offline performance, memory, and clinical HTML fidelity
+
+All runs used `--network=none` against the local HTTPS server (`python_baseline_pss_mb = 103.7 MB` before launching a
+browser). Index pages held ~40 KB HTML, 80 links, and a clinical table with `10<sup>5</sup>` and `<6` cells.
+
+### Single-page cold fetch (median of 5 runs)
+
+| Path | Median wall time | Peak total RSS | Peak total PSS | Incremental PSS above Python |
+|---|---:|---:|---:|---:|
+| `fetch.py` + `adapters/html.py` (current static path) | **20.7 ms** | 107.1 MB | **107.1 MB** | **~3 MB** |
+| `blood-browser html` CLI (no Playwright, no guards) | 55.0 ms | 121.7 MB | 119.8 MB | ~16 MB |
+| `browser_fetch.py` + Blood Browser (`launch`) | 1,251.2 ms | 269.9 MB | 256.3 MB | ~153 MB |
+| `browser_fetch.py` + Chromium (`launch`, current browser path) | 1,430.8 ms | 671.9 MB | 418.4 MB | ~315 MB |
+
+Through `browser_fetch.py`, Playwright's driver handshake and `wait_until="networkidle"` (500 ms quiet window) dominate
+latency on light pages, shrinking Blood Browser's wall-time lead over Chromium to **12.6%**.
+
+### 20-page sequential crawl (80 links/page, 1,600 links total)
+
+| Path | Raw wall time (no sleep) | Peak PSS | With ADR 0013 pacing (19 × 10 s sleep) |
+|---|---:|---:|---:|
+| `fetch.py` + `adapters/html.py` | **0.40 s** | **107.1 MB** | 190.4 s |
+| Blood Browser HTTP API (`POST /v1/links`, **no guards**) | 1.01 s | 168.3 MB | 191.0 s |
+| `browser_fetch.py` + Blood Browser (`serve --cdp`) | 24.55 s | 296.7 MB | 214.6 s |
+| `browser_fetch.py` + Blood Browser (`launch`) | 26.46 s | 264.5 MB | 216.5 s |
+| `browser_fetch.py` + Chromium (`launch`, current) | 29.42 s | 425.0 MB | **219.4 s** |
+
+Because [ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md) mandates at least 10 seconds between page loads
+per host, browser startup and rendering are a minor fraction of total crawl time: switching `browser_fetch.py` from
+Chromium to Blood Browser saves only **~1.3%** of wall-clock time on a single-host crawl.
+
+### Simulated JS dashboard (555 KB XHR JSON capture + 2× DPR screenshot)
+
+| Path | Capture only (median / peak PSS) | Raw 2× DPR screenshot, no 8 s settle sleep (median / peak PSS) |
+|---|---|---|
+| Blood Browser (`launch`) | 1,288.7 ms / 270.1 MB | 1,374.2 ms / 310.0 MB (189 KB PNG) |
+| Chromium (`launch`) | 1,465.5 ms / 430.2 MB | 1,819.2 ms / 544.0 MB (149 KB PNG) |
+
+### Clinical HTML fidelity and Blood Browser's native CLI/HTTP API
+
+- On our synthetic clinical page, `blood-browser markdown` preserved `10<sup>5</sup>` inline as HTML and kept `<6`
+  and `-` intact, and `blood-browser tables` returned accurate JSON rows for a simple table.
+- However, Blood Browser's native CLI and HTTP API (`/v1/html`, `/v1/links`, `/v1/markdown`, `/v1/tables`) **cannot**
+  enforce our fetch rules: the HTTP API only accepts a `block_hosts` denylist (no `allowed_hosts` allowlist), offers
+  no per-redirect `robots.txt` callback, cannot capture `/bootstrapSession/` XHR bodies, and has no streaming byte
+  cap.
+- For server-rendered HTML (`html_table`), `adapters/html.py` + `adapters/html_table.py` remain strictly better:
+  zero external binary, deterministic exponent conversion (`10<sup>5</sup>` → `10^5` in plain cell text), explicit
+  refusal of spanning body cells, nested-table isolation, and 2.7×–36× higher speed.
+
+## Suite C: Live catalogued public-health targets
+
+One polite load per engine against representative catalogued URLs (honest `fetch.USER_AGENT`, ≥ 12 s between
+same-host requests, secret-free container).
+
+| Target | Engine | Outcome | Wall time | Peak PSS | Key observations |
+|---|---|---|---:|---:|---|
+| **`www.michigan.gov`** (`mdhhs_imm_report_cards`, Akamai) | `fetch.py` | **403 (`http_error`)** | — | — | Refused by Akamai (expected, ADR 0013). |
+| | Blood Browser (`browser_fetch`) | **403 (`blocked`)** | — | — | **Refused by Akamai** with the same honest UA and container IP. |
+| | Chromium (`browser_fetch`) | **200 OK** | 3.31 s | 480.6 MB | 783,610 bytes, 1,222 links, 97 file links. |
+| **`mdhhstableau-public.michigan.gov`** (`mdhhs_measles_state`, Tableau + OCR) | Blood Browser (`browser_fetch`) | **200 OK** | 14.89 s | 640.6 MB | Captured 634 KB `/bootstrapSession/`, 10 worksheets, **all 3 catalog `layout_hash`es matched** (`Case count=104`, `Hospitalized=12`, `Deaths=0`). OCR: 1,306 chars (legible). **35% slower than Chromium; omitted county case dots on the Michigan map panel.** |
+| | Chromium (`browser_fetch`) | **200 OK** | **11.03 s** | 791.9 MB | Captured 636 KB `/bootstrapSession/`, 10 worksheets, all 3 hashes matched, OCR 1,258 chars, full county map rendered. |
+| **`codtableau.detroitmi.gov`** (`detroit_dhd_covid_archive_daily`, Tableau + OCR) | Blood Browser (`browser_fetch`) | **200 OK** | 16.49 s | 641.2 MB | Captured 2.30 MB `/bootstrapSession/`, 13 worksheets, **`layout_hash` matched**, 4,480 rows, `<16` suppression flag identical. OCR: 1,187 chars; visual layout matched Chromium closely. **14% slower than Chromium.** |
+| | Chromium (`browser_fetch`) | **200 OK** | **14.43 s** | 905.4 MB | Captured 2.30 MB `/bootstrapSession/`, 13 worksheets, identical rows and flags, OCR 1,211 chars. |
+| **`www.cdc.gov`** (`cdc_flu_vaccine_effectiveness`, static `html_table`) | `fetch.py` | **200 OK** | **0.08 s** | **114.9 MB** | 89.7 KB raw HTML, 2 tables, 25 rows. |
+| | Blood Browser (`browser_fetch`) | **200 OK** | 2.93 s | 503.5 MB | 556 KB rendered HTML, 2 tables, 25 rows. |
+| | Chromium (`browser_fetch`) | **200 OK** | 2.94 s | 602.9 MB | 553 KB rendered HTML, 2 tables, 25 rows. |
+
+Two findings stand out on real publisher pages:
+
+1. **Akamai blocks Blood Browser on `www.michigan.gov`.** The primary reason `browser_fetch.py` exists for
+   non-Tableau pages ([ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md)) is that Akamai refuses plain
+   HTTPS clients from cloud runners while serving public pages to a real browser. Blood Browser's custom TLS/HTTP2
+   stack (`pkg/netio/conn.blood`) does not pass Akamai's check — matching its own docs ("Sites that block bots will
+   block this one too"). Under ADR 0013's no-evasion policy, switching `www.michigan.gov` to Blood Browser would stop
+   all 7 `www.michigan.gov` catalog sources, sitemaps, dashboard scans, site crawls, and document watch.
+2. **On heavy real pages, Blood Browser's headline speed and memory advantages largely vanish.** Blood Browser's
+   published 34× memory / 3.8× speed benchmarks come from light static crawls; on real Tableau dashboards it was
+   **14–35% slower** than Chromium and used **641 MB PSS** (only 19–29% below Chromium's 792–905 MB PSS). On
+   `www.cdc.gov`, Blood Browser and Chromium tied at ~2.93 s, while `fetch.py` finished in 82 ms.
+
+## Security, policy, and operational fit
+
+Even setting Akamai aside (e.g., considering Blood Browser only for Tableau dashboards), four project constraints
+argue against adoption:
+
+1. **No security audit and no renderer sandbox.** Blood Browser's HTML/CSS/JS engine, image/font decoders, and TLS
+   implementation are brand-new code written in a pre-alpha language (`Blood 0.0.21`) and explicitly unaudited. Its
+   own `SECURITY.md` warns: *"Worker processes are not a sandbox... don't run it on a machine with secrets you can't
+   afford to lose."* In our scheduled workflows (`fill-dashboards.yml`, `fill-private.yml`, `keep-live.yml`,
+   `sitemaps.yml`, `dashboard-scan.yml`), the browser runs inside the same container and UID as the Python `ingest`
+   step that holds `HF_TOKEN`. `browser_fetch.py` trims child env vars (`BROWSER_ENV`), which stops env inheritance
+   but is not a security boundary against a compromised unsandboxed same-UID child process.
+2. **Broken redirect guard violates Hard Rule 6 and ADR 0013.** Until Blood Browser multiplexes CDP `Fetch`
+   interception per session (or `browser_fetch.py` is rewritten to remove `context.route()`), redirected requests to
+   non-catalogued hosts and `robots.txt`-disallowed paths hit the network before being rejected.
+3. **Pre-alpha stability and supply-chain churn.** The project published 10 releases (`v0.1.1` through `v0.1.10`) in
+   its first 48 hours, has a single-org maintainer base, no long-term support branch, and no native full Windows CLI.
+   Our workflows pin browsers by exact version and digest (`tests/test_playwright_image.py`,
+   `tests/test_playwright_pin.py`), and `chromium` on GitHub Actions `ubuntu-latest` (16 GB RAM, public repo) is free
+   and already well within memory and time budgets.
+4. **Visual rendering gaps affect `page_pictures.py`.** Missing map overlay dots on MDHHS Measles confirm Blood
+   Browser's `SUPPORT.md` caveat ("Many pages still differ from Chrome in layout or detail"). While text and KPIs
+   OCR'd well on the two tested dashboards, visual diffs against Chrome could introduce noisy or incomplete captures
+   for reviewers inspecting saved Tableau pictures.
+
+## When to revisit — and better near-term options
+
+- **Conditions to re-evaluate Blood Browser later:**
+  1. Independent security audit and real OS-level sandboxing of page/network workers (or splitting workflows so
+     browser fetch runs in a separate, secret-free job/container from Hugging Face upload steps).
+  2. Multi-session CDP `Fetch` multiplexing fixed so `scripts/check_browser_guard.py` passes 14/14 with zero leaked
+     requests, plus `Page.download*` (or migrating `_DownloadProgress` to `Browser.download*`) and `~NOTFOUND` support.
+  3. Stable `1.x` release cadence and demonstrated speed/reliability parity on heavy Tableau VizQL bundles — scoped
+     only to non-Akamai hosts (Tableau), since Akamai hosts still require Chromium unless Akamai accepts Blood
+     Browser's TLS/HTTP2 stack without evasion.
+- **If CI container size and pull latency are the real pain point:** build or adopt a **Chromium-only** Playwright
+  image (dropping Firefox 322 MB, WebKit 292 MB, and duplicate browser binaries from the 3.62 GB multi-browser image).
+  That shrinks pull size across all 11 browser jobs while keeping Chromium's sandbox, Akamai compatibility, and 14/14
+  guard pass rate unchanged.
+- **Ad-hoc manual exploration (outside production scraping):** running `blood-browser mcp` inside a secret-free
+  container is genuinely lightweight for manual developer browsing of public non-Akamai pages, though unrelated to
+  this repository's automated ingestion pipeline.
