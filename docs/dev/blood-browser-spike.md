@@ -23,8 +23,8 @@ API sources, and keep pinned Playwright Chromium (`browser_fetch.py`) for browse
 |---|---|---|---|
 | Static HTML, APIs, CSV/XLSX/PDF over plain HTTPS (`fetch.py`, `adapters/html.py`) | ~140+ catalog sources | **Worse** | `fetch.py` is 2.7×–36× faster, uses 0 MB browser RAM, enforces strict DNS pinning and clinical HTML rules (`10<sup>5</sup>` → `10^5`, body-span refusal). |
 | Akamai-protected government sites (`www.michigan.gov`: PDFs, XLSX, sitemaps, dashboard scan, site crawl, document watch) | 7 catalog sources + `sitemaps.yml`, `dashboard-scan.yml`, `document-watch.yml`, `fill-private.yml` | **Broken (showstopper)** | Akamai returned `403` (`blocked`) to Blood Browser with our honest User-Agent from the exact same container/IP where Chromium got `200 OK` (783 KB, 97 file links). Valid file downloads also time out (`Page.download*` missing). |
-| Tableau Server dashboards (`mdhhstableau-public.michigan.gov`, `codtableau.detroitmi.gov`) | 36 catalog sources (`fill-dashboards.yml`, `keep-live.yml`, `drift-check.yml`) | **Works functionally, worse overall** | Captures `/bootstrapSession/` with exact `layout_hash` and row parity, but was **14–35% slower** than Chromium on both live dashboards, omitted county map dots on MDHHS Measles screenshots, failed **10/14** redirect-guard tests (sending disallowed requests over the wire), and has no security audit or renderer sandbox. |
-| Container footprint / cold pull time | 11 browser jobs across 8 workflows | **Much better (199 MB vs. 3.62 GB)** | Blood Browser's clearest advantage (~8 s vs. ~80 s cold pull). If pull speed is the goal, trimming our Playwright image to Chromium-only (dropping unused Firefox and WebKit) captures much of the savings without changing engines or weakening security. |
+| Tableau Server dashboards (`mdhhstableau-public.michigan.gov`, `codtableau.detroitmi.gov`) | 36 catalog sources (`fill-dashboards.yml`, `keep-live.yml`, `drift-check.yml`) | **Works functionally, worse overall** | Captures `/bootstrapSession/` with exact `layout_hash` and row parity, but was **14–35% slower** than Chromium on both live dashboards (one load each), omitted county map dots on MDHHS Measles screenshots, failed **10/14** redirect-guard tests (sending disallowed requests over the wire), and has no security audit. |
+| Container footprint / cold pull time | 11 browser jobs across 8 workflows | **Much better (199 MB vs. 3.62 GB)** | Blood Browser's clearest advantage (~8 s vs. ~80 s cold pull). Trimming our Playwright image to Chromium only (dropping unused Firefox and WebKit) would save about 0.6 GB of the 3.6 GB. |
 
 ## Container test setup
 
@@ -41,8 +41,9 @@ package with `[browser]`:
   `/usr/local/share/ca-certificates/` allowed both engines to verify TLS cleanly.
 - **Suite C (live catalogued targets)** ran in a secret-free container under [ADR 0013](../adr/0013-browser-fetcher-on-government-hosts.md):
   honest `fetch.USER_AGENT` (`health-data-registry/0.1.8 (+https://github.com/jtouley/health-data-registry)`),
-  catalogued public URLs only, at least 12 seconds between same-host requests, no evasion, and no retries after a
-  block.
+  catalogued public URLs only, at least 12 seconds between same-host requests, and no evasion. One departure from
+  that record: the `www.michigan.gov` page was asked for by three clients in turn, so it was asked again after a
+  refusal. ADR 0013 rules that out for our jobs, and a later spike should stop at the first refusal.
 
 ## Image and binary footprint
 
@@ -185,10 +186,10 @@ same-host requests, secret-free container).
 | **`www.michigan.gov`** (`mdhhs_imm_report_cards`, Akamai) | `fetch.py` | **403 (`http_error`)** | — | — | Refused by Akamai (expected, ADR 0013). |
 | | Blood Browser (`browser_fetch`) | **403 (`blocked`)** | — | — | **Refused by Akamai** with the same honest UA and container IP. |
 | | Chromium (`browser_fetch`) | **200 OK** | 3.31 s | 480.6 MB | 783,610 bytes, 1,222 links, 97 file links. |
-| **`mdhhstableau-public.michigan.gov`** (`mdhhs_measles_state`, Tableau + OCR) | Blood Browser (`browser_fetch`) | **200 OK** | 14.89 s | 640.6 MB | Captured 634 KB `/bootstrapSession/`, 10 worksheets, **all 3 catalog `layout_hash`es matched** (`Case count=104`, `Hospitalized=12`, `Deaths=0`). OCR: 1,306 chars (legible). **35% slower than Chromium; omitted county case dots on the Michigan map panel.** |
+| **`mdhhstableau-public.michigan.gov`** (`mdhhs_measles_state`, Tableau + OCR) | Blood Browser (`browser_fetch`) | **200 OK** | 14.89 s | 640.6 MB | Captured 634 KB `/bootstrapSession/`, 10 worksheets, **all 3 catalog `layout_hash`es matched**. OCR: 1,306 chars (legible). **35% slower than Chromium; omitted county case dots on the Michigan map panel.** |
 | | Chromium (`browser_fetch`) | **200 OK** | **11.03 s** | 791.9 MB | Captured 636 KB `/bootstrapSession/`, 10 worksheets, all 3 hashes matched, OCR 1,258 chars, full county map rendered. |
-| **`codtableau.detroitmi.gov`** (`detroit_dhd_covid_archive_daily`, Tableau + OCR) | Blood Browser (`browser_fetch`) | **200 OK** | 16.49 s | 641.2 MB | Captured 2.30 MB `/bootstrapSession/`, 13 worksheets, **`layout_hash` matched**, 4,480 rows, `<16` suppression flag identical. OCR: 1,187 chars; visual layout matched Chromium closely. **14% slower than Chromium.** |
-| | Chromium (`browser_fetch`) | **200 OK** | **14.43 s** | 905.4 MB | Captured 2.30 MB `/bootstrapSession/`, 13 worksheets, identical rows and flags, OCR 1,211 chars. |
+| **`codtableau.detroitmi.gov`** (`detroit_dhd_covid_archive_daily`, Tableau + OCR) | Blood Browser (`browser_fetch`) | **200 OK** | 16.49 s | 641.2 MB | Captured 2.30 MB `/bootstrapSession/`, 13 worksheets, **`layout_hash` matched**, the same rows and flags as Chromium. OCR: 1,187 chars; visual layout matched Chromium closely. **14% slower than Chromium.** |
+| | Chromium (`browser_fetch`) | **200 OK** | **14.43 s** | 905.4 MB | Captured 2.30 MB `/bootstrapSession/`, 13 worksheets, OCR 1,211 chars. |
 | **`www.cdc.gov`** (`cdc_flu_vaccine_effectiveness`, static `html_table`) | `fetch.py` | **200 OK** | **0.08 s** | **114.9 MB** | 89.7 KB raw HTML, 2 tables, 25 rows. |
 | | Blood Browser (`browser_fetch`) | **200 OK** | 2.93 s | 503.5 MB | 556 KB rendered HTML, 2 tables, 25 rows. |
 | | Chromium (`browser_fetch`) | **200 OK** | 2.94 s | 602.9 MB | 553 KB rendered HTML, 2 tables, 25 rows. |
@@ -204,20 +205,51 @@ Two findings stand out on real publisher pages:
 2. **On heavy real pages, Blood Browser's headline speed and memory advantages largely vanish.** Blood Browser's
    published 34× memory / 3.8× speed benchmarks come from light static crawls; on real Tableau dashboards it was
    **14–35% slower** than Chromium and used **641 MB PSS** (only 19–29% below Chromium's 792–905 MB PSS). On
-   `www.cdc.gov`, Blood Browser and Chromium tied at ~2.93 s, while `fetch.py` finished in 82 ms.
+   `www.cdc.gov`, Blood Browser and Chromium tied at ~2.93 s, while `fetch.py` finished in 82 ms. Each live time is a
+   single load, and the second run below found the opposite order on three of four dashboards, so neither run shows
+   which engine is faster on Tableau.
+
+## A second run, on v0.1.1
+
+A separate spike the same day tested the older `v0.1.1` (release asset SHA-256
+`0456b8a9be60a4f03fc6be2628e568885d238a7a9d7c631fa8f5a024e8e0bf03`) in a locked-down container with no secrets,
+against Chromium 160.0.8195.19. It reached the same verdict: 4 of 14 guard cases, the same ten leaks, and all three
+file downloads timing out. What it adds:
+
+- **Reading.** On 10 local pages (script-built and lazy tables, a frame, 20,000 rows, broken HTML, links added by
+  script, shadow DOM), text, links and table cells were identical to Chromium's on all 10. On four live Tableau
+  views, two on each host, every record and figure was the same.
+- **What our pace leaves to save.** The 10 seconds count from the start of one load to the start of the next, so only
+  the part of a load beyond 10 seconds can be saved.
+
+  | Tableau view, one load each | Chromium | Blood Browser `v0.1.1` |
+  |---|---:|---:|
+  | 1 | 13.2 s | 11.6 s |
+  | 2 | 12.9 s | 11.4 s |
+  | 3 (34 MB data answer) | 18.8 s | 21.8 s |
+  | 4 | 16.7 s | 15.0 s |
+  | All four at our pace | 61.7 s | 59.7 s |
+
+- **Pictures.** One view's doughnut charts drew as full circles, over the labels in their centres. The picture's own
+  page text would not show this; reading the image would.
+- **One refusal.** During one of Blood Browser's Tableau loads, a request made while the picture was drawn was
+  answered 401, after the data had arrived. Chromium's load of the same view drew none. Which request it was is not
+  known, and that host was not asked again.
 
 ## Security, policy, and operational fit
 
 Even setting Akamai aside (e.g., considering Blood Browser only for Tableau dashboards), four project constraints
 argue against adoption:
 
-1. **No security audit and no renderer sandbox.** Blood Browser's HTML/CSS/JS engine, image/font decoders, and TLS
+1. **No security audit and no sandbox.** Blood Browser's HTML/CSS/JS engine, image/font decoders, and TLS
    implementation are brand-new code written in a pre-alpha language (`Blood 0.0.21`) and explicitly unaudited. Its
    own `SECURITY.md` warns: *"Worker processes are not a sandbox... don't run it on a machine with secrets you can't
    afford to lose."* In our scheduled workflows (`fill-dashboards.yml`, `fill-private.yml`, `keep-live.yml`,
    `sitemaps.yml`, `dashboard-scan.yml`), the browser runs inside the same container and UID as the Python `ingest`
    step that holds `HF_TOKEN`. `browser_fetch.py` trims child env vars (`BROWSER_ENV`), which stops env inheritance
-   but is not a security boundary against a compromised unsandboxed same-UID child process.
+   but is not a security boundary against a compromised unsandboxed same-UID child process. Our Chromium has the same
+   gap: `browser_fetch.py` doesn't pass Playwright's `chromium_sandbox`, which is off by default. The difference here
+   is the engine's maturity and auditing, not a sandbox.
 2. **Broken redirect guard violates Hard Rule 6 and ADR 0013.** Until Blood Browser multiplexes CDP `Fetch`
    interception per session (or `browser_fetch.py` is rewritten to remove `context.route()`), redirected requests to
    non-catalogued hosts and `robots.txt`-disallowed paths hit the network before being rejected.
@@ -243,8 +275,8 @@ argue against adoption:
      Browser's TLS/HTTP2 stack without evasion.
 - **If CI container size and pull latency are the real pain point:** build or adopt a **Chromium-only** Playwright
   image (dropping Firefox 322 MB, WebKit 292 MB, and duplicate browser binaries from the 3.62 GB multi-browser image).
-  That shrinks pull size across all 11 browser jobs while keeping Chromium's sandbox, Akamai compatibility, and 14/14
-  guard pass rate unchanged.
+  Firefox and WebKit are about 0.6 GB of the 3.62 GB, and the project would have to build and maintain that image
+  itself. Chromium, its Akamai compatibility and the 14/14 guard pass rate would stay as they are.
 - **Ad-hoc manual exploration (outside production scraping):** running `blood-browser mcp` inside a secret-free
   container is genuinely lightweight for manual developer browsing of public non-Akamai pages, though unrelated to
   this repository's automated ingestion pipeline.
