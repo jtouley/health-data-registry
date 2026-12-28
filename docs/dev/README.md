@@ -117,8 +117,10 @@ check and a procedure that reconcile both weekly printings of a year with CDC's 
 [research-connectors-test.md](research-connectors-test.md) is the manual test of the research workflow with the
 connectors a clinician has authorized (#907), and says what CI's synthetic checks don't cover.
 [evidence-table.md](evidence-table.md) describes the evidence table that links each number in one structured
-abstract to its result and checks it (#906). [blood-browser-spike.md](blood-browser-spike.md) records the
-container spike comparing `context-dot-dev/blood-browser` with `fetch.py` and Playwright Chromium.
+abstract to its result and checks it (#906).
+
+[blood-browser-spike.md](blood-browser-spike.md) records why we don't use Blood Browser for scraping (a container
+spike, 27 Dec 2026).
 
 **Checking the crawl keys.** The `crawl` environment holds `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN` and
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule
