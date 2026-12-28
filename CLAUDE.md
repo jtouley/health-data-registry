@@ -1,5 +1,7 @@
 # Working in this repo
 
+@AGENTS.md
+
 health-data-registry (a working name; never put "GBD" in the project's name) is a read-only MCP server that answers
 clinician-researchers' plain questions about infectious disease with public, population-level data from CDC, WHO
 and other publishers. It works next to the IHME GBD and PubMed connectors and returns observed numbers keyed to GBD
