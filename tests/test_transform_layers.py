@@ -269,6 +269,20 @@ def test_unmapped_labels_lists_labels_missing_from_the_catalog(tmp_path: Path) -
     rows = con.execute(sql.split("\n", 2)[2].replace("{{ ref('int_toy_cases') }}", "i")).fetchall()
     assert [r[:3] for r in rows] == [("toy_cases", "Lyme disease", 2)]
     assert "does not have this label" in rows[0][3]
+    # A declared rename: the published spelling is not queued, and an unlisted one still shows as published.
+    renamed = CONTRACT.replace(
+        "{property: sourceField, value: label}",
+        "{property: sourceField, value: label}, {property: renamedLabels, value: {Lues: Syphilis}}",
+    )
+    assert renamed != CONTRACT
+    root = write_registry(tmp_path / "renamed", catalog=catalog, contract=renamed)
+    sql = tg.unmapped_labels_sql(load_registry(root))
+    con.execute(
+        "CREATE TABLE r AS SELECT * FROM (VALUES ('Lues', 'Syphilis'), ('Lyme_disease', 'Lyme_disease')) "
+        "t(condition, condition_label)"
+    )
+    rows = con.execute(sql.split("\n", 2)[2].replace("{{ ref('int_toy_cases') }}", "r")).fetchall()
+    assert [r[:3] for r in rows] == [("toy_cases", "Lyme_disease", 1)]
     empty = tg.unmapped_labels_sql(load_registry(write_registry(tmp_path / "none")))
     assert duckdb.connect().execute(empty.split("\n", 2)[2]).fetchall() == []
 

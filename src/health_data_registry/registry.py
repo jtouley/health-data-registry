@@ -808,8 +808,8 @@ class Conditions(_Strict):
 
     `dimension` is the semantic-model dimension that holds the label (None when the whole dataset is one
     condition). `labels` are copied exactly as the publisher writes them, and `source` says where the list comes
-    from (the codebook or the contract's documented list). `validate` fails when a snapshot holds a label that
-    is not listed here.
+    from (the codebook or the contract's documented list). `validate` compares each label a snapshot holds as
+    answers show it (Dataset.unlisted_labels) and fails on one not listed here; the release build only warns.
     """
 
     dimension: str | None = None

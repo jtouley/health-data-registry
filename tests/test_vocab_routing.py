@@ -15,7 +15,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from health_data_registry import cli, data_findings, geo, tools
+from health_data_registry import cli, geo, tools
 from health_data_registry.query import DEFAULT_NEXT_STEP, Engine, QueryRefused, compile_metric, next_step_for
 from health_data_registry.registry import Dataset, Registry, RegistryError, Series, load_registry, norm_label
 from health_data_registry.store import build_snapshot, write_ndjson
@@ -766,9 +766,6 @@ def test_validate_compares_a_renamed_label_as_answers_show_it(tmp_path: Path) ->
     reg, eng = build(tmp_path, records, contract=contract)
     assert tools.unlisted_condition_labels(reg, eng) == {"toy_cases": []}
     assert cli.validate(reg, eng.lake) == 0
-    assert not any(
-        r["test"] == "condition_labels_listed" for r in eng.manifest("toy_cases").quality["results"]
-    )
 
 
 def test_the_real_catalogs_renamed_labels_count_as_listed() -> None:
@@ -788,7 +785,7 @@ def test_the_real_catalogs_renamed_labels_count_as_listed() -> None:
 ANTHRAX = {"states": "OHIO", "year": "2023", "label": "Anthrax", "m1": "1", "m2": ""}
 
 
-def test_release_build_warns_of_an_unlisted_label_and_answers_say_so(
+def test_release_build_warns_of_an_unlisted_label_and_passes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HDR_CHECKS_QUALIFY", "1")
@@ -796,11 +793,6 @@ def test_release_build_warns_of_an_unlisted_label_and_answers_say_so(
     assert cli.validate(reg, eng.lake) == 0
     out = capsys.readouterr().out
     assert "warn toy_cases: the snapshot has condition labels the catalog doesn't list: 'Anthrax'" in out
-    said = data_findings.said_of(reg.get("toy_cases"), eng.manifest("toy_cases"))
-    assert (
-        "The publisher sent rows under a condition name that is not one of the conditions listed for this source: "
-        "'Anthrax'. Rows: 1."
-    ) in said
 
 
 def test_release_build_still_fails_on_a_snapshot_it_cannot_read(

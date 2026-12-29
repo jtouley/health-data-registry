@@ -9391,8 +9391,9 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
 
 def unlisted_condition_labels(registry: Registry, engine: Engine) -> dict[str, list[str] | str | None]:
     """For each source with a condition dimension: the labels its loaded copy holds that its catalog entry doesn't
-    list (Dataset.unlisted_labels; validate fails on any, or only warns in the release build), None when there is no copy to check, or, when the copy can't be read (a corrupt
-    or half-written snapshot), why in plain words; one unreadable source never stops the others being checked."""
+    list (Dataset.unlisted_labels; validate fails on any, or only warns in the release build), None when there is
+    no copy to check, or, when the copy can't be read (a corrupt or half-written snapshot), why in plain words; one
+    unreadable source never stops the others being checked."""
     out: dict[str, list[str] | str | None] = {}
     for ds in registry:
         dim = ds.entry.conditions.dimension

@@ -56,7 +56,6 @@ import duckdb
 from health_data_registry.dq_checks import RULE_ID, is_check
 from health_data_registry.sql_guard import SqlRefused, guard_sql, require_single_select
 from health_data_registry.sql_quoting import quote_ident as _q
-from health_data_registry.sql_quoting import quote_literal
 
 DIMENSIONS = frozenset(
     {"accuracy", "completeness", "conformity", "consistency", "coverage", "timeliness", "uniqueness"}
@@ -802,36 +801,6 @@ SAME_KEY_TWICE = (
     "More than one row has the same identifying details (such as place, period and group), which should belong to one "
     "row only. Their figures may differ, and a total may count them twice."
 )
-# The publisher's rows under a condition name the catalog doesn't list. Like the key check, one of a stored load's
-# own, not of rules_for's; said to readers as written here, with the names (the publisher's own) and the row count.
-UNLISTED_LABELS = (
-    "The publisher sent rows under a condition name that is not one of the conditions listed for this source:"
-)
-MAX_UNLISTED_NAMED = 5  # a fixed limit on a sentence's length; the count covers every row
-
-
-def unlisted_label_rules(column: str, labels: Sequence[str]) -> tuple[Rule, ...]:
-    """The finding for a stored load that holds ``labels``, condition names its catalog doesn't list; none when it
-    holds none. It qualifies answers and blocks nothing (ADR 0018)."""
-    if not labels:
-        return ()
-    named = ", ".join(f"'{x}'" for x in labels[:MAX_UNLISTED_NAMED])
-    more = f" and {len(labels) - MAX_UNLISTED_NAMED} more" if len(labels) > MAX_UNLISTED_NAMED else ""
-    held = ", ".join(map(quote_literal, labels))
-    return (
-        Rule(
-            id="condition_labels_listed",
-            kind="sql",
-            description=f"{UNLISTED_LABELS} {named}{more}.",
-            dimension="conformity",
-            severity="warn",
-            comparator="mustBe",
-            bound=0,
-            query=f"SELECT COUNT(*) FROM {{object}} WHERE CAST({_q(column)} AS VARCHAR) IN ({held})",  # noqa: S608
-        ),
-    )
-
-
 # A contract's own rule for repeats, as contracts write one: over every row (no WHERE), grouped by columns it names, or
 # by ALL those it selects.
 _REPEATS = re.compile(

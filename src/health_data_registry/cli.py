@@ -296,7 +296,7 @@ def validate(registry: Registry, lake: Path) -> int:
     """Every entry loaded and cross-checked (load_registry did that); then each local snapshot's condition labels
     against the catalog's list, as answers show them. A label the catalog doesn't list fails: add it from the
     publisher's codebook. In the release build (HDR_CHECKS_QUALIFY) it only warns, so it holds no source's release:
-    the copy's own checks carry it into that source's answers (quality.unlisted_label_rules)."""
+    the data check issue names the source, and dbt's flag_unmapped_labels queues the label."""
     from health_data_registry.query import Engine
     from health_data_registry.transform_gen import model_contracts
 
