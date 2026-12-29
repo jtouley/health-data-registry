@@ -159,7 +159,7 @@ def test_every_contract_rule_becomes_a_named_dbt_test_with_its_dimension_and_sev
 MACRO = REPO / "transform" / "macros" / "odcs_check.sql"
 
 
-def _macro_sql(arguments: dict[str, Any], relation: str) -> str:
+def _macro_sql(arguments: dict[str, Any], relation: str, severity: str = "error") -> str:
     """The test odcs_check.sql renders: the macro's own body, rendered with the generated arguments (as dbt does)."""
     import jinja2
 
@@ -174,7 +174,7 @@ def _macro_sql(arguments: dict[str, Any], relation: str) -> str:
             )
         )
         .from_string(body)
-        .render(model=relation, **{"nothing_to_judge": False, **arguments})
+        .render(model=relation, config={"severity": severity}, **{"nothing_to_judge": False, **arguments})
         .strip()
     )
 
@@ -191,7 +191,8 @@ NULL_RULE = """
 def test_the_dbt_test_and_the_read_path_agree(tmp_path: Path, rows: int) -> None:
     """The macro's query (odcs_check.sql) over the same table gives a row exactly when run_rules says the rule did
     not pass, and raises an error exactly when run_rules records a rule error (a NULL measurement). One case
-    differs: over no rows at all, a value rule run_rules records as not evaluated gives a row (it fails)."""
+    differs: over no rows at all, a value rule run_rules records as not evaluated gives a row (it fails). A
+    warn-severity value rule with nothing to judge gives a row too (tests/test_qualify_macro.py)."""
     ds = toy(tmp_path, RICH.replace("    properties:\n", NULL_RULE, 1))
     con = duckdb.connect()
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES ('A', 1, 'L', 3, 'X', 1.0), ('B', 1, 'L', NULL, '-', 2.0)) "
@@ -201,10 +202,12 @@ def test_the_dbt_test_and_the_read_path_agree(tmp_path: Path, rows: int) -> None
     errors = {e["test"] for e in report.rule_errors}
     arguments = {t["odcs_check"]["name"]: t["odcs_check"]["arguments"] for t in tg.quality_tests(ds)}
     for rule in rules_for(ds.contract):
+        severity = rule.severity
         assert arguments[f"toy_cases_{rule.id}"]["measure_sql"] == measure_sql(rule, "{object}")
         assert arguments[f"toy_cases_{rule.id}"]["condition"] == condition_sql(rule, "measured")
         try:
-            failed = bool(con.execute(_macro_sql(arguments[f"toy_cases_{rule.id}"], "t")).fetchall())
+            sql = _macro_sql(arguments[f"toy_cases_{rule.id}"], "t", severity)
+            failed = bool(con.execute(sql).fetchall())
         except duckdb.Error as e:
             # dbt records both a NULL measurement (a rule error) and a value rule with nothing to judge (not
             # evaluated) as a test that could not run, each with its own message, so the release gate keeps
