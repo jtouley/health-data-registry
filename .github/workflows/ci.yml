@@ -4,6 +4,7 @@ name: CI
 # Every run (a pull request, a push to main, nightly, by hand) runs everything on Python 3.13, the one Python the
 # project uses, with the coverage floor (the maintainer's decisions of 20 Dec 2026: main has no merge queue, so a
 # pull request's own run is the gate and nothing would run the rest before the merge; CLAUDE.md, "How changes land").
+# The one exception is a pull request that changes only docs: it skips the dbt build and the tests (the Docs only job).
 # Mutation tests are not part of CI: they are an optional manual run (.github/workflows/mutation.yml; hard rule 13).
 # The one required check is "CI result": it passes only when every job it needs passed. Time never decides it: no
 # job here measures time. A red push or nightly run on main opens or updates the "main is red" issue
@@ -42,14 +43,13 @@ env:
 
 jobs:
   # A pull request that changes only docs skips the tests. The rule is one file that every repo links to
-  # (jtouley/shared-ci). If it gives no answer, they run.
+  # (jtouley/shared-ci). If it gives no answer, they run, and on main they always do.
   docs:
     name: Docs only
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    continue-on-error: true
     outputs:
-      code: ${{ steps.docs.outputs.code }}
+      code: ${{ github.event_name != 'pull_request' || steps.docs.outputs.code }}
     steps:
       - name: Whether only docs changed
         id: docs
@@ -278,11 +278,9 @@ jobs:
           CHECKS: ${{ needs.checks.result }}
           DBT: ${{ needs.dbt.result }}
           TEST: ${{ needs.test.result }}
-          DOCS: ${{ needs.docs.result }}
           CODE: ${{ needs.docs.outputs.code }}
         run: |
           fail() { echo "$1 Failing."; exit 1; }
-          [ "${DOCS}" = "success" ] || fail "The docs-only check ended with '${DOCS}'."
           [ "${CHANGES}" = "success" ] || fail "The changes job ended with '${CHANGES}'."
           [ "${CHECKS}" = "success" ] || fail "Checks ended with '${CHECKS}'."
           if [ "${CODE}" = "false" ] && [ "${DBT}" = "skipped" ] && [ "${TEST}" = "skipped" ]; then

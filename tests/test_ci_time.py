@@ -7,6 +7,7 @@ Synthetic job timings only; no network.
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -237,6 +238,32 @@ def test_no_ci_run_measures_time() -> None:
     assert not any("upload-artifact" in str(s.get("uses")) for s in jobs["result"]["steps"])
 
 
+@pytest.mark.parametrize(
+    ("code", "dbt", "tests", "passes"),
+    [
+        ("false", "skipped", "skipped", True),  # only docs changed
+        ("true", "success", "success", True),
+        ("", "success", "success", True),  # no answer, so they ran
+        ("true", "skipped", "skipped", False),
+        ("", "skipped", "skipped", False),
+        ("false", "failure", "skipped", False),
+        ("false", "skipped", "cancelled", False),
+        ("true", "success", "failure", False),
+    ],
+)
+def test_ci_result_accepts_skipped_tests_only_when_only_docs_changed(
+    code: str, dbt: str, tests: str, passes: bool
+) -> None:
+    [step] = [s for s in _workflow("ci.yml")["jobs"]["result"]["steps"] if "CODE" in s.get("env", {})]
+    env = {"CHANGES": "success", "CHECKS": "success", "DBT": dbt, "TEST": tests, "CODE": code}
+    assert set(step["env"]) == set(env)
+    for checks, expected in (("success", passes), ("failure", False)):  # a failed Checks job never passes
+        run = subprocess.run(  # noqa: S603 - the workflow's own script
+            ["/bin/bash", "-ec", step["run"]], env={**env, "CHECKS": checks}, check=False
+        )
+        assert (run.returncode == 0) is expected
+
+
 def test_the_nightly_holds_only_contents_read_and_issues_write() -> None:
     wf = _workflow("ci-time.yml")
     on: dict[str, Any] = next(v for k, v in wf.items() if k in ("on", True))  # YAML 1.1: `on` is True
@@ -309,7 +336,7 @@ def test_a_red_main_opens_one_issue_and_gates_nothing() -> None:
     docs_only = "${{ !cancelled() && needs.docs.outputs.code != 'false' }}"
     assert {j for j, job in jobs.items() if job.get("if") == docs_only} == {"dbt", "test"}
     assert {j for j, job in jobs.items() if "if" in job} == {"dbt", "test", "result", "report-red-main"}
-    assert jobs["docs"]["continue-on-error"] is True  # no answer: they run
+    assert jobs["docs"]["outputs"]["code"].startswith("${{ github.event_name != 'pull_request' ||")
     checkout, step = report["steps"]
     assert checkout["with"]["sparse-checkout"] == "scripts/alert_issue.sh"
     assert step["env"]["TITLE"] == "main is red" and "${{" not in step["run"]
