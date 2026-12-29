@@ -109,21 +109,25 @@ ends green with a notice and does nothing. Each starts working on its next run a
    flags as person-level (hard rule 4) is left out of this release with a warning; nothing is deleted and the run
    goes on ([ADR 0029](../adr/0029-ingestion-gets-the-data-in.md)).
    The kept pull goes through the same build, tests and gate as a new one, and its
-   own retrieval date shows in every answer. A public source with no published pull still holds the release.
+   own retrieval date shows in every answer. A source with no published pull that the newest published release holds
+   no data for has never been published: it is left out of this release, which lists it without data, and the others
+   are published. It is named in a warning and in the failure issue, and is added at the next refresh that downloads
+   it. The run stops, and nothing is published, when a source the release does hold has no pull to fall back on,
+   when no source has a pull at all, or when the bucket or the release can't be read.
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
    main hasn't finished for that commit yet, it fails, the publish is skipped and the failure issue opens: re-run
    the failed jobs once CI is green. If the hourly API allowance is used up, it waits and asks again for up to half an
    hour, then fails; any other answer it can't use fails it at once.
 5. **publish** (main only, in the GitHub environment `hub-publish`) runs once **last-good**, **transform** and
-   **verify** passed. It checks that each public source has a snapshot, merges the per-source lakes, runs `validate`
+   **verify** passed. It checks that each public source not left out has a snapshot, merges the per-source lakes, runs `validate`
    (a condition label the catalog doesn't list, compared as answers show it, only warns here: the data check issue
    names the source, and dbt's `flag_unmapped_labels` queues the label),
    stages the release locally (all pre-publish checks, including that every
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
-   publishes a correction for the same date as `release-<date>.2`. A release always holds
-   every public source, new or kept. The upload's commit also deletes, from the hub's main branch, the folder of any
+   publishes a correction for the same date as `release-<date>.2`. A release holds
+   every public source, new or kept, but those **last-good** left out. The upload's commit also deletes, from the hub's main branch, the folder of any
    catalogued source this release doesn't carry (one that has moved to a private store, for example), but only a folder
    whose own `manifest.json` a release wrote; earlier tags still hold it. `export-public` also compares each source's row count with the last release's
    (`publish.row_drop_since`): a copy with far fewer rows (`row_drop_warn_fraction` in

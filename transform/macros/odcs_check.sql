@@ -6,7 +6,9 @@
   (a rule error), exactly as quality.run_rules does; it is never a pass and never a data failure. With
   `nothing_to_judge` (a value rule, whose NULL means the column has no values), the error starts "Not evaluated",
   so the release gate reports it apart from a metric error. A metric error always holds the build; not evaluated
-  holds it for an error-severity rule and is a warning for a warn-severity one, as on the read path.
+  holds it for an error-severity rule and is a warning for a warn-severity one, as on the read path. A model with no
+  rows at all is one case apart: its value rules fail (never pass), so the weekly refresh can leave a source it has
+  no pull of out of a release; publishing still refuses any copy with no rows.
   Both strings are generated from the contract by `make contracts`; nothing here is per source.
 #}
 {% test odcs_check(model, measure_sql, condition, nothing_to_judge=false) %}
@@ -15,6 +17,9 @@ select measured
 from (select 1) as asked
 left join ({{ measure_sql | replace('{object}', model) }}) as m(measured) on true
 where case
+    {%- if nothing_to_judge %}
+    when measured is null and not exists (select 1 from {{ model }}) then true
+    {%- endif %}
     when measured is null then error(
         {%- if nothing_to_judge %}'Not evaluated: no row has a value in this column, so there was nothing to check.'
         {%- else %}'The check returned no number, so it could not be judged.'{% endif -%}

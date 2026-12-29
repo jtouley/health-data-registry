@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import runpy
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -160,3 +162,20 @@ def test_the_private_text_report_stops_nothing_and_keeps_its_copies_out_of_the_l
     assert report["continue-on-error"] is True
     assert "held=$(mktemp -d)" in report["run"] and "trap 'rm -rf \"$held\"' EXIT" in report["run"]
     assert '--lake "$held"' in report["run"] and "HDR_LAKE" not in report["run"]
+
+
+@pytest.mark.parametrize(
+    ("left_out", "named"), [('["a","b"]', "leaves them out: a, b."), ("[]", ""), ("", "")]
+)
+def test_the_failure_issue_names_the_sources_left_out(tmp_path: Path, left_out: str, named: str) -> None:
+    (tmp_path / "scripts").mkdir()
+    alert = tmp_path / "scripts" / "alert_issue.sh"
+    alert.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > said\n')
+    alert.chmod(0o755)
+    told = step("report-failure", "Open or comment")
+    assert told["env"]["LEFT_OUT"] == "${{ needs.last-good.outputs.left_out }}"
+    (tmp_path / "step.sh").write_text(told["run"])
+    env = {"PATH": os.environ["PATH"], "LEFT_OUT": left_out, "RUN_URL": "url"}
+    subprocess.run(["/bin/bash", "-eo", "pipefail", "step.sh"], cwd=tmp_path, env=env, check=True)
+    said = (tmp_path / "said").read_text()
+    assert (named in said) if named else ("Never published" not in said)

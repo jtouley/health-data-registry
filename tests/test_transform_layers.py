@@ -190,7 +190,8 @@ NULL_RULE = """
 @pytest.mark.parametrize("rows", [2, 0])
 def test_the_dbt_test_and_the_read_path_agree(tmp_path: Path, rows: int) -> None:
     """The macro's query (odcs_check.sql) over the same table gives a row exactly when run_rules says the rule did
-    not pass, and raises an error exactly when run_rules records a rule error (a NULL measurement)."""
+    not pass, and raises an error exactly when run_rules records a rule error (a NULL measurement). One case
+    differs: over no rows at all, a value rule run_rules records as not evaluated gives a row (it fails)."""
     ds = toy(tmp_path, RICH.replace("    properties:\n", NULL_RULE, 1))
     con = duckdb.connect()
     con.execute("CREATE TABLE t AS SELECT * FROM (VALUES ('A', 1, 'L', 3, 'X', 1.0), ('B', 1, 'L', NULL, '-', 2.0)) "
@@ -220,6 +221,8 @@ def test_the_dbt_test_and_the_read_path_agree(tmp_path: Path, rows: int) -> None
         # an empty flag column is not evaluated: never a pass
         assert results["has_rows"] == "fail" and errors == {"biggest_case_count"}
         assert results["flag_codes"] == "not_evaluated" and report.blocking
+        # The dbt test of that rule fails over no rows, so the refresh can leave a source out; never a pass.
+        assert con.execute(_macro_sql(arguments["toy_cases_flag_codes"], "t")).fetchall()
 
 
 def test_label_keys_match_in_python_and_duckdb() -> None:

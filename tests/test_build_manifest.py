@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -520,6 +521,17 @@ def test_a_release_before_build_manifests_downloads_no_build_json(tmp_path: Path
     _, m = h.snapshot(reg.get("toy_cases"))
     assert (m.build_id, m.build_manifest_sha256) == (None, None)
     assert not list((tmp_path / "cache").rglob("build.json")) and h._build is None
+
+
+def test_only_a_source_named_as_left_out_may_be_missing_from_a_release_with_a_build(tmp_path: Path) -> None:
+    reg, lake = _hub_registry(tmp_path)
+    shutil.rmtree(lake / "datasets" / "toy_cases")
+    build = pass_toy_build(reg, lake)
+    with pytest.raises(PublishCheckFailed, match="toy_cases: there is no snapshot in the lake"):
+        export_public(reg, lake, str(tmp_path / "o"), run_date="2026-11-25", build=build)
+    export_public(reg, lake, str(tmp_path / "o2"), run_date="2026-11-25", build=build, left_out=["toy_cases"])
+    listed = json.loads((tmp_path / "o2" / "manifest.json").read_text())["sources"]["toy_cases"]
+    assert listed["hosted"] is False and listed["not_published"]
 
 
 def test_a_release_never_names_a_build_that_did_not_read_it(tmp_path: Path) -> None:

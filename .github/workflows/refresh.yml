@@ -9,7 +9,9 @@
 #            repository is public)
 #   last-good  for each public source with no new pull (its fetch failed, or the run asked for other sources), its
 #            last published pull from the bucket (scripts/last_good.py), dated as it was pulled; one made under an
-#            earlier contract is rebuilt from its own raw bytes, else pulled again
+#            earlier contract is rebuilt from its own raw bytes, else pulled again. A source never yet published that
+#            has no pull is left out of this release and named; one the published release holds, with no pull to
+#            fall back on, stops the run, and so does having no pull of any source
 #   raw      the raw publisher bytes, fetch logs and parsed raw records with their load metadata go to the private
 #            dataset <owner>/health-data-registry-ops-raw-archive, never to the public release
 #   transform  pins the build (`pin-build`: each source's LATEST load with its sha256, the owner-decision export,
@@ -25,12 +27,12 @@
 #   verify   the run's commit is on main and passed CI (verify-main-ci.yml, shared with the release and the Space
 #            deploy), so the publish never runs code CI never passed; a refused commit skips the publish and
 #            report-failure opens an issue. Re-run it once CI on main is green.
-#   publish  runs once every public source has a pull, new or kept, and verify passed: it merges the per-source
+#   publish  runs once last-good and verify passed: it merges the per-source
 #            lakes, runs the release gate on the transform job's run record
 #            and pin (it holds unless the pin matches this job's own checkout, lake and installed engines, and on a
 #            pass writes the build manifest, builds/<build id>/build.json), then `export-public` publishes, with
 #            that build manifest, a new immutable release-<run date> tag to the hub, and the gate
-#            records that exact tag as served. A release always holds every public source;
+#            records that exact tag as served. A release holds every public source but those last-good left out;
 #            report-failure opens an issue for any that failed, and crawl-report.yml retries it. Fails when no
 #            Hugging Face token is set (then nothing is recorded as served); runs only on main. Mutation tests
 #            never block it (hard rule 13). The gate's state (SERVING, builds.jsonl, serving_log.jsonl) is restored from
@@ -149,6 +151,8 @@ jobs:
       github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120 # the time a fetch gets, for a kept pull that has to be pulled again
+    outputs:
+      left_out: ${{ steps.find.outputs.left_out }} # JSON: never published and no pull, so not in this release
     steps:
       # A passing failure (no answer, a 5xx) is tried again, but no try that would end after this hour, so what
       # follows still runs inside timeout-minutes. One budget for the whole job, the loop over kept pulls included.
@@ -165,15 +169,18 @@ jobs:
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
       - name: Collect each missing source's last good pull
+        id: find
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+          HDR_HF_OWNER: ${{ vars.HDR_HF_OWNER }}
           PUBLIC: ${{ needs.plan.outputs.public }}
         run: |
           mkdir -p kept
           uv run --no-sync python scripts/last_good.py find --lake kept --run-id "$GITHUB_RUN_ID" \
-            --sources "$PUBLIC" > kept.txt
+            --sources "$PUBLIC" --left-out left_out.json > kept.txt
+          echo "left_out=$(cat left_out.json)" >> "$GITHUB_OUTPUT"
           while read -r source pulled; do
             echo "::warning::$source has no newer pull in this run; the release uses its pull of $pulled."
           done < kept.txt
@@ -341,7 +348,7 @@ jobs:
   transform:
     name: Transform build (no secrets)
     needs: [plan, last-good]
-    # last-good passes only when every public source has a pull, new or kept.
+    # last-good passes only when every released source has a pull, new or kept.
     if: ${{ !cancelled() && needs.last-good.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -446,7 +453,7 @@ jobs:
   publish:
     name: Check and publish the release
     needs: [plan, last-good, transform, verify]
-    # Only on main, and only a build that has every public source. A fetch that failed doesn't stop it: that source
+    # Only on main, and only a build that has every source last-good didn't leave out. A fetch that failed doesn't stop it: that source
     # is held at its last good pull. Each result is named, because a failed fetch would make success() false here.
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.last-good.result == 'success' &&
@@ -500,8 +507,9 @@ jobs:
       - name: Every public source has a snapshot
         env:
           SOURCES: ${{ needs.plan.outputs.public }}
+          LEFT_OUT: ${{ needs.last-good.outputs.left_out }}
         run: |
-          missing=$(jq -r '.[]' <<<"$SOURCES" | while read -r id; do
+          missing=$(jq -r --argjson left "$LEFT_OUT" '. - $left | .[]' <<<"$SOURCES" | while read -r id; do
             [ -s "lake/datasets/$id/LATEST" ] || echo "$id"
           done)
           if [ -n "$missing" ]; then
@@ -602,6 +610,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_PUBLISH_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_HF_OWNER: ${{ vars.HDR_HF_OWNER }}
+          LEFT_OUT: ${{ needs.last-good.outputs.left_out }}
         run: |
           hub_repo=$(uv run --no-sync python -m health_data_registry.naming public)
           if [ -z "$HF_TOKEN" ]; then
@@ -609,7 +618,7 @@ jobs:
             exit 1
           fi
           uv run --no-sync health-data-registry export-public --to "hf://datasets/$hub_repo" \
-            --run-date "$RUN_DATE" --tag-file "$RUNNER_TEMP/release-tag"
+            --run-date "$RUN_DATE" --left-out "$LEFT_OUT" --tag-file "$RUNNER_TEMP/release-tag"
       - name: Record the uploaded release as served
         id: served
         run: |
@@ -628,8 +637,10 @@ jobs:
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
           SOURCES: ${{ needs.plan.outputs.public }}
+          LEFT_OUT: ${{ needs.last-good.outputs.left_out }}
         run: |
-          uv run --no-sync python -m health_data_registry.handoff keep-good --lake "$HDR_LAKE" --sources "$SOURCES"
+          held=$(jq -c --argjson left "$LEFT_OUT" '. - $left' <<<"$SOURCES")
+          uv run --no-sync python -m health_data_registry.handoff keep-good --lake "$HDR_LAKE" --sources "$held"
       # Runs after a hold too, so the hold is kept in the log; only when the state was restored first.
       - name: Keep the release gate's state (private ops dataset)
         if: ${{ always() && steps.ops.outputs.go == 'true' }}
@@ -761,10 +772,19 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "Weekly refresh failed"
           LABELS: "type: data,area: refresh,priority: p1"
+          LEFT_OUT: ${{ needs.last-good.outputs.left_out }}
         run: |
+          note=""
+          left=$(jq -r 'join(", ")' <<<"${LEFT_OUT:-[]}")
+          if [ -n "$left" ]; then
+            note="Never published before and with no pull, so this run's release leaves them out: $left. Each is added
+          at the next refresh that downloads it."
+          fi
           body="Part of the weekly refresh failed: $RUN_URL
 
           A source that couldn't be pulled is kept in the release at its last good pull, and is tried again later the
           same day (crawl-report.yml). If it keeps failing, it may have changed shape or moved: check the run log,
-          then update the adapter or contract in a pull request."
-          scripts/alert_issue.sh "$body" "Failed again: $RUN_URL"
+          then update the adapter or contract in a pull request.
+
+          $note"
+          scripts/alert_issue.sh "$body" "Failed again: $RUN_URL $note"
