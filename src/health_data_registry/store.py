@@ -59,13 +59,16 @@ from health_data_registry.quality import (
     PersonLevelFlagged,
     QualityBlocked,
     QualityReport,
+    Rule,
     blocked_message,
     expected_ids,
     key_rules,
     person_level_message,
     rules_for,
+    unlisted_label_rules,
 )
 from health_data_registry.registry import CatalogEntry, Dataset
+from health_data_registry.sql_quoting import quote_ident
 from health_data_registry.staging import Staged, StagingReport, check_snapshot, write_parquet
 
 _SNAPSHOT_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{12}$")
@@ -728,13 +731,33 @@ def keep_raw_records(
 
 
 def _checked(db: Path, ds: Dataset) -> QualityReport:
-    """A stored copy's checks: the contract's rules, and that no two rows share its key."""
+    """A stored copy's checks: the contract's rules, that no two rows share its key, and that the catalog lists
+    every condition name it holds."""
     from health_data_registry.transform_gen import (
         primary_key,
     )  # imported here: only a check of a copy needs it
 
     keyed = key_rules(primary_key(ds.contract), rules_for(ds.contract))
-    return check_snapshot(str(db), ds.contract, ds.id, keyed)
+    return check_snapshot(str(db), ds.contract, ds.id, (*keyed, *_label_rules(db, ds)))
+
+
+def _label_rules(db: Path, ds: Dataset) -> tuple[Rule, ...]:
+    """unlisted_label_rules for the condition names this copy holds. A column that can't be read adds nothing here:
+    the contract's checks of the same file report that, and `validate` fails on a copy it can't read."""
+    dim = ds.entry.conditions.dimension
+    if dim is None:
+        return ()
+    column = ds.semantic.dimension(dim).column
+    quoted = quote_ident(column)
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        sql = f"SELECT DISTINCT {quoted} FROM {quote_ident(ds.id)} WHERE {quoted} IS NOT NULL"  # noqa: S608
+        values = [r[0] for r in con.execute(sql).fetchall()]
+    except duckdb.Error:
+        return ()
+    finally:
+        con.close()
+    return unlisted_label_rules(column, ds.unlisted_labels(values))
 
 
 def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:

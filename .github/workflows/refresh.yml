@@ -508,8 +508,11 @@ jobs:
             echo "::error::No snapshot for: $(echo "$missing" | paste -sd, -). Nothing is published or tagged."
             exit 1
           fi
+      # A condition label the catalog doesn't list only warns here (HDR_CHECKS_QUALIFY) and is named in the data
+      # check issue below; anything that couldn't be checked still fails the step (pipefail keeps its exit code).
       - name: Cross-check the catalog, contracts and semantic models
-        run: uv run --no-sync health-data-registry validate
+        shell: bash
+        run: uv run --no-sync health-data-registry validate | tee "$RUNNER_TEMP/validate.log"
       # The pre-publish checks include the data: every snapshot has rows, and each data file has exactly the
       # rows its snapshot's manifest records. Any problem stops the run before anything is uploaded.
       - name: Stage the release locally (pre-publish and row-count checks, no upload)
@@ -580,6 +583,11 @@ jobs:
           names=""
           if [ -f "$HDR_LAKE/ops/builds.jsonl" ]; then
             names=$(tail -n 1 "$HDR_LAKE/ops/builds.jsonl" | jq -r '[.data_failures[].test] | join(" ")')
+          fi
+          if [ -f "$RUNNER_TEMP/validate.log" ]; then
+            labels=$(sed -n "s/^warn \([a-z0-9_]*\): the snapshot has condition labels .*/\1.condition_labels_listed/p" \
+              "$RUNNER_TEMP/validate.log" | paste -sd' ' -)
+            names=$(echo "$names $labels" | xargs)
           fi
           echo "names=$names" >> "$GITHUB_OUTPUT"
       # export-public tags the hub commit release-<run date> (release-<run date>.N for a correction); a tag is

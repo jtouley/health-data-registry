@@ -116,7 +116,9 @@ ends green with a notice and does nothing. Each starts working on its next run a
    the failed jobs once CI is green. If the hourly API allowance is used up, it waits and asks again for up to half an
    hour, then fails; any other answer it can't use fails it at once.
 5. **publish** (main only, in the GitHub environment `hub-publish`) runs once **last-good**, **transform** and
-   **verify** passed. It checks that each public source has a snapshot, merges the per-source lakes, runs `validate`,
+   **verify** passed. It checks that each public source has a snapshot, merges the per-source lakes, runs `validate`
+   (a condition label the catalog doesn't list, compared as answers show it, only warns here: that source's answers
+   say so from its next pull, and the data check issue names it),
    stages the release locally (all pre-publish checks, including that every
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and

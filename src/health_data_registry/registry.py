@@ -4776,6 +4776,16 @@ class Dataset:
         """The publisher's own condition labels, as catalogued."""
         return list(self.entry.conditions.labels)
 
+    def unlisted_labels(self, values: Iterable[object]) -> list[str]:
+        """The publisher's condition labels among `values` that the catalog doesn't list, as published. Each is
+        compared as answers show it (Column.display_label), so a label the contract renames counts as listed."""
+        dim = self.entry.conditions.dimension
+        if dim is None:
+            return []
+        column = self.contract.column(self.semantic.dimension(dim).column)
+        listed = set(self.condition_labels)
+        return sorted({str(v) for v in values if column.display_label(str(v)) not in listed})
+
     def meaning(self, s: Series | GenericSeries) -> tuple[str, str] | None:
         """What the figure a series reads is, and what it is not, from its measure column's measureMeaning in the
         contract; None when the contract declares none."""

@@ -10,7 +10,7 @@ import sys
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from health_data_registry import access_audit
 from health_data_registry.registry import (
@@ -24,6 +24,9 @@ from health_data_registry.registry import (
     sources_without_place,
 )
 from health_data_registry.store import FetchLog, lake_root
+
+if TYPE_CHECKING:
+    from health_data_registry.query import Engine
 
 
 def _fetcher(registry: Registry, log: FetchLog | None = None):  # type: ignore[no-untyped-def]
@@ -264,11 +267,37 @@ def _contracts_unfit(registry: Registry) -> bool:
     return bool(_missing_place_or_apa(registry)) or _outside_odcs(registry.root)
 
 
+def _check_condition_labels(registry: Registry, engine: Engine) -> int:
+    """Each local snapshot's condition labels against the catalog's list, a line a source; returns how many fail."""
+    from health_data_registry.build_manifest import checks_qualify
+    from health_data_registry.tools import unlisted_condition_labels
+
+    failed = 0
+    for ds_id, extra in unlisted_condition_labels(registry, engine).items():
+        if extra is None:
+            print(f"skip {ds_id}: no local snapshot, so its condition labels weren't checked")
+        elif isinstance(extra, str):
+            failed += 1
+            print(f"FAIL {ds_id}: {extra}", file=sys.stderr)
+        elif extra:
+            qualifies = checks_qualify()
+            failed += not qualifies
+            print(
+                f"{'warn' if qualifies else 'FAIL'} {ds_id}: the snapshot has condition labels the catalog doesn't "
+                "list: " + "; ".join(repr(x) for x in extra),
+                file=sys.stdout if qualifies else sys.stderr,
+            )
+        else:
+            print(f"ok   {ds_id}: every condition label in the snapshot is catalogued")
+    return failed
+
+
 def validate(registry: Registry, lake: Path) -> int:
     """Every entry loaded and cross-checked (load_registry did that); then each local snapshot's condition labels
-    against the catalog's list. A label the catalog doesn't list fails: add it from the publisher's codebook."""
+    against the catalog's list, as answers show them. A label the catalog doesn't list fails: add it from the
+    publisher's codebook. In the release build (HDR_CHECKS_QUALIFY) it only warns, so it holds no source's release:
+    the copy's own checks carry it into that source's answers (quality.unlisted_label_rules)."""
     from health_data_registry.query import Engine
-    from health_data_registry.tools import unlisted_condition_labels
     from health_data_registry.transform_gen import model_contracts
 
     for ds in registry:
@@ -380,21 +409,7 @@ def validate(registry: Registry, lake: Path) -> int:
     except research_tags.ResearchTagsError as e:
         failed += 1
         print(f"FAIL research index tag rules: {e.detail}", file=sys.stderr)
-    for ds_id, extra in unlisted_condition_labels(registry, engine).items():
-        if extra is None:
-            print(f"skip {ds_id}: no local snapshot, so its condition labels weren't checked")
-        elif isinstance(extra, str):
-            failed += 1
-            print(f"FAIL {ds_id}: {extra}", file=sys.stderr)
-        elif extra:
-            failed += 1
-            print(
-                f"FAIL {ds_id}: the snapshot has condition labels the catalog doesn't list: "
-                + "; ".join(repr(x) for x in extra),
-                file=sys.stderr,
-            )
-        else:
-            print(f"ok   {ds_id}: every condition label in the snapshot is catalogued")
+    failed += _check_condition_labels(registry, engine)
     return 1 if failed else 0
 
 

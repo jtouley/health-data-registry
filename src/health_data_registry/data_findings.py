@@ -16,6 +16,7 @@ from health_data_registry.quality import (
     FILL_RATE_PREFIX,
     NOT_EVALUATED,
     SAME_KEY_TWICE,
+    UNLISTED_LABELS,
     column_phrase,
     fill_rate_note,
     is_check_note,
@@ -74,8 +75,11 @@ def _sentence(ds: Dataset, r: Mapping[str, Any], declared: DataFinding | None) -
         return declared.says.replace("{n}", _count(r))
     if str(r["test"]).startswith(FILL_RATE_PREFIX):
         return fill_rate_note(str(r["checks"]))
-    if r["checks"] == SAME_KEY_TWICE:  # written for readers, about the rows held
-        return f"{SAME_KEY_TWICE} Rows: {_count(r)}."
+    checks = str(r["checks"])
+    if checks == SAME_KEY_TWICE or checks.startswith(
+        UNLISTED_LABELS
+    ):  # written for readers, about the rows held
+        return f"{checks} Rows: {_count(r)}."
     return _undeclared(ds, r)
 
 
