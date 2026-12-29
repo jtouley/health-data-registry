@@ -548,9 +548,7 @@ deployment-pipeline-design is a builder criterion. The two ODCS skills are here 
 Rules for every skill:
 
 - Read a skill's files before first use, as third-party code. Use it as review criteria only: never run its
-  scripts, installers or agent workflows, and skip any skill that needs an API key or a network install. One
-  exception, even to "criteria only" (the maintainer's decision of 29 Dec 2026): a script in the maintainer's own
-  private jtouley/playbook may be run the way its skill says, after you read the version you will run.
+  scripts, installers or agent workflows, and skip any skill that needs an API key or a network install.
 - Builders apply the matching skills while writing, not only at review, because a finding caught while writing
   costs no review.
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
