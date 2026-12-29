@@ -15,6 +15,8 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from functools import partial
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -521,6 +523,49 @@ def _never_added(unit: str | None, dim: Dimension) -> str:
         f"These {unit or 'figures'} are never added up across groups that overlap or count different things: "
         f"{_dimension_words(dim)}. Ask for one of them, or ask to see each one on its own row."
     )
+
+
+def _by_spelling(
+    ds: Dataset,
+    compile_one: Callable[..., CompiledMetric],
+    filters: Mapping[str, FilterValue] | None,
+    *,
+    grouped: bool,
+) -> CompiledMetric:
+    """compile_one(filters=filters); but a filter to a condition label the contract declares under more than one
+    spelling is compiled once per spelling and the rows stacked, so rows published under two spellings are never added
+    together, whatever the metric does, and a breakdown_ column says which spelling each was published under."""
+    for name, value in (filters or {}).items():
+        spellings = ds.label_spellings(name, value)
+        if len(spellings) > 1:
+            break
+    else:
+        return compile_one(filters=filters)
+    column = ds.semantic.dimension(name).column
+    told = BREAKDOWN_PREFIX + name
+    sqls: list[str] = []
+    params: list[Any] = []
+    for spelling in spellings:
+        one = compile_one(filters={**(filters or {}), name: spelling})
+        params += one.params
+        where = ""
+        if not grouped:  # a total of no rows is still a row: none for a spelling the table doesn't hold
+            held = _select(["1"], _q(ds.id), f" WHERE {_q(column)} = ?")
+            where = f" WHERE EXISTS ({held})"
+            params.append(spelling)
+        sqls.append(_select(["*", f"{_lit(spelling)} AS {_q(told)}"], f"({one.sql})", where))
+    said = " and ".join(repr(x) for x in spellings)
+    return CompiledMetric(
+        sql=_select(["*"], f"({' UNION ALL BY NAME '.join(sqls)})", " ORDER BY ALL"),
+        params=params,
+        columns=[*one.columns, told],
+        method=f"{one.method} Rows published as {said} are read as one condition, each spelling on its own rows.",
+    )
+
+
+def _one_of(column: str, values: Sequence[str]) -> str:
+    """The column holds one of the values, each bound."""
+    return f"{_q(column)} IN ({', '.join('?' for _ in values)})"
 
 
 def compile_metric(
@@ -3207,7 +3252,8 @@ class Engine:
     ) -> dict[str, Any]:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
-        cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
+        compile_one = partial(compile_metric, ds, metric, group_by=group_by, period=period)
+        cm = _by_spelling(ds, compile_one, filters, grouped=bool(group_by))
         finished = _note_read((ds.id,))
         _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
         finished(len(rows))
@@ -3261,6 +3307,7 @@ class Engine:
         ds = self.registry.get(dataset_id)
         m = self.manifest(dataset_id)
         pinned = sorted((where or {}).items())
+        held = [ds.label_spellings(c, v) for c, v in pinned]
         for c in [column, *(c for c, _ in pinned)]:
             if c not in ds.contract.column_names:
                 raise QueryRefused("unknown_column", f"{dataset_id} has no column {c}")
@@ -3277,11 +3324,11 @@ class Engine:
             return list(self._distinct[key])
         sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
         # Quoted contract identifiers again, each value bound; the metric's reviewed predicates as compiled.
-        conditions = [f"{_q(c)} = ?" for c, _ in pinned] + predicates
+        conditions = [_one_of(c, v) for (c, _), v in zip(pinned, held, strict=True)] + predicates
         if conditions:
             sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
         finished = _note_read((ds.id,))
-        _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
+        _, rows = self._run(sql, list(chain.from_iterable(held)), tables=(dataset_id,))
         finished(None)
         values = [r[0] for r in rows if r[0] is not None]
         self._distinct[key] = tuple(values)  # in memory only, and dropped with the table (_reconnect)
