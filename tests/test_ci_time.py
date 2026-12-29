@@ -256,6 +256,7 @@ def test_ci_result_accepts_skipped_tests_only_when_only_docs_changed(
 ) -> None:
     [step] = [s for s in _workflow("ci.yml")["jobs"]["result"]["steps"] if "CODE" in s.get("env", {})]
     env = {"CHANGES": "success", "CHECKS": "success", "DBT": dbt, "TEST": tests, "CODE": code}
+    assert "if" not in step  # a skipped step would pass whatever the jobs did
     assert set(step["env"]) == set(env)
     for checks, expected in (("success", passes), ("failure", False)):  # a failed Checks job never passes
         run = subprocess.run(  # noqa: S603 - the workflow's own script
