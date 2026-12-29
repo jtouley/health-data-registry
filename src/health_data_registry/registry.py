@@ -1557,6 +1557,12 @@ class Column:
         names = {label_key(x): b for a, b in self.renamed_labels for x in (a, b)}
         return self.place_name(label) or names.get(label_key(label), str(label))
 
+    def spellings(self, label: str) -> list[str]:
+        """`label`, then every other spelling renamedLabels declares for it: those shown as it is (display_label)."""
+        shown = self.display_label(label)
+        declared = [x for pair in self.renamed_labels for x in pair if self.display_label(x) == shown]
+        return list(dict.fromkeys([label, *declared]))
+
 
 # A label that is only a code: digits, or two letters.
 _BARE_CODE = re.compile(r"\d+|[a-z]{2}", re.IGNORECASE)
@@ -4785,6 +4791,15 @@ class Dataset:
         column = self.contract.column(self.semantic.dimension(dim).column)
         listed = set(self.condition_labels)
         return sorted({str(v) for v in values if column.display_label(str(v)) not in listed})
+
+    def label_spellings(self, name: str, value: Any) -> list[Any]:
+        """The values a filter of `name` (a dimension or its column) to `value` has to match: every spelling the
+        contract declares for a condition label (Column.spellings), else the value alone."""
+        dim = self.entry.conditions.dimension
+        if dim is None or not isinstance(value, str):
+            return [value]
+        column = self.semantic.dimension(dim).column
+        return self.contract.column(column).spellings(value) if name in (dim, column) else [value]
 
     def meaning(self, s: Series | GenericSeries) -> tuple[str, str] | None:
         """What the figure a series reads is, and what it is not, from its measure column's measureMeaning in the
