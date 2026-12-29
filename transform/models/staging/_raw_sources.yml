@@ -20194,7 +20194,7 @@ sources:
       or a release. Read from the source''s own private store on this machine, complete partitions only, and only
       by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/pubmed_case_reports.odcs.yaml
       load: snapshot
       load_key: []
@@ -20219,14 +20219,17 @@ sources:
       - language_list
       - medline_pgn
       - mesh_heading_list
+      - other_abstracts
       - pmid
       - pub_date
       - publication_type_list
       - raw_sha256
       - record_status
+      - request_url
       - retrieved_at
       - search_year
       - source_url
+      - vernacular_title
       - volume
       live_only: false
       stored_as: {}
@@ -20317,6 +20320,11 @@ sources:
       description: 'Publisher field mesh_heading_list, as text; read into mesh_heading_list (PubMed''s MeshHeadingList
         element: the subject headings and their qualifiers as a JSON array. Names and text as PubMed sends them,
         inline markup included; an element''s other attributes are left out. Not for display.)'
+    - name: other_abstracts
+      data_type: varchar
+      description: 'Publisher field other_abstracts, as text; read into other_abstracts (PubMed''s OtherAbstract
+        elements as a JSON array: each with its Type (e.g. Publisher), its Language where given, its parts and its
+        copyright line. Text with inline markup, as PubMed sends it. Not for display.)'
     - name: pmid
       data_type: varchar
       description: Publisher field pmid, as text; read into pmid (PubMed's identifier of the record (PMID). One
@@ -20339,6 +20347,11 @@ sources:
       data_type: varchar
       description: Publisher field record_status, as text; read into record_status (PubMed's processing status of
         the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).)
+    - name: request_url
+      data_type: varchar
+      description: Publisher field request_url, as text; read into request_url (The E-utilities request that returned
+        this record, one for up to 200 records; raw_sha256 is the hash of what it returned. Empty for a year stored
+        before the two addresses were kept apart.)
     - name: retrieved_at
       data_type: varchar
       description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
@@ -20349,8 +20362,13 @@ sources:
         that found the record (added by this registry).)
     - name: source_url
       data_type: varchar
-      description: Publisher field source_url, as text; read into source_url (The E-utilities request that returned
-        this record.)
+      description: Publisher field source_url, as text; read into source_url (The record's page on PubMed. A year
+        stored before 26 Dec 2026 holds here the request that returned the record, again.)
+    - name: vernacular_title
+      data_type: varchar
+      description: 'Publisher field vernacular_title, as text; read into vernacular_title (PubMed''s VernacularTitle
+        element: the title in the article''s own language, with its inline markup. Names and text as PubMed sends
+        them. Not for display.)'
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume.)

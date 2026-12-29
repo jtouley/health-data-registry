@@ -18,7 +18,8 @@ from health_data_registry.source_config import Strict
 # The elements this step reads, under the names the adapter keeps them by. ``search_year`` is metadata the harvest
 # adds: the publication year of the search that found the record, used where its date names none.
 INPUTS: Final = (
-    "pmid", "article_title", "abstract_parts", "copyright_information", "author_list", "journal_title",
+    "pmid", "article_title", "abstract_parts", "vernacular_title", "other_abstracts", "copyright_information",
+    "author_list", "journal_title",
     "medline_pgn", "pub_date", "article_ids", "elocation_ids", "language_list", "publication_type_list",
     "mesh_heading_list", "keyword_list", "comments_corrections_list", "search_year",
 )  # fmt: skip
@@ -32,10 +33,70 @@ class Args(Strict):
     """No arguments: the elements are PubMed's own."""
 
 
+# MathML, as PubMed sends it (the tags carry a namespace prefix). The text as sent is kept untouched; only this
+# readable copy changes. A few forms whose reading is certain are written in a line; everything else keeps the
+# publisher's text with a space between its parts, so two numbers never run together. What is not on these lists is
+# said to need checking at the link.
+_NS: Final = r"(?:[\w-]+:)?"
+_PLAIN_TAGS: Final = ("math", "mrow", "mi", "mn", "mo", "mtext", "mstyle", "mspace")
+CHECK_FORMULA: Final = "[formula: check it at the PubMed link]"
+
+
+def _leaf(tags: str) -> str:
+    return rf"<{_NS}(?:{tags})(?:\s[^>]*)?>\s*([^<]*?)\s*</{_NS}(?:{tags})>"
+
+
+def _atom(tags: str = "mi|mn|mtext") -> str:
+    """One leaf, bare or alone in a row; two groups, one of them empty."""
+    return rf"(?:{_leaf(tags)}|<{_NS}mrow>\s*{_leaf(tags)}\s*</{_NS}mrow>)"
+
+
+def _whole(tag: str, *parts: str) -> str:
+    # No attribute but a namespace: a fraction with no line, say, is another thing altogether.
+    return rf"<{_NS}{tag}(?:\s+xmlns[^>]*)?>\s*" + "".join(rf"{p}\s*" for p in parts) + rf"</{_NS}{tag}>"
+
+
+def _rules() -> list[tuple[str, str]]:
+    signed = rf"<{_NS}mrow>\s*<{_NS}mo>\s*([-+\x{{2212}}])\s*</{_NS}mo>\s*{_leaf('mn')}\s*</{_NS}mrow>"
+    base, up = _atom(), _atom()
+    return [
+        (_whole("msup", base, up), r" \1\2^\3\4 "),
+        (_whole("msup", base, signed), r" \1\2^(\3\4) "),
+        (_whole("msub", base, up), r" \1\2_\3\4 "),
+        # Spaces on both sides: one and a half reads "1 1/2", never "11/2".
+        (_whole("mfrac", _atom("mn|mi"), _atom("mn|mi")), r" \1\2/\3\4 "),
+        (_whole("msqrt", _atom("mn|mi")), r" \u221a\1\2 "),
+    ]
+
+
+def _math(value: str) -> str:
+    """``value`` with its MathML made readable (see above)."""
+    hidden = rf"<{_NS}(?:mphantom|annotation|annotation-xml)(?:\s[^>]*)?>.*?</{_NS}(?:mphantom|annotation|annotation-xml)>"
+    text = f"regexp_replace({value}, '{hidden}', ' ', 'gs')"
+    for pattern, written in _rules():
+        written = written.replace("\\u221a", "\u221a")
+        text = f"regexp_replace({text}, '{pattern}', '{written}', 'g')"
+    plain = ", ".join(f"'{t}'" for t in _PLAIN_TAGS)
+    names = rf"<{_NS}(m[a-z]+)[\s/>]"
+    unsure = f"len(list_filter(regexp_extract_all({text}, '{names}', 1), lambda n: n NOT IN ({plain}))) > 0"
+    said = (
+        f"CASE WHEN {unsure} THEN regexp_replace({text}, '(</{_NS}math>)', '\\1 {CHECK_FORMULA}', 'g') "
+        f"ELSE {text} END"
+    )
+    # No space between a formula and the punctuation right after it ("10^5/mL", never "10^5 /mL").
+    closing = rf"(?:\s*</{_NS}(?:mrow|mstyle|semantics|math|mi|mn|mo|mtext|mphantom)>)+([.,;:)/%])"
+    said = f"regexp_replace({said}, '{closing}', '\\1', 'g')"
+    # Every MathML tag left becomes a space. No inline tag PubMed uses outside MathML starts with m.
+    tags = rf"</?{_NS}(?:m[a-z]+|semantics)(?:\s[^>]*)?/?>"
+    spaced = f"regexp_replace({said}, '{tags}', ' ', 'g')"
+    # Almost no record has a formula, and the rewriting is only run on one that does.
+    return f"CASE WHEN NOT contains({value}, 'math') THEN {value} ELSE {spaced} END"
+
+
 def _plain(value: str) -> str:
     """Text with its inline markup removed, XML's five escapes read and runs of space collapsed; NULL for none. A
-    superscript is written after ``^``, so 10<sup>5</sup> reads 10^5 and never 105."""
-    text = f"regexp_replace(regexp_replace({value}, '<sup( [^>]*)?>', '^', 'g'), '<[^>]*>', '', 'g')"
+    superscript is written after ``^``, so 10<sup>5</sup> reads 10^5 and never 105; MathML likewise (_math)."""
+    text = f"regexp_replace(regexp_replace({_math(value)}, '<sup( [^>]*)?>', '^', 'g'), '<[^>]*>', '', 'g')"
     for escaped, char in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "''"), ("&amp;", "&")):
         text = f"replace({text}, '{escaped}', '{char}')"
     return f"nullif(trim(regexp_replace({text}, '\\s+', ' ', 'g')), '')"
@@ -77,11 +138,38 @@ def _columns() -> dict[str, str]:
         + "), ''))"
     )
     wanted = ", ".join(f"'{t}'" for t in _RETRACTION_LINKS)
+    others = _array(
+        "other_abstracts",
+        '[{"Type":"VARCHAR","Language":"VARCHAR","CopyrightInformation":"VARCHAR",'
+        '"parts":[{"Label":"VARCHAR","text":"VARCHAR"}]}]',
+    )
+    other = (
+        "'[' || CASE WHEN x.Type = 'Publisher' THEN 'Abstract supplied by the publisher' ELSE 'Additional abstract' "
+        "END || coalesce(', language: ' || x.Language, '') || '] ' || "
+        + _joined("x.parts", part.replace("x.", "y."), " ").replace("lambda x:", "lambda y:")
+    )
+    main = _joined(abstract, part, "\n")
+    others_text = _joined(others, other, "\n")
+    title, original = _plain('"article_title"'), _plain('"vernacular_title"')
     return {
         "year": f"coalesce(nullif(regexp_extract({date}, '\\b(1[7-9]\\d\\d|20\\d\\d)\\b', 1), ''), \"search_year\")",
-        "title": _plain('"article_title"'),
-        "abstract_text": _joined(abstract, part, "\n"),
-        "copyright_notice": _plain('"copyright_information"'),
+        "title": (
+            f"CASE WHEN regexp_full_match({title}, '\\[Not [Aa]vailable\\]\\.?') "
+            f"THEN coalesce({original} || ' [title in the article''s own language]', {title}) ELSE {title} END"
+        ),
+        "original_title": original,
+        "abstract_text": f"coalesce({main}, {others_text})",
+        "other_abstract_text": others_text,
+        "copyright_notice": (
+            f"coalesce({_plain(chr(34) + 'copyright_information' + chr(34))}, CASE WHEN {main} IS NULL THEN "
+            # Every other abstract shown brings its own line with it.
+            + _joined(
+                f"list_filter({others}, lambda x: x.CopyrightInformation IS NOT NULL)",
+                _plain("x.CopyrightInformation"),
+                " ",
+            )
+            + " END)"
+        ),
         "authors": _joined(authors, _plain(author)),
         "journal": '"journal_title"',
         "pages": '"medline_pgn"',
@@ -126,5 +214,9 @@ register(
         run=staging,
         summary="PubMed's elements, kept as sent, made into the title, authors, date, headings and retraction mark",
         input_fields=lambda args: INPUTS,
+        made_from={
+            "abstract_text": ("abstract_parts", "other_abstracts"),
+            "other_abstract_text": ("other_abstracts",),
+        },
     )
 )

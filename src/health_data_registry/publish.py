@@ -54,7 +54,7 @@ import os
 import re
 import shutil
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1278,7 +1278,7 @@ def _strings(value: Any) -> Iterator[str]:
             yield from _strings(v)
 
 
-def _private_strings(row: Mapping[str, Any], column: str, stored: str | None) -> Iterator[str]:
+def _private_strings(row: Mapping[str, Any], column: str, stored: Sequence[str]) -> Iterator[str]:
     """A stored row's private text: its text column, as stored and as a reader sees it (a store may keep the
     publisher's markup, and a public copy may not), and where the store keeps the text's parts instead, each string in
     them."""
@@ -1286,7 +1286,7 @@ def _private_strings(row: Mapping[str, Any], column: str, stored: str | None) ->
         yield text
         if "<" in text or "&" in text:
             yield plain(text) or ""
-    if stored and (parts := row.get(stored)):
+    for parts in filter(None, (row.get(c) for c in stored)):
         for text in _strings(json.loads(parts)):
             # As a reader sees it, which is how it would appear in a public file: no markup, escapes read.
             yield html.unescape(re.sub(r"<[^>]*>", "", text))

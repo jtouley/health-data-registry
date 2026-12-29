@@ -20,7 +20,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Final, Literal, NamedTuple
 from urllib.parse import urlencode
 
 import duckdb
@@ -81,6 +81,7 @@ from health_data_registry.registry import (
     spelling_key,
 )
 from health_data_registry.sql_quoting import quote_ident as _q
+from health_data_registry.store import UNCONFIRMED_NOTE
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -7912,7 +7913,8 @@ def get_provenance(
         notes.insert(1, f"The whole loaded copy these fetches made, every year in it, holds: {profile}.")
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
-    notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE)]  # a live read of some places' pages says so
+    # A live read of some places' pages says so, and a fact about how the load was read is recorded here alone.
+    notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE) or n == UNCONFIRMED_NOTE]
     cols = [
         "source_id",
         "url",
@@ -8564,10 +8566,19 @@ def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> li
 RETRACTED = "RETRACTED"
 
 
-def _record_label(ds: Dataset, retracted: object) -> str:
-    """What a row is, a retraction said first."""
+# What PubMed's linked notices say about a paper, by their RefType (the retraction is its own column).
+_NOTICES: Final = {
+    "ExpressionOfConcernIn": "the journal has published an expression of concern about this paper",
+    "ErratumIn": "the journal has published a correction (erratum) to this paper",
+}
+
+
+def _record_label(ds: Dataset, retracted: object, corrections: object = None) -> str:
+    """What a row is, a retraction said first and any other notice after."""
     label = "published case report" if _record_type(ds) == "published_paper" else "meeting abstract"
-    return f"{RETRACTED} {label}" if retracted else label
+    label = f"{RETRACTED} {label}" if retracted else label
+    said = [words for kind, words in _NOTICES.items() if f"{kind}: " in str(corrections or "")]
+    return "; ".join([label, *said])
 
 
 def _match_notes(
@@ -8959,7 +8970,7 @@ def find_prior_work(
             _abstract_col(ds, "authors") + ",", _abstract_col(ds, "journal") + ",",
             _abstract_col(ds, licence_col) + ",",
             _abstract_col(ds, "metadata_sources", f"'{ds.entry.source.dataset}'" if papers_source else "NULL") + ",",
-            "retrieved_at, source_url, raw_sha256,", abstract + ",",
+            "retrieved_at,", _record_url_col(ds) + ", raw_sha256,", abstract + ",",
             _abstract_col(ds, "pmid", _abstract_col(ds, "pubmed_pmid")) + ",",
             _abstract_col(ds, "publication_types") + ",",
             _abstract_col(ds, "corrections") + ",",
@@ -8987,7 +8998,7 @@ def find_prior_work(
                 licence = linked[0].entry.licence.id
             row = [
                 ds.id,
-                _record_label(ds, retracted),
+                _record_label(ds, retracted, fixes),
                 conf,
                 y,
                 title,
@@ -9111,10 +9122,7 @@ def find_prior_work(
             "design_tags", "data_source_tags", "geography_tags", "authors", "journal", "abstract_licence",
             "publication_types", "corrections", *(["abstract_text"] if with_text else []),
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
-    notes.append(
-        "metadata_from names the services an abstract's record and text came from; metadata_url and "
-        "metadata_sha256 are the record's."
-    )
+    notes.append(_metadata_note(rows, cols))
     notes += _raised_text_note([dict(zip(cols, r, strict=True)) for r in rows])
     if not rows and gaps:
         # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how, for
@@ -9137,6 +9145,25 @@ def find_prior_work(
     listed = {str(r[0]) for r in rows}
     listed |= {linked[0].id for i in listed if (linked := _text_store(registry, registry.get(i)))}
     return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)), shown=listed)
+
+
+def _record_url_col(ds: Dataset) -> str:
+    """The address metadata_sha256 is the hash of. None for a row that names its request apart from its own page:
+    one address of up to 1,900 characters covers up to 200 rows, and get_provenance pairs it with the hash."""
+    return "NULL" if "request_url" in ds.contract.column_names else _q("source_url")
+
+
+def _metadata_note(rows: Sequence[Sequence[Any]], cols: Sequence[str]) -> str:
+    """What the metadata columns are. Where a row's request is longer than a row should carry (a PubMed record, one
+    of up to 200 in a request), the one line that says where it is."""
+    said = "metadata_from names the services an abstract's record and text came from; "
+    at = cols.index("metadata_url")
+    if all(r[at] for r in rows):
+        return said + "metadata_url and metadata_sha256 are the record's."
+    return said + (
+        "metadata_url and metadata_sha256 are the record's. A PubMed row's metadata_url is empty: its link is the "
+        "record's own page, and get_provenance gives the address of the request behind its metadata_sha256."
+    )
 
 
 def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:

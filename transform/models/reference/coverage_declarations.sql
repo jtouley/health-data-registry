@@ -63,7 +63,7 @@ from (values
     , ('openalex_works', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.0', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of openalex_works
     -- pubmed_case_reports
-    , ('pubmed_case_reports', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.2', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('pubmed_case_reports', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of pubmed_case_reports
     -- shea_abstracts
     , ('shea_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.1', cast(null as varchar), cast(null as date), cast('2020' as bigint), cast(null as bigint), 'world', cast(null as varchar))
