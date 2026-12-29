@@ -326,6 +326,8 @@ class CompiledMetric:
     params: list[Any]
     columns: list[str]
     method: str
+    # The breakdown_ column saying which spelling of one condition label each row was published under (_by_spelling).
+    spelling_column: str | None = None
 
 
 def _multi_alias(name: str) -> str:
@@ -529,12 +531,12 @@ def _by_spelling(
     ds: Dataset,
     compile_one: Callable[..., CompiledMetric],
     filters: Mapping[str, FilterValue] | None,
-    *,
-    grouped: bool,
+    group_by: Sequence[str],
 ) -> CompiledMetric:
     """compile_one(filters=filters); but a filter to a condition label the contract declares under more than one
     spelling is compiled once per spelling and the rows stacked, so rows published under two spellings are never added
-    together, whatever the metric does, and a breakdown_ column says which spelling each was published under."""
+    together, whatever the metric does, and a breakdown_ column (spelling_column) says which spelling each was
+    published under."""
     for name, value in (filters or {}).items():
         spellings = ds.label_spellings(name, value)
         if len(spellings) > 1:
@@ -549,18 +551,40 @@ def _by_spelling(
         one = compile_one(filters={**(filters or {}), name: spelling})
         params += one.params
         where = ""
-        if not grouped:  # a total of no rows is still a row: none for a spelling the table doesn't hold
+        if not group_by:  # a total of no rows is still a row: none for a spelling the table doesn't hold
             held = _select(["1"], _q(ds.id), f" WHERE {_q(column)} = ?")
             where = f" WHERE EXISTS ({held})"
             params.append(spelling)
         sqls.append(_select(["*", f"{_lit(spelling)} AS {_q(told)}"], f"({one.sql})", where))
-    said = " and ".join(repr(x) for x in spellings)
+    # One spelling's order (group, then breakdown), with the spelling last.
+    order = [*group_by, *(c for c in one.columns if c.startswith(BREAKDOWN_PREFIX)), told]
     return CompiledMetric(
-        sql=_select(["*"], f"({' UNION ALL BY NAME '.join(sqls)})", " ORDER BY ALL"),
+        sql=_select(["*"], f"({' UNION ALL BY NAME '.join(sqls)})", f" ORDER BY {', '.join(map(_q, order))}"),
         params=params,
         columns=[*one.columns, told],
-        method=f"{one.method} Rows published as {said} are read as one condition, each spelling on its own rows.",
+        method=one.method,
+        spelling_column=told,
     )
+
+
+def _spellings_said(cm: CompiledMetric, rows: Sequence[Sequence[Any]], n_keys: int) -> str:
+    """What the method adds when the rows returned hold more than one spelling of the condition, else nothing: the
+    spellings, in one order, and, where one group (the first `n_keys` columns) has rows under two, that neither row
+    may be the whole figure."""
+    if cm.spelling_column is None:
+        return ""
+    at = cm.columns.index(cm.spelling_column)
+    published = sorted({str(r[at]) for r in rows})
+    if len(published) < 2:
+        return ""
+    said = f" Rows published as {' and '.join(map(repr, published))} are read as one condition."
+    groups = {(*r[:n_keys], r[at]) for r in rows}
+    if len(groups) > len({g[:-1] for g in groups}):
+        said += (
+            " Each row holds only what was published under that spelling, so it may not be the whole figure for "
+            "that place and period. The rows are never added together."
+        )
+    return said
 
 
 def _one_of(column: str, values: Sequence[str]) -> str:
@@ -3253,7 +3277,7 @@ class Engine:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
         compile_one = partial(compile_metric, ds, metric, group_by=group_by, period=period)
-        cm = _by_spelling(ds, compile_one, filters, grouped=bool(group_by))
+        cm = _by_spelling(ds, compile_one, filters, group_by)
         finished = _note_read((ds.id,))
         _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
         finished(len(rows))
@@ -3271,7 +3295,7 @@ class Engine:
                 + (" The columns whose names start with breakdown_ say which row is which." if told else "")
                 + " describe_dataset lists that breakdown's values."
             )
-        cm = replace(cm, method=cm_method)
+        cm = replace(cm, method=cm_method + _spellings_said(cm, rows, len(group_by)))
         method = (
             f"{manifest.notes[0]} {cm.method}" if manifest.origin in ("publisher", "private") else cm.method
         )

@@ -36,6 +36,42 @@ RENAMED = CONTRACT.replace(
 )
 
 
+WHOLE = "Each row holds only what was published under that spelling, so it may not be the whole figure"
+WEEKLY_CONTRACT = (
+    RENAMED
+    + """\
+      - name: week
+        physicalType: INTEGER
+        logicalType: integer
+        description: MMWR week.
+        customProperties: [{property: role, value: dimension}]
+"""
+)
+BY_WEEK = SEMANTIC.replace(
+    "measures:",
+    "  - {name: week, column: week, type: time, non_additive: false}\nmeasures:",
+)
+# The toy count read as published, and as a running total along the weeks.
+WEEKLY_SEMANTIC = BY_WEEK.replace(
+    "metrics:\n",
+    "metrics:\n  - {name: case_rows, description: Cases as published, measure: cases, aggregation: none, "
+    "exclude_total_rows: true, uncertainty: none, uncertainty_reason: toy}\n",
+)
+RUNNING_SEMANTIC = (
+    BY_WEEK.replace(
+        "non_additive: false}\nmeasures", "non_additive: true, non_additive_reason: running total}\nmeasures"
+    )
+    .replace("kind: count", "kind: running_count")
+    .replace(
+        "measure: cases, aggregation: sum", "measure: cases, aggregation: cumulative_latest, order_by: week"
+    )
+)
+
+
+def _week(label: str, week: str, cases: str) -> dict[str, str]:
+    return {**_row(label, "2023", cases), "week": week}
+
+
 def _row(label: str, year: str, cases: str) -> dict[str, str]:
     return {"states": "OHIO", "year": year, "label": label, "m1": cases, "m2": ""}
 
@@ -60,7 +96,9 @@ def test_either_wording_reads_the_rows_cdc_publishes(tmp_path: Path, asked: str)
     ]
     got, answer = series_values(tmp_path, ENTERIC, records, asked, ["United States"])
     assert got == [("United States", "2024-01-06", 2.0)], answer
-    assert "virus: Enteric" not in answer  # one spelling in the file: nothing to tell apart
+    # One spelling in the file: nothing to tell apart, and no spelling CDC didn't use is named.
+    assert "virus: Enteric" not in answer and "Rows published as" not in answer
+    assert "Enteric_Adenovirus' and" not in answer
 
 
 @pytest.mark.parametrize("asked", ["enteric adenovirus", "enteric adenovirus infection"])
@@ -72,6 +110,11 @@ def test_two_spellings_in_one_week_are_each_shown(tmp_path: Path, asked: str) ->
     got, answer = series_values(tmp_path, ENTERIC, records, asked, ["United States"])
     assert [g[2] for g in got] == [2.0, 3.0], answer
     assert "virus: Enteric_Adenovirus" in answer and "virus: Enteric adenovirus" in answer
+    # One order of the two, whichever wording asked.
+    assert (
+        "Rows published as 'Enteric adenovirus' and 'Enteric_Adenovirus' are read as one condition." in answer
+    )
+    assert WHOLE in answer
 
 
 def test_a_generic_series_reads_a_renamed_labels_raw_rows(tmp_path: Path) -> None:
@@ -82,6 +125,45 @@ def test_a_generic_series_reads_a_renamed_labels_raw_rows(tmp_path: Path) -> Non
 def test_counts_under_two_spellings_in_one_year_are_not_added(tmp_path: Path) -> None:
     reg, eng = _toy(tmp_path, _row(RAW, "2023", "4"), _row(SHOWN, "2023", "6"))
     assert _series(reg, eng, "Q fever, Acute") == [(2023, 4), (2023, 6)]
+
+
+def test_a_rename_between_periods_is_said_without_calling_either_figure_part(tmp_path: Path) -> None:
+    reg, eng = _toy(tmp_path, _row(RAW, "2022", "4"), _row(SHOWN, "2023", "6"))
+    out = eng.query_metric("toy_cases", "case_count", filters={"condition": SHOWN}, group_by=["year"])
+    assert "are read as one condition." in out["method"] and WHOLE not in out["method"]
+
+
+def test_a_running_total_renamed_within_a_year_is_two_part_figures(tmp_path: Path) -> None:
+    rows = [_week(RAW, "10", "4"), _week(SHOWN, "20", "9")]
+    reg, eng = toy_lake(
+        tmp_path, catalog=VOCAB, contract=WEEKLY_CONTRACT, semantic=RUNNING_SEMANTIC, records=rows
+    )
+    out = eng.query_metric("toy_cases", "case_count", filters={"condition": SHOWN}, group_by=["year"])
+    at = {c: i for i, c in enumerate(out["columns"])}
+    assert [(r[at["case_count"]], r[at["breakdown_condition"]]) for r in out["rows"]] == [
+        (9, SHOWN),
+        (4, RAW),
+    ]
+    assert WHOLE in out["method"]
+
+
+def test_rows_keep_the_group_then_breakdown_order_with_the_spelling_last(tmp_path: Path) -> None:
+    # The later week has the lower figure and the earlier spelling, so ordering by value or spelling would differ.
+    reg, eng = toy_lake(
+        tmp_path,
+        catalog=VOCAB,
+        contract=WEEKLY_CONTRACT,
+        semantic=WEEKLY_SEMANTIC,
+        records=[_week(RAW, "20", "1"), _week(SHOWN, "10", "8"), _week(RAW, "10", "9")],
+    )
+    for group_by, want in (
+        ([], [(10, SHOWN), (10, RAW), (20, RAW)]),
+        (["week"], [(10, SHOWN), (10, RAW), (20, RAW)]),
+    ):
+        out = eng.query_metric("toy_cases", "case_rows", filters={"condition": SHOWN}, group_by=group_by)
+        at = {c: i for i, c in enumerate(out["columns"])}
+        week = at.get("week", at.get("breakdown_week"))
+        assert [(r[week], r[at["breakdown_condition"]]) for r in out["rows"]] == want, out["sql"]
 
 
 def test_a_total_over_no_group_has_a_row_only_for_a_spelling_the_table_holds(tmp_path: Path) -> None:
