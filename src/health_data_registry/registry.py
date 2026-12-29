@@ -808,8 +808,8 @@ class Conditions(_Strict):
 
     `dimension` is the semantic-model dimension that holds the label (None when the whole dataset is one
     condition). `labels` are copied exactly as the publisher writes them, and `source` says where the list comes
-    from (the codebook or the contract's documented list). `validate` fails when a snapshot holds a label that
-    is not listed here.
+    from (the codebook or the contract's documented list). `validate` compares each label a snapshot holds as
+    answers show it (Dataset.unlisted_labels) and fails on one not listed here; the release build only warns.
     """
 
     dimension: str | None = None
@@ -4775,6 +4775,16 @@ class Dataset:
     def condition_labels(self) -> list[str]:
         """The publisher's own condition labels, as catalogued."""
         return list(self.entry.conditions.labels)
+
+    def unlisted_labels(self, values: Iterable[object]) -> list[str]:
+        """The publisher's condition labels among `values` that the catalog doesn't list, as published. Each is
+        compared as answers show it (Column.display_label), so a label the contract renames counts as listed."""
+        dim = self.entry.conditions.dimension
+        if dim is None:
+            return []
+        column = self.contract.column(self.semantic.dimension(dim).column)
+        listed = set(self.condition_labels)
+        return sorted({str(v) for v in values if column.display_label(str(v)) not in listed})
 
     def meaning(self, s: Series | GenericSeries) -> tuple[str, str] | None:
         """What the figure a series reads is, and what it is not, from its measure column's measureMeaning in the

@@ -2677,18 +2677,22 @@ UNMAPPED_PLACES = MODELS_DIR / "flag" / "flag_unmapped_places.sql"
 
 
 def unmapped_labels_sql(registry: Registry) -> str:
-    """The unmapped-labels review queue: published labels missing from each stored source's catalog list."""
+    """The unmapped-labels review queue: published labels missing from each stored source's catalog list. Where the
+    column declares renames, the label compared is the one answers show (int_<id>'s <column>_label, as
+    Dataset.unlisted_labels reads it); the queue still groups on and shows the published one."""
     parts = []
     for ds in stored(registry):
         cond = ds.entry.conditions
         if cond.dimension is None or not cond.labels:
             continue
-        col = _q(ds.semantic.dimension(cond.dimension).column)
+        name = ds.semantic.dimension(cond.dimension).column
+        col = _q(name)
+        shown = _q(f"{name}_label") if ds.contract.column(name).renamed_labels else col
         listed = ", ".join(_lit(x) for x in cond.labels)
         parts.append(
             f"select {_lit(ds.id)} as dataset, {col} as label, count(*) as row_count\n"  # noqa: S608 - generated from quoted catalog identifiers
             f"from {{{{ ref('int_{ds.id}') }}}}\n"
-            f"where {col} is not null and {col} not in ({listed})\n"
+            f"where {col} is not null and {shown} not in ({listed})\n"
             f"group by {col}"
         )
     body = "\nunion all\n".join(parts) or (
@@ -2697,7 +2701,7 @@ def unmapped_labels_sql(registry: Registry) -> str:
     )
     return (
         f"-- {HEADER.format(src='catalog/ (conditions.labels)')}\n"
-        "-- Review queue (contracts/models/flag_unmapped_labels.odcs.yaml): labels compared exactly as published.\n"
+        "-- Review queue (contracts/models/flag_unmapped_labels.odcs.yaml): labels compared as answers show them (renames).\n"
         f"with unlisted as (\n{body}\n)\n\n"
         "select dataset, label, row_count,\n"
         "    'The catalog''s reviewed label list for ' || dataset || ' does not have this label, so questions about it '\n"
