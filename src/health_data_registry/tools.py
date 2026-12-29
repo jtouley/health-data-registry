@@ -4342,7 +4342,7 @@ def _study_plan(
     question (a plain count or rate is pointed at no other tool, #1302)."""
     if not _planning(question):
         return {}
-    found = _planned_series(registry, rows, picked)
+    found = _planned_series(registry, question, rows, picked, places)
     if found is None:
         return {}
     ds, s = found
@@ -4350,7 +4350,9 @@ def _study_plan(
     span = (min(years), max(years)) if years else (None, None)
     word, names = _asked_names(registry, question, s.condition)
     usable = {r[0] for r in rows if r[1] != "no"}
-    choices = _series_choices(registry, word, (ds, s), usable)
+    score = _named_as(question, places)
+    ds, s = _fuller_named(registry, word, (ds, s), usable, score)
+    choices = _series_choices(registry, word, (ds, s), usable, score)
     steps, background = _gbd_for_plan(registry, ds, s, places, span)
     steps = [*_registry_steps(word, choices, places, span), *steps, *_literature_steps(names, places)]
     return {"plan": next_steps.plan(steps), "gbd_context": next_steps.background(background)}
@@ -4393,19 +4395,6 @@ def _asked_names(registry: Registry, question: str, condition: str) -> tuple[str
     return word, list({n.casefold(): n for n in names}.values())
 
 
-def _series_choices(
-    registry: Registry, word: str, planned: tuple[Dataset, Series], usable: Collection[str]
-) -> list[tuple[str, str]]:
-    """(condition label, source id) for each different series the condition asked reads, in the sources that can
-    answer, the planned one first. Labels count different things, so none is chosen for the clinician."""
-    matches = [planned, *(m for m in series_for(registry, word) if m[0].id in usable)]
-    choices: dict[str, tuple[str, str]] = {}
-    for ds, s in matches:
-        label = re.sub(r"[†‡§*]+$", "", s.condition)  # the publisher's footnote marks aren't part of the name
-        choices.setdefault(norm_label(label), (label, ds.id))
-    return list(choices.values())
-
-
 def _choices_said(choices: Sequence[tuple[str, str]]) -> str:
     """The series to choose from: the first few by name, the rest as a count."""
     said = ", ".join(f"'{c}' ({sid})" for c, sid in choices[:MAX_CHOICES])
@@ -4416,17 +4405,54 @@ def _choices_said(choices: Sequence[tuple[str, str]]) -> str:
 MAX_CHOICES = 4
 
 
+def _named_as(question: str, places: Sequence[str]) -> Callable[[Series], int]:
+    """How much of the question a series' own names hold, places aside: a question naming a stage ("late syphilis")
+    is planned on that stage's series, not on whichever stage is listed first."""
+    asked = coverage.words(question.lower()) - coverage.words(" ".join(places).lower())
+    asked -= _STOP | coverage.GENERIC_WORDS  # "a", "of" and "cases" are in most names and say nothing
+    return lambda s: len(asked & coverage.words(f"{s.condition} {s.label}".lower()))
+
+
 def _planned_series(
-    registry: Registry, rows: Sequence[Sequence[Any]], picked: Mapping[str, list[str]]
-) -> tuple[Dataset, Series] | None:
-    """The first series of the best-fitting source that holds the condition asked."""
-    for row in (r for r in rows if r[1] == "yes"):
-        ds = registry.get(row[0])
-        wanted = {norm_label(x) for x in picked.get(ds.id, [])}
-        for s in ds.semantic.series:
-            if wanted & {norm_label(s.condition), norm_label(s.label)}:
-                return ds, s
-    return None
+    registry: Registry, question: str, rows: Sequence[Sequence[Any]], picked: Mapping[str, list[str]],
+    places: Sequence[str],
+) -> tuple[Dataset, Series] | None:  # fmt: skip
+    """The series that holds the condition asked and most of the question's words, from the best-fitting source that
+    has one."""
+    held = [
+        (ds, s)
+        for ds in (registry.get(row[0]) for row in rows if row[1] == "yes")
+        for s in ds.semantic.series
+        if {norm_label(x) for x in picked.get(ds.id, [])} & {norm_label(s.condition), norm_label(s.label)}
+    ]
+    score = _named_as(question, places)
+    return max(held, key=lambda m: score(m[1]), default=None)
+
+
+def _fuller_named(
+    registry: Registry, word: str, planned: tuple[Dataset, Series], usable: Collection[str],
+    score: Callable[[Series], int],
+) -> tuple[Dataset, Series]:  # fmt: skip
+    """The series the question names more fully than the planned one, wherever it is held: the source ranking reads
+    the disease's words, not a stage's."""
+    named = max(series_for(registry, word), key=lambda m: (score(m[1]), m[0].id in usable), default=planned)
+    return named if score(named[1]) > score(planned[1]) else planned
+
+
+def _series_choices(
+    registry: Registry, word: str, planned: tuple[Dataset, Series], usable: Collection[str],
+    score: Callable[[Series], int],
+) -> list[tuple[str, str]]:  # fmt: skip
+    """(condition label, source id) for each different series the condition asked reads, in the sources that can
+    answer, the planned one first; where the question names one of them more fully than the rest, only those. Labels
+    count different things, so none is chosen for the clinician."""
+    matches = [planned, *(m for m in series_for(registry, word) if m[0].id in usable)]
+    best = score(planned[1])
+    choices: dict[str, tuple[str, str]] = {}
+    for ds, s in (m for m in matches if score(m[1]) >= best):
+        label = re.sub(r"[†‡§*]+$", "", s.condition)  # the publisher's footnote marks aren't part of the name
+        choices.setdefault(norm_label(label), (label, ds.id))
+    return list(choices.values())
 
 
 def _registry_steps(
@@ -4500,17 +4526,20 @@ def _gbd_for_plan(
     measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
     if xw is None or not measure or not places:
         return [], []
-    scope = registry.gbd_scopes.scope(ds.id, xw.condition)
+    scope = _scope_for(registry, ds, s, xw)
     y0, y1 = span
     end = min(y1 or GBD_LAST_YEAR, GBD_LAST_YEAR)
     step = _row_step(xw, scope, _gbd_places(places), end, y0, end, measure)
     if step is None:
         return [], []
     if scope == "same":
-        return [step.because("GBD's modelled figure for the same condition.")], []
+        said = s.gbd_counterpart.note if s.gbd_counterpart else ""
+        return [step.because(f"GBD's modelled figure for the same condition. {said}".rstrip())], []
     why = f"Background only: not a counterpart to the observed figures. {_scope_said(xw.pathogen or xw.cause, scope)}."
     if xw.pathogen and measure not in ETIOLOGY_MEASURES:
         why += f" {_pathogen_deaths_said(measure)}."
+    if s.measure == "cases":
+        why += f" {REPORTED_CASES_SAID}"
     return [], [step.because(why)]
 
 
@@ -7347,6 +7376,11 @@ def gbd_call(
     return step.call + step.note
 
 
+# Said once beside background lookups for a series that counts reported cases, by its declared measure (#1302).
+REPORTED_CASES_SAID = (
+    "GBD's figures are modelled estimates that include people never diagnosed; a count of reported cases holds only "
+    "those reported."
+)
 # Background says what a figure is, never that the call is skipped when GBD was asked for (#1302).
 RUN_BACKGROUND = (
     "If GBD, or a comparison with it, was asked for: run the background calls listed under 'GBD lookups' and say "
@@ -7367,8 +7401,12 @@ class _Background:
     # (series label, source id) -> the years of its rows
     beside: dict[tuple[str, str], set[str]] = field(default_factory=dict)
     because: list[str] = field(default_factory=list)
+    counterpart: str = ""  # for a call with no row beside it: the series it is the declared counterpart of
 
     def said(self) -> str:
+        if self.counterpart and not self.beside:
+            late = [f"{part}." for part in self.because if part.startswith("GBD's estimates end")]
+            return " ".join([self.counterpart, *late])
         named = [f"{label} {_years_said(years)} ({source})" for (label, source), years in self.beside.items()]
         if len(named) > MAX_CHOICES:
             sources = sorted({source for _, source in self.beside})
@@ -7401,6 +7439,16 @@ def _part_of_period(status: str) -> bool:
 
 def _pathogen_deaths_said(measure: str) -> str:
     return f"GBD has no {measure} by pathogen, so this call returns its deaths, a different count"
+
+
+def _scope_for(registry: Registry, ds: Dataset, s: Series, xw: GbdCause) -> Scope | None:
+    """A series with its own declared GBD measure (gbd_counterpart) is paired with that figure; any other goes by the
+    crosswalk's declared scope."""
+    return "same" if s.gbd_counterpart else registry.gbd_scopes.scope(ds.id, xw.condition)
+
+
+def _with_counterpart_note(s: Series, rel: Relation) -> Relation:
+    return replace(rel, note=f"{rel.note} {s.gbd_counterpart.note}") if s.gbd_counterpart else rel
 
 
 def _row_step(
@@ -7473,6 +7521,7 @@ def _uncovered_gbd(
     targets = _uncovered_targets(crosswalks, words, covered)
     measures = _gbd_measures(registry, matches)
     added = _fallback_calls(targets, measures, rows, locations, years, background)
+    _mark_counterparts(background, matches)
     if background:
         notes = _states_for_gbd(locations) + (_no_row_said(rows) if added else [])
         return notes + _unmatched_measures_said(registry, matches)
@@ -7492,6 +7541,18 @@ def _uncovered_gbd(
     ]
 
 
+def _mark_counterparts(background: dict[str, _Background], matches: Sequence[tuple[Dataset, Series]]) -> None:
+    """Say of a call for a series' declared counterpart that it is one, with how the two differ."""
+    declared: dict[tuple[str, str], str] = {
+        (x.cause, s.gbd_counterpart.measure): f"GBD's counterpart of '{s.label}'. {s.gbd_counterpart.note}"
+        for ds, s in matches
+        for x in ds.entry.gbd.causes
+        if s.gbd_counterpart and x.condition == s.condition
+    }
+    for kept in background.values():
+        kept.counterpart = declared.get((kept.cause, str(dict(kept.step.args).get("measure"))), "")
+
+
 def _uncovered_targets(
     crosswalks: Sequence[tuple[GbdCause, Series, Scope | None]], words: Sequence[str], covered: set[str]
 ) -> dict[tuple[str, str | None], set[Scope | None]]:
@@ -7507,6 +7568,36 @@ def _uncovered_targets(
 def _gbd_measures(registry: Registry, matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
     by_measure = registry.words.gbd_measure_for_series_measure
     return sorted({g for _, s in matches if (g := s.gbd_measure(by_measure))})
+
+
+def _background_said(
+    registry: Registry, answered: Sequence[Read], rows: Sequence[Sequence[Any]]
+) -> list[str]:
+    """What to do with the background lookups, and, beside rows of reported cases, how GBD's figure differs."""
+    by_measure = registry.words.gbd_measure_for_series_measure
+    reported = any(r.series.measure == "cases" and r.series.gbd_measure(by_measure) for r in answered)
+    run = RUN_BACKGROUND if rows else RUN_BACKGROUND_NO_ROWS
+    return [run, REPORTED_CASES_SAID] if reported else [run]
+
+
+def _counterparts_said(
+    matches: Sequence[tuple[Dataset, Series]], background: Mapping[str, Any], rows: Sequence[Sequence[Any]]
+) -> list[str]:
+    """How each series' own declared GBD measure still differs from it, said beside the call wherever one is offered,
+    whether or not the series had rows."""
+    if not background and not any(r[-1] for r in rows):
+        return []
+    return [f"{ds.id}: '{s.label}': {s.gbd_counterpart.note}" for ds, s in matches if s.gbd_counterpart]
+
+
+def _why_no_figure(s: Series, no_gbd: str | None, xw: GbdCause | None) -> str | None:
+    """Why no GBD figure counts the series: with no GBD cause listed, only the series' own reason is said."""
+    return no_gbd if xw is not None else s.no_gbd_measure
+
+
+def _no_figure_said(ds: Dataset, s: Series, why: str, xw: GbdCause | None) -> str:
+    named = f" Its rows name the GBD cause ({xw.cause}) but suggest no call." if xw else ""
+    return f"{ds.id}: '{s.label}' {why}{named}"
 
 
 def _no_row_said(rows: Sequence[Sequence[Any]]) -> list[str]:
@@ -7672,12 +7763,11 @@ def get_aligned_with_gbd(
             }
             gbd_measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
             no_gbd = s.why_no_gbd_measure(registry.words.no_gbd_measure_for_series_measure)
-            if xw is not None and no_gbd and got:
+            unmapped_why = _why_no_figure(s, no_gbd, xw)
+            if unmapped_why and got:
                 # The series, or its series measure (a count of hospitalized patients), says why no GBD measure
                 # counts what it counts: the reason is shown whether or not its rows are keyed to a GBD location.
-                notes.append(
-                    f"{ds.id}: '{s.label}' {no_gbd} Its rows name the GBD cause ({xw.cause}) but suggest no call."
-                )
+                notes.append(_no_figure_said(ds, s, unmapped_why, xw))
             elif keyed and xw is not None and not gbd_measure:
                 # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
                 # positivity, a share of isolates resistant); nothing declares it, so no call is made up (hard rule 1).
@@ -7691,7 +7781,7 @@ def get_aligned_with_gbd(
                 row_year = _year_of(
                     r.year
                 )  # whatever type the read gives (text, Decimal, numpy), never skipped
-                rel = relate(
+                rel = _with_counterpart_note(s, relate(
                     RowFacts(
                         condition=s.condition,  # never the series' title
                         measure=s.measure,
@@ -7702,7 +7792,7 @@ def get_aligned_with_gbd(
                         no_cause=ds.entry.gbd.no_cause,
                         cause=xw.cause if xw else None,
                         pathogen=xw.pathogen if xw else None,
-                        scope=registry.gbd_scopes.scope(ds.id, xw.condition) if xw else None,
+                        scope=_scope_for(registry, ds, s, xw) if xw else None,
                         gbd_measure=gbd_measure,
                         no_gbd_measure=no_gbd,
                         pathogen_measures=ETIOLOGY_MEASURES,
@@ -7714,11 +7804,11 @@ def get_aligned_with_gbd(
                         located=p is not None,
                         gbd_last_year=GBD_LAST_YEAR,
                     )
-                )
+                ))  # fmt: skip
                 call = ""
                 if p is not None and xw is not None and gbd_measure:
                     step = _row_step(
-                        xw, registry.gbd_scopes.scope(ds.id, xw.condition), sorted(keyed), row_year, year_start,
+                        xw, _scope_for(registry, ds, s, xw), sorted(keyed), row_year, year_start,
                         year_end, gbd_measure,
                     )  # fmt: skip
                     call = _keep_call(background, step, rel, xw, (s.label, ds.id), str(r.year), gbd_measure)
@@ -7781,8 +7871,9 @@ def get_aligned_with_gbd(
             registry, condition, matches, rows, list(locations), (year_start, year_end), covered, background
         )
     if background:
-        notes.append(RUN_BACKGROUND if rows else RUN_BACKGROUND_NO_ROWS)
+        notes += _background_said(registry, answered, rows)
         extra["gbd_context"] = next_steps.background(k.step.because(k.said()) for k in background.values())
+    notes += _counterparts_said(matches, background, rows)
     # The contract constraints declared to travel with these series, as in get_series.
     notes[0:0] = named_advice_notes(registry, engine, condition, answered, (), caveats_told=True)
     if nothing:
