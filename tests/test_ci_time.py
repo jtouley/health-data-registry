@@ -225,7 +225,7 @@ def _workflow(name: str) -> dict[str, Any]:
 def test_no_ci_run_measures_time() -> None:
     """Time never decides a CI run: no job or step of ci.yml measures or uploads it, and CI result reads no API."""
     jobs = _workflow("ci.yml")["jobs"]
-    assert set(jobs) == {"changes", "checks", "dbt", "test", "result", "report-red-main"}
+    assert set(jobs) == {"docs", "changes", "checks", "dbt", "test", "result", "report-red-main"}
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert "ci_time.py" not in text and "--durations" not in text
     assert "permissions" not in jobs["result"]
@@ -303,10 +303,13 @@ def test_a_red_main_opens_one_issue_and_gates_nothing() -> None:
     assert report["permissions"] == {"contents": "read", "issues": "write"}
     assert _workflow("ci.yml")["permissions"] == {"contents": "read"}
     assert {j for j, job in jobs.items() if "issues" in job.get("permissions", {})} == {"report-red-main"}
-    assert jobs["result"]["needs"] == ["changes", "checks", "dbt", "test"]
+    assert jobs["result"]["needs"] == ["docs", "changes", "checks", "dbt", "test"]
     assert all("report-red-main" not in str(job.get("needs", "")) for job in jobs.values())
-    # Only the jobs that always ran before have an if: (none but CI result's always()).
-    assert {j for j, job in jobs.items() if "if" in job} == {"result", "report-red-main"}
+    # Besides CI result's always(), only the dbt build and the tests have an if:, for a docs-only pull request.
+    docs_only = "${{ !cancelled() && needs.docs.outputs.code != 'false' }}"
+    assert {j for j, job in jobs.items() if job.get("if") == docs_only} == {"dbt", "test"}
+    assert {j for j, job in jobs.items() if "if" in job} == {"dbt", "test", "result", "report-red-main"}
+    assert jobs["docs"]["continue-on-error"] is True  # no answer: they run
     checkout, step = report["steps"]
     assert checkout["with"]["sparse-checkout"] == "scripts/alert_issue.sh"
     assert step["env"]["TITLE"] == "main is red" and "${{" not in step["run"]

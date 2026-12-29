@@ -84,7 +84,7 @@ of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only 
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
 machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL and the required check. Every CI run
-runs everything; main has no merge queue.
+runs everything, except that a docs-only pull request skips the dbt build and the tests; main has no merge queue.
 
 ### Review round
 
