@@ -743,7 +743,7 @@ def test_a_walk_that_cannot_be_followed_is_set_aside_and_started_afresh(seed_lak
     assert not any(r["not_settled"] for r in _authors(seed_lake))
 
 
-def test_a_walk_with_fewer_works_than_counted_is_not_settled_and_tried_a_limited_number_of_times(
+def test_a_walk_with_fewer_works_than_counted_is_not_settled_and_tried_again_on_each_run(
     seed_lake: Path,
 ) -> None:
     class Short(Fake):
@@ -753,13 +753,34 @@ def test_a_walk_with_fewer_works_than_counted_is_not_settled_and_tried_a_limited
     first = _run(seed_lake, Short(Pages().works))
     assert first.not_settled == first.authors_asked == first.authors_due > 0 and first.stopped is None
     assert {r["not_settled"] for r in _authors(seed_lake)} == {"OpenAlex gave fewer works than it counted"}
-    for tried in (2, 3):
+    for _later in (2, 3, 4):
         again = Short(Pages().works)
         assert _run(seed_lake, again).authors_due == first.authors_due
-        assert {r["tries"] for r in _authors(seed_lake)} == {str(tried)}
         # Tried again alone, so one that fails takes no other with it.
-        assert all("%7C" not in u and "|" not in u.split("filter=")[1].split(",")[0] for u in again.urls)
-    assert _run(seed_lake, Short(Pages().works)).authors_due == 0
+        assert again.urls and all(len(openalex.walk_of(u)[1]) == 1 for u in again.urls)
+
+
+def _another_record(lake: Path) -> None:
+    """One more record, with a new DOI, in the first seed store."""
+    seed = harvest.seed_stores(REGISTRY, WORKS)[0]
+    path = next((lake / "private" / seed).glob("*.jsonl"))
+    row = json.loads(path.read_text().splitlines()[0])
+    path.write_text(path.read_text() + json.dumps({**row, "doi": "10.9999/new", "record_id": "new"}) + "\n")
+
+
+def test_authors_not_yet_tried_are_asked_before_those_not_settled(seed_lake: Path) -> None:
+    class Short(Fake):
+        def authors(self, url: str) -> bytes:
+            return answer([], count=3)
+
+    _run(seed_lake, Short(Pages().works))
+    tried = {r["asked_id"] for r in _authors(seed_lake)}
+    # Another abstract arrives, by an author never tried.
+    _another_record(seed_lake)
+    get = Pages()
+    _run(seed_lake, get)
+    walks = [openalex.walk_of(u) for u in get.urls if "cursor=*" in u or "cursor=%2A" in u]
+    assert f"author:{walks[0][1][0]}@{walks[0][0]}" not in tried
 
 
 @pytest.mark.parametrize("status", [400, 404])
@@ -821,10 +842,7 @@ def test_a_saved_walk_outlives_a_run_that_stops_before_it(
     first = Pages(stop_at=0, stop=_used_up())
     assert ingest.ingest(_job(seed_lake, first)) == 0
     # A new record is due and OpenAlex refuses it: the run stops before it gets to the walk.
-    seed = harvest.seed_stores(REGISTRY, WORKS)[0]
-    path = next((seed_lake / "private" / seed).glob("*.jsonl"))
-    row = json.loads(path.read_text().splitlines()[0])
-    path.write_text(path.read_text() + json.dumps({**row, "doi": "10.9999/new", "record_id": "new"}) + "\n")
+    _another_record(seed_lake)
 
     class Refusing(Pages):
         def __call__(self, url: str) -> RawFetch:

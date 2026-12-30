@@ -1898,8 +1898,6 @@ class OpenAlexConfig(Strict):
     # How many years after an abstract's own year its first author's works are asked for.
     follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
     authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
-    # How many runs try a walk that can't be read whole before it waits for recheck_days.
-    walk_tries: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
 
     @model_validator(mode="after")
     def _fills_or_is_filled(self) -> OpenAlexConfig:
