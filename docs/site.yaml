@@ -245,9 +245,10 @@ guide:
       [the helpers page]({repository}/blob/main/docs/helpers.md).
 
 # One card for each thing a doctor can now do, newest first, shown on site/new.html; the start page names the first
-# one. Written with the release that brings it (`version`) and approved with it. `ask`, if a card has one, is a
-# question to paste into Claude: only one the live tool answers as worded. `topic`, only where a part of the user guide
-# covers the card, is that part's address.
+# one. Written and checked before its release PR opens (docs/dev/distribution.md, "What's new") and approved with it.
+# A card has `version`, `month` (as "December 2026"), `title` (no two alike) and `text`; if wanted, `ask`, a question
+# to paste into Claude that the release can answer, and `topic`, the address of the user-guide part that covers it.
+# A release with nothing a doctor would notice adds "X.Y.Z": "why" under `nothing_new` (a new key if absent) instead.
 news_description: New infectious-disease data and features you can ask Claude about, newest first.
 news:
   - version: 0.1.9

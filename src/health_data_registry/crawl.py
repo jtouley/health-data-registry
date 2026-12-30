@@ -1535,7 +1535,14 @@ def _refresh(
         def take() -> _Read:
             got = _Read()
             saving = reading if landing is None else landing.wrap(reading)
-            found = pages(ds.entry, saving, max_rows=max_rows, fields=fields, lake=lake)
+            found = pages(
+                ds.entry,
+                saving,
+                max_rows=max_rows,
+                fields=fields,
+                lake=lake,
+                figures=ds.contract.area_figures,
+            )
             got.take(ds, lake, found, Path(tempfile.mkdtemp(dir=tmp)))
             return got
 
