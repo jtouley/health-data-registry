@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from health_data_registry import __version__, deadline, history, naming, research_tags
+from health_data_registry.access import atomic_write
 from health_data_registry.fetch import require_installed
 from health_data_registry.history import METADATA, Read
 from health_data_registry.registry import CatalogEntry, Dataset, Registry, load_registry
@@ -248,6 +249,19 @@ def stored_rows(lake: Path, ds: Dataset, partition: str) -> dict[tuple[str, ...]
         raise PrivateRefused("bad_partition", f"{partition!r} is not a valid partition name")
     keys = primary_key(ds)
     return {_key(r, keys): r for r in _read_partition(area(lake, ds.id) / f"{partition}.jsonl")}
+
+
+def write_text(lake: Path, ds: Dataset, relative: Path, text: str) -> Path:
+    """Write a file of the source's own private area that isn't a partition of rows, owner-only."""
+    require_private(ds)
+    _private_dir(private_root(lake))
+    folder = _private_dir(area(lake, ds.id))
+    for part in relative.parts[:-1]:
+        folder = _private_dir(folder / part)
+    path = folder / relative.name
+    atomic_write(path, text)
+    path.chmod(0o600)
+    return path
 
 
 def keeps_raw(ds: Dataset) -> bool:

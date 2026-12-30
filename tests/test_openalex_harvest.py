@@ -618,6 +618,7 @@ def test_the_summary_counts_ids_without_a_work_and_ids_sharing_one(seed_lake: Pa
     )
     assert all(": 0 of " in line for line in first if "looked up" in line and not line.startswith("pubmed"))
     again = _run(seed_lake, Fake(works))
+    first = [line for line in first if "kept to be judged" not in line]  # kept once
     assert again.due == 0 and again.held == first and set(first) <= set(again.lines())
     assert not any(value in line for line in first for values in ids.values() for value in values)
 

@@ -1898,6 +1898,10 @@ class OpenAlexConfig(Strict):
     # How many years after an abstract's own year its first author's works are asked for.
     follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
     authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
+    # The pairs the match thresholds are measured on (openalex_sample.py): how many of each band of shared title
+    # words, and where the bands are cut. No sample with 0.
+    sample_per_band: Annotated[int, LATER] = Field(default=0, ge=0, le=200)
+    sample_bands: Annotated[list[float], LATER] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _fills_or_is_filled(self) -> OpenAlexConfig:
