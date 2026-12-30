@@ -35,7 +35,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
-from health_data_registry import openalex_shown, private
+from health_data_registry import private
 from health_data_registry.adapters import openalex, set_aside
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import Dataset, Registry
@@ -703,7 +703,6 @@ def harvest(
         telemetry.authors_done += summary.authors_asked
         telemetry.authors_waiting = summary.authors_due - summary.authors_asked
         telemetry.authors_not_settled += summary.not_settled
-    openalex_shown.write(registry.root, lake, *stores(registry, ds))
     summary.held = held_counts(registry, lake, ds)
     return summary
 

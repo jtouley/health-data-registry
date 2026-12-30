@@ -100,11 +100,6 @@ def author_works_url(
     return f"{base.rstrip('/')}/works?{query}"
 
 
-def work_ids(held: Any) -> list[str]:
-    """A lookup row's ``work_ids`` as a list."""
-    return list(json.loads(held or "[]"))
-
-
 def walk_of(url: str) -> tuple[int, tuple[str, ...]]:
     """(the abstracts' year, the authors) of one page address ``author_works_url`` made."""
     authors, first, _last = parse_qs(urlsplit(url).query)["filter"][0].split(",")

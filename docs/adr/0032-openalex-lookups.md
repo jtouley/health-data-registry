@@ -59,13 +59,6 @@ handing off to OpenAlex's own connector.
 - A match is called a likely follow-on paper, never a confirmed one. A record with no DOI (CROI) is not matched;
   matching those by title is a later step.
 
-## What a search shows
-
-After its walks, the lookup job writes onto each record's lookup row the citation count and, for an abstract, the
-likely follow-on paper, by the same SQL as the candidates model. `find_prior_work` shows them. "No later paper found
-in OpenAlex" is written, with its date, only when the thresholds exist and every first author's walk is settled; an
-empty cell says nothing either way. The server never loads the works store.
-
 ## Consequences
 
 - A record is asked for again every `recheck_days`, so citation counts and retractions are up to that old.
