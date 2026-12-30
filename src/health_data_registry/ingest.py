@@ -17,15 +17,15 @@ A source's kind is read from its catalog entry, so a new source of an existing k
 **One host, everyone.** The private fill's jobs run one at a time, and so do the other jobs that read the same
 sites as it does (their workflows' group); not every job that reads a publisher is in that group. All of them share one
 private dataset per owner, health-data-registry-ops-host-state (``HostState``): the time of the last request to each
-host, its refusals, and what was asked of it that day. A 401, 403 or block page is written there and no job asks that
+host, its refusals, and what paid requests to it cost. A 401, 403 or block page is written there and no job asks that
 host for anything for ``source.fetching.refused_wait_hours``; a 429 that comes again after one back-off leaves the
 host until the next day.
 
-**List first, then small batches** (``Batched``, a private store of records). The listing page is read once a run and
+**List first, then only what isn't held** (``ListedFirst``, a private store of records). The listing page is read once a run and
 the file links it holds are saved (address, link text, when first listed). A file already saved under the same address
 is not asked for again when the address names its edition (``fetching.version_params``); one that doesn't is asked for
-conditionally. Its jobs ask a host for at most ``fetching.files_per_run`` files a day; the next day's carry on, in
-the catalog's order. Nothing here removes a stored copy.
+conditionally. A run reads every file it needs; each is saved as it arrives, so one that stops is carried on by the
+next. Nothing here removes a stored copy.
 
 A run restores the source's private stores and its crawl state from private Hugging Face datasets, reads, and sends
 back what it saved, during the run as well as at the end. A publisher error leaves the crawl unfinished: it is tried
@@ -236,8 +236,8 @@ def _run_id() -> str:
 class HostState:
     """What every job that reads a source's hosts shares, under ``lake/hosts/<host>/`` and one private dataset.
 
-    Everything under ``hosts/`` is only ever added, a file of its own for each refusal (``stops/``), each job's count
-    of the files it asked for that day (``asked/<day>/``) and each listing page a run read (``listings/``), so jobs
+    Everything under ``hosts/`` is only ever added, a file of its own for each refusal (``stops/``), each job's record
+    of what it spent on paid requests that day (``asked/<day>/``) and each listing page a run read (``listings/``), so jobs
     that overlap can't undo each other. The pace file is the one that changes, and is sent back only when this job
     changed it."""
 
@@ -294,17 +294,8 @@ class HostState:
     def _asked(self) -> Path:
         return self.lake / "hosts" / self.host / "asked" / datetime.now(UTC).date().isoformat()
 
-    @property
-    def files_asked(self) -> int:
-        """The files every job has asked this host for today (UTC): a re-run gets no fresh batch."""
-        return sum(int(_read_json(p).get("files", 0)) for p in self._asked().glob("*.json"))
-
-    def asking_for_a_file(self) -> None:
-        mine = self._asked() / f"{self.job}.json"
-        atomic_write(mine, json.dumps({"files": int(_read_json(mine).get("files", 0)) + 1}) + "\n")
-
     def spending(self, usd: float) -> None:
-        """Count what a paid request will cost, before it is sent, in this job's record of what it asked for."""
+        """Count what a paid request will cost, before it is sent, in this job's record of what it spent."""
         mine = self._asked() / f"{self.job}.json"
         doc = _read_json(mine)
         doc.setdefault("spent", []).append([datetime.now(UTC).isoformat(), usd])
@@ -482,10 +473,9 @@ def _file_links(content: bytes, base: str) -> Iterator[tuple[str, str]]:
             yield url, " ".join(el.text().split())
 
 
-class Batched:
-    """The getter of a private store's fill: a listing page is read once a run, a file already held isn't asked for
-    again, and a run asks for no more files than the source allows. Every other page goes to `pages`, which saves
-    and replays it (checkpoint.py)."""
+class ListedFirst:
+    """The getter of a private store's fill: a listing page is read once a run, and a file already held isn't asked
+    for again. Every other page goes to `pages`, which saves and replays it (checkpoint.py)."""
 
     def __init__(self, ds: Dataset, pages: Any, fresh: Any, files: Files, host: HostState) -> None:
         self.ds, self.pages, self.fresh, self.files, self.host = ds, pages, fresh, files, host
@@ -493,14 +483,11 @@ class Batched:
         declared = [ds.entry.source.api_url, *getattr(config, "item_pages", [])]
         self.listings = {*declared, *map(normalise, declared)}  # as declared, or as the adapter normalises it
 
-    def _spent(self) -> bool:
-        return self.host.files_asked >= self.ds.entry.source.fetching.files_per_run
-
     def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
         """Whether this answers with no request, so it takes no turn at the pace."""
         if _is_file(url):
             found = self.files.held(url)
-            return self._spent() or (found is not None and self.files.stands(url, found[0]))
+            return found is not None and self.files.stands(url, found[0])
         if url in self.listings:
             return self.host.listing(url) is not None
         return bool(self.pages.has(url, *args, **kwargs))
@@ -525,9 +512,6 @@ class Batched:
         found = self.files.held(url)
         if found is not None and self.files.stands(url, found[0]):
             return found[1]
-        if self._spent():
-            raise checkpoint.BatchFull
-        self.host.asking_for_a_file()  # counted before it is sent
         entry = found[0] if found else {}
         try:
             with conditional(entry.get("etag"), entry.get("last_modified")):
@@ -540,12 +524,12 @@ class Batched:
         self.files.keep(url, got)
         return got
 
-    def for_source(self, source: Any) -> Batched:
+    def for_source(self, source: Any) -> ListedFirst:
         def bound(get: Any) -> Any:
             bind = getattr(get, "for_source", None)
             return bind(source) if callable(bind) else get
 
-        return Batched(self.ds, bound(self.pages), bound(self.fresh), self.files, self.host)
+        return ListedFirst(self.ds, bound(self.pages), bound(self.fresh), self.files, self.host)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.pages, name)
@@ -635,7 +619,9 @@ class Run:
     # page that can't be read would otherwise be read again, unchanged, every time.
     asked_all: bool = False
     spent: bool = False  # the job's request limit is used up, so nothing more is asked
-    paused: bool = False  # the run's files are used up: the next run carries on, and this one did not fail
+    paused: bool = (
+        False  # a lookup reached its spending limit: the next run carries on, and this one did not fail
+    )
 
 
 Reader = Callable[["Job", checkpoint.Crawl], Run]
@@ -837,38 +823,29 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
         files = Files(job.lake, job.ds)
         if job.scheduled and (on := files.settled()) is not None:
             return Run(True, [f"everything was read on {on}, so no read is due yet; nothing was fetched"])
-        get = Batched(job.ds, get, crawl.wrap(polite, replay=False), files, job.host)
+        get = ListedFirst(job.ds, get, crawl.wrap(polite, replay=False), files, job.host)
     summary = fill(job.lake, job.ds, get, if_due=job.ds.entry.history is not None and job.scheduled)
     if keeper is not None and summary.not_due is None:  # the pictures wait until the rows are stored (_pages)
         job.pages = (keeper, polite if summary.failed is None else None)
     return _fill_outcome(job, summary, files)
 
 
-def _day_used_up(source: str, left: int) -> str:
-    return _partial(
-        f"{source}: the day's files are used up, so {left} partitions are left; the next run carries on"
-    )
-
-
 def _fill_outcome(job: Job, summary: Any, files: Files | None) -> Run:
-    """What one fill came to: what to say, and whether it is finished, paused or failed."""
+    """What one fill came to: what to say, and whether it is finished or failed."""
     if summary.not_due is not None:
         return Run(True, [f"last read {summary.not_due}, so no read is due yet; nothing was fetched"])
     said = [f"{len(summary.written)} partitions stored, {summary.rows} records"]
     said += [f"::warning::{job.ds.id}: {w}" for w in summary.warnings]
     if summary.failed is not None:
         return Run(False, said, failed=f"stopped at partition {summary.failed}: {summary.reason}")
-    pending = len(summary.pending)
-    if files is not None and not pending:  # every page and file was asked for, read or not
+    if files is not None:  # every page and file was asked for, read or not
         files.complete()
     if summary.unread:
         said += [f"::warning::{job.ds.id}: {n} couldn't be read: {why}" for n, why in summary.unread.items()]
         failed = f"{len(summary.unread)} partitions couldn't be read ({', '.join(summary.unread)})"
-        return Run(False, said, failed=failed, asked_all=not pending)
+        return Run(False, said, failed=failed, asked_all=True)
     if summary.stale is not None:  # no marts either: they run the same models
-        return Run(False, said, failed=summary.stale, asked_all=not pending)
-    if pending:
-        return Run(False, [*said, _day_used_up(job.ds.id, pending)], paused=True)
+        return Run(False, said, failed=summary.stale, asked_all=True)
     if job.ds.entry.history is not None:
         from health_data_registry.derived_marts import materialize
 
@@ -986,8 +963,8 @@ def _flusher(kind: str, host: HostState, held: Storage | None) -> Callable[[], N
 
 
 def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.sleep) -> int:
-    """Run one source's crawl, keeping it in private storage when `api` is given; 0 when it finished, or used up
-    its files and leaves the rest to the next run."""
+    """Run one source's crawl, keeping it in private storage when `api` is given; 0 when it finished, or a lookup
+    reached its spending limit and leaves the rest to the next run."""
     host = HostState.of(job.lake, job.ds, api)
     if job.ds.entry.tier == "live":
         from health_data_registry import kept_live
@@ -1063,9 +1040,11 @@ def _unfinished(job: Job, crawl: checkpoint.Crawl, run: Run) -> int:
     error = next(iter(crawl.errors.values()), None)
     if error and capabilities(job.ds.entry).looks_up_stores:
         error = _without_addresses(error)
-    said = (
-        f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
-    )
+    saved = f"{len(crawl.units)} responses"
+    # A fill's files are held in their own index, not as the crawl's units.
+    if files := len(_read_json(job.lake / "crawl_state" / "files" / f"{job.ds.id}.json").get("files", {})):
+        saved += f" and {files} files"
+    said = f"FAIL {job.ds.id}: {run.failed}. {saved} saved; the next run goes on from there"
     return _said_and_failed(said + (f" (last error: {error})" if error else ""))
 
 

@@ -39,7 +39,6 @@ source:
   browser: true
   min_interval_s: 10
   fetching:
-    files_per_run: 20
     file_gap_s: 10
     refused_wait_hours: 168
     recheck_days: 6
