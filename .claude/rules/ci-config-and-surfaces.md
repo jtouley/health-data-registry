@@ -1,10 +1,14 @@
 ---
 paths:
-  - "src/health_data_registry/**"
+  - "src/**"
+  - "scripts/**"
   - ".github/**"
+  - "catalog/**"
+  - "contracts/**"
+  - "semantic/**"
+  - "transform/**"
   - "control_plane/**"
   - "eval/**"
-  - "scripts/**"
   - "Makefile"
   - "pyproject.toml"
   - ".pre-commit-config.yaml"

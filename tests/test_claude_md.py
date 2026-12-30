@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 RULE = re.compile(r"^(\d+)\. \*\*", re.M)
@@ -36,3 +36,24 @@ def test_every_file_claude_md_names_exists() -> None:
     homes = (ROOT, ROOT / "src/health_data_registry", ROOT / ".github/workflows")
     missing = sorted(n for n in names - NOT_FILES if not any((home / n).exists() for home in homes))
     assert not missing
+
+
+def test_every_rules_file_loads_for_all_code() -> None:
+    """A hard rule's full text loads for every file under src/ and scripts/, so a new module can't be missed."""
+    code = [
+        PurePosixPath(p.relative_to(ROOT).as_posix())
+        for top in ("src", "scripts")
+        for p in (ROOT / top).rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    ]
+    assert code
+    missed = {}
+    for rules in sorted((ROOT / ".claude/rules").glob("*.md")):
+        text = read(rules)
+        if not RULE.search(text):  # tests.md holds no hard rule
+            continue
+        patterns = re.findall(r'^  - "(.+)"$', text.split("\n---\n")[0], re.M)
+        left = [str(f) for f in code if not any(f.full_match(pattern) for pattern in patterns)]
+        if left:
+            missed[rules.name] = left[:5]
+    assert not missed

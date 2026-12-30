@@ -1,8 +1,13 @@
 ---
 paths:
-  - "src/health_data_registry/adapters/**"
-  - "src/health_data_registry/{fetch,access,crawl,crawl_jobs,publish,hub,hosted,live,kept_live,discovery,discovered,sitemaps,site_crawl,link_finder,link_trial,browser_fetch,dashboard_scan,document_watch,source_notes,private_settings,page_pictures,tools,analysis,gbd_relation,gbd_scope}.py"
+  - "src/**"
+  - "scripts/**"
+  - ".github/**"
   - "catalog/**"
+  - "contracts/**"
+  - "semantic/**"
+  - "transform/**"
+  - "control_plane/**"
   - "licenses/**"
 ---
 

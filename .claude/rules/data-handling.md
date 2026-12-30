@@ -1,9 +1,12 @@
 ---
 paths:
-  - "src/health_data_registry/adapters/**"
-  - "src/health_data_registry/{crawl,store,ingest,staging,live,kept_live,listing,landing,checkpoint,private,private_fill,private_listing,dbt_raw,transform_gen,mart_contract,eutils_harvest,doi_harvest,openalex_harvest}.py"
-  - "transform/**"
+  - "src/**"
+  - "scripts/**"
+  - ".github/**"
+  - "catalog/**"
   - "contracts/**"
+  - "semantic/**"
+  - "transform/**"
   - "tests/**"
   - ".gitignore"
 ---

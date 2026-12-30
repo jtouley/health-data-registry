@@ -1,8 +1,12 @@
 ---
 paths:
+  - "src/**"
+  - "scripts/**"
+  - ".github/**"
   - "catalog/**"
+  - "contracts/**"
   - "semantic/**"
-  - "src/health_data_registry/registry.py"
+  - "transform/**"
 ---
 
 # Scope

@@ -1,13 +1,22 @@
 ---
 paths:
-  - "src/health_data_registry/{tools,analysis,published,server,hosted,helpers,query,revisions,worksheet,publisher_advice,data_findings,quality,release_gate,decisions,golive,store,publication,format_choice,webpages}.py"
+  - "src/**"
+  - "scripts/**"
+  - ".github/**"
+  - "catalog/**"
   - "contracts/**"
   - "semantic/**"
+  - "transform/**"
+  - "control_plane/**"
   - "README.md"
   - "docs/tools.md"
   - "docs/data-conventions.md"
   - "docs/setup.md"
+  - "docs/helpers.md"
   - "docs/site.yaml"
+  - "site/**"
+  - "template/**"
+  - "plugin/**"
 ---
 
 # Numbers, answers and review
