@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_openalex_lookups
 name: Fact - OpenAlex lookups (private tier)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: research_landscape
 description:
@@ -91,14 +91,6 @@ schema:
     required: false
     description: Why it can't be said what there is to find for this id, so no row here means "none found"; empty
       where the answer is complete and every work in it is accounted for.
-    customProperties:
-    - property: role
-      value: attribute
-  - name: tries
-    physicalType: INTEGER
-    logicalType: integer
-    required: false
-    description: For first authors' later works, the runs in a row that couldn't settle it; 0 once settled.
     customProperties:
     - property: role
       value: attribute

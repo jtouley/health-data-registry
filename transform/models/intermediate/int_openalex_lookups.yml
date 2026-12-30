@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/openalex_lookups.odcs.yaml
     contract_id: openalex_lookups
-    contract_version: 0.2.0
+    contract_version: 0.2.1
   data_tests:
   - odcs_check:
       name: openalex_lookups_has_rows
@@ -65,20 +65,6 @@ models:
           contract: contracts/openalex_lookups.odcs.yaml
           checks: No row has a value for why it can't be said what there is to find for this id, so no row here
             means "none found"; empty where the answer is complete and every work in it is accounted for.
-  - odcs_check:
-      name: openalex_lookups_fill_rate_tries
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("tries" IS NULL OR trim(CAST("tries"
-          AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_tries
-          contract: contracts/openalex_lookups.odcs.yaml
-          checks: No row has a value for for first authors' later works, the runs in a row that couldn't settle
-            it; 0 once settled.
   - odcs_check:
       name: openalex_lookups_fill_rate_raw_sha256
       arguments:
@@ -154,16 +140,6 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: not_settled
-      unit: null
-      codes: []
-      missing_codes: []
-  - name: tries
-    data_type: integer
-    description: For first authors' later works, the runs in a row that couldn't settle it; 0 once settled.
-    meta:
-      logical_type: integer
-      physical_type: INTEGER
-      source_field: tries
       unit: null
       codes: []
       missing_codes: []

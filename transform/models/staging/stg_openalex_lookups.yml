@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/openalex_lookups.odcs.yaml
     contract_id: openalex_lookups
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     primary_key: &id001
     - asked_id
   data_tests:
@@ -97,16 +97,6 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: not_settled
-      unit: null
-      codes: []
-      missing_codes: []
-  - name: tries
-    data_type: integer
-    description: For first authors' later works, the runs in a row that couldn't settle it; 0 once settled.
-    meta:
-      logical_type: integer
-      physical_type: INTEGER
-      source_field: tries
       unit: null
       codes: []
       missing_codes: []

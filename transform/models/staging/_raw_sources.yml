@@ -19991,7 +19991,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/openalex_lookups.odcs.yaml
       load: snapshot
       load_key: []
@@ -20003,7 +20003,6 @@ sources:
       - raw_sha256
       - retrieved_at
       - source_url
-      - tries
       - unread
       - work_ids
       - works_found
@@ -20035,10 +20034,6 @@ sources:
       data_type: varchar
       description: Publisher field source_url, as text; read into source_url (The OpenAlex request that returned
         this row.)
-    - name: tries
-      data_type: varchar
-      description: Publisher field tries, as text; read into tries (For first authors' later works, the runs in
-        a row that couldn't settle it; 0 once settled.)
     - name: unread
       data_type: varchar
       description: Publisher field unread, as text; read into unread (Those works as a JSON array, each with the

@@ -48,8 +48,8 @@ handing off to OpenAlex's own connector.
   is (its list cut at 100, or a merged id), or an author got none, the authors are halved until each is asked alone.
 - **None found is said only of a settled walk.** A walk whose pages can't be followed or are refused, that gives
   fewer works than OpenAlex counted, that returns nothing for an author (not even the abstract) or a work that can't
-  be read records that author as `not_settled`, with why. Its pages are asked afresh, alone, on up to `walk_tries`
-  runs in a row, then after `recheck_days`. The run goes on with the other authors.
+  be read records that author as `not_settled`, with why. It is asked afresh, alone, on each
+  later run, after the authors not yet tried. The run goes on with the other authors.
 - **The rule** is SQL over the two stores (`int_openalex_works_follow_on_candidates`, private tier): words the two
   titles share, the abstract's authors also on the work (family name and first initial), whether the first author is
   the same, and the days between. Every candidate is kept with these. Other abstracts, and works OpenAlex types as

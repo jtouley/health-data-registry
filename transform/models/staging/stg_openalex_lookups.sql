@@ -10,7 +10,6 @@ select
   CASE WHEN trim("unread") <> '' THEN "unread" END AS "unread",
   CASE WHEN trim("work_ids") <> '' THEN "work_ids" END AS "work_ids",
   "not_settled" AS "not_settled",
-  CASE WHEN regexp_full_match(trim("tries"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("tries") AS INTEGER) WHEN regexp_full_match(trim("tries"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("tries") AS DOUBLE) = trunc(TRY_CAST(trim("tries") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("tries") AS DOUBLE) AS INTEGER) END END AS "tries",
   CASE WHEN trim("source_url") <> '' THEN "source_url" END AS "source_url",
   "raw_sha256" AS "raw_sha256",
   CASE WHEN trim("retrieved_at") <> '' THEN "retrieved_at" END AS "retrieved_at",

@@ -9,7 +9,6 @@ select
   "unread" as "unread",
   "work_ids" as "work_ids",
   "not_settled" as "not_settled",
-  "tries" as "tries",
   "source_url" as "source_url",
   "raw_sha256" as "raw_sha256",
   "retrieved_at" as "retrieved_at",

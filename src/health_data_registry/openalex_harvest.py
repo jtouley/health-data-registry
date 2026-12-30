@@ -190,35 +190,37 @@ def _abstract_works(
 
 
 def _follow_on(run: _Run, registry: Registry, ds: Dataset, now: datetime) -> None:
-    """Ask for the later works of each abstract's first author: those never asked, not settled with a try left, or
-    due again. A walk an earlier run left partway comes first, with the same authors, so its saved pages are used.
-    An author being tried again is asked alone, so one that fails takes no other with it."""
+    """Ask for the later works of each abstract's first author: those never asked, not settled, or due again.
+
+    A walk an earlier run left partway comes first, with the same authors, so its saved pages are used. Then those
+    never asked or due again, and last those an earlier run couldn't settle, the longest waiting first, each asked
+    alone so one that fails takes no other with it."""
     run.store()  # the abstracts' own records, which name their authors
     due = (now - timedelta(days=run.cfg.recheck_days)).isoformat(timespec="seconds")
     lookups = _held(run.lake, run.lookups)
 
-    def tries(year: int, author: str) -> int:
-        """Failed tries in a row that still have one after them."""
-        row = lookups.get((f"author:{author}@{year}",))
-        if not row or not row.get("not_settled"):
-            return 0
-        done = int(row.get("tries") or 0)
-        return done if done < run.cfg.walk_tries else 0
+    def held(year: int, author: str) -> Mapping[str, Any] | None:
+        return lookups.get((f"author:{author}@{year}",))
 
     def is_due(year: int, author: str) -> bool:
-        row = lookups.get((f"author:{author}@{year}",))
-        return row is None or row["retrieved_at"] < due or tries(year, author) > 0
+        row = held(year, author)
+        return row is None or bool(row.get("not_settled")) or row["retrieved_at"] < due
 
-    run.tries = tries
     groups = _left_partway(run.summary.unfinished, is_due)
     run.summary.unfinished = [u for u in run.summary.unfinished if openalex.walk_of(u) in groups]
     taken = {(year, author) for year, authors in groups for author in authors}
     size = run.cfg.authors_per_request
+    again: list[tuple[str, int, str]] = []
     for year, theirs in first_authors(registry, run.lake, ds).items():
-        ask = [a for a in theirs if (year, a) not in taken and is_due(year, a)]
-        together = [a for a in ask if not tries(year, a)]
+        together = []
+        for author in [a for a in theirs if (year, a) not in taken and is_due(year, a)]:
+            row = held(year, author)
+            if row and row.get("not_settled"):
+                again.append((row["retrieved_at"], year, author))
+            else:
+                together.append(author)
         groups += [(year, tuple(together[i : i + size])) for i in range(0, len(together), size)]
-        groups += [(year, (a,)) for a in ask if tries(year, a)]
+    groups += [(year, (author,)) for _at, year, author in sorted(again)]
     run.summary.authors_due = sum(len(authors) for _year, authors in groups)
     for i, (year, authors) in enumerate(groups, 1):
         run.walk(year, authors)
@@ -399,7 +401,6 @@ class _Run:
         self.done: set[str] = set()  # ids stored by this run, each once however often its answer is read
         self.found: set[str] = set()
         self.paid_requests = 0  # filter requests sent by this run; each is billed
-        self.tries: Callable[[int, str], int] = lambda _year, _author: 0
 
     def read_allowance(self) -> None:
         """Note what OpenAlex says is left of the day's allowance, for the run's telemetry alone."""
@@ -484,7 +485,6 @@ class _Run:
         provenance: Mapping[str, str | None],
         *,
         not_settled: str = "",
-        tries: int = 0,
     ) -> int:
         """Store one id's works, each with the answer it came in, and the lookup itself; how many couldn't be
         read."""
@@ -509,7 +509,6 @@ class _Run:
             "unread": json.dumps(unread, sort_keys=True),
             "work_ids": json.dumps(sorted(set(stored))),
             "not_settled": not_settled,
-            "tries": str(tries),
             **provenance,
         }
         return len(unread)
@@ -559,13 +558,7 @@ class _Run:
         provenance: Mapping[str, str | None],
         not_settled: str,
     ) -> None:
-        unread = self._record(
-            f"author:{author}@{year}",
-            works,
-            provenance,
-            not_settled=not_settled,
-            tries=self.tries(year, author) + 1 if not_settled else 0,
-        )
+        unread = self._record(f"author:{author}@{year}", works, provenance, not_settled=not_settled)
         self.summary.unread += unread
         self.summary.authors_asked += 1
         self.summary.not_settled += bool(not_settled or unread)
