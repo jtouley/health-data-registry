@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/openalex_lookups.odcs.yaml
     contract_id: openalex_lookups
-    contract_version: 0.1.0
+    contract_version: 0.2.1
   data_tests:
   - odcs_check:
       name: openalex_lookups_has_rows
@@ -51,10 +51,39 @@ models:
           rule: count_is_not_negative
           contract: contracts/openalex_lookups.odcs.yaml
           checks: A count of works is 0 or more.
+  - odcs_check:
+      name: openalex_lookups_fill_rate_not_settled
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("not_settled" IS NULL OR
+          trim(CAST("not_settled" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_not_settled
+          contract: contracts/openalex_lookups.odcs.yaml
+          checks: No row has a value for why it can't be said what there is to find for this id, so no row here
+            means "none found"; empty where the answer is complete and every work in it is accounted for.
+  - odcs_check:
+      name: openalex_lookups_fill_rate_raw_sha256
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("raw_sha256" IS NULL OR
+          trim(CAST("raw_sha256" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_raw_sha256
+          contract: contracts/openalex_lookups.odcs.yaml
+          checks: No row has a value for SHA-256 of that response as received; the bytes are kept in the source's
+            private area.
   columns:
   - name: asked_id
     data_type: varchar
-    description: The id asked, as doi:<doi> (lower case, no address) or pmid:<digits>.
+    description: 'What was asked: doi:<doi> (lower case, no address) or pmid:<digits> for a record; author:<author
+      id>@<year> for the later works of the first author of an abstract of that year.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -103,6 +132,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: not_settled
+    data_type: varchar
+    description: Why it can't be said what there is to find for this id, so no row here means "none found"; empty
+      where the answer is complete and every work in it is accounted for.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: not_settled
+      unit: null
+      codes: []
+      missing_codes: []
   - name: source_url
     data_type: varchar
     description: The OpenAlex request that returned this row.
@@ -115,7 +155,8 @@ models:
       missing_codes: []
   - name: raw_sha256
     data_type: varchar
-    description: SHA-256 of that response as received; the bytes are kept in the source's private area.
+    description: SHA-256 of that response as received; the bytes are kept in the source's private area. Empty where
+      OpenAlex refused the request, so there is no answer to keep.
     meta:
       logical_type: string
       physical_type: VARCHAR

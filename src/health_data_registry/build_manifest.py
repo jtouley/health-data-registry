@@ -148,7 +148,7 @@ def control_plane_files(root: Path) -> dict[str, Any]:
     """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file), and the
     go-live checks' config (golive.CONFIG_PATH), by its file's sha256, since it decides how a release stamps each
     source (hard rule 17); null when there is none."""
-    from health_data_registry import golive
+    from health_data_registry import golive, openalex_match
     from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
 
     found = read_export(export_dir(root))
@@ -158,6 +158,9 @@ def control_plane_files(root: Path) -> dict[str, Any]:
         EXPORT_ID: str(found[1]["sha256"]) if found else None,
         golive.EXPORT_ID: str(runs[1]["sha256"]) if runs else None,
         golive.CONFIG_KEY: sha256_file(config) if config.is_file() else None,
+        openalex_match.TABLE: sha256_file(match)
+        if (match := root / openalex_match.CONFIG_PATH).is_file()
+        else None,
     }
 
 

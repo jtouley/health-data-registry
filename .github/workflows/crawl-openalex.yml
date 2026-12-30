@@ -1,5 +1,5 @@
-# OpenAlex lookups (ADR 0032): the works behind records the private stores hold, asked for by DOI or PMID. Not a
-# copy of OpenAlex. The job list is the catalog's (`ingest-jobs lookup`).
+# OpenAlex lookups (ADR 0032): the works behind records the private stores hold, asked for by DOI or PMID, and the
+# later works of each meeting abstract's first author. Not a copy of OpenAlex. The job list is the catalog's (`ingest-jobs lookup`).
 #
 # The job runs `health-data-registry ingest` (ingest.py), which restores the two private stores it fills, its crawl
 # state and, read only, the stores it looks up; asks for what is due; and sends the results back as it goes. It
