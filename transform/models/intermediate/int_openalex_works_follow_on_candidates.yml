@@ -6,6 +6,7 @@ models:
     is not a confirmed follow-on paper, and no candidate means none found in OpenAlex as of the date asked, not
     that the abstract was never published.
   config:
+    materialized: table
     contract:
       enforced: true
     tags:
