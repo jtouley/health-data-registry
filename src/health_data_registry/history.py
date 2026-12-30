@@ -52,9 +52,8 @@ def body(records: Sequence[Record]) -> list[str]:
 
 
 def of_report_files(entry: Any) -> bool:
-    """Whether a source's dated reads are of files a page links (`linked`), not of a dashboard's screen. Files can
-    be fetched over several days and read from the saved copies, so a fill asks for them in small batches, and a
-    question never fetches them."""
+    """Whether a source's dated reads are of files a page links (`linked`), not of a dashboard's screen. A fill
+    saves each file as it arrives and reads from the saved copies, and a question never fetches them."""
     return getattr(entry.source.config(), "linked", None) is not None
 
 
