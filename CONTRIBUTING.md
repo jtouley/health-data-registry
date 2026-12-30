@@ -82,7 +82,8 @@ that has seen only the pull request, so it reads the change without the author's
 it on the pull request in full, unedited. A round is up to three reviews: a code review always, one area review
 chosen by the paths your change touches (security-sensitive code first, then ODCS contracts, then data, then CI and
 merge gating, then docs), and a second area review only when the change spans two or more of those areas
-([CLAUDE.md](CLAUDE.md#review-round)). A change in none of those areas gets the code review only. For data changes,
+([the land-pr skill](.claude/skills/land-pr/SKILL.md#review-round)). A change in none of those areas gets the code
+review only. For data changes,
 the evaluation's sealed question sets (`make eval` checks them) are the functional review. Then you, the builder,
 run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): every posted finding is either
 fixed in the pull request or noted in it as a nit, and nothing else: no follow-up issues. A finding posted later is

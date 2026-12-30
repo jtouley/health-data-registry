@@ -370,7 +370,7 @@ A contract changed after its first merge needs a version bump (`make contract-ve
   - which figures you compared with the publisher's page, and what the raw records differ in;
   - open questions, and anything only the maintainer can do.
 - Done when "CI result" is green on the head. Don't review, approve or merge your own PR.
-- Reviews are fresh agents ([review round](../../../CLAUDE.md#review-round)): `/code-review`, then for a new source
+- Reviews are fresh agents ([review round](../land-pr/SKILL.md#review-round)): `/code-review`, then for a new source
   the ODCS review, then data. A new host or adapter change brings sharp-edges ahead of those, and the data review
   drops out (a round is at most three). Then one `/fix-round`.
 

@@ -18,7 +18,7 @@ one full run; make check and make precheck are optional. -->
 - [ ] New dataset: catalog entry, ODCS contract with a `context` block, semantic model and dbt models, licence recorded
 - [ ] A changelog fragment in `changelog.d/` (never CHANGELOG.md), if users would notice
 - [ ] Review round posted to this PR by fresh agents, unedited (`/code-review <PR number>`)
-- [ ] Area reviews posted for the paths touched (security, ODCS contracts, data, CI and merge gating, docs; see CLAUDE.md), one per skill (`/<skill> <PR number>`)
+- [ ] Area reviews posted for the paths touched (security, ODCS contracts, data, CI and merge gating, docs; see .claude/skills/land-pr/SKILL.md), one per skill (`/<skill> <PR number>`)
 - [ ] One fix round by the builder (the fix-round skill), answering every posted finding
 - [ ] Unfixed findings noted here as nits (no follow-up issues)
 - [ ] "CI result" green on this PR's head commit before merge
