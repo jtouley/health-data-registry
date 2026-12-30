@@ -1,6 +1,6 @@
 ---
 name: site-design
-description: Reviews the start page and user guide (site/) by eye. Use for any change to site/, docs/site.yaml or webpages.py, and for any request to restyle them or "make it look less AI".
+description: Reviews the start page, user guide and "What's new" (site/) by eye. Use for any change to site/, docs/site.yaml or webpages.py, and for any request to restyle them or "make it look less AI".
 ---
 
 # Site design review
