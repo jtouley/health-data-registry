@@ -35,7 +35,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
-from health_data_registry import openalex_sample, private
+from health_data_registry import private
 from health_data_registry.adapters import openalex, set_aside
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import Dataset, Registry
@@ -697,8 +697,6 @@ def harvest(
         telemetry.authors_waiting = summary.authors_due - summary.authors_asked
         telemetry.authors_not_settled += summary.not_settled
     summary.held = held_counts(registry, lake, ds)
-    if summary.stopped is None:  # every walk due has been asked, so the scores are over all of them
-        summary.held += openalex_sample.measure(registry, lake, *stores(registry, ds))
     return summary
 
 

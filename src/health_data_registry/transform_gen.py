@@ -4459,7 +4459,12 @@ def follow_on_models(ds: Dataset) -> dict[Path, str]:
         "description": "Each later work of a held abstract's first author, scored against the abstract (ADR 0032). "
         "A candidate is not a confirmed follow-on paper, and no candidate means none found in OpenAlex as of the "
         "date asked, not that the abstract was never published.",
-        "config": {"contract": {"enforced": True}, "tags": ["intermediate", PRIVATE_TAG]},
+        # A table: the follow-on mart and the sample read it, and a view would pair and score every work again.
+        "config": {
+            "materialized": "table",
+            "contract": {"enforced": True},
+            "tags": ["intermediate", PRIVATE_TAG],
+        },
         "meta": {"contract": ds.entry.contract, "primary_key": keys},
         "data_tests": [
             {"one_row_per_key": {"name": f"{name}_one_row_per_pair", "arguments": {"columns": keys}}}
@@ -4470,6 +4475,27 @@ def follow_on_models(ds: Dataset) -> dict[Path, str]:
         INTERMEDIATE_DIR / f"{name}.sql": _with_config(sql, PRIVATE_CONFIG),
         INTERMEDIATE_DIR / f"{name}.yml": _dump(header, {"version": 2, "models": [entry]}),
     }
+
+
+def followups_files(registry: Registry, models: Sequence[tuple[Path, Contract]]) -> dict[Path, str]:
+    """The mart of each contract that declares `followups: <source>`: one row per record that source looked up
+    (openalex_match.followups_sql, ADR 0032), over its works, its lookups store and its candidates."""
+    out: dict[Path, str] = {}
+    for path, contract in models:
+        if (source := _schema_props(contract).get(FOLLOWUPS)) is None:
+            continue
+        ds = registry.get(str(source))
+        lookups = f"int_{getattr(ds.entry.source.config(), 'lookups', None)}"
+        sql = (
+            f"-- {HEADER.format(src=path)}\n-- One row per abstract or case report looked up: cited by, and the later paper.\n"
+            + openalex_match.followups_sql(f"int_{ds.id}", lookups, f"int_{ds.id}_follow_on_candidates")
+        )
+        layer = model_layer(contract)
+        out[MODELS_DIR / layer / f"{contract.id}.sql"] = _with_config(sql, PRIVATE_CONFIG)
+        out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+            contract, contract.id, str(path), [layer, PRIVATE_TAG]
+        )
+    return out
 
 
 def _accepted(name: str, values: list[Any], quote: bool, severity: str) -> dict[str, Any]:
@@ -4823,6 +4849,7 @@ _LiteralDumper.add_representer(str, _literal)
 # private tier is on, into the private schema.
 STACKS = "stacks"
 UNNESTS = "unnests"
+FOLLOWUPS = "followups"
 SELECT_PRIMARY_KEY = (
     "primaryKey"  # a stacks selector key: the source contract's primary key columns, in order
 )
@@ -5039,7 +5066,8 @@ def generate(registry: Registry) -> dict[Path, str]:
     by_id = {c.id: c for _p, c in models}
     live_names = live_model_names(registry, read)
     out.update(product_files(registry, ports_of(models)))
-    for path, contract in models:
+    out.update(followups_files(registry, models))
+    for path, contract in [m for m in models if FOLLOWUPS not in _schema_props(m[1])]:
         layer, unique = model_layer(contract), unique_tests(contract)
         if mart_view(contract) is not None:
             mart, ds = view_mart(contract, by_id, registry)
