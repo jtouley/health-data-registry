@@ -2903,12 +2903,15 @@ def _suggest_literature(
         (),
         fmt,
     )
-    return Result(
-        columns,
-        short,
-        [*notes, *cut_note],
-        extra={"presentation_rules": PRESENTATION_RULES, "hand_off_to": list(LITERATURE_CONNECTORS)},
-    ).render(fmt)
+    extra: dict[str, Any] = {
+        "presentation_rules": PRESENTATION_RULES,
+        "hand_off_to": list(LITERATURE_CONNECTORS),
+    }
+    if search:
+        why = "This collection holds some abstracts and case reports; OpenAlex covers published papers."
+        span = (y0, y1) if y0 and y1 else None
+        extra["outside_registry"] = next_steps.plan([_openalex_beyond(search, why, span)])
+    return Result(columns, short, [*notes, *cut_note], extra=extra).render(fmt)
 
 
 @dataclass
@@ -4185,6 +4188,8 @@ def suggest_datasets(
                 else ", and none of them reports this condition."
             ),  # fmt: skip
         )
+    settled = (names_condition, asks_population, gbd_measure, asks_deaths)
+    _add_papers_call(registry, extra, question, meeting_words, low, rows, settled)
     summary = _feasibility(
         registry,
         Asked(
@@ -8733,15 +8738,24 @@ def _loose_note(
     ]
 
 
-def _pubmed_query(asked: Sequence[tuple[str, str]], span: tuple[int, int] | None) -> str:
-    """The case-report search on PubMed for what was asked: every name of the condition, the data set, the place and
-    the years. Empty when the question names no words to search."""
+def _search_parts(asked: Sequence[tuple[str, str]], *, phrases: bool = False) -> list[str]:
+    """One part of a literature search for each thing asked, a condition under every one of its names. ``phrases``:
+    a name of several words is kept together in quotes where it stands beside other names."""
     parts = []
     for kind, term in asked:
         names = _all_names(term) if kind == "condition" else [term]
         words = list(dict.fromkeys(w for n in names if (w := _literature_search(n, []))))
+        if phrases and len(words) > 1:
+            words = [f'"{w}"' if " " in w else w for w in words]
         if words:
             parts.append(f"({' OR '.join(words)})" if len(words) > 1 else words[0])
+    return parts
+
+
+def _pubmed_query(asked: Sequence[tuple[str, str]], span: tuple[int, int] | None) -> str:
+    """The case-report search on PubMed for what was asked: every name of the condition, the data set, the place and
+    the years. Empty when the question names no words to search."""
+    parts = _search_parts(asked)
     if not parts:
         return ""
     years = [f"{span[0]}:{span[1]}[dp]"] if span is not None else []
@@ -8795,6 +8809,89 @@ def _follow_up_note(sources: Sequence[Dataset], rows: Sequence[Sequence[Any]]) -
         "abstract's own DOI, or in a meeting supplement, is the abstract itself, not a later paper. Finding none "
         "doesn't show it was never published."
     ]
+
+
+# What an OpenAlex step says (#1300): what this collection holds, that OpenAlex covers the rest, and that the words
+# leave this chat.
+NO_PATIENT_IN_SEARCH = "Search words go to OpenAlex: leave out patient details."
+BEYOND_INDEX = (
+    "This collection holds selected conference abstracts and case reports; OpenAlex covers the rest."
+)
+
+
+def _openalex_beyond(query: str, why: str, span: tuple[int, int] | None = None) -> next_steps.Step:
+    """The OpenAlex search for papers beyond those held here, with the same search as a link."""
+    step = next_steps.openalex_search(query, *(span or (None, None)))
+    link = next_steps.openalex_link(query)
+    return step.because(f"{why} {NO_PATIENT_IN_SEARCH} Without the connector: {link}")
+
+
+def _papers_call(question: str, meeting_words: Sequence[str]) -> list[str]:
+    """suggest_datasets' OpenAlex call for a question no source here fits; none where it names no topic."""
+    search = _literature_search(question, meeting_words)
+    why = "Published papers may answer what this collection's figures don't; OpenAlex covers them."
+    return next_steps.plan([_openalex_beyond(search, why)]) if search else []
+
+
+def _add_papers_call(
+    registry: Registry, extra: dict[str, Any], question: str, meeting_words: Sequence[str], low: str,
+    rows: Sequence[Sequence[Any]], settled: Sequence[object],
+) -> None:  # fmt: skip
+    """Add the paper search to suggest_datasets' hand-off where a paper may answer: the question asks what no count
+    does (risk factors, a regimen), or no source fits and none of ``settled`` holds: a source lists the condition, or
+    the question is one for a denominator or a modelled figure. A count asked for another place or year of a listed
+    condition is no question for papers."""
+    phrases = registry.words.paper_phrases
+    asks_paper = bool(phrases) and coverage.phrase_pattern(phrases).search(low) is not None
+    fits = any(r[1] == "yes" for r in rows) or any(settled)
+    papers = _papers_call(question, meeting_words) if asks_paper or not fits else []
+    if papers:
+        extra["outside_registry"] = [*extra.get("outside_registry", []), *papers]
+
+
+def _follow_on_step(topic: str, row: Mapping[str, Any]) -> next_steps.Step | None:
+    """Whether one meeting abstract became a paper, by its title and first author; None without both."""
+    first = str(row["authors"] or "").split(";")[0].split(",")[0].split()
+    title = re.sub(r"^\s*(?:P-)?\d+[A-Za-z]?\.\s*", "", str(row["title"] or ""))  # the meeting's own number
+    words = " ".join(w.lower() if w in ("AND", "OR", "NOT") else w for w in re.findall(r"[\w\-]+", title))
+    while first and re.fullmatch(r"(?:Jr|Sr|II|III|IV)\.?", first[-1]):
+        first.pop()
+    if not (first and words):
+        return None
+    shorter = f"query={topic!r}" if topic else "the organism and main subject as the query"
+    step = next_steps.openalex_follow_on(
+        words, first[-1], int(row["year"]), f"the paper may have a new title: run it again with {shorter}."
+    )
+    return step.because(
+        f"Whether the abstract '{row['title']}' became a paper; for another abstract here, use its title and first "
+        "author. The name matches any author, so check the first author, and call a match a likely follow-on paper. "
+        f"{NO_PATIENT_IN_SEARCH} Without the connector: {next_steps.openalex_link(words)}"
+    )
+
+
+def _openalex_next(
+    asked: Sequence[tuple[str, str]], span: tuple[int, int] | None | str,
+    cols: Sequence[str] = (), rows: Sequence[Sequence[Any]] = (),
+) -> dict[str, list[str]]:  # fmt: skip
+    """find_prior_work's hand-off to the OpenAlex connector: the search beyond this collection for what was asked,
+    and whether the first meeting abstract listed became a paper. Empty when there is nothing to search for.
+    ``span``: the years asked, or what couldn't be read as years."""
+    query = " AND ".join(_search_parts(asked, phrases=True))
+    years = span if isinstance(span, tuple) else None
+    steps = [_openalex_beyond(query, BEYOND_INDEX, years)] if query else []
+    topic = " AND ".join(_search_parts([a for a in asked if a[0] == "condition"], phrases=True))
+    listed = (dict(zip(cols, row, strict=True)) for row in rows)
+    abstract = next((r for r in listed if r["record_type"] == "meeting abstract"), None)
+    if abstract and (followed := _follow_on_step(topic, abstract)):
+        steps.append(followed)
+    return {"outside_registry": next_steps.plan(steps)} if steps else {}
+
+
+def _count_next(
+    beyond: dict[str, list[str]], partial: bool, counted: Sequence[object]
+) -> dict[str, list[str]]:
+    """A count answers itself: only one that found nothing, or missed part of the index, goes wider."""
+    return beyond if partial or not counted else {}
 
 
 def _reports_missing(
@@ -8853,8 +8950,9 @@ def _short_years(seen: Mapping[str, Any], gap: set[int]) -> str:
 
 
 def _nothing_read(
-    unread: Sequence[tuple[Dataset, QueryRefused]], missing: list[str], pubmed: str, fmt: Fmt
-) -> Out:
+    unread: Sequence[tuple[Dataset, QueryRefused]], missing: list[str], pubmed: str, fmt: Fmt,
+    beyond: Mapping[str, list[str]],
+) -> Out:  # fmt: skip
     """The refusal when no source asked for could be read."""
     abstracts = [str(why) for ds, why in unread if _record_type(ds) != "published_paper"]
     said = [*missing]
@@ -8868,6 +8966,7 @@ def _nothing_read(
         refused=unread[0][1].code,
         next_step=f"Open the pages listed. {pubmed}",
         served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds, _ in unread],
+        **beyond,
     )
 
 
@@ -8915,6 +9014,8 @@ def find_prior_work(
         + (f", {years}" if years else "")
         + "."
     )
+    span = _prior_years(years)
+    beyond = _openalex_next(asked, span)
     if not sources:
         return message(
             "Prior work isn't searched here yet: this registry holds no conference abstract index, so nothing is "
@@ -8922,6 +9023,7 @@ def find_prior_work(
             fmt,
             refused="index_not_built",
             next_step=pubmed,
+            **beyond,
         )
     by = [str(b).strip().casefold() for b in (count_by or [])]
     if bad := [b for b in by if b not in PRIOR_WORK_COUNT_BY]:
@@ -8947,8 +9049,8 @@ def find_prior_work(
                 next_step=f"Ask again with one of the conferences below, or search that conference's own abstract "
                 f"site. {pubmed}",
                 available=catalogued,
+                **beyond,
             )
-    span = _prior_years(years)
     if isinstance(span, str):
         return message(
             f"'{span}' isn't a year or a span of years, so no abstracts were searched.",
@@ -9112,7 +9214,7 @@ def find_prior_work(
             exact_flags.append(bool(as_written))
     unloaded = _reports_missing(sources, scope, asked, span)
     if unread and len(unread) == len(sources):
-        return _nothing_read(unread, unloaded, pubmed, fmt)
+        return _nothing_read(unread, unloaded, pubmed, fmt, beyond)
     for ds, why in unread:
         notes.append(f"{_conference_name(ds)} was not searched: {why}")
     lines, partial = _search_coverage(scope)
@@ -9125,6 +9227,7 @@ def find_prior_work(
                 refused="years_not_indexed",
                 next_step=f"Open the conference's abstracts at its own page. {pubmed}",
                 served_elsewhere=[f"{_conference_name(ds)}: {ds.entry.source.landing_url}" for ds in sources],
+                **beyond,
             )
         return message(
             f"The abstract index holds no abstracts for {years}{which}, so none were searched. The years it holds "
@@ -9139,6 +9242,7 @@ def find_prior_work(
                 "not be read now)"
                 for ds in sources
             ],
+            **beyond,
         )
     notes += _match_notes(asked, ruled, exact_flags, counting=bool(by))
     notes += _paper_notes([ds for ds in sources if ds.id in held_by], asked, rows, span)
@@ -9206,7 +9310,8 @@ def find_prior_work(
         if not counted:
             notes.insert(0, none_matched)
         notes[:0] = _counts_incomplete(scope)
-        return Result(cols, out, [*unloaded, *notes], extra=record(bool(counted)))
+        parts = record(bool(counted)) | _count_next(beyond, partial, counted)
+        return Result(cols, out, [*unloaded, *notes], extra=parts)
     # Those found as written first; the order within each set stays as read.
     rows = [r for _, r in sorted(zip(exact_flags, rows, strict=True), key=lambda pair: not pair[0])]
     cols = ["source_id", "record_type", "conference", "year", "title", "doi", "pmid", "link", "condition_tags",
@@ -9230,12 +9335,14 @@ def find_prior_work(
             served_elsewhere=list(dict.fromkeys(f"{_conference_name(ds)}: {ds.entry.source.landing_url}"
                                                 for ds in sources if _conference_name(ds) in short)),
             **record(False),
+            **beyond,
         )  # fmt: skip
     if not rows:
         notes.insert(0, none_matched)
     listed = {str(r[0]) for r in rows}
     listed |= {linked[0].id for i in listed if (linked := _text_store(registry, registry.get(i)))}
-    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)), shown=listed)
+    parts = record(bool(rows)) | _openalex_next(asked, span, cols, rows)
+    return Result(cols, rows, [*unloaded, *notes], extra=parts, shown=listed)
 
 
 def _record_url_col(ds: Dataset) -> str:

@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
+from urllib.parse import urlencode
 
 Connector = Literal["registry", "gbd", "pubmed", "openalex"]
 CONNECTOR_NAMES: dict[Connector, str] = {
@@ -89,10 +90,24 @@ def pubmed_search(query: str, date_from: str | None = None, date_to: str | None 
     return Step("pubmed", "search_articles", tuple(args))
 
 
-def openalex_search(query: str, from_year: int | None = None) -> Step:
+def openalex_search(query: str, from_year: int | None = None, to_year: int | None = None) -> Step:
     args: list[tuple[str, Any]] = [("query", query)]
     args += [("from_year", from_year)] if from_year else []
+    args += [("to_year", to_year)] if to_year else []
     return Step("openalex", "search_works", tuple(args))
+
+
+def openalex_follow_on(title: str, surname: str, from_year: int, otherwise: str) -> Step:
+    """The paper that followed a meeting abstract: its title's words, by an author of that name. The types leave the
+    abstract itself out. OpenAlex takes a name filter only with a keyword search, never a semantic one."""
+    args = (("query", title), ("raw_filter", f"raw_author_name.search:{surname}"), ("from_year", from_year),
+            ("types", ["article", "preprint", "review", "letter"]))  # fmt: skip
+    return Step("openalex", "search_works", args, otherwise=otherwise)
+
+
+def openalex_link(words: str) -> str:
+    """The same search on openalex.org, for someone without the connector. A link to click: never fetched here."""
+    return "https://openalex.org/works?" + urlencode({"search": words})
 
 
 # --------------------------------------------------------------------------------------------------- IHME GBD

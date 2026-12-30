@@ -38,7 +38,7 @@
 <li><a href="#ask"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H9l-5 4z"/></svg>Ask a good question</a></li>
 <li><a href="#read"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg>Read an answer</a></li>
 <li><a href="#abstracts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-4a2 2 0 00-2 2v14a2 2 0 012-2h4z"/></svg>Case reports and abstracts</a></li>
-<li><a href="#gbd-pubmed"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 14l4-4M8 12l-2 2a3 3 0 004 4l2-2M16 12l2-2a3 3 0 00-4-4l-2 2"/></svg>Use it with GBD and PubMed</a></li>
+<li><a href="#gbd-pubmed"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 14l4-4M8 12l-2 2a3 3 0 004 4l2-2M16 12l2-2a3 3 0 00-4-4l-2 2"/></svg>Use it with GBD, PubMed and OpenAlex</a></li>
 <li><details>
 <summary>Use cases</summary>
 <ul>
@@ -60,6 +60,7 @@
 <li><a href="#more-find-opportunities">Find research opportunities</a></li>
 <li><a href="#more-refine-hypothesis">Refine my hypothesis</a></li>
 <li><a href="#more-build-story">Write my pitch or abstract</a></li>
+<li><a href="#more-find-papers">Find papers beyond this collection</a></li>
 <li><a href="#more-choose-format">Which format should I aim for?</a></li>
 <li><a href="#more-set-up-my-project">Set up my Claude Project</a></li>
 </ul>
@@ -73,7 +74,7 @@
 <li><a href="#ask"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H9l-5 4z"/></svg>Ask a good question</a></li>
 <li><a href="#read"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg>Read an answer</a></li>
 <li><a href="#abstracts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-4a2 2 0 00-2 2v14a2 2 0 012-2h4z"/></svg>Case reports and abstracts</a></li>
-<li><a href="#gbd-pubmed"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 14l4-4M8 12l-2 2a3 3 0 004 4l2-2M16 12l2-2a3 3 0 00-4-4l-2 2"/></svg>Use it with GBD and PubMed</a></li>
+<li><a href="#gbd-pubmed"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 14l4-4M8 12l-2 2a3 3 0 004 4l2-2M16 12l2-2a3 3 0 00-4-4l-2 2"/></svg>Use it with GBD, PubMed and OpenAlex</a></li>
 <li><details>
 <summary>Use cases</summary>
 <ul>
@@ -95,6 +96,7 @@
 <li><a href="#more-find-opportunities">Find research opportunities</a></li>
 <li><a href="#more-refine-hypothesis">Refine my hypothesis</a></li>
 <li><a href="#more-build-story">Write my pitch or abstract</a></li>
+<li><a href="#more-find-papers">Find papers beyond this collection</a></li>
 <li><a href="#more-choose-format">Which format should I aim for?</a></li>
 <li><a href="#more-set-up-my-project">Set up my Claude Project</a></li>
 </ul>
@@ -112,6 +114,7 @@
 <li>Check that the address is <code>https://jtouley-health-data-registry-mcp.hf.space/mcp</code>, then click <strong>Add</strong>.</li>
 <li>Start a new chat. Click <strong>+</strong> under the message box, then <strong>Connectors</strong>, and switch health-data-registry on.</li>
 <li>Ask your question the way you would ask a colleague. If the answer doesn&#x27;t name a source such as CDC, add “using health-data-registry”. If Claude asks before using the tool, allow it: it only reads public data.</li>
+<li>For published papers, also connect PubMed and OpenAlex under <strong>Settings</strong>, then <strong>Connectors</strong>. OpenAlex asks for a free account.</li>
 </ol>
 <details>
 <summary>On a Team or Enterprise plan</summary>
@@ -152,9 +155,9 @@
 <p>A search with no match does not show that a question is new.</p>
 </section>
 <section id="gbd-pubmed" aria-labelledby="gbd-pubmed-title">
-<h2 id="gbd-pubmed-title">Use it with GBD and PubMed</h2>
-<p>Use each for its own job: IHME&#x27;s GBD connector for modeled burden, this tool for reported numbers, and PubMed for papers.</p>
-<p>The <a href="https://github.com/jtouley/health-data-registry/blob/main/docs/setup.md#ihme-gbd-connector">setup guide</a> shows how to add the other two.</p>
+<h2 id="gbd-pubmed-title">Use it with GBD, PubMed and OpenAlex</h2>
+<p>Use each for its own job: IHME&#x27;s GBD connector for modeled burden, this tool for reported numbers, and PubMed and OpenAlex for papers.</p>
+<p>The <a href="https://github.com/jtouley/health-data-registry/blob/main/docs/setup.md#ihme-gbd-connector">setup guide</a> shows how to add the others; OpenAlex asks for a free account.</p>
 </section>
 <section id="use-cases" aria-labelledby="use-cases-title">
 <h2 id="use-cases-title">Use cases</h2>
@@ -189,6 +192,8 @@
 <p>Your idea as a testable sentence, checked against the data and what is already published.</p>
 <h3 id="more-build-story">Write my pitch or abstract</h3>
 <p>A one-page pitch, or the population paragraph for a case report, with every number sourced.</p>
+<h3 id="more-find-papers">Find papers beyond this collection</h3>
+<p>Published papers on a topic, beyond the abstracts and case reports this tool holds.</p>
 <h3 id="more-choose-format">Which format should I aim for?</h3>
 <p>Whether to aim for an abstract, a letter, a full paper or a viewpoint.</p>
 <h3 id="more-set-up-my-project">Set up my Claude Project</h3>

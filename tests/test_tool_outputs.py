@@ -367,6 +367,11 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
         "is listed rather than a partial list.",
         "refused": "index_not_built",
         "next_step": "Search PubMed for 'C. auris' in Michigan.",
+        "outside_registry": [
+            "1. OpenAlex connector: search_works(query='C. auris AND Michigan'). Why: This collection holds selected "
+            "conference abstracts and case reports; OpenAlex covers the rest. Search words go to OpenAlex: leave out "
+            "patient details. Without the connector: https://openalex.org/works?search=C.+auris+AND+Michigan"
+        ],
     }
 
 

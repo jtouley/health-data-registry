@@ -1,7 +1,7 @@
 # Setting up your research tools
 
 This page gets you from nothing to a working chat. It covers this tool (health-data-registry) and the two
-connectors it works best with: IHME GBD and PubMed.
+connectors it works best with: IHME GBD, PubMed and OpenAlex.
 
 A **connector** is an add-on that lets Claude use an outside tool. You add each one once. An **MCP server** is the
 technical name for the program behind a connector; you don't need to know more than that.
@@ -11,7 +11,7 @@ Never put patient information in any chat, whichever tools you use.
 **Contents:** [What you need](#what-you-need) · [Claude on the web or Claude Desktop](#claude-on-the-web-or-claude-desktop) ·
 [Team and Enterprise plans](#team-and-enterprise-plans) · [Claude Code](#claude-code) ·
 [One-time install (for now)](#one-time-install-on-your-computer-for-now) · [IHME GBD](#ihme-gbd-connector) ·
-[PubMed](#pubmed-and-biorxivmedrxiv-connectors) · [OpenAlex](#openalex-connector-optional) · [Put the rules in your Project](#put-the-rules-in-your-project) ·
+[PubMed](#pubmed-and-biorxivmedrxiv-connectors) · [OpenAlex](#openalex-connector) · [Put the rules in your Project](#put-the-rules-in-your-project) ·
 [Permission prompts](#why-claude-asks-before-using-a-tool) · [Other tools](#other-optional-tools) ·
 [If something goes wrong](#if-something-goes-wrong)
 
@@ -74,6 +74,9 @@ This is the main path. It needs no terminal and no install.
    You should see a table, then lines saying where the numbers came from, when, and WHO's terms. A question about
    CDC data, for example "How many clinical C. auris cases did Michigan report each year from 2022 to 2025?",
    gets the yearly counts with CDC as the source.
+7. **Add PubMed and OpenAlex** for published papers, under **Settings**, then **Connectors**
+   ([PubMed](#pubmed-and-biorxivmedrxiv-connectors), [OpenAlex](#openalex-connector)). OpenAlex asks for a free
+   account.
 
 Screenshots of these steps are coming.
 
@@ -231,11 +234,11 @@ PubMed finds published papers; bioRxiv and medRxiv find preprints. The PubMed st
 3. Test it: type "use PubMed: recent studies on community-onset C. difficile in older adults".
    You should see a list of papers with links.
 
-## OpenAlex connector (optional)
+## OpenAlex connector
 
-OpenAlex searches papers, preprints and meeting abstracts. Use it to look for a paper that followed a conference
-abstract; the abstract itself may show up too. Claude's connector directory lists it, and it asks you to sign in to
-a free OpenAlex account.
+Add it with PubMed. OpenAlex searches papers, preprints and meeting abstracts beyond what this tool holds, and helps
+find the paper that followed a conference abstract. Leave patient details out of searches. Claude's connector
+directory lists it, and it asks you to sign in to a free OpenAlex account.
 
 1. In Claude, open Settings → Connectors (or Customize), find **OpenAlex**, click Connect and sign in.
 2. Start a new chat.

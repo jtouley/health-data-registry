@@ -119,6 +119,9 @@ getting_started:
     - >-
       Ask your question the way you would ask a colleague. If the answer doesn't name a source such as CDC, add
       “using health-data-registry”. If Claude asks before using the tool, allow it: it only reads public data.
+    - >-
+      For published papers, also connect PubMed and OpenAlex under **Settings**, then **Connectors**. OpenAlex asks
+      for a free account.
   team: >-
     On a Team or Enterprise plan you may not be able to add it yourself. Send your organization's Claude owner
     [this link]({owner_install}).
@@ -224,14 +227,14 @@ guide:
           link.
         - "A search with no match does not show that a question is new."
     - id: gbd-pubmed
-      title: Use it with GBD and PubMed
+      title: Use it with GBD, PubMed and OpenAlex
       icon: "M10 14l4-4M8 12l-2 2a3 3 0 004 4l2-2M16 12l2-2a3 3 0 00-4-4l-2 2"
       paragraphs:
         - >-
           Use each for its own job: IHME's GBD connector for modeled burden, this tool for reported numbers, and
-          PubMed for papers.
+          PubMed and OpenAlex for papers.
         - >-
-          The [setup guide]({repository}/blob/main/docs/setup.md#ihme-gbd-connector) shows how to add the other two.
+          The [setup guide]({repository}/blob/main/docs/setup.md#ihme-gbd-connector) shows how to add the others; OpenAlex asks for a free account.
   use_cases:
     id: use-cases
     title: Use cases

@@ -116,6 +116,14 @@ locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
   published case reports and conference abstracts: find_prior_work(condition=..., dataset=..., years=...)
+  papers beyond those held here (treatment, outcomes, risk factors, whether an abstract became a paper): the \
+OpenAlex connector, with the call an answer lists under "Outside this registry" (outside_registry in JSON), or \
+search_works(query=<the topic words>) where it lists none. A plain count or rate needs no paper search. If the \
+OpenAlex tools aren't there, say once per chat what OpenAlex adds (a free index of published papers, preprints and \
+meeting abstracts) and how to turn it on (Settings, then Connectors, then OpenAlex; a free account), then still \
+answer with what is held here and give the answer's openalex.org link to the same search \
+(https://openalex.org/works?search=<the words>). Never stop for it or repeat it. Search words go to OpenAlex: \
+leave out patient details. Don't suggest its author-profile or curation tools.
   public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
 find_unloaded_data(topic=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\

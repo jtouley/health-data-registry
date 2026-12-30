@@ -21,7 +21,7 @@ SPEC_TOOLS = {
 }  # fmt: skip
 SPEC_HELPERS = {
     "start_here", "research_story", "scope_an_area", "find_opportunities", "refine_hypothesis", "build_story",
-    "help_me_fix_it", "walk_me_through_install", "set_up_my_project", "choose_format",
+    "help_me_fix_it", "walk_me_through_install", "set_up_my_project", "choose_format", "find_papers",
 }  # fmt: skip
 
 
