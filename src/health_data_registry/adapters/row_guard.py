@@ -29,9 +29,10 @@ the figure is suppressed, so a small place whose every count is suppressed is st
 (hard rule 4): a page whose only measures are blank is read as having no count, since a blank says nothing about
 what the column holds.
 
-A name with "birth" in it is not read as a birth date when it says coverage and holds percents or shares, or is a
-rank ("..._Rank") and holds whole numbers: it is a figure about a group. This holds only in a table with no other
-person-level field, and such a field is never taken as a count.
+A source whose contract declares published area figures (publishedAreaFigures) says which columns those are: on a
+dashboard a field of one table beside an area, in a spreadsheet named columns of one worksheet of one linked file.
+Nothing is inferred from a column's name, and the declaration holds only while the values read as it says
+(``_declared_figures``, ``_sheet_figures``).
 
 The PDF reader's own fields are matched by their whole names (source_config): the fields it writes on each line,
 "page_number" and "row_number" among them, say where a value was printed and are never counts; "cell_text", the
@@ -54,6 +55,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
 
+from health_data_registry.registry import AreaFigure
 from health_data_registry.source_config import LINE_FIELDS, LONG_FIELDS
 
 
@@ -152,30 +154,6 @@ def person_kind(field: str) -> str | None:
     return next((kind for kind, p in _PERSON_KINDS if p.search(n) and not (bounded and kind == "age")), None)
 
 
-_COVERAGE: Final = re.compile(r"(^|_)(coverage|covg)($|_)")
-_RANK: Final = re.compile(r"_rank$")
-
-
-def _is_birth_figure(field: str, rows: Sequence[Mapping[str, Any]]) -> bool:
-    """Whether "birth" in this name is part of a figure's name, not a person's birth date: a coverage that holds
-    percents or shares, or a rank that holds whole numbers. Blanks and marks ("*", ".") are skipped; with no rows
-    (the staged-fields check, its rows checked as they were read) the name decides."""
-    n = _norm(field)
-    words = n.split("_")
-    if "birth" not in words or person_kind("_".join(w for w in words if w != "birth")) is not None:
-        return False
-    if _RANK.search(n):
-        form = re.compile(r"^\d+(\.0+)?$")
-    elif _COVERAGE.search(n):
-        # a percent or share, never a year or a date run together
-        form = re.compile(r"^\d{1,3}(\.\d+)?\s*%?$")
-    else:
-        return False
-    values = [str(v).strip() for r in rows if (v := r.get(field)) is not None]
-    figures = [v for v in values if any(ch.isalnum() for ch in v)]
-    return not rows or (bool(figures) and all(form.match(v) for v in figures))
-
-
 def is_measure_field(field: str) -> bool:
     """A field that counts or rates a group (Cases, Rate per 100,000, SUM(Number of Records))."""
     return bool(_AGGREGATED.match(str(field))) or bool(_MEASURE.search(_norm(field)))
@@ -222,8 +200,129 @@ def _ones_share(values: Iterable[Any]) -> tuple[int, int]:
     return ones, seen
 
 
-def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, Any]] = ()) -> None:
+# The person-level kinds that name a place: a declared area figure is taken as a figure only beside these.
+_AREA_KINDS: Final = frozenset({"zip", "city"})
+_PERCENT_VALUE: Final = re.compile(r"^(100(\.0+)?|\d{1,2}(\.\d+)?)\s*%$")
+_COUNT_VALUE: Final = re.compile(r"^(\d{1,3}(,\d{3})+|\d+)$")
+
+
+def _area_values(field: str, areas: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What ``field`` (or its display text) holds on each row that names an area, blanks left out."""
+    out = []
+    for r in rows:
+        if not any(str(v or "").strip() for k, v in r.items() if unwrap(k) in areas):
+            continue
+        for k, v in r.items():
+            if unwrap(k) == field and str(v if v is not None else "").strip():
+                out.append(str(v).strip())
+    return out
+
+
+def _declared_figures(
+    figures: Sequence[AreaFigure],
+    fields: Sequence[str],
+    kinds: Mapping[str, str],
+    rows: Sequence[Mapping[str, Any]],
+) -> dict[str, str]:
+    """The fields of this table a declaration makes figures (field -> percent or count). None unless every
+    person-level field is an area; a field only where it is there and, when rows are read, each of its values beside
+    an area reads as declared, and at least one does. With no rows (the staged-fields check) the name decides, the
+    rows having been checked as the page was read."""
+    if not kinds or not set(kinds.values()) <= _AREA_KINDS:
+        return {}
+    areas = [unwrap(f) for f in kinds]
+    out: dict[str, str] = {}
+    for figure in figures:
+        named = [f for f in fields if f not in kinds and unwrap(f) == figure.field]
+        if not named:
+            continue
+        if rows:
+            values = _area_values(figure.field, areas, rows)
+            form = _PERCENT_VALUE if figure.kind == "percent" else _COUNT_VALUE
+            if not values or not all(form.match(v) for v in values):
+                continue
+        out.update(dict.fromkeys(named, figure.kind))
+    return out
+
+
+_MARK: Final = re.compile(r"[^0-9A-Za-z]+")
+_SHEET_PERCENT: Final = re.compile(r"\d+(\.\d+)?\s*%?")
+_SHEET_RANK: Final = re.compile(r"\d+(\.0+)?")
+
+
+def _reads_as(value: str, kind: str, areas: int) -> bool:
+    """A percent from 0 to 100, or a rank from 1 to the number of areas."""
+    if kind == "percent":
+        return bool(_SHEET_PERCENT.fullmatch(value)) and float(value.rstrip("% ")) <= 100
+    return bool(_SHEET_RANK.fullmatch(value)) and 1 <= float(value) <= areas
+
+
+def _column_holds(figure: AreaFigure, rows: Sequence[Mapping[str, Any]]) -> bool:
+    """Every value of the declared column is a mark, a blank or what the column is declared as, and one is that."""
+    texts = [str(v).strip() for r in rows if (v := r.get(figure.field)) is not None]
+    values = [v for v in texts if v and not _MARK.fullmatch(v)]
+    return bool(values) and all(_reads_as(v, figure.kind, len(rows)) for v in values)
+
+
+def _sheet_figures(
+    figures: Sequence[AreaFigure],
+    fields: Sequence[str],
+    kinds: Mapping[str, str],
+    rows: Sequence[Mapping[str, Any]],
+    elsewhere: Sequence[tuple[str, str]],
+) -> frozenset[str]:
+    """The columns a spreadsheet's declaration makes figures here: all of them or none. None unless the area column
+    and each declared column head the table once, each row is one area and no area repeats, each declared column
+    reads as declared, and nothing else on the worksheet reads as a person-level field."""
+    mine = [f for f in figures if f.file]
+    if not mine or not rows:
+        return frozenset()
+    area = mine[0].area
+    declared = frozenset(f.field for f in mine)
+    names = [str(r.get(area) or "").strip().casefold() for r in rows]
+    others = (text for header, text in elsewhere if header != area)
+    holds = (
+        area not in declared
+        and area not in kinds
+        and all(list(fields).count(f) == 1 for f in (area, *declared))
+        and all(kinds.get(f, "date") == "date" for f in declared)
+        and set(kinds) <= declared
+        and all(names)
+        and len(set(names)) == len(names)
+        and all(_column_holds(f, rows) for f in mine)
+        and not any(person_kind(t) or is_identifier(t) for t in others)
+    )
+    return declared if holds else frozenset()
+
+
+def _refuse_mostly_ones(
+    name: str, person: Sequence[str], counts: Sequence[str], rows: Sequence[Mapping[str, Any]]
+) -> None:
+    ones = seen = 0
+    for m in counts:
+        o, n = _ones_share(r.get(m) for r in rows)
+        ones, seen = ones + o, seen + n
+    if seen and ones * 2 > seen:
+        raise RowLevelRefused(
+            f"{name} counts 1 on most rows next to {', '.join(person)}, so each row is one case; its rows aren't "
+            "served."
+        )
+
+
+def check_grain(
+    name: str,
+    fields: Sequence[str],
+    rows: Sequence[Mapping[str, Any]] = (),
+    *,
+    figures: Sequence[AreaFigure] = (),
+    elsewhere: Sequence[tuple[str, str]] = (),
+) -> None:
     """Raise RowLevelRefused when the table ``name`` (with these fields, and optionally rows) is one row per person.
+
+    ``figures`` are the area figures this table's source contract declares (none unless passed): each counts as a
+    figure for the "no count" rule alone, and only as ``_declared_figures`` says. Every other rule stands. A
+    spreadsheet's declared columns (``figures`` with a file) are taken as ``_sheet_figures`` says, with ``elsewhere``
+    the worksheet's other text cells; the "mostly ones" rule still reads every other count.
 
     The message names the table and the fields that gave it away, never a value.
     """
@@ -234,16 +333,22 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
             "population counts only."
         )
     kinds = {f: k for f in fields if (k := person_kind(f)) is not None}
-    if all(k == "date" and _is_birth_figure(f, rows) for f, k in kinds.items()):
-        return
     person = list(kinds)
     dates = [f for f, k in kinds.items() if k == "date"]
     traits = [f for f, k in kinds.items() if k in ("age", "sex")]
+    if held := _sheet_figures(figures, fields, kinds, rows, elsewhere):
+        # The declared columns are figures, not birth dates; any other count is still read for "mostly ones".
+        others = [f for f in fields if f not in held and _is_measure_on(f, rows)]
+        _refuse_mostly_ones(
+            name, sorted(held), [m for m in others if not _NOT_A_COUNT.search(_norm(m))], rows
+        )
+        return
     if len(person) < 2:
         return
     # A population or estimate field is a count only when it holds numbers on the rows read; with no rows (the
     # staged-fields check), or with text in it, it never silences the "no count" rule.
-    measures = [f for f in fields if f not in kinds and _is_measure_on(f, rows)]
+    declared = _declared_figures(figures, fields, kinds, rows)
+    measures = [f for f in fields if f not in kinds and (f in declared or _is_measure_on(f, rows))]
     if not measures:
         raise RowLevelRefused(
             f"{name} has one row per case ({', '.join(person)} for each row, and no count), so its rows aren't served: "
@@ -254,12 +359,5 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
             f"{name} gives a person's date ({', '.join(dates)}) next to their {', '.join(traits)}, which is close "
             "to one row per person, so its rows aren't served: this registry serves population counts only."
         )
-    counts = [m for m in measures if not _NOT_A_COUNT.search(_norm(m))]
-    ones = seen = 0
-    for m in counts:
-        o, n = _ones_share(r.get(m) for r in rows)
-        ones, seen = ones + o, seen + n
-    if seen and ones * 2 > seen:
-        raise RowLevelRefused(
-            f"{name} counts 1 on most rows next to {', '.join(person)}, so each row is one case; its rows aren't served."
-        )
+    counts = [m for m in measures if declared.get(m) != "percent" and not _NOT_A_COUNT.search(_norm(m))]
+    _refuse_mostly_ones(name, person, counts, rows)

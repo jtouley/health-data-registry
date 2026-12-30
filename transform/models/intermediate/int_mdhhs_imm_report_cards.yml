@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_imm_report_cards.odcs.yaml
     contract_id: mdhhs_imm_report_cards
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   data_tests:
   - odcs_check:
       name: mdhhs_imm_report_cards_has_rows

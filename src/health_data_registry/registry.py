@@ -1652,6 +1652,49 @@ LOAD_MODES = ("snapshot", "incremental")
 
 
 @dataclass(frozen=True)
+class AreaFigure:
+    """A column a contract declares to be a published figure about an area (hard rule 4), never one person's value.
+    On a dashboard: in the table ``table`` ("<view>/<worksheet>"), the field ``field`` holds a percent of the area's
+    people, or a count of a group of them. In a spreadsheet: in the linked file ``file``, on the worksheet ``table``,
+    the column headed ``field`` holds a percent or a rank of the area named in the column headed ``area``. The row
+    guard (adapters/row_guard.py) takes it only there, and only while the values read as ``kind`` says."""
+
+    table: str
+    field: str
+    kind: str  # "percent", "count" (a dashboard) or "rank" (a spreadsheet)
+    file: str = ""  # a spreadsheet's linked file; "" for a dashboard
+    area: str = ""  # a spreadsheet's area column header
+
+
+# The keys of each form of a publishedAreaFigures item, and the kinds it may declare.
+_AREA_FIGURE_FORMS: Final = (
+    ({"table", "field", "is"}, ("percent", "count")),
+    ({"file", "worksheet", "area", "field", "is"}, ("percent", "rank")),
+)
+
+
+def _area_figures(value: Any, where: str) -> tuple[AreaFigure, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not value:
+        raise RegistryError(f"{where}: publishedAreaFigures lists one or more figures")
+    out = []
+    for item in value:
+        if (
+            not isinstance(item, Mapping)
+            or not any(set(item) == keys and item["is"] in kinds for keys, kinds in _AREA_FIGURE_FORMS)
+            or any(not isinstance(v, str) or not v.strip() for v in item.values())
+        ):
+            raise RegistryError(
+                f"{where}: each publishedAreaFigures item names a table, a field and is: percent or count, or a file, "
+                f"a worksheet, an area column, a field and is: percent or rank, not {item!r}"
+            )
+        table = item.get("table") or item["worksheet"]
+        out.append(AreaFigure(table, item["field"], item["is"], item.get("file", ""), item.get("area", "")))
+    return tuple(out)
+
+
+@dataclass(frozen=True)
 class RawLoad:
     """How a source lands in raw (contract property rawLoad). Raw is append-only either way.
 
@@ -2445,6 +2488,8 @@ class Contract:
     gbd_scope: Mapping[str, GbdScope] = field(default_factory=dict)
     # The case statuses each condition label's counts hold, by year, where the publisher says they changed.
     case_status_spans: tuple[CaseStatusSpan, ...] = ()
+    # The published area figures the row guard may take as figures (publishedAreaFigures); none by default.
+    area_figures: tuple[AreaFigure, ...] = ()
 
     def case_status_in(self, condition: str, year: int) -> str | None:
         """The case status the publisher says this label's counts hold in this year, if the contract declares one."""
@@ -3094,6 +3139,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         conformed=conformed,
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
+        area_figures=_area_figures(obj_custom.get("publishedAreaFigures"), expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
         provisional_column=provisional_column,
         dataset_status=dataset_status,
@@ -3386,6 +3432,9 @@ class Dimension(_Strict):
     # A figure means nothing without it (a wastewater sample's identifier): an answer grouped by it says every
     # breakdown on every row, a lone row included.
     said_always: bool = False
+    # For a time dimension whose publisher prints no date on some rows: a question that asks for years still gets
+    # them, with the period empty, never a date of ours in its place.
+    keeps_undated: bool = False
     # Set when one row holds several values of this dimension in one text value, joined by this separator (a
     # research abstract's word-rule tags: 'hiv; tuberculosis'). A metric grouped by it counts each row once under
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole
@@ -5460,11 +5509,38 @@ def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
         )
 
 
+def _check_area_figures(entry: CatalogEntry, contract: Contract) -> None:
+    """Each declared area figure names a table this source's dashboard reads, or a file this source's spreadsheet
+    links, read cell by cell: a declaration that names anything else is refused when the catalog loads, so it can
+    never widen what another source is read with."""
+    if not contract.area_figures:
+        return
+    spec = entry.source.tableau
+    tables = {f"{v.view}/{w}" for v in spec.views for w in v.worksheets} if spec else set()
+    sheets = entry.source.https_file
+    linked = sheets.linked if sheets is not None and sheets.cells else None
+    areas: dict[tuple[str, str], str] = {}
+    for a in contract.area_figures:
+        if not a.file and a.table not in tables:
+            raise RegistryError(
+                f"{entry.id}: publishedAreaFigures names the table {a.table!r}, which is not a view/worksheet this "
+                "source reads"
+            )
+        if a.file and (linked is None or re.fullmatch(linked.link_text_pattern, a.file) is None):
+            raise RegistryError(
+                f"{entry.id}: publishedAreaFigures names the file {a.file!r}, which is not a linked spreadsheet this "
+                "source reads cell by cell"
+            )
+        if areas.setdefault((a.file, a.table), a.area) != a.area:
+            raise RegistryError(f"{entry.id}: publishedAreaFigures names two area columns for one worksheet")
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
     _check_place_is(entry, contract, semantic)
     _check_history_key(entry, contract)
+    _check_area_figures(entry, contract)
     # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
     # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
     crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}

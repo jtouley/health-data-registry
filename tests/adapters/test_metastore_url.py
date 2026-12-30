@@ -361,7 +361,7 @@ def test_a_live_read_keeps_what_the_link_was_resolved_from() -> None:
     from health_data_registry import live
 
     e = resolving()
-    ds: Any = SimpleNamespace(id=e.id, entry=e, contract=SimpleNamespace(columns=[], version="1.0.0"),
+    ds: Any = SimpleNamespace(id=e.id, entry=e, contract=SimpleNamespace(columns=[], version="1.0.0", area_figures=()),
                          semantic=SimpleNamespace(version="1.0.0"))  # fmt: skip
     m = live.fetch_live(ds, Site({META_URL: meta(), FILE_URL: CSV})).manifest
     assert m.source_urls == [FILE_URL, META_URL]
@@ -423,7 +423,8 @@ def _refresh_through_the_getter(
     raised = None
     try:
         get = crawl.fetcher(registry, FetchLog(tmp_path, "toy"), robots=False, sleep=lambda _s: None)
-        crawl.refresh_dataset(SimpleNamespace(id="toy", entry=e), tmp_path, get)  # type: ignore[arg-type]
+        ds = SimpleNamespace(id="toy", entry=e, contract=SimpleNamespace(area_figures=()))
+        crawl.refresh_dataset(ds, tmp_path, get)  # type: ignore[arg-type]
     except (ScopeRefused, LayoutError, FetchRefused) as caught:
         raised = caught
     finally:

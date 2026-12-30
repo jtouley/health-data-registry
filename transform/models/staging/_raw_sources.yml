@@ -12960,7 +12960,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/mdhhs_imm_report_cards.odcs.yaml
       load: snapshot
       load_key: []

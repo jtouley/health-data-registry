@@ -294,7 +294,7 @@ def _read_part(
     fetches: list[RawFetch] = []
     person_level = ""
     held: list[str] = []
-    for page in pages(ds.entry, get, fields=fields, scope=part.scope):
+    for page in pages(ds.entry, get, fields=fields, scope=part.scope, figures=ds.contract.area_figures):
         fetches.append(page.fetch)
         person_level = person_level or page.person_level
         unread += [r["reason"] for r in page.rejected]

@@ -20,12 +20,15 @@ from tests.mdhhs_immunization_helpers import (
     CARDS,
     ROOT,
     SCHOOLS,
+    Cells,
     all_counties,
     fill,
     filled,
     getter,
     school_row,
     site,
+    table,
+    workbook,
 )
 
 
@@ -229,3 +232,73 @@ def test_a_workbook_is_capped_over_all_its_sheets(cap: str, value: int) -> None:
     cfg = reg.datasets[CARDS].entry.source.config()
     with pytest.raises(LayoutError):
         read_records(reg.datasets[CARDS].entry, cfg.model_copy(update={cap: value}), all_counties(80.0))
+
+
+def test_a_workbook_row_is_given_no_date_and_is_kept_when_years_are_asked(tmp_path: Path) -> None:
+    engine = filled(tmp_path)
+    for years in ({}, {"year_start": 2026, "year_end": 2026}):
+        answer = str(
+            tools.get_series(
+                engine.registry,
+                engine,
+                condition="School waivers",
+                locations=["Bay County"],
+                source_id=CARDS,
+                **years,
+            )
+        )
+        assert "Bay,,4.5" in answer and "prints no date" in answer, answer
+
+
+def _with_sheets(sheets: dict[str, Cells]) -> dict[str, bytes]:
+    pages = site()
+    (url,) = [u for u in pages if u.endswith("all.xlsx?rev=1")]
+    pages[url] = all_counties(80.0, sheets)
+    return pages
+
+
+_BIRTH = table([["cntyname", "covgBirth", "Birth_Rank"], ["Bay", 80.5, 1], ["Alger", ".", "."]])
+
+
+@pytest.mark.parametrize(("sheet", "held"), [("Child_Covg", False), ("Another_Sheet", True)])
+def test_the_declared_birth_columns_are_read_on_their_own_sheet_only(
+    tmp_path: Path, sheet: str, held: bool
+) -> None:
+    summary = fill(tmp_path, CARDS, getter(_with_sheets({sheet: _BIRTH})))
+    assert ("person-level row check" in " ".join(summary.warnings)) is held, summary.warnings
+
+
+def test_a_row_for_no_county_is_kept_and_is_not_a_place(tmp_path: Path) -> None:
+    rows = table([["cntyname", "covgflupeds"], ["Newaygo", 4], ["No County Listed", "."]])
+    fill(tmp_path, CARDS, getter(_with_sheets({"Flu_Covg": rows})))
+    got = _rows(
+        Engine(load_registry(ROOT), tmp_path),
+        f"SELECT published_value, place FROM {CARDS} WHERE sheet_name = 'Flu_Covg' AND sheet_column = 'A' "
+        "AND sheet_row <> '1' ORDER BY 1",
+    )
+    assert got == [["Newaygo", "Newaygo"], ["No County Listed", None]]
+
+
+def test_every_row_of_the_teen_block_says_who_it_is_about(tmp_path: Path) -> None:
+    pages = site()
+    (url,) = [u for u in pages if u.endswith("state.xlsx?rev=1")]
+    pages[url] = workbook(
+        {
+            "State Page 1": {
+                "A1": "Michigan's Statewide Quarterly Immunization Report Card",
+                "F3": "CURRENT DATA as of March 5, 2026",
+                "A31": "2+ MenACWY (17yrs)",
+                "B31": 41.5,
+                "D31": "1+ Tdap",
+                "E31": 71.5,
+            }
+        }
+    )
+    fill(tmp_path, CARDS, getter(pages))
+    got = _rows(
+        Engine(load_registry(ROOT), tmp_path),
+        f"SELECT measure, population_group FROM {CARDS} WHERE report = 'state report card' "
+        "AND statistic = 'percent' ORDER BY 1",
+    )
+    teens = "teens 13 through 17 years"
+    assert got == [["1+ Tdap (teens)", teens], ["2+ MenACWY (17 years)", teens]]

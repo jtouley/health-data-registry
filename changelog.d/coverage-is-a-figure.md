@@ -1,4 +1,7 @@
 ### Fixed
 
-- A column of coverage figures or ranks whose name includes "birth" (a birth dose) is no longer read as people's
-  birth dates, in a table with no other column about a person.
+- Coverage and rank columns named for birth (a birth dose) are read as figures about areas where a source's contract
+  declares them, instead of holding the file back as if they were birth dates.
+- A figure from a file that prints no date is shown with no date, not with the day the file was fetched.
+- A row that is for no county is no longer treated as a county.
+- Two report card figures now say which age group they are about.
