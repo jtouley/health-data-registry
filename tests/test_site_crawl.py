@@ -584,3 +584,21 @@ def test_a_page_is_counted_before_it_is_asked_for(tmp_path: Path) -> None:
         _crawl_pages(tmp_path, killed)
     with sqlite3.connect(tmp_path / "run" / lf.INVENTORY) as db:
         assert db.execute("SELECT opened FROM counted").fetchall() == [(1,)]
+
+
+def test_a_failed_scoring_step_leaves_the_crawl_to_go_on(tmp_path: Path) -> None:
+    links = _settings(join=None, max_pages_per_run=2)
+    first, out, _ = _run(tmp_path, SITE_A, links)
+    inventory = (out / lf.INVENTORY).read_bytes()
+
+    def broke(url: str, body: bytes, headers: Any) -> bytes:
+        raise FetchRefused("http_error", "payment required", status=402)
+
+    config = crawl_jobs.settings_in(tmp_path / "settings")[0]
+    lf.score(out, tmp_path / "scores", config, "k", [], post=broke)
+    assert (out / lf.INVENTORY).read_bytes() == inventory
+    # The scores are uploaded beside the merged inventory, as the workflow does.
+    (out / lf.SCORED_CSV).write_bytes((tmp_path / "scores" / lf.SCORED_CSV).read_bytes())
+    again, later, _ = _run(tmp_path, SITE_A, links, previous=out, day=27)
+    assert again and not set(again) & set(first)
+    assert _coverage(later)["sites"]["www.example.gov"]["opened"] == len(first) + len(again)
