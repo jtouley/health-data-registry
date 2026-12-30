@@ -454,6 +454,31 @@ def pin_build(a: Any) -> int:
     return 0
 
 
+def keep_mart(a: Any) -> int:
+    """After a lookup's stores are sent home: build its private mart with dbt and keep it (openalex_marts.py)."""
+    import os
+
+    from huggingface_hub import HfApi
+
+    from health_data_registry import build_manifest as bm
+    from health_data_registry import openalex_marts, private
+
+    token = os.environ.get(private.HF_TOKEN_ENV, "").strip()
+    if not token:
+        print(f"{private.HF_TOKEN_ENV} is not set, so no saved copy can be kept.", file=sys.stderr)
+        return 1
+    try:
+        registry = load_registry()
+        code = _code_state(registry, os.environ.get("GITHUB_SHA"))
+        ds = registry.get(a.dataset)
+        said = openalex_marts.keep(registry, lake_root(), ds, HfApi(token=token), code=code)
+    except (RegistryError, bm.BuildManifestError, openalex_marts.MartRefused) as e:
+        print(f"::error::The mart wasn't saved: {e}.", file=sys.stderr)
+        return 1
+    print("\n".join(said))
+    return 0
+
+
 def digest_build(a: Any) -> int:
     """After dbt runs: write the content digest of every table the build wrote (build_manifest.output_digest), which
     the gate records in build.json and checks again at confirm (#538)."""
@@ -1289,6 +1314,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
     hs = sub.add_parser("host-state", help="copy the recorded refusals, for a job that reads publishers")
     hs.add_argument("--to", required=True)
+    km = sub.add_parser(
+        "keep-mart", help="build a lookup's private mart from its stores in the lake and keep it"
+    )
+    km.add_argument("dataset")
     ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
     ig.add_argument("dataset")
     ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
@@ -1663,6 +1692,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "gate": gate,
         "pin-build": pin_build,
         "digest-build": digest_build,
+        "keep-mart": keep_mart,
     }
     if (command := own_inputs.get(a.cmd)) is not None:
         return command(a)

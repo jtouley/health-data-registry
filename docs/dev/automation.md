@@ -389,6 +389,9 @@ last said is left, ids done and still waiting, and refused or failed requests by
 The job runs on main in the `crawl` environment, which holds `OPENALEX_API_KEY` (a free key) and reads the Hugging
 Face token. Start it by hand:
 
+A second step then builds the follow-on table from the two stores with dbt and keeps it privately; if it fails, the
+last saved table stays and the stored answers are unaffected.
+
 ```bash
 gh workflow run crawl-openalex.yml
 ```
