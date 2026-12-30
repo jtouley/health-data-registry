@@ -175,19 +175,20 @@ def _release_news_problem(content: dict[str, Any], version: str) -> str:
             f"Put the `news` entries in docs/site.yaml newest version first; they read {', '.join(listed)}."
         )
     reasons = content.get("nothing_new") or {}
-    empty = [v for v, reason in reasons.items() if not str(reason or "").strip()]
-    if empty:
-        return (
-            f"`nothing_new` in docs/site.yaml gives no reason for {empty[0]}. Say in one line why a doctor "
-            f"would notice nothing, or write that version's `news` entries instead ({where})."
-        )
-    if version in listed or version in reasons:
-        return ""
+    if isinstance(reasons, dict):  # a string or list names no version: the message below says what to write
+        empty = [v for v, reason in reasons.items() if not str(reason or "").strip()]
+        if empty:
+            return (
+                f"`nothing_new` in docs/site.yaml gives no reason for {empty[0]}. Say in one line why a doctor "
+                f"would notice nothing, or write that version's `news` entries instead ({where})."
+            )
+        if version in listed or version in reasons:
+            return ""
     return (
         f"Version {version} says nothing about what's new. In docs/site.yaml, add its entries at the top of "
         f"`news:` (version, month, title, text, and `ask` where a question makes sense). If a doctor would notice "
-        f'nothing, add `nothing_new: {{"{version}": "why, in one line"}}` instead. Then run `make docs`. '
-        f"Steps: {where}."
+        f'nothing, add `"{version}": "why, in one line"` under `nothing_new` (create the key if it isn\'t there). '
+        f"Then run `make docs`. Steps: {where}."
     )
 
 
@@ -206,6 +207,9 @@ def test_a_release_that_says_nothing_new_and_gives_no_reason_fails() -> None:
     for blank in ("", "  ", None):
         problem = _release_news_problem({**content, "nothing_new": {"0.1.10": blank}}, "0.1.10")
         assert "gives no reason for 0.1.10" in problem, blank
+    for shape in ("Fixes only.", ["0.1.10"]):
+        problem = _release_news_problem({**content, "nothing_new": shape}, "0.1.10")
+        assert problem.startswith("Version 0.1.10 says nothing about what's new."), shape
 
 
 def test_news_entries_out_of_version_order_fail() -> None:
