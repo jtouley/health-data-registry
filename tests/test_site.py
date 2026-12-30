@@ -140,6 +140,8 @@ def test_what_is_new_has_every_card_and_the_start_page_names_the_newest() -> Non
     newest = webpages.inline(news[0]["title"])
     assert f'New in {news[0]["month"]}: <a href="new.html">{newest}, and more</a>' in start
     assert 'class="news"' not in start
+    about = webpages.Site(ROOT).c["news_description"]
+    assert f'<meta property="og:description" content="{about}">' in page and about not in start
 
 
 def test_a_news_card_links_the_guide_only_where_a_part_of_it_covers_the_card() -> None:

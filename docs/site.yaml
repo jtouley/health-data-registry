@@ -248,6 +248,7 @@ guide:
 # one. Written with the release that brings it (`version`) and approved with it. `ask`, if a card has one, is a
 # question to paste into Claude: only one the live tool answers as worded. `topic`, only where a part of the user guide
 # covers the card, is that part's address.
+news_description: New infectious-disease data and features you can ask Claude about, newest first.
 news:
   - version: 0.1.9
     month: December 2026
@@ -283,14 +284,12 @@ news:
   - version: 0.1.9
     month: December 2026
     title: Flu and COVID-19 shots by state
-    topic: use-vaccination
     text: >-
       Immunization registries show the share of children and adults with a flu or COVID-19 dose, season by season. CDC publishes no national figure, and many states are missing from recent seasons.
     ask: What share of California adults 65 and older have a COVID-19 vaccine dose in the immunization registry for 2026-27?
   - version: 0.1.8
     month: December 2026
     title: Everyday disease names
-    topic: ask
     text: Ask for “C. diff” or “P&S syphilis”. You get the figures, with a note on what is counted.
   - version: 0.1.8
     month: December 2026
@@ -305,7 +304,6 @@ news:
   - version: 0.1.8
     month: December 2026
     title: Faster case report searches
-    topic: abstracts
     text: Searching published work is quicker, and finds organisms under their old and new names.
 
 footer:

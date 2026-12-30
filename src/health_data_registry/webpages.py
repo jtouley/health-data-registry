@@ -316,9 +316,10 @@ def _install_block(block: str) -> str:
 # ---------------------------------------------------------------------------------------------------------- pages
 
 
-def _head(site: Site, title: str, page: str) -> str:
-    """The head of a page and the bar at its top: the name, the two page links and the button."""
-    description = html.escape(" ".join(site.c["description"].split()))
+def _head(site: Site, title: str, page: str, *, about: str = "", shared_as: str = "") -> str:
+    """The head of a page and the bar at its top: the name, the two page links and the button. A page that isn't about
+    the site as a whole says what it is (`about`) and what a shared link to it is called (`shared_as`)."""
+    description = html.escape(" ".join((about or site.c["description"]).split()))
     url = site.base + ("" if page == "index.html" else page)
     return "\n".join(
         [
@@ -331,7 +332,7 @@ def _head(site: Site, title: str, page: str) -> str:
             '<meta name="referrer" content="no-referrer">',
             f"<title>{html.escape(title)}</title>",
             f'<meta name="description" content="{description}">',
-            f'<meta property="og:title" content="{html.escape(site.c["headline"])}">',
+            f'<meta property="og:title" content="{html.escape(shared_as or site.c["headline"])}">',
             f'<meta property="og:description" content="{description}">',
             '<meta property="og:type" content="website">',
             f'<meta property="og:url" content="{url}">',
@@ -545,9 +546,10 @@ def news_page(site: Site) -> str:
         raise ValueError(
             f"{CONTENT} has more than one news card titled like {repeated[0]!r}. Give each card its own title."
         )
+    title = "What's new: health-data-registry"
     return "\n".join(
         [
-            _head(site, "What's new: health-data-registry", "new.html"),
+            _head(site, title, "new.html", about=site.c["news_description"], shared_as=title),
             '<main id="main" class="news-page">',
             "<h1>What's new</h1>",
             *[
