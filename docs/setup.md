@@ -1,6 +1,6 @@
 # Setting up your research tools
 
-This page gets you from nothing to a working chat. It covers this tool (health-data-registry) and the two
+This page gets you from nothing to a working chat. It covers this tool (health-data-registry) and the three
 connectors it works best with: IHME GBD, PubMed and OpenAlex.
 
 A **connector** is an add-on that lets Claude use an outside tool. You add each one once. An **MCP server** is the
@@ -75,8 +75,7 @@ This is the main path. It needs no terminal and no install.
    CDC data, for example "How many clinical C. auris cases did Michigan report each year from 2022 to 2025?",
    gets the yearly counts with CDC as the source.
 7. **Add PubMed and OpenAlex** for published papers, under **Settings**, then **Connectors**
-   ([PubMed](#pubmed-and-biorxivmedrxiv-connectors), [OpenAlex](#openalex-connector)). OpenAlex asks for a free
-   account.
+   ([PubMed](#pubmed-and-biorxivmedrxiv-connectors), [OpenAlex](#openalex-connector)).
 
 Screenshots of these steps are coming.
 
@@ -236,9 +235,9 @@ PubMed finds published papers; bioRxiv and medRxiv find preprints. The PubMed st
 
 ## OpenAlex connector
 
-Add it with PubMed. OpenAlex searches papers, preprints and meeting abstracts beyond what this tool holds, and helps
-find the paper that followed a conference abstract. Leave patient details out of searches. Claude's connector
-directory lists it, and it asks you to sign in to a free OpenAlex account.
+Add this one too, alongside PubMed. OpenAlex adds conference papers, preprints and who cited a paper, and helps find
+the paper that followed a conference abstract. Claude's connector directory lists it. It needs a free account, which
+you create or sign in to when you connect. Keep patient details out of searches.
 
 1. In Claude, open Settings → Connectors (or Customize), find **OpenAlex**, click Connect and sign in.
 2. Start a new chat.

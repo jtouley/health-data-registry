@@ -27,7 +27,7 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from health_data_registry import coverage, geo, next_steps
+from health_data_registry import coverage, geo, next_steps, search_words
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.conditions import Name
 from health_data_registry.data_findings import every_finding, other_notes, said_of
@@ -2907,10 +2907,9 @@ def _suggest_literature(
         "presentation_rules": PRESENTATION_RULES,
         "hand_off_to": list(LITERATURE_CONNECTORS),
     }
-    if search:
-        why = "This collection holds some abstracts and case reports; OpenAlex covers published papers."
-        span = (y0, y1) if y0 and y1 else None
-        extra["outside_registry"] = next_steps.plan([_openalex_beyond(search, why, span)])
+    why = "This collection holds some abstracts and case reports; OpenAlex also covers papers and preprints beyond it."
+    step = _openalex_beyond(_search_query(registry, question), why, search_words.years(question))
+    extra["outside_registry"] = next_steps.plan([step])
     return Result(columns, short, [*notes, *cut_note], extra=extra).render(fmt)
 
 
@@ -4189,7 +4188,7 @@ def suggest_datasets(
             ),  # fmt: skip
         )
     settled = (names_condition, asks_population, gbd_measure, asks_deaths)
-    _add_papers_call(registry, extra, question, meeting_words, low, rows, settled)
+    _add_papers_call(registry, extra, question, low, rows, settled)
     summary = _feasibility(
         registry,
         Asked(
@@ -8738,15 +8737,12 @@ def _loose_note(
     ]
 
 
-def _search_parts(asked: Sequence[tuple[str, str]], *, phrases: bool = False) -> list[str]:
-    """One part of a literature search for each thing asked, a condition under every one of its names. ``phrases``:
-    a name of several words is kept together in quotes where it stands beside other names."""
+def _search_parts(asked: Sequence[tuple[str, str]]) -> list[str]:
+    """One part of a literature search for each thing asked, a condition under every one of its names."""
     parts = []
     for kind, term in asked:
         names = _all_names(term) if kind == "condition" else [term]
         words = list(dict.fromkeys(w for n in names if (w := _literature_search(n, []))))
-        if phrases and len(words) > 1:
-            words = [f'"{w}"' if " " in w else w for w in words]
         if words:
             parts.append(f"({' OR '.join(words)})" if len(words) > 1 else words[0])
     return parts
@@ -8815,74 +8811,127 @@ def _follow_up_note(sources: Sequence[Dataset], rows: Sequence[Sequence[Any]]) -
 # leave this chat.
 NO_PATIENT_IN_SEARCH = "Search words go to OpenAlex: leave out patient details."
 BEYOND_INDEX = (
-    "This collection holds selected conference abstracts and case reports; OpenAlex covers the rest."
+    "This collection holds selected conference abstracts and case reports; OpenAlex also covers papers and "
+    "preprints beyond it."
 )
 
 
-def _openalex_beyond(query: str, why: str, span: tuple[int, int] | None = None) -> next_steps.Step:
-    """The OpenAlex search for papers beyond those held here, with the same search as a link."""
-    step = next_steps.openalex_search(query, *(span or (None, None)))
+def _search_names(registry: Registry) -> set[str]:
+    """Every name a search may carry: the conditions and organisms the infectious-disease sources declare, their
+    synonyms, the renamed and general names, and the clinical words in config (question words, search_terms)."""
+    names = {n for group in (*_VOCAB.search_names, *_VOCAB.general_words) for n in group[0]}
+    for ds in registry:
+        if "infectious_disease" not in ds.entry.research_areas:
+            continue
+        names |= {_base_name(s.condition) for s in ds.semantic.series}
+        names |= {s.synonym for s in ds.semantic.condition_synonyms}
+        names |= {n for c in ds.entry.gbd.causes for n in (c.cause, c.pathogen) if n}
+    # A publisher's code ("TB_1", "313 vaccination series") is no search word.
+    return {
+        n
+        for n in (*names, *registry.words.search_terms)
+        if len(n) > 1 and "_" not in n and not n[0].isdigit()
+    }
+
+
+def _search_query(registry: Registry, text: str) -> str:
+    """The search for the names and words recognised in ``text``; empty when none is. Never ``text`` itself."""
+    said = search_words.recognised(text, _search_names(registry))
+    parts = [list(dict.fromkeys(_all_names(n))) for n in said]
+    several = sum(map(len, parts)) > 1
+    quoted = [[f'"{w}"' if several and " " in w else w for w in names] for names in parts]
+    return " AND ".join(f"({' OR '.join(q)})" if len(q) > 1 else q[0] for q in quoted)
+
+
+def _openalex_beyond(
+    query: str, why: str, years: tuple[int | None, int | None] = (None, None)
+) -> next_steps.Step:
+    """The OpenAlex search for papers beyond those held here, with a link for someone without the connector. With
+    nothing recognised there is no query: the line says what to put in."""
+    step = next_steps.openalex_search(query, *years)
+    add = "Add any other clinical terms the question needs. " if query else ""
+    limited = ", a broader search with no year limit" if query and any(years) else ""
     link = next_steps.openalex_link(query)
-    return step.because(f"{why} {NO_PATIENT_IN_SEARCH} Without the connector: {link}")
+    return step.because(f"{why} {add}{NO_PATIENT_IN_SEARCH} Without the connector{limited}: {link}")
 
 
-def _papers_call(question: str, meeting_words: Sequence[str]) -> list[str]:
-    """suggest_datasets' OpenAlex call for a question no source here fits; none where it names no topic."""
-    search = _literature_search(question, meeting_words)
-    why = "Published papers may answer what this collection's figures don't; OpenAlex covers them."
-    return next_steps.plan([_openalex_beyond(search, why)]) if search else []
+def _papers_call(registry: Registry, question: str) -> list[str]:
+    """suggest_datasets' OpenAlex call for a question no source here fits."""
+    why = "This collection holds figures; OpenAlex also covers published papers and preprints beyond it."
+    step = _openalex_beyond(_search_query(registry, question), why, search_words.years(question))
+    return next_steps.plan([step])
 
 
 def _add_papers_call(
-    registry: Registry, extra: dict[str, Any], question: str, meeting_words: Sequence[str], low: str,
-    rows: Sequence[Sequence[Any]], settled: Sequence[object],
+    registry: Registry, extra: dict[str, Any], question: str, low: str, rows: Sequence[Sequence[Any]],
+    settled: Sequence[object],
 ) -> None:  # fmt: skip
     """Add the paper search to suggest_datasets' hand-off where a paper may answer: the question asks what no count
     does (risk factors, a regimen), or no source fits and none of ``settled`` holds: a source lists the condition, or
-    the question is one for a denominator or a modelled figure. A count asked for another place or year of a listed
-    condition is no question for papers."""
-    phrases = registry.words.paper_phrases
-    asks_paper = bool(phrases) and coverage.phrase_pattern(phrases).search(low) is not None
+    the question is one for a denominator or a modelled figure. A plain count or rate never gets one."""
+    words = registry.words
+    if words.count_phrases and coverage.phrase_pattern(words.count_phrases).search(low):
+        return
+    asks_paper = (
+        bool(words.paper_phrases) and coverage.phrase_pattern(words.paper_phrases).search(low) is not None
+    )
     fits = any(r[1] == "yes" for r in rows) or any(settled)
-    papers = _papers_call(question, meeting_words) if asks_paper or not fits else []
-    if papers:
-        extra["outside_registry"] = [*extra.get("outside_registry", []), *papers]
+    if asks_paper or not fits:
+        _add_steps(extra, _papers_call(registry, question))
+
+
+def _add_steps(extra: dict[str, Any], lines: Sequence[str]) -> None:
+    """Add calls to the answer's one "Outside this registry" list, numbered together."""
+    held = extra.get("outside_registry", [])
+    every = [*held, *lines]
+    if held:
+        every = [f"{n}. " + re.sub(r"^\d+\. ", "", line) for n, line in enumerate(every, 1)]
+    extra["outside_registry"] = every
 
 
 def _follow_on_step(topic: str, row: Mapping[str, Any]) -> next_steps.Step | None:
-    """Whether one meeting abstract became a paper, by its title and first author; None without both."""
-    first = str(row["authors"] or "").split(";")[0].split(",")[0].split()
+    """Whether one meeting abstract became a paper, by its title and, where its surname is clear, its first author;
+    None without a title."""
     title = re.sub(r"^\s*(?:P-)?\d+[A-Za-z]?\.\s*", "", str(row["title"] or ""))  # the meeting's own number
     words = " ".join(w.lower() if w in ("AND", "OR", "NOT") else w for w in re.findall(r"[\w\-]+", title))
-    while first and re.fullmatch(r"(?:Jr|Sr|II|III|IV)\.?", first[-1]):
-        first.pop()
-    if not (first and words):
+    if not words:
         return None
+    author = search_words.surname(str(row["authors"] or ""))
     shorter = f"query={topic!r}" if topic else "the organism and main subject as the query"
     step = next_steps.openalex_follow_on(
-        words, first[-1], int(row["year"]), f"the paper may have a new title: run it again with {shorter}."
+        words, author, int(row["year"]), f"the paper may have a new title, so run it again with {shorter}."
     )
+    matched = (
+        "The search matches that surname in any author position, so check the first author, and "
+        if author
+        else ""
+    )
+    said = f"{matched}call a match a likely follow-on paper."
     return step.because(
         f"Whether the abstract '{row['title']}' became a paper; for another abstract here, use its title and first "
-        "author. The name matches any author, so check the first author, and call a match a likely follow-on paper. "
-        f"{NO_PATIENT_IN_SEARCH} Without the connector: {next_steps.openalex_link(words)}"
+        f"author. {said[0].upper()}{said[1:]} Without the connector, a broader search (any author or year): "
+        f"{next_steps.openalex_link(words)}"
     )
 
 
 def _openalex_next(
-    asked: Sequence[tuple[str, str]], span: tuple[int, int] | None | str,
+    registry: Registry, asked: Sequence[tuple[str, str]], span: tuple[int, int] | None | str,
     cols: Sequence[str] = (), rows: Sequence[Sequence[Any]] = (),
 ) -> dict[str, list[str]]:  # fmt: skip
     """find_prior_work's hand-off to the OpenAlex connector: the search beyond this collection for what was asked,
-    and whether the first meeting abstract listed became a paper. Empty when there is nothing to search for.
+    and whether the first meeting abstract listed became a paper. Empty when nothing was asked and none is listed.
     ``span``: the years asked, or what couldn't be read as years."""
-    query = " AND ".join(_search_parts(asked, phrases=True))
-    years = span if isinstance(span, tuple) else None
-    steps = [_openalex_beyond(query, BEYOND_INDEX, years)] if query else []
-    topic = " AND ".join(_search_parts([a for a in asked if a[0] == "condition"], phrases=True))
+    steps = []
+    if asked:
+        query = _search_query(registry, "; ".join(v for _, v in asked))
+        years = span if isinstance(span, tuple) else search_words.years(span or "")
+        steps.append(_openalex_beyond(query, BEYOND_INDEX, years))
+    topic = _search_query(registry, "; ".join(v for k, v in asked if k == "condition"))
     listed = (dict(zip(cols, row, strict=True)) for row in rows)
     abstract = next((r for r in listed if r["record_type"] == "meeting abstract"), None)
     if abstract and (followed := _follow_on_step(topic, abstract)):
+        if not steps:
+            followed = followed.because(f"{followed.why} {NO_PATIENT_IN_SEARCH}")
         steps.append(followed)
     return {"outside_registry": next_steps.plan(steps)} if steps else {}
 
@@ -9015,7 +9064,7 @@ def find_prior_work(
         + "."
     )
     span = _prior_years(years)
-    beyond = _openalex_next(asked, span)
+    beyond = _openalex_next(registry, asked, span)
     if not sources:
         return message(
             "Prior work isn't searched here yet: this registry holds no conference abstract index, so nothing is "
@@ -9341,7 +9390,7 @@ def find_prior_work(
         notes.insert(0, none_matched)
     listed = {str(r[0]) for r in rows}
     listed |= {linked[0].id for i in listed if (linked := _text_store(registry, registry.get(i)))}
-    parts = record(bool(rows)) | _openalex_next(asked, span, cols, rows)
+    parts = record(bool(rows)) | _openalex_next(registry, asked, span, cols, rows)
     return Result(cols, rows, [*unloaded, *notes], extra=parts, shown=listed)
 
 

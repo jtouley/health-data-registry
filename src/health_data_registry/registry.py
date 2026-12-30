@@ -4995,6 +4995,8 @@ class QuestionWords(_Strict):
     positive_words: list[str] = Field(default_factory=list)
     # Words for what no count answers (risk factors, a regimen): suggest_datasets adds a search for papers.
     paper_phrases: list[str] = Field(default_factory=list)
+    count_phrases: list[str] = Field(default_factory=list)
+    search_terms: list[str] = Field(default_factory=list)
     # Phrasings that ask for a rate without the word "rate" ("per 100,000", "how common"): suggest_datasets names a
     # population as the denominator for them (#925). Their own key, so they never rank a source as measures.rate do.
     rate_phrases: list[str] = Field(default_factory=list)

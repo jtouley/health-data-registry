@@ -185,6 +185,8 @@ src/health_data_registry/
   publisher_advice.py  what a publisher advises against (comparing places or years, reading a trend), declared in the
                   semantic model (publisher_advice) and said once beside an analysis answer
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
+  search_words.py what may be read out of a question into another connector's search: declared names and listed
+                  clinical words, years, a first author's surname; never the question's sentence
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
   format_choice.py  choose_output_format: a repeatable choice between output formats from format_rubric.yaml (status
                   draft): every rule sourced, unknowns named, never a prediction of publication

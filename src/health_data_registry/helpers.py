@@ -388,7 +388,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
         title="Find papers beyond this collection",
         description=(
             "Lists the conference abstracts and case reports held here, then searches published papers through the "
-            "OpenAlex connector. Never paste patient details."
+            "OpenAlex connector."
         ),
         argument_hint="[the topic, no patient details]",
         args=("topic",),
@@ -400,14 +400,12 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("find_prior_work",),
             ),
             Step(
-                "Then run the OpenAlex connector call the answer lists, for papers beyond this collection. If the "
-                "connector isn't on, say once what it adds (a free index of published papers, preprints and meeting "
-                "abstracts) and that Settings, then Connectors, then OpenAlex turns it on with a free account, and "
-                "give the answer's openalex.org link instead."
+                "Then run the OpenAlex call the answer lists, for papers beyond this collection, or give its "
+                "openalex.org link if the connector isn't on."
             ),
             Step(
                 "List what you found: title, first author, year, journal and link, saying which came from this tool "
-                "and which from OpenAlex. Say any retraction first. A search with no match doesn't show the topic "
+                "and which from OpenAlex. If any paper was retracted, say so first. A search with no match doesn't show the topic "
                 "is unstudied."
             ),
         ),

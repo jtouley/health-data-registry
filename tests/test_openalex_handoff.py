@@ -44,7 +44,7 @@ def test_a_found_abstract_gets_the_wider_search_and_its_follow_on(papers: Engine
         "raw_filter='raw_author_name.search:Berg', from_year=2023, "
         "types=['article', 'preprint', 'review', 'letter'])" in followed
     )
-    assert "If nothing is found: the paper may have a new title: run it again with query=" in followed
+    assert "If nothing is found: the paper may have a new title, so run it again with query=" in followed
 
 
 def test_nothing_matched_and_a_meeting_not_held_still_give_the_search(papers: Engine) -> None:
@@ -91,12 +91,11 @@ def test_a_count_of_a_listed_condition_no_source_fits_gets_no_search(papers: Eng
 
 def test_the_instructions_say_how_to_add_openalex_once_and_go_on() -> None:
     for said in (
-        "say once per chat what OpenAlex adds",
+        "say once per chat what it adds",
         "Settings, then Connectors, then OpenAlex; a free account",
-        "https://openalex.org/works?search=",
-        "Never stop for it or repeat it",
-        "leave out patient details",
+        "No patient details in searches",
+        "openalex.org link, and answer anyway",
     ):
-        assert said in INSTRUCTIONS
+        assert said in " ".join(INSTRUCTIONS.split())
     for tool in ("claim_author_profile", "submit_curations", "list_my_curations", "get_my_account"):
         assert tool not in INSTRUCTIONS
