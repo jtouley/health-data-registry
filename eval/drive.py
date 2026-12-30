@@ -139,6 +139,7 @@ SERVER_ENV_BLOCK = frozenset(
         "HDR_PUBLIC_URL",
         "HDR_ENGINE_FREE_CALLS",
         "HDR_CHECKS_QUALIFY",
+        "HDR_LEFT_OUT",
         "HDR_TRANSFORM_DB",
         "HDR_SETTINGS_DIR",
         "HDR_RETRY_UNTIL",
