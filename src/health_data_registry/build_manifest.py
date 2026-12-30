@@ -148,7 +148,7 @@ def control_plane_files(root: Path) -> dict[str, Any]:
     """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file), and the
     go-live checks' config (golive.CONFIG_PATH), by its file's sha256, since it decides how a release stamps each
     source (hard rule 17); null when there is none."""
-    from health_data_registry import golive
+    from health_data_registry import golive, openalex_match
     from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
 
     found = read_export(export_dir(root))
@@ -158,6 +158,9 @@ def control_plane_files(root: Path) -> dict[str, Any]:
         EXPORT_ID: str(found[1]["sha256"]) if found else None,
         golive.EXPORT_ID: str(runs[1]["sha256"]) if runs else None,
         golive.CONFIG_KEY: sha256_file(config) if config.is_file() else None,
+        openalex_match.TABLE: sha256_file(match)
+        if (match := root / openalex_match.CONFIG_PATH).is_file()
+        else None,
     }
 
 
@@ -183,7 +186,7 @@ def is_synthetic_fixture(m: Any) -> bool:
     )
 
 
-def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
+def private_inputs(registry: Any, lake: Path, only: Sequence[str] | None = None) -> dict[str, Any]:
     """Each private-tier source's local private store, resolved once: the complete partitions dbt will read, each
     with its sha256 and row count, and the store version they make. The entry has a raw source's keys with no load
     (snapshot_id null, records null), so nothing that reads a pin's snapshots takes it for a lake snapshot."""
@@ -192,6 +195,8 @@ def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
 
     out: dict[str, Any] = {}
     for ds in private_tier(registry):
+        if only is not None and ds.id not in only:
+            continue
         try:
             found = private.complete_partitions(lake, ds.id, kind=str(ds.entry.private_store))
             selection = private.selection_digest(ds.entry)  # which of those rows are served
@@ -429,18 +434,29 @@ def pin(
     engine_versions: Mapping[str, Any] | None = None,
     live_only_fixtures: bool = False,
     private_tier: bool = False,
+    only: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """The build's pinned part. `code` is code_state's record of the checkout; `engine_versions` replaces what this
     machine reports (tests; the gate passes its own, with the pin's Python version); `live_only_fixtures` and
-    `private_tier` as for resolve_inputs."""
+    `private_tier` as for resolve_inputs.
+
+    `only` pins the named private-tier sources' stores and no other input, for a build that selects just the models
+    over them; the gate never passes such a build, since it re-derives the pin of everything."""
     import yaml
 
     root = registry.root
     try:
-        inputs = resolve_inputs(
-            registry, lake, live_only_fixtures=live_only_fixtures, private_tier=private_tier
-        )
-        absent = left_out(registry, inputs)
+        if only is None:
+            inputs = resolve_inputs(
+                registry, lake, live_only_fixtures=live_only_fixtures, private_tier=private_tier
+            )
+            absent = left_out(registry, inputs)
+        else:
+            inputs, absent = private_inputs(registry, lake, only), []
+            if missing := sorted(set(only) - set(inputs)):
+                raise BuildManifestError(
+                    f"{', '.join(missing)}: not a private-tier source, so it can't be pinned alone"
+                )
         return {
             "manifest_version": MANIFEST_VERSION,
             "inputs": inputs,

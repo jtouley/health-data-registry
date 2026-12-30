@@ -381,13 +381,17 @@ newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's note of 25
 
 `ingest openalex_works` reads the DOIs and PMIDs the private stores named in its catalog entry hold, asks OpenAlex
 for those not asked in the last `recheck_days`, many to a filter request, and writes the works and the lookups to
-their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It sets no spending limit: when OpenAlex
+their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It then asks for the later works of each
+abstract's first author. It sets no spending limit: when OpenAlex
 refuses because the day's allowance is used up, the run saves what it has, ends normally and says so, and the next run
 carries on. The job log and summary give the run's counts: requests sent, the cost OpenAlex stated, the allowance it
 last said is left, ids done and still waiting, and refused or failed requests by kind. The allowance is left out
 when it can't be read or when the run stopped on it; reading it never stops a run.
 The job runs on main in the `crawl` environment, which holds `OPENALEX_API_KEY` (a free key) and reads the Hugging
-Face token. Start it by hand:
+Face token.
+
+A second step then builds the follow-on table from the two stores with dbt and keeps it privately; if it fails, the
+last saved table stays and the stored answers are unaffected. Start the job by hand:
 
 ```bash
 gh workflow run crawl-openalex.yml

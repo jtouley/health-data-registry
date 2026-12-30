@@ -1877,6 +1877,8 @@ class OpenAlexSeed(Strict):
     source: str = Field(pattern=r"^[a-z][a-z0-9_]{1,62}$")
     column: str = Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")
     id: Literal["doi", "pmid"]
+    # Its records are meeting abstracts: their first authors' later works are looked up too.
+    follow_on: Annotated[bool, LATER] = False
 
 
 class OpenAlexConfig(Strict):
@@ -1890,6 +1892,11 @@ class OpenAlexConfig(Strict):
     select: list[OpenAlexField] = Field(default_factory=list)  # OpenAlex's ``select``
     ids_per_request: int = cap(50, ceiling=100)  # OpenAlex takes at most 100 values in one filter
     recheck_days: int = Field(default=90, ge=1, le=3650)  # a record is asked for again after this
+    # The private mart the lookup job builds and keeps after its walks (openalex_marts.py).
+    mart: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    # How many years after an abstract's own year its first author's works are asked for.
+    follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
+    authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
 
     @model_validator(mode="after")
     def _fills_or_is_filled(self) -> OpenAlexConfig:
@@ -1897,6 +1904,9 @@ class OpenAlexConfig(Strict):
             raise ValueError("give seeds, lookups and select, or only store_of")
         if self.store_of is not None and (self.seeds or self.lookups or self.select):
             raise ValueError("a store filled by another source declares only store_of")
+        # The match reads every work found by DOI as an abstract's, so where any is followed on, all are.
+        if any(s.follow_on for s in self.seeds) and not all(s.follow_on for s in self.seeds if s.id == "doi"):
+            raise ValueError("follow_on: give it to every doi seed or to none")
         return self
 
 

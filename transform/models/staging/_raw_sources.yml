@@ -12960,7 +12960,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/mdhhs_imm_report_cards.odcs.yaml
       load: snapshot
       load_key: []
@@ -19991,7 +19991,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.1
       contract: contracts/openalex_lookups.odcs.yaml
       load: snapshot
       load_key: []
@@ -19999,6 +19999,7 @@ sources:
       plugin: hdr_raw
       source_fields:
       - asked_id
+      - not_settled
       - raw_sha256
       - retrieved_at
       - source_url
@@ -20012,12 +20013,19 @@ sources:
     columns:
     - name: asked_id
       data_type: varchar
-      description: Publisher field asked_id, as text; read into asked_id (The id asked, as doi:<doi> (lower case,
-        no address) or pmid:<digits>.)
+      description: 'Publisher field asked_id, as text; read into asked_id (What was asked: doi:<doi> (lower case,
+        no address) or pmid:<digits> for a record; author:<author id>@<year> for the later works of the first author
+        of an abstract of that year.)'
+    - name: not_settled
+      data_type: varchar
+      description: Publisher field not_settled, as text; read into not_settled (Why it can't be said what there
+        is to find for this id, so no row here means "none found"; empty where the answer is complete and every
+        work in it is accounted for.)
     - name: raw_sha256
       data_type: varchar
       description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that response as received;
-        the bytes are kept in the source's private area.)
+        the bytes are kept in the source's private area. Empty where OpenAlex refused the request, so there is no
+        answer to keep.)
     - name: retrieved_at
       data_type: varchar
       description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
@@ -20057,7 +20065,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/openalex_works.odcs.yaml
       load: snapshot
       load_key: []

@@ -393,7 +393,7 @@ def _read_pages(
     fetches: list[RawFetch] = []
     layouts: dict[str, str] = {}
     provenance: dict[str, str] = {}
-    for page in pages(ds.entry, get, fields=fields, live=True, scope=scope):
+    for page in pages(ds.entry, get, fields=fields, live=True, scope=scope, figures=ds.contract.area_figures):
         refuse_method_keys(ds.entry, page.provenance)  # at the first page that clashes, not after the last
         fetches.append(
             replace(page.fetch, content=b"")

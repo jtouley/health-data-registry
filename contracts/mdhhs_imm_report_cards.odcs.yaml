@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_imm_report_cards
 name: Immunization report cards, Michigan and its counties (MDHHS)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -55,6 +55,11 @@ schema:
     description: 'Michigan''s own row is a statewide total: read it for Michigan, and never add it to the counties.'
   - property: tableShape
     value: frequency_table
+  - property: publishedAreaFigures
+    description: "In the file the page links as 'Report Card All Data', the sheet Child_Covg heads its columns cntyname, covgBirth and Birth_Rank: a county's (or Michigan's or Detroit's) birth dose coverage as a percent, and its rank. No row is one person and no column holds a birth date (read 2026-12-30)."
+    value:
+      - {file: Report Card All Data, worksheet: Child_Covg, area: cntyname, state: Michigan, counties: place, field: covgBirth, is: percent}
+      - {file: Report Card All Data, worksheet: Child_Covg, area: cntyname, state: Michigan, counties: place, field: Birth_Rank, is: rank}
   - property: conformedDimensions
     description: 'Only Michigan is keyed to dim_place. Counties and Detroit are left unkeyed on purpose, as in mdhhs_measles_county:
       a question is matched on the name MDHHS prints, and a keyed label would be answered by its code.'
@@ -172,7 +177,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: Michigan, a county, or Detroit, as MDHHS names it.
+    description: 'Michigan, a county, or Detroit, as MDHHS names it. Empty on a row that is for no county (a label starting
+      "No").'
     customProperties:
     - property: role
       value: dimension
