@@ -412,11 +412,12 @@ def test_a_slow_hub_is_left_at_the_calls_deadline_and_a_failed_read_is_remembere
         release.wait(60)
         return "a" * 40
 
+    ds = registry().get(DS)  # before the clock: it copies the whole registry, seconds on a busy machine
     started = time.monotonic()
     with deadline.call_deadline(5):  # long enough to reach the download on a loaded machine
-        assert kept_live.newest(tmp_path, registry().get(DS), downloader=slow) is None
+        assert kept_live.newest(tmp_path, ds, downloader=slow) is None
     assert time.monotonic() - started < 30
-    assert kept_live.newest(tmp_path, registry().get(DS), downloader=slow) is None
+    assert kept_live.newest(tmp_path, ds, downloader=slow) is None
     assert len(tried) == 1
     release.set()
     for t in threading.enumerate():
