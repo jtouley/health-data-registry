@@ -2,7 +2,7 @@
 
 For people working on the code, contracts or evaluation. Clinicians start at the [README](../../README.md), the
 [setup guide](../setup.md), the [tools reference](../tools.md) and the [data conventions](../data-conventions.md). Contribution rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md); design decisions
-are in [docs/adr/](../adr/README.md).
+are in [docs/adr/](../adr/README.md), and what each module is for in [module-map.md](module-map.md).
 
 ## Setup
 
@@ -419,7 +419,8 @@ and roll them back.
 
 ## Architecture
 
-[docs/architecture.md](../architecture.md) has the diagram, the module map and the data flow: adapter fetch → raw
+[module-map.md](module-map.md) says what each module is for, and [docs/architecture.md](../architecture.md) has the
+diagram and the data flow: adapter fetch → raw
 bytes, hash-addressed → contract-driven normalise → snapshot + manifest → DuckDB read-only views → tools.
 
 The MCP surface (`server.py`):

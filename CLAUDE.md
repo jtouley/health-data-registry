@@ -9,7 +9,8 @@ names, each with its source, version and method, from reviewed per-dataset contr
 
 The users are doctors, not developers. Developer docs are in [docs/dev/](docs/dev/README.md) and
 [CONTRIBUTING.md](CONTRIBUTING.md); the README and [docs/setup.md](docs/setup.md) are for clinicians.
-The module map and data flow are in [docs/architecture.md](docs/architecture.md).
+The module map is in [docs/dev/module-map.md](docs/dev/module-map.md), the data flow in
+[docs/architecture.md](docs/architecture.md).
 
 ## Commands
 

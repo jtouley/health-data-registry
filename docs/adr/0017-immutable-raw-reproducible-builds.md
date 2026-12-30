@@ -269,8 +269,8 @@ definitions of one table are two places every fix has to land. The published fil
 - Stage b and stage c change before merge where the [audit](../dev/reproducibility-audit.md) marks a gap as
   blocking them; the rest are follow-up PRs on the usual cycle.
 - The PR that implements this ADR also updates the developer docs it changes: `docs/architecture.md` (the
-  `store.py` row and the step where dbt reads the load `LATEST` names), the lake
-  layout there gains `builds/`, and the command table in `docs/dev/README.md` gains `rebuild`.
+  `store.py` row and the step where dbt reads the load `LATEST` names),
+  `docs/dev/module-map.md` (the lake layout gains `builds/`) and the command table in `docs/dev/README.md` (`rebuild`).
 
 ## Open questions
 
