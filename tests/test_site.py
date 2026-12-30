@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -163,6 +164,54 @@ def test_two_news_cards_with_one_title_fail_in_plain_words() -> None:
     site.c["news"] = [*site.c["news"], dict(site.c["news"][0])]
     with pytest.raises(ValueError, match="Give each card its own title"):
         webpages.news_page(site)
+
+
+def _release_news_problem(content: dict[str, Any], version: str) -> str:
+    """What is missing from docs/site.yaml for `version`, in words for whoever prepares the release; else ""."""
+    where = 'docs/dev/distribution.md, "What\'s new"'
+    listed = [n["version"] for n in content["news"]]
+    if listed != sorted(listed, key=lambda v: [int(part) for part in v.split(".")], reverse=True):
+        return (
+            f"Put the `news` entries in docs/site.yaml newest version first; they read {', '.join(listed)}."
+        )
+    reasons = content.get("nothing_new") or {}
+    empty = [v for v, reason in reasons.items() if not str(reason or "").strip()]
+    if empty:
+        return (
+            f"`nothing_new` in docs/site.yaml gives no reason for {empty[0]}. Say in one line why a doctor "
+            f"would notice nothing, or write that version's `news` entries instead ({where})."
+        )
+    if version in listed or version in reasons:
+        return ""
+    return (
+        f"Version {version} says nothing about what's new. In docs/site.yaml, add its entries at the top of "
+        f"`news:` (version, month, title, text, and `ask` where a question makes sense). If a doctor would notice "
+        f'nothing, add `nothing_new: {{"{version}": "why, in one line"}}` instead. Then run `make docs`. '
+        f"Steps: {where}."
+    )
+
+
+def test_the_version_in_pyproject_says_whats_new_or_why_not() -> None:
+    problem = _release_news_problem(webpages.Site(ROOT).c, distribution.settings(ROOT).version)
+    assert not problem, problem
+
+
+def test_a_release_that_says_nothing_new_and_gives_no_reason_fails() -> None:
+    content: dict[str, Any] = {"news": [{"version": "0.1.9"}, {"version": "0.1.8"}]}
+    assert not _release_news_problem(content, "0.1.9")
+    assert _release_news_problem(content, "0.1.10").startswith(
+        "Version 0.1.10 says nothing about what's new."
+    )
+    assert not _release_news_problem({**content, "nothing_new": {"0.1.10": "Fixes only."}}, "0.1.10")
+    for blank in ("", "  ", None):
+        problem = _release_news_problem({**content, "nothing_new": {"0.1.10": blank}}, "0.1.10")
+        assert "gives no reason for 0.1.10" in problem, blank
+
+
+def test_news_entries_out_of_version_order_fail() -> None:
+    content = {"news": [{"version": "0.1.9"}, {"version": "0.1.10"}]}
+    assert "newest version first" in _release_news_problem(content, "0.1.10")
+    assert not _release_news_problem({"news": content["news"][::-1]}, "0.1.10")
 
 
 def test_the_citation_on_the_start_page_is_built_from_citation_cff() -> None:

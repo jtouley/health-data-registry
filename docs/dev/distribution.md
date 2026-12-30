@@ -20,14 +20,13 @@ package) and `packaging/mcpb/manifest.json`. `make docs` writes the same version
 version's CHANGELOG heading. `npm test` and the `test` job of `npm-publish.yml` fail
 when they drift. Bump all four, run `make docs`, and put it all in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
 fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.Y.Z]` section for the release notes.
-The same release PR adds the version's card under `news` in [docs/site.yaml](../site.yaml) (a few lines a doctor would
-notice, newest first) and runs `make docs`, so the card is approved with the release; it then shows on the website's
-"What's new" page, and the start page names the first card.
+The same release PR says [what's new](#whats-new) for doctors.
 
 ### Releasing
 
 A release is one version, `vX.Y.Z`, cut from a commit of main whose CI has passed. First land, in one PR, the
-version bump in all four files above, what `make docs` rewrites from it, and the `## [X.Y.Z]` CHANGELOG section. Then either:
+version bump in all four files above, what `make docs` rewrites from it, the `## [X.Y.Z]` CHANGELOG section and
+[what's new](#whats-new). Then either:
 
 1. **Run it from GitHub (no git credentials needed).** Actions → Release → Run workflow, with "Use workflow
    from" set to `main` and `version` set to `vX.Y.Z`. This run only checks and tags. It checks that main's head
@@ -49,6 +48,36 @@ are `release.yml@refs/tags/vX.Y.Z`. No release job runs on main's ref, so the `p
 that fails before **create-tag** has tagged nothing, so you can fix the problem and run it again. Once the tag
 exists, a failed release run is re-run from that run's own page (Re-run failed jobs), never by cutting again: a
 new cut refuses an existing tag, and a release is never re-tagged.
+
+### What's new
+
+The website's "What's new" page lists `news` from [docs/site.yaml](../site.yaml), and the start page names the first
+entry. The release PR adds the version's entries there, newest first, or one line saying why there are none
+(`nothing_new: {"X.Y.Z": "why"}`); `tests/test_site.py` fails without either.
+
+1. **Draft.** A fresh subagent turns the version's changelog fragments (the `## [X.Y.Z]` section once
+   `make changelog` has run) into two to six entries a doctor would notice, in plain words: `version`, `month`,
+   `title`, `text`, and `ask`, a question to paste into Claude, where one makes sense. Developer-only changes stay
+   out. Then `make docs`.
+2. **Check.** On the release branch, ask every `ask` through that branch's own server. With an empty lake it reads
+   the public hub release, as below (no model or key; set no other `HDR_` variable). Give the tool and arguments
+   Claude would pick for the question; `tools` in place of `call ...` lists them. For example:
+
+   ```bash
+   uv sync
+   T=$(mktemp -d)
+   HDR_LAKE="$T/lake" HDR_CACHE="$T/cache" uv run python -m eval.mcp_harness --server-dir . --log "$T/calls.jsonl" \
+     call get_series '{"condition": "CLABSI SIR", "locations": ["Michigan", "Ohio"], "year_start": 2024, "year_end": 2024}'
+   ```
+
+   Check each claim in `title` and `text` against the answers, also for an entry with no question. Correct or drop
+   what an answer doesn't support, including what can't be answered yet because no hub release holds it.
+3. **Review.** Besides the release PR's code review, two fresh reviewers who didn't write the entries: one reads them
+   cold, as a doctor would, for wording; one runs `/site-design <PR number>`. Fix what they find, and check any
+   changed claim again (step 2).
+4. **Approval.** The request to merge the release PR shows the maintainer the finished entries.
+5. **After the release.** Once the hosted server runs the new version, ask each question once on the live tool, and
+   fix any entry that doesn't hold in a new PR.
 
 ### The launcher (`npm/lib/launcher.js`)
 

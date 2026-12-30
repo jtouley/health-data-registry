@@ -248,6 +248,8 @@ guide:
 # one. Written with the release that brings it (`version`) and approved with it. `ask`, if a card has one, is a
 # question to paste into Claude: only one the live tool answers as worded. `topic`, only where a part of the user guide
 # covers the card, is that part's address.
+# A release with nothing a doctor would notice says so instead, with its reason: nothing_new: {"X.Y.Z": "why"}. The
+# steps are in docs/dev/distribution.md, "What's new".
 news_description: New infectious-disease data and features you can ask Claude about, newest first.
 news:
   - version: 0.1.9
