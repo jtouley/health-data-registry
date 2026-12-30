@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_immunization
 name: Detroit respiratory immunization coverage and doses
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
   purpose: Coverage by age, coverage by week and doses by week from the Respiratory Virus Dashboard Immunization
     tab.
-  usage: Read one vaccine and age group, or one vaccine and week. Never add coverage. Read live; never stored.
+  usage: Read one vaccine and age group, or one vaccine and week. Never add coverage. Never published.
   limitations: 'A dashboard: the layout hash stops the load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl

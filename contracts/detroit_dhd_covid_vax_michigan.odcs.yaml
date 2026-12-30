@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_michigan
 name: Michigan COVID-19 vaccination figures on the Detroit citywide stats tab
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
   purpose: Michigan initiation and completion as the Detroit dashboard shows them.
-  usage: Read Michigan's figure. Never add it to Detroit. Read live; never stored.
+  usage: Read Michigan's figure. Never add it to Detroit. Never published.
   limitations: Shown without a year.
   authoritativeDefinitions:
   - type: canonicalUrl

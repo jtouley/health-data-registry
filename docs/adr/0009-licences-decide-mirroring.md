@@ -108,5 +108,8 @@ before, only when there is no copy the current contract and models can read" abo
 - A newer copy saved for another release is passed over, so a copy written ahead of a deploy never hides the one the
   running server reads. Copies are never rewritten.
 - `deploy-space.yml` has `keep-live.yml` read the sources under the new release's contracts before the server
-  switches to it. A failed or unfinished run does not hold the deploy; the next daily run carries on.
+  switches to it. A failed or unfinished run does not hold the deploy; it is a warning in the
+  deploy's summary, and the next daily run carries on.
+- Each run writes a small index beside a source's copies (the newest copy of each contract text and compiled models,
+  with its read date), and the server reads the copy it names, so no question walks a source's history.
 - A source with no copy the served release reads is due at the next daily run. An up-to-date one is asked nothing.

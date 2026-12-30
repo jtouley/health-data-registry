@@ -2,13 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_cases
 name: Measles cases in Detroit by age, year and ZIP code
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
   purpose: Measles case counts from the Detroit Measles Dashboard Cases tab, by age, year and ZIP.
-  usage: Read one age band, one year, or one ZIP. Never add a ZIP count to a yearly count. Read live; never
-    stored.
+  usage: Read one age band, one year, or one ZIP. Never add a ZIP count to a yearly count. Never published.
   limitations: A dashboard. The Cases by Zip map's geometry is not read.
   authoritativeDefinitions:
   - type: canonicalUrl

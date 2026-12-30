@@ -48,12 +48,21 @@ from health_data_registry.live import (
 )
 from health_data_registry.page_pictures import PageKeeper
 from health_data_registry.quality import expected_ids, unchecked_message
-from health_data_registry.registry import Dataset, Registry
+from health_data_registry.registry import Dataset, Registry, load_yaml
 from health_data_registry.store import Manifest
 
 MANIFEST: Final = f"copy{private.MANIFEST_SUFFIX}"
 # When the source was last read, beside its copies: a read that found the same figures adds no copy.
 CHECKED: Final = f"checked{private.MANIFEST_SUFFIX}"
+# Beside the copies, written by every run of the scheduled job: the newest copy of each contract text and compiled
+# models, which is all the server can ever answer from. A listing and an answer both pick from it.
+INDEX: Final = f"index{private.MANIFEST_SUFFIX}"
+_INDEXED: Final = (
+    "content_sha256", "retrieved_at", "source_urls", "raw_sha256", "contract_version", "contract_sha256",
+    "models_sha256", "mart",
+)  # fmt: skip
+# How far back the server looks in a folder that has no index yet (hard rule 16).
+CONFIG: Final = Path("control_plane/saved_copies.yaml")
 DATASET: Final = "saved_live_tables"  # its private dataset's name, as a source's is (naming.private_dataset)
 # The days each of the catalog's `refresh` words means: how old the last read may be before the next one is due.
 CADENCE_DAYS: Final = {"daily": 1, "weekly": 7, "monthly": 28, "quarterly": 91, "annual": 365, "irregular": 7}
@@ -197,6 +206,47 @@ def save(lake: Path, ds: Dataset, table: LiveTable) -> str | None:
     return name
 
 
+def write_index(folder: Path) -> bool:
+    """Write a source's index from the copy manifests in its kept folder; whether it changed."""
+    newest_of: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for copy in sorted((p for p in folder.glob("[!.]*") if p.is_dir()), reverse=True):
+        record = copy / MANIFEST
+        if not record.is_file():
+            continue
+        m = json.loads(record.read_text(encoding="utf-8"))
+        entry = {k: m.get(k) for k in _INDEXED}
+        entry["copy"] = copy.name
+        entry["tables"] = {m["mart"]: {k: m["tables"][m["mart"]][k] for k in ("rows", "sha256")}}
+        key = tuple(m.get(k) for k in ("contract_version", "contract_sha256", "models_sha256", "mart"))
+        newest_of.setdefault(key, entry)
+    if not newest_of:
+        return False
+    body = json.dumps({"copies": list(newest_of.values())}, indent=2, sort_keys=True) + "\n"
+    path = folder / INDEX
+    if path.is_file() and path.read_text(encoding="utf-8") == body:
+        return False
+    path.write_text(body, encoding="utf-8")
+    path.chmod(0o600)
+    return True
+
+
+def _indexed(ds: Dataset, path: Path) -> dict[str, Any] | None:
+    """The newest copy an index names that the current contract and models read."""
+    held = json.loads(path.read_text(encoding="utf-8"))["copies"]
+    return next((e for e in sorted(held, key=lambda e: e["copy"], reverse=True) if readable(ds, e)), None)
+
+
+def _newest_few(ds: Dataset, files: Sequence[str]) -> list[str]:
+    """The copy manifests the server looks at where a source has no index yet, newest first: as many as the config
+    says (all of them for a registry with no control plane)."""
+    prefix = f"{ds.id}/{private.KEPT_DIR}/"
+    found = sorted((f for f in files if f.startswith(prefix) and f.endswith(f"/{MANIFEST}")), reverse=True)
+    config = None if ds.root is None else ds.root / CONFIG
+    if config is None or not config.is_file():
+        return found
+    return found[: int(load_yaml(config.read_text(encoding="utf-8"))["newest_copies_without_index"])]
+
+
 def _checked(lake: Path, ds: Dataset) -> dict[str, Any]:
     path = private.kept_area(lake, ds.id) / CHECKED
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -232,6 +282,7 @@ def read_and_save(lake: Path, ds: Dataset, get: Any) -> str | None:
     by_models = {**_checked(lake, ds).get("by_models", {}), models_fingerprint(ds): on}
     (folder / CHECKED).write_text(json.dumps({"checked_on": on, "by_models": by_models}) + "\n", "utf-8")
     (folder / CHECKED).chmod(0o600)
+    write_index(folder)
     return name
 
 
@@ -284,8 +335,8 @@ def repo_name() -> str | None:
 
 
 def _download(ds: Dataset) -> private.Downloader:
-    """Only the newest readable copy's manifest and mart, looking back from the newest a manifest at a time: never
-    another copy's mart or an intermediate table."""
+    """Only the copy to answer from: the one the index names (or, with no index yet, the newest of the last few that
+    is readable), its manifest and mart. Never another copy's mart or an intermediate table."""
 
     def download(repo_id: str, token: str, local_dir: Path) -> str | None:
         from huggingface_hub import HfApi, snapshot_download
@@ -294,23 +345,31 @@ def _download(ds: Dataset) -> private.Downloader:
         revision = private.require_private_repo(repo_id, api)
         prefix = f"{ds.id}/{private.KEPT_DIR}/"
         files = api.list_repo_files(repo_id, repo_type="dataset", revision=revision)
-        copies = sorted(f for f in files if f.startswith(prefix) and f.endswith(f"/{MANIFEST}"))
 
-        def get(*patterns: str) -> None:
-            snapshot_download(
-                repo_id,
-                repo_type="dataset",
-                token=token,
-                local_dir=str(local_dir),
-                revision=revision,
-                allow_patterns=list(patterns),
+        def get(patterns: Sequence[str]) -> None:
+            if patterns:
+                snapshot_download(
+                    repo_id,
+                    repo_type="dataset",
+                    token=token,
+                    local_dir=str(local_dir),
+                    revision=revision,
+                    allow_patterns=list(patterns),
+                )
+
+        if f"{prefix}{INDEX}" in files:
+            get([f"{prefix}{INDEX}"])
+            entry = _indexed(ds, local_dir / prefix / INDEX)
+            chosen = None if entry is None else f"{prefix}{entry['copy']}/{MANIFEST}"
+        else:
+            few = _newest_few(ds, files)
+            get(few)
+            chosen = next(
+                (f for f in few if readable(ds, json.loads((local_dir / f).read_text(encoding="utf-8")))),
+                None,
             )
-
-        for manifest in reversed(copies):
-            get(manifest)
-            if readable(ds, json.loads((local_dir / manifest).read_text(encoding="utf-8"))):
-                get(manifest, f"{manifest.removesuffix(MANIFEST)}{_mart_name(ds)}.jsonl")
-                break
+        if chosen is not None:
+            get([chosen, f"{chosen.removesuffix(MANIFEST)}{_mart_name(ds)}.jsonl"])
         return revision
 
     return download
@@ -352,49 +411,75 @@ def forget() -> None:
     _hub_failed_at.clear()
 
 
-def newest_manifests(lake: Path, datasets: Sequence[Dataset]) -> dict[str, dict[str, Any]]:
-    """Each live source's newest readable copy's manifest, and nothing else of it (for a listing of many sources):
-    from this machine, else from the private dataset in one look, a manifest at a time back from the newest."""
-    found: dict[str, dict[str, Any]] = {}
+def newest_manifests(lake: Path, datasets: Sequence[Dataset]) -> dict[str, dict[str, Any] | None]:
+    """For a listing of many sources: each live source's copy to answer from, as its index (or, with no index, one of
+    its last few manifests) describes it, and no rows. The same copy an answer would read: from this machine, from the
+    answer's own download while that is current, else from the private dataset in one download. None: the dataset
+    holds no readable copy. A source that couldn't be looked at is left out."""
+    found: dict[str, dict[str, Any] | None] = {}
     rest = []
     for ds in datasets:
-        folders = (private.kept_area(lake, ds.id), private.hub_cache(lake, ds.id) / ds.id / private.KEPT_DIR)
-        held = next((c for f in folders if (c := _newest(f, ds)) is not None), None)
-        if held is None:
-            rest.append(ds)
-        else:
+        fresh = time.monotonic() - _hub_read_at.get(ds.id, -private.HUB_TTL_S) < private.HUB_TTL_S
+        if (held := _newest(private.kept_area(lake, ds.id), ds)) is not None:
             found[ds.id] = held.manifest
+        elif fresh:
+            found[ds.id] = _cached(lake, ds)
+        else:
+            rest.append(ds)
     repo = repo_name()
     token = os.environ.get(private.HF_TOKEN_ENV, "").strip()
     if not rest or repo is None or not token:
         return found
+    try:
+        found.update(_look_in_dataset(repo, token, rest))
+    except Exception:  # noqa: BLE001 - no copy to be had
+        _log.warning("the saved copies couldn't be listed")
+        # An earlier download is better than saying nothing.
+        found.update({ds.id: old for ds in rest if (old := _cached(lake, ds)) is not None})
+    return found
+
+
+def _cached(lake: Path, ds: Dataset) -> dict[str, Any] | None:
+    """The newest readable copy's manifest in the answer's own download of the private dataset."""
+    held = _newest(private.hub_cache(lake, ds.id) / ds.id / private.KEPT_DIR, ds)
+    return None if held is None else held.manifest
+
+
+def _look_in_dataset(repo: str, token: str, datasets: Sequence[Dataset]) -> dict[str, dict[str, Any] | None]:
     from huggingface_hub import HfApi, snapshot_download
 
     api = HfApi(token=token)
     revision = private.require_private_repo(repo, api)
-    files = api.list_repo_files(repo, repo_type="dataset", revision=revision)
-    older = {
-        ds: sorted(
-            f for f in files if f.startswith(f"{ds.id}/{private.KEPT_DIR}/") and f.endswith(f"/{MANIFEST}")
-        )
-        for ds in rest
-    }
+    files = set(api.list_repo_files(repo, repo_type="dataset", revision=revision))
+    ask = {}
+    for ds in datasets:
+        index = f"{ds.id}/{private.KEPT_DIR}/{INDEX}"
+        ask[ds.id] = [index] if index in files else _newest_few(ds, sorted(files))
+    found: dict[str, dict[str, Any] | None] = {}
     with tempfile.TemporaryDirectory() as tmp:  # owner-only, and gone when read
-        while ask := {ds: held.pop() for ds, held in older.items() if held}:
+        if wanted := sorted(f for names in ask.values() for f in names):
             snapshot_download(
                 repo,
                 repo_type="dataset",
                 token=token,
                 local_dir=tmp,
                 revision=revision,
-                allow_patterns=sorted(ask.values()),
+                allow_patterns=wanted,
             )
-            for ds, name in ask.items():
-                manifest = json.loads((Path(tmp) / name).read_text(encoding="utf-8"))
-                if readable(ds, manifest):
-                    found[ds.id] = manifest
-                    del older[ds]
+        for ds in datasets:
+            try:
+                found[ds.id] = _picked(ds, [Path(tmp) / f for f in ask[ds.id]])
+            except (OSError, ValueError, KeyError):  # one unreadable record hides no other source
+                _log.warning("the saved copy of %s couldn't be listed", ds.id)
     return found
+
+
+def _picked(ds: Dataset, paths: Sequence[Path]) -> dict[str, Any] | None:
+    """The copy to answer from among what was downloaded for a source: its index, or its newest manifests."""
+    if paths and paths[0].name == INDEX:
+        return _indexed(ds, paths[0])
+    held = (json.loads(p.read_text(encoding="utf-8")) for p in paths)
+    return next((m for m in held if readable(ds, m)), None)
 
 
 def period(ds: Dataset, copy: SavedCopy) -> str | None:
@@ -592,6 +677,8 @@ def run(
     if api is not None:
         restore(api, lake, ds)
     if scheduled and not is_due(lake, ds, datetime.now(UTC).date(), max_age_days):
+        if api is not None and write_index(private.kept_area(lake, ds.id)):
+            upload(api, lake, ds)  # copies saved before there was an index: the publisher is asked nothing
         print(f"{ds.id}: last read {_checked_on(lake, ds)}, so no read is due yet; nothing was fetched")
         return 0
     read, name = _read(lake, ds, get, retry_waits_s, sleep)

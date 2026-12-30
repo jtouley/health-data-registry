@@ -24,6 +24,7 @@ from huggingface_hub.utils import filter_repo_objects
 
 from health_data_registry import crawl, deadline, ingest, kept_live, private, tools
 from health_data_registry.fetch import FetchRefused
+from health_data_registry.hub import contract_compatible
 from health_data_registry.landing import ingestion
 from health_data_registry.live import LiveTable
 from health_data_registry.publish import export_public
@@ -106,6 +107,7 @@ def test_only_the_intermediate_and_mart_tables_are_saved_with_their_provenance(t
         mart,
         f"{kept}/copy.manifest.json",
         f"private/{DS}/kept/checked.manifest.json",
+        f"private/{DS}/kept/index.manifest.json",
     }  # no raw response, no raw records, no staging rows
     assert all(stat.S_IMODE(p.stat().st_mode) & 0o077 == 0 for p in (tmp_path / "private").rglob("*"))
     m = json.loads((tmp_path / kept / "copy.manifest.json").read_text(encoding="utf-8"))
@@ -125,6 +127,7 @@ def test_identical_rows_add_nothing_and_new_figures_add_a_copy_beside_the_old_on
     changed[0] = {**changed[0], "pcr_target_avg_conc": "12345.0"}
     second = _keep(tmp_path, changed)
     assert second is not None and second != first
+    before.pop(f"private/{DS}/kept/{kept_live.INDEX}")  # the index names the newest copy, so it moves on
     assert {k: v for k, v in _files(tmp_path).items() if k in before} == before  # never rewritten
 
 
@@ -303,25 +306,105 @@ def test_the_private_dataset_is_searched_back_to_the_newest_copy_this_code_reads
     held = tmp_path / "job"
     name = str(_keep(held))
     newer = _for_the_next_release(held, name)
-    root = private.private_root(held)
-    files = [p.relative_to(root).as_posix() for p in sorted(root.rglob("*")) if p.is_file()]
-    fetched: list[str] = []
-
-    class Hub(_Api):
-        def snapshot_download(self, repo_id: str, **kwargs: Any) -> None:
-            for rel in filter_repo_objects(files, allow_patterns=kwargs["allow_patterns"]):
-                fetched.append(rel)
-                to = Path(kwargs["local_dir"]) / rel
-                to.parent.mkdir(parents=True, exist_ok=True)
-                to.write_bytes((root / rel).read_bytes())
-
-    monkeypatch.setattr("huggingface_hub.HfApi", lambda **_: Hub(files))
-    monkeypatch.setattr("huggingface_hub.snapshot_download", Hub().snapshot_download)
-    _hub(monkeypatch)
+    asked = _dataset(monkeypatch, private.private_root(held))
     found = kept_live.newest(tmp_path / "server", registry().get(DS))
     assert found is not None and found.folder.name == name
-    marts = [f for f in fetched if f.endswith(".jsonl")]
+    marts = [f for a in asked for f in a if f.endswith(".jsonl")]
     assert marts == [f"{DS}/kept/{name}/fct_{DS}.jsonl"] and not any(newer.name in f for f in marts)
+
+
+def _dataset(
+    monkeypatch: pytest.MonkeyPatch, root: Path, *, wait: threading.Event | None = None
+) -> list[list[str]]:
+    """The private dataset as `root` holds it; what each download asked for, in order."""
+    files = [p.relative_to(root).as_posix() for p in sorted(root.rglob("*")) if p.is_file()]
+    asked: list[list[str]] = []
+
+    def download(repo_id: str, **kwargs: Any) -> None:
+        asked.append(sorted(filter_repo_objects(files, allow_patterns=kwargs["allow_patterns"])))
+        if wait is not None:
+            wait.wait(60)
+        for rel in asked[-1]:
+            to = Path(kwargs["local_dir"]) / rel
+            to.parent.mkdir(parents=True, exist_ok=True)
+            to.write_bytes((root / rel).read_bytes())
+
+    monkeypatch.setattr("huggingface_hub.HfApi", lambda **_: _Api(files))
+    monkeypatch.setattr("huggingface_hub.snapshot_download", download)
+    _hub(monkeypatch)
+    return asked
+
+
+def _older_releases_copies(lake: Path, name: str, count: int) -> None:
+    for n in range(count):
+        copy = _for_the_next_release(lake, name)
+        copy.rename(copy.with_name(f"9999010{n}t000000z-later"))
+
+
+def test_a_listing_and_an_answer_take_the_copy_the_index_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = tmp_path / "job"
+    name = str(_keep(held))
+    _older_releases_copies(held, name, 9)  # far more than are looked at with no index
+    assert kept_live.write_index(private.kept_area(held, DS))
+    assert not kept_live.write_index(private.kept_area(held, DS))  # nothing new to say
+    asked = _dataset(monkeypatch, private.private_root(held))
+    ds = registry().get(DS)
+    listed = kept_live.newest_manifests(tmp_path / "server", [ds])[DS]
+    assert listed is not None and asked == [[f"{DS}/kept/index.manifest.json"]]  # one small download
+    found = kept_live.newest(tmp_path / "server", ds)
+    assert found is not None and found.folder.name == name
+    assert found.manifest["retrieved_at"] == listed["retrieved_at"]
+
+
+def test_with_no_index_only_the_newest_few_are_looked_at_in_one_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = tmp_path / "job"
+    name = str(_keep(held))
+    _older_releases_copies(held, name, 9)
+    (private.kept_area(held, DS) / kept_live.INDEX).unlink()
+    asked = _dataset(monkeypatch, private.private_root(held))
+    ds = registry().get(DS)
+    assert kept_live.newest_manifests(tmp_path / "server", [ds]) == {DS: None}
+    assert [len(a) for a in asked] == [3]
+    assert kept_live.newest(tmp_path / "server", ds) is None
+    assert [len(a) for a in asked] == [3, 3]
+
+
+def test_a_run_that_is_not_due_writes_a_missing_index_and_asks_the_publisher_nothing(tmp_path: Path) -> None:
+    _keep(tmp_path)
+    index = private.kept_area(tmp_path, DS) / kept_live.INDEX
+    index.unlink()
+    today = datetime.now(UTC).date().isoformat()  # read today, so not due
+    (index.parent / kept_live.CHECKED).write_text(json.dumps({"checked_on": today}), encoding="utf-8")
+    api = _Api()
+    assert _ingest(tmp_path, api, _not_asked, scheduled=True) == 0
+    assert index.is_file() and len(api.uploads) == 1
+
+
+def test_repeated_listings_of_a_slow_dataset_start_one_lookup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = tmp_path / "job"
+    _keep(held)
+    release = threading.Event()
+    asked = _dataset(monkeypatch, private.private_root(held), wait=release)
+    monkeypatch.setattr(kept_live, "HUB_CAP_S", 0.2)
+    engine = _hosted(tmp_path / "server")
+    ds = engine.registry.get(DS)
+    engine.look_up([ds])
+    threads = threading.active_count()
+    for _ in range(3):
+        engine.look_up([ds])
+    assert threading.active_count() <= threads and deadline.stragglers() == 1
+    assert engine.held_manifest(DS) is None
+    release.set()
+    for t in threading.enumerate():
+        if t.name == "deadline-bounded":
+            t.join(30)
+    assert len(asked) == 1 and engine.held_manifest(DS) is not None  # what it learned is kept
 
 
 def test_due_is_judged_by_the_copy_and_the_read_of_this_release(tmp_path: Path) -> None:
@@ -596,9 +679,16 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVED = "a" * 40
 
 
-def _run_step(tmp_path: Path, step_id: str, stubs: dict[str, str], env: dict[str, str]) -> tuple[int, str]:
-    """Run one step of keep-live.yml's plan job, with stand-ins for the commands it calls."""
-    (step,) = [s for s in workflow_jobs("keep-live.yml")["plan"]["steps"] if s.get("id") == step_id]
+def _run_step(
+    tmp_path: Path,
+    step_id: str,
+    stubs: dict[str, str],
+    env: dict[str, str],
+    job: str = "plan",
+    workflow: str = "keep-live.yml",
+) -> tuple[int, str]:
+    """Run one step of a workflow's job, with stand-ins for the commands it calls."""
+    (step,) = [s for s in workflow_jobs(workflow)[job]["steps"] if s.get("id") == step_id]
     for name, body in stubs.items():
         (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         (tmp_path / name).chmod(0o755)
@@ -634,14 +724,23 @@ def test_the_workflow_checks_out_the_release_the_server_runs(tmp_path: Path, wan
     assert listed["with"]["ref"] == "${{ steps.release.outputs.commit }}"
 
 
+# The repository's tags, as matching-refs lists them.
+_TAGS = (
+    'case "$2" in */matching-refs/tags/v) printf "refs/tags/v9.8.6\\nrefs/tags/v9.8.7\\nrefs/tags/v10.0\\n"; '
+    "exit 0;; esac"
+)
+
+
 def test_ahead_of_a_deploy_the_named_release_is_read_without_asking_the_server(tmp_path: Path) -> None:
     stubs = {
         "curl": "exit 1",
         "gh": f'case "$2" in */commits/refs/tags/v9.8.7) echo {SERVED};; */compare/main...*) echo behind;; '
         "*) exit 1;; esac",
     }
+    stubs["gh"] = f"{_TAGS}; {stubs['gh']}"
     env = {"GITHUB_REPOSITORY": "org/repo", "WANTED": "v9.8.7", "AHEAD": "true", "TRIES": "2", "WAIT_S": "0"}
     assert _run_step(tmp_path, "release", stubs, env) == (0, f"commit={SERVED}\n")
+    assert _run_step(tmp_path, "release", stubs, {**env, "WANTED": "v9.8.6"})[0] == 1  # not the newest tag
 
 
 @pytest.mark.parametrize(
@@ -682,7 +781,13 @@ def test_a_source_main_no_longer_lists_is_not_read(tmp_path: Path) -> None:
 
 def test_one_keep_live_run_at_a_time_and_each_space_deploy_starts_one() -> None:
     workflow = yaml.safe_load((ROOT / ".github/workflows/keep-live.yml").read_text(encoding="utf-8"))
-    assert workflow["concurrency"] == {"group": "keep-live", "cancel-in-progress": False}
+    # The schedule waits apart and only starts a read when none is waiting, so it never replaces a waiting one.
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    assert "'keep-live-schedule' || 'keep-live'" in workflow["concurrency"]["group"]
+    assert workflow_jobs("keep-live.yml")["plan"]["if"] == "github.event_name != 'schedule'"
+    deploy = workflow_jobs("deploy-space.yml")
+    assert deploy["deploy"]["concurrency"] == {"group": "deploy-space", "cancel-in-progress": False}
+    assert "concurrency" not in deploy["copies"] and deploy["copies"]["if"] == "github.event_name == 'push'"
     job = workflow_jobs("deploy-space.yml")["keep-live"]
     assert job["needs"] == "deploy" and job["permissions"] == {"actions": "write"}
     run = job["steps"][0]["run"]
@@ -690,6 +795,27 @@ def test_one_keep_live_run_at_a_time_and_each_space_deploy_starts_one() -> None:
     assert '-f release="$TAG" -f due_only=true' in run
     env = workflow_jobs("keep-live.yml")["keep"]["steps"][-1]["env"]
     assert "inputs.due_only" in env["SCHEDULED"]
+
+
+@pytest.mark.parametrize(("waiting", "starts"), [("0", True), ("1", False)])
+def test_the_schedule_starts_a_read_only_when_no_run_is_waiting(
+    tmp_path: Path, waiting: str, starts: bool
+) -> None:
+    stubs = {"gh": f'if [ "$1" = api ]; then echo {waiting}; else echo "$@" >> "{tmp_path}/ran"; fi'}
+    assert _run_step(tmp_path, "start", stubs, {"GITHUB_REPOSITORY": "org/repo"}, job="hand_on")[0] == 0
+    assert (tmp_path / "ran").is_file() is starts
+
+
+@pytest.mark.parametrize(
+    ("by_hand", "tag", "overtaken"), [("0", "v9.8.7", False), ("1", "v9.8.7", True), ("0", "v9.8.6", True)]
+)
+def test_a_pushed_tag_that_a_later_deploy_overtook_is_not_deployed(
+    tmp_path: Path, by_hand: str, tag: str, overtaken: bool
+) -> None:
+    stubs = {"gh": f'{_TAGS}; case "$2" in */deploy-space.yml/runs*) echo {by_hand};; *) echo 2026;; esac'}
+    env = {"GITHUB_REPOSITORY": "org/repo", "GITHUB_RUN_ID": "1", "GITHUB_REF_NAME": tag}
+    code, out = _run_step(tmp_path, "overtaken", stubs, env, "deploy", "deploy-space.yml")
+    assert code == 0 and ("yes=true" in out) is overtaken
 
 
 def test_no_live_sources_catalog_text_describes_how_the_registry_stores_or_reads_it() -> None:
@@ -705,3 +831,15 @@ def test_no_live_sources_catalog_text_describes_how_the_registry_stores_or_reads
         if ours.search(text)
     ]
     assert not said
+
+
+def test_the_wording_changes_to_the_contracts_leave_todays_copies_readable() -> None:
+    """Contracts that stopped promising a live read (#1349): a copy built with the text before is still read. Each row
+    holds that text's version and sha256 and the models' fingerprint then; a row is spent once its contract moves on."""
+    reg = registry()
+    rows = (ROOT / "tests/fixtures/read_live_wording_1349.txt").read_text(encoding="utf-8").splitlines()
+    for dataset_id, version, sha, now, models in (r.split() for r in rows):
+        ds = reg.get(dataset_id)
+        if ds.contract.version == now:
+            assert contract_compatible(ds, version, sha), dataset_id
+            assert models == "-" or kept_live.models_fingerprint(ds) == models, dataset_id

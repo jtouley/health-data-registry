@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hbv_new_infections
 name: New chronic hepatitis B (HBV) infections (number)
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
@@ -33,7 +33,7 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator HEPATITIS_HBV_INFECTIONS_NEW_NUM: the number of new chronic hepatitis B infections
-    in the year. One row is one place, year and data nature. The figures are WHO''s, read live and never stored;
+    in the year. One row is one place, year and data nature. The figures are WHO''s, never published by this registry;
     give WHO''s terms with them.'
   constraints:
   - id: who-terms

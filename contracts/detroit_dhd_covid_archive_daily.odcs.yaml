@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_archive_daily
 name: Daily COVID-19 cases in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.5.1
+version: 0.5.2
 status: draft
 domain: infectious_disease
 description:
   purpose: "Daily COVID-19 cases in the City of Detroit, March 2020 to May 2026, as the Detroit Health Department's archived public COVID-19 dashboard charts them on its Timeline Cases tab."
-  usage: "Read one day, or add days into weeks, months or years for Detroit; a period with any day shown as '<16' gives the sum of the days that have a number, with how many had none (never counted as 0). Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
+  usage: "Read one day, or add days into weeks, months or years for Detroit; a period with any day shown as '<16' gives the sum of the days that have a number, with how many had none (never counted as 0). Read from this source's private copy of dated reads of the dashboard, read once a week and never published; with no copy to read, the dashboard is read for that answer only where this setup can read the publisher, as on your own computer."
   limitations: "An archived dashboard, not a dataset: the case definition is not in the data, what the disease date is stands only in the chart's note, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard", description: "Dashboard view read (fetched 2026-11-24)"}

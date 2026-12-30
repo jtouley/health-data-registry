@@ -1,0 +1,190 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_covid_deaths_daily
+name: Daily COVID-19 deaths in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
+version: 0.3.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Daily COVID-19 deaths in the City of Detroit by date of death, March 2020 to February 2026, as the Detroit Health Department's archived public COVID-19 dashboard charts them on its Timeline tab."
+  usage: "Read the days in spring 2020 whose count is shown. Almost every other day is '<16', so a week, month or year gives the sum of the days that have a number, with how many had none (never counted as 0). For the number of deaths, read detroit_dhd_covid_demographics. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
+  limitations: "An archived dashboard, not a dataset: how a COVID-19 death is defined is not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard", description: "Dashboard view read (fetched 2026-12-22)"}
+    - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes", description: "The dashboard's Dashboard Notes tab (not opened; see openQuestions)"}
+context:
+  instructions: "Daily COVID-19 deaths in Detroit from the city's archived dashboard. Almost every day outside spring 2020 is hidden, so for the number of deaths use detroit_dhd_covid_demographics."
+servers:
+  - id: detroit_tableau
+    server: codtableau.detroitmi.gov
+    type: api
+    location: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+    description: "Tableau Server guest view (TimelineCasesDashboard), read in a browser; the data come from the view's bootstrapSession answer (adapters/tableau.py)."
+schema:
+  - name: detroit_dhd_covid_deaths_daily
+    physicalName: detroit_dhd_covid_deaths_daily
+    physicalType: table
+    logicalType: object
+    description: "One row per day for the daily death bars (case_status 'Confirmed'), and one per day for the chart's 7-day average line (case_status empty; not read by any metric)."
+    dataGranularityDescription: "date of death (day) x chart layer"
+    context:
+      instructions: "Read the days whose count is shown."
+      constraints:
+        - id: marker-is-not-a-number
+          constraint: "Do not count a day shown as '<16' as 0, or give a number for it. The marker also covers days with no deaths."
+        - id: sum-is-partial
+          constraint: "Do not give a sum of days as the number of deaths without saying how many days had no number."
+    customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: US-26163/detroit, level: city}
+        description: "Every row is the Detroit Health Department's own figure for the City of Detroit (dim_place US-26163/detroit), so a question about Detroit reads it. Whether a person is counted by residence stays open (geographyBasis)."
+      - property: totalRows
+        value: none
+        description: "The Epi Curve Deaths by Combined worksheet has no total row: 4,316 rows on 2026-12-22, 2,158 days for the bars and 2,158 for the 7-day average line. The dashboard's headline totals are separate worksheets, not read here."
+      - {property: tableShape, value: surveillance_series}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: case_status
+          organismResistance: null
+          period: death_date
+          provisionalFlag: null
+        description: "Every row is COVID-19, as the dashboard's title says. The bars carry the label 'Confirmed'; the field behind them is named 'Confirmed & Probable Death Count ZN', so whether probable deaths are included is an open question."
+    properties:
+      - name: view
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The dashboard tab the row was read from (TimelineCasesDashboard); for provenance."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "view"}
+      - name: worksheet
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The chart the row was read from (Epi Curve Deaths by Combined); for provenance."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "worksheet"}
+      - name: death_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date of death (2020-03-18 to 2026-02-12 on 2026-12-22)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Confirmed & Probable Date of Death"}
+      - name: case_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The case status label on the daily bars ('Confirmed' on every bar on 2026-12-22); empty on the rows of the 7-day average line."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Confirmed & Probably Case Status (alias)"}
+      - name: deaths
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "COVID-19 deaths in Detroit on the day, as the daily bar carries them. Empty where the dashboard shows the day as '<16' (see deaths_flag), never the number behind the bar."
+        customProperties:
+          - property: measureMeaning
+            value:
+              is: "COVID-19 deaths in Detroit on one date of death, on the days the dashboard shows a number."
+              isNot: "Not all of Detroit's COVID-19 deaths: most days are shown only as '<16', and a sum leaves those days out. Not cases, and not a rate."
+            description: "From the dashboard's own labels and this contract's evidence. Shown with every answer."
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGG(Confirmed & Probable Death Count ZN)"}
+          - {property: unit, value: "deaths"}
+      - name: deaths_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The dashboard's suppression marker for the day, exactly as shown ('<16', also on days with no deaths); empty when the day's count is shown."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGG(Confirmed & Probable Death Count ZN) flag"}
+          - {property: flagFor, value: deaths}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hdr_read_date}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: hdr_revised_after}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
+    quality:
+      - id: some_daily_bars_have_counts
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Fill rate: an all-empty count column would pass every value check, so at least one daily bar must carry a count (on 2026-12-22, 37 of the 2,158 bars did)."
+        query: "SELECT COUNT(*) FROM {object} WHERE case_status = 'Confirmed' AND deaths IS NOT NULL"
+        mustBeGreaterThan: 0
+      - id: empty_count_only_where_flagged
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A daily bar's count is empty only where the dashboard shows its '<16' marker: an empty count with no flag is a read failure, not suppression."
+        query: "SELECT COUNT(*) FROM {object} WHERE case_status = 'Confirmed' AND deaths IS NULL AND deaths_flag IS NULL"
+        mustBe: 0
+      - id: one_row_per_day_and_layer
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one row per date of death and chart layer (the daily bars, case_status 'Confirmed'; the 7-day average line, case_status empty)."
+        query: "SELECT COUNT(*) FROM (SELECT death_date, case_status FROM {object} GROUP BY death_date, case_status HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: archived_row_count
+        dimension: completeness
+        severity: warn
+        type: library
+        metric: rowCount
+        description: "An archived dashboard: 4,316 rows on 2026-12-22 (2,158 days x 2 chart layers). A different count means the archive changed and the contract needs review."
+        mustBe: 4316
+customProperties:
+  - {property: licence, value: no-terms-stated}
+  - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'the Detroit Health Department states no terms of reuse; the maintainer decided on 23 Dec 2026 to keep a private copy, never published'}
+  - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
+  - {property: citation, value: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Timeline Deaths. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard"}
+  - {property: refresh, value: irregular}
+  - {property: geographyBasis, value: "unresolved: the dashboard does not say whether deaths and cases are counted by residence in Detroit"}
+  - property: unreliableRule
+    value:
+      kind: publisher_suppressed
+      threshold: 16
+      description: "The dashboard's own tooltip shows a day's count as '<16' (the marker as published, on the same mark as the bar); that day's count is read as suppressed and left empty. No codebook text states the rule; the threshold is the published marker."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-23T00:27:03Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard?:embed=y&:showVizHome=no
+        user_agent: "health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)"
+        robots_txt: "404 (none published, 2026-11-24)"
+        raw_sha256: 149cc5f2619ac6de9359a9722b149c7b7b8a0e6983fbb4f70668664ed188502d
+        read: "Epi Curve Deaths by Combined: 4,316 rows. 2,158 bar rows, one for every day from 2020-03-18 to 2026-02-12, all labelled Confirmed; the marker '<16' on 2,121 of them, every bar whose number is below 16, days with no deaths included."
+        headline_totals: "Deaths (2): 3,855; Deaths (Probable) (2): 232; 23 deaths with no date of death (confirmed DOD missing text). Not read into this table."
+  - property: openQuestions
+    value:
+      - "Case status: the bars are labelled 'Confirmed' but their field is 'Confirmed & Probable Death Count ZN', and the headline shows probable deaths separately (232). Do the daily bars count confirmed deaths only? Until DHD confirms it, no case status is stated for the series."
+      - "Suppression: the same '<16' covers days with 0 deaths. Would DHD share monthly or yearly deaths by date of death, which need far less suppression?"
+      - "Is a person counted by residence in Detroit? (geographyBasis is unresolved until then.)"
+      - "What makes a death a COVID-19 death here: a death certificate, a positive test before death, or both? The dashboard data do not say."
+      - "Archive: the timestamp reads 'Wednesday, May 27'. Is the dashboard frozen, and is there a final DHD statement of the archive date?"
+      - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."

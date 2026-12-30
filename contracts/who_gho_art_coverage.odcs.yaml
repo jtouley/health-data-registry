@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_art_coverage
 name: Estimated antiretroviral therapy coverage among people living with HIV (%)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -30,8 +30,7 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator HIV_ARTCOVERAGE: the estimated percentage of adults and children with HIV who are
-    receiving antiretroviral therapy. One row is one place in one year. The figures are WHO''s, read live and never
-    stored; give WHO''s terms with them.'
+    receiving antiretroviral therapy. One row is one place in one year. The figures are WHO''s, never published by this registry; give WHO''s terms with them.'
   constraints:
   - id: who-terms
     constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
@@ -393,8 +392,7 @@ customProperties:
     must move. Current status not checked.
   - What confidence level is the Low-High range? WHO's indicator page says what it is based on, not its level (read
     2026-12-26).
-  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
-    read live and no copy is kept, so a figure quoted today may not be reproducible later.
+  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the registry keeps only its own private tables and replaces what it answers from at each read, so a figure quoted today may not be reproducible later.
 - property: evidence
   value:
   - retrieved_at: '2026-12-26'

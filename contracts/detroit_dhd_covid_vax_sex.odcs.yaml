@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_sex
 name: COVID-19 vaccination by sex
-version: 0.1.3
+version: 0.1.4
 status: draft
 domain: infectious_disease
 description:
   purpose: Initiation and completion by sex.
-  usage: Read one sex. Keep '< 0.1' as the marker. Read live; never stored.
+  usage: Read one sex. Keep '< 0.1' as the marker. Never published.
   limitations: The unlabelled sex row is unexplained.
   authoritativeDefinitions:
   - type: canonicalUrl

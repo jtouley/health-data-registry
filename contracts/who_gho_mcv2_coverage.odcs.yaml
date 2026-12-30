@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_mcv2_coverage
 name: Measles-containing-vaccine second-dose (MCV2) immunization coverage by the locally recommended age (%) (WUENIC)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -30,8 +30,7 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator MCV2: the percentage of children given two doses of a measles-containing vaccine
-    by the recommended age (WHO/UNICEF estimates). One row is one place in one year. The figures are WHO''s, read
-    live and never stored; give WHO''s terms with them.'
+    by the recommended age (WHO/UNICEF estimates). One row is one place in one year. The figures are WHO''s, never published by this registry; give WHO''s terms with them.'
   constraints:
   - id: who-terms
     constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.

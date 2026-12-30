@@ -149,6 +149,26 @@ def jobs(registry: Registry, kind: str, *, scheduled: bool = False) -> list[str]
     return sorted(found)
 
 
+def unread_jobs(registry: Registry, lake: Path, names: Sequence[str]) -> list[str]:
+    """Those of these private-store jobs with a part no answer could use, told from the stores' manifests alone."""
+    return [n for n in names if any(_unread(lake, s) for s in members(registry, dataset(registry, n)))]
+
+
+def _unread(lake: Path, ds: Dataset) -> bool:
+    from health_data_registry.private_fill import parts
+
+    try:
+        got = private.read_summary(lake, ds)
+    except Exception:  # noqa: BLE001 - not created yet or not reached: the job itself says which
+        return True
+    if got is None:
+        return True
+    if ds.entry.history is not None:  # dated reads, not one partition per declared part
+        return False
+    have = {str(m.get("partition")) for m in got.manifests}
+    return any(p.name not in have for p in parts(ds))
+
+
 @dataclass
 class Storage:
     """One source's private datasets: its stores (one per member) and its crawl state."""

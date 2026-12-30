@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_hospital
 name: Detroit hospital bed occupancy
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
   purpose: Current inpatient occupancy and COVID-19 occupancy.
-  usage: Read the current figure. The date has no year. Read live; never stored.
+  usage: Read the current figure. The date has no year. Never published.
   limitations: No period on the row.
   authoritativeDefinitions:
   - type: canonicalUrl

@@ -2,14 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_rsv_older
 name: RSV vaccine coverage for older adults in Michigan, statewide and by county (MDHHS)
-version: 0.1.3
+version: 0.1.4
 status: draft
 domain: infectious_disease
 description:
   purpose: Older-adult RSV vaccine coverage statewide by week, and by county on the map.
   usage: Read one week or one county. Never add coverage. A marked figure is stored empty.
-  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
-    stored.'
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Never published.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg

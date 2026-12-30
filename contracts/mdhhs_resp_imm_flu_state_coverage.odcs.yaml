@@ -2,15 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_flu_state_coverage
 name: Michigan Influenza immunization coverage by week, statewide (MDHHS)
-version: 0.1.5
+version: 0.1.6
 status: draft
 domain: infectious_disease
 description:
   purpose: Statewide Influenza immunization coverage by week.
   usage: Read one week. Never add coverage across weeks. The current-season week label without a year is not
     used; the date field with a year is.
-  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
-    stored.'
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Never published.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendStateCovg

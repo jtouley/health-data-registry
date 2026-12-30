@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_deaths_daily
 name: Daily COVID-19 deaths in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "Daily COVID-19 deaths in the City of Detroit by date of death, March 2020 to February 2026, as the Detroit Health Department's archived public COVID-19 dashboard charts them on its Timeline tab."
-  usage: "Read the days in spring 2020 whose count is shown. Almost every other day is '<16', so a week, month or year gives the sum of the days that have a number, with how many had none (never counted as 0). For the number of deaths, read detroit_dhd_covid_demographics. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
+  usage: "Read the days in spring 2020 whose count is shown. Almost every other day is '<16', so a week, month or year gives the sum of the days that have a number, with how many had none (never counted as 0). For the number of deaths, read detroit_dhd_covid_demographics. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; with no copy to read, the dashboard is read for that answer only where this setup can read the publisher, as on your own computer."
   limitations: "An archived dashboard, not a dataset: how a COVID-19 death is defined is not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard", description: "Dashboard view read (fetched 2026-12-22)"}

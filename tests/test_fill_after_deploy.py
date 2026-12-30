@@ -149,6 +149,10 @@ def test_the_fill_looks_every_day_for_a_missing_part_and_a_deploy_waits_for_the_
     space = workflow_jobs("deploy-space.yml")
     assert space["deploy"]["needs"] == ["verify", "copies"] and "!cancelled()" in space["deploy"]["if"]
     assert "!cancelled()" in space["keep-live"]["if"]  # a run by hand skips `copies`, never what follows
-    (step,) = space["copies"]["steps"]
+    step, warn = space["copies"]["steps"]
+    assert "::warning::" in warn["run"] and "always()" in warn["if"]
+    assert "concurrency" not in space["copies"]  # only the switch takes turns
+    unread = workflow_jobs("fill-private.yml")["unread"]
+    assert "concurrency" not in unread and "--unread" in unread["steps"][-1]["run"]
     assert step["continue-on-error"] is True and "-f ahead=true" in step["run"]
     assert space["copies"]["if"] == "github.event_name == 'push'"

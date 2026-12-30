@@ -155,6 +155,7 @@ NEXT_STEPS: dict[str, str] = {
     "no_such_week": "Ask for a week from 1 to the MMWR year's last week (52 or 53), or leave week out for the latest "
     "week in the registry's copy.",
     "publisher_unreachable": "Try again in a few minutes.",
+    "not_covered": "Ask about the years it covers, or ask which other sources cover those asked.",
     "not_loaded": "Ask suggest_datasets with your whole question to see the other sources that can answer it, or read "
     "the figures on the publisher's page.",
     "publisher_bad_table": "Try again later; if it keeps happening, run the Something's wrong helper.",
@@ -1894,6 +1895,39 @@ def _not_loaded_refusal(ds: Dataset, places: Sequence[str] = ()) -> QueryRefused
     )
 
 
+def _not_covered_refusal(ds: Dataset) -> QueryRefused:
+    """The years asked are ones the source never covers, by its declared years: not something still to load."""
+    e, y = ds.entry, ds.entry.years
+    covers = f"{y.start} only" if y.end == y.start else f"{y.start} to {y.end or 'the present'}"
+    return QueryRefused(
+        "not_covered",
+        f"{e.title} doesn't cover the years asked: it covers {covers}.",
+        NEXT_STEPS["not_covered"],
+    )
+
+
+def _places_note(ds: Dataset, lacking: Sequence[str], always: Sequence[str]) -> str:
+    """What an answer says first when it holds some of the places asked, not these."""
+    e, named = ds.entry, "; ".join(lacking)
+    said = f"{named} {'is' if len(lacking) == 1 else 'are'} not loaded here yet from {e.title}."
+    if always:
+        said += (
+            f" The {'; '.join(always)} rows are {'; '.join(always)}'s own figures, not figures for {named}."
+        )
+    return f"{said} {e.publisher}'s own page shows {named}: {e.source.landing_url}."
+
+
+def _store_partial(ds: Dataset, got: Any) -> bool:
+    """Whether an answer from this store would call itself part of the source (_private_pages_manifest)."""
+    from health_data_registry.private_fill import missing_places
+
+    if not got.complete or got.skipped:
+        return True
+    if ds.entry.history is not None or not ds.entry.models_in_memory:
+        return False
+    return bool(missing_places(ds, [str(m.get("partition")) for m in got.manifests]))
+
+
 def _store_summary(ds: Dataset, got: Any) -> Manifest:
     """A private store's manifest from its partition manifests (private.read_summary). A store of records names every
     page it was read from; a store of abstracts keeps each address and hash in its rows, so none is listed here."""
@@ -1901,8 +1935,9 @@ def _store_summary(ds: Dataset, got: Any) -> Manifest:
     times = sorted(str(pg.get("retrieved_at") or "") for pg in pages if pg.get("retrieved_at"))
     if times:  # as _private_pages_manifest dates them
         when = times[-1] if ds.entry.history is not None else times[0]
-    else:
-        when = max((str(m.get("written_at") or "") for m in got.manifests), default="")
+    else:  # a store of rows: the latest row's read, as its answers date it; none where a partition doesn't record it
+        read = [str(m.get("rows_retrieved_at") or "") for m in got.manifests]
+        when = max(read) if read and all(read) else ""
     return Manifest(
         dataset=ds.id,
         snapshot_id=f"private-{got.version}",
@@ -1915,10 +1950,57 @@ def _store_summary(ds: Dataset, got: Any) -> Manifest:
         row_count=sum(int(m.get("rows") or 0) for m in got.manifests),
         licence=ds.entry.licence.id,
         redistribution=False,
-        partial=not got.complete,
+        partial=_store_partial(ds, got),
         origin="private",
         notes=[] if pages else [HASHES_IN_ROWS],
     )
+
+
+def _look_up_live(engine: Engine, group: Sequence[Dataset]) -> None:
+    from health_data_registry import kept_live
+
+    try:
+        got = kept_live.newest_manifests(engine.lake, group)
+        for d in group:
+            if d.id not in got:
+                engine._not_learned(d.id)
+            else:
+                m = got[d.id]
+                engine._learned(d.id, None if m is None else kept_live.summary(d, m))
+    except Exception:  # noqa: BLE001 - a listing never fails for a copy it can't look at
+        _ops_log.error("the saved copies couldn't be listed")
+        for d in group:
+            engine._not_learned(d.id)
+    finally:
+        engine._looking.difference_update(d.id for d in group)
+
+
+def _look_up_store(engine: Engine, ds: Dataset) -> None:
+    from health_data_registry import private
+
+    try:
+        got = private.read_summary(engine.lake, ds)
+        engine._learned(ds.id, None if got is None else _store_summary(ds, got))
+    except Exception:  # noqa: BLE001 - as above
+        _ops_log.error("the private store of %s couldn't be listed", ds.id)
+        engine._not_learned(ds.id)
+    finally:
+        engine._looking.discard(ds.id)
+
+
+def _look_up_each(engine: Engine, wanted: Sequence[Dataset]) -> None:
+    """Each private store on a thread of its own, the live sources together, and all of them waited for."""
+    workers = [
+        threading.Thread(target=_look_up_store, args=(engine, d), daemon=True)
+        for d in wanted
+        if d.entry.tier == "private"
+    ]
+    if group := [d for d in wanted if d.entry.tier == "live"]:
+        workers.append(threading.Thread(target=_look_up_live, args=(engine, group), daemon=True))
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join()
 
 
 @dataclass(frozen=True)
@@ -2064,6 +2146,11 @@ class Engine:
     # Told each source a hosted question asked for and found no usable copy of (hosted.Metrics, by source id only).
     on_not_loaded: Callable[[str], None] | None = None
     _saved_summaries: dict[str, tuple[float, Manifest | None]] = field(default_factory=dict)
+    _looking: set[str] = field(
+        default_factory=set
+    )  # sources a look_up is still on, so none is looked up twice
+    # What this call's answer must say first, by source: places asked for that a private store doesn't hold.
+    call_notes: dict[str, str] = field(default_factory=dict)
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
     # dataset id -> its finished table: connect() loads it again instead of rerunning the models and checks
     _built: dict[str, _Built] = field(default_factory=dict)
@@ -2082,6 +2169,12 @@ class Engine:
         return self.fetch_at_run_time and not self.hosted
 
     def _not_loaded(self, ds: Dataset, places: Sequence[str] = ()) -> QueryRefused:
+        from health_data_registry.live import asked_year_spans
+
+        spans, years = asked_year_spans(), ds.entry.years
+        last = 9999 if years.end is None else years.end
+        if spans and all(start > last or end < years.start for start, end in spans):
+            return _not_covered_refusal(ds)
         if self.on_not_loaded is not None:
             self.on_not_loaded(ds.id)
         return _not_loaded_refusal(ds, places)
@@ -2901,8 +2994,9 @@ class Engine:
 
     def look_up(self, datasets: Sequence[Dataset]) -> None:
         """On the hosted server, find each saved copy of these sources (a live source's saved tables, a private
-        store) from its manifests alone, so a listing gives its read date and provenance without loading it. One
-        that can't be found, or isn't back in time, is left for its own read to say."""
+        store) from its index or manifests alone, so a listing gives its read date without loading it. One that
+        isn't back in time goes on by itself, counted by the straggler guard (deadline.bounded), and records what it
+        finds; meanwhile it is not looked up again."""
         from health_data_registry import kept_live, private
 
         if not self.hosted:
@@ -2913,47 +3007,39 @@ class Engine:
             d
             for d in datasets
             if d.id not in self.manifests
+            and d.id not in self._looking
             and (d.entry.tier in ("live", "private"))
             and now - self._saved_summaries.get(d.id, (-private.HUB_TTL_S, None))[0] >= private.HUB_TTL_S
         ]
         if not wanted:
             return
-        found: dict[str, Manifest | None] = {}
-        failed: list[str] = []
+        ids = [d.id for d in wanted]
+        self._looking.update(ids)
+        started = threading.Event()
 
-        def live(group: list[Dataset]) -> None:
-            try:
-                got = kept_live.newest_manifests(self.lake, group)
-                found.update({d.id: kept_live.summary(d, got[d.id]) if d.id in got else None for d in group})
-            except Exception:  # noqa: BLE001 - a listing never fails for a copy it can't look at
-                _ops_log.error("the saved copies couldn't be listed")
-                failed.extend(d.id for d in group)
+        def every() -> None:
+            started.set()
+            _look_up_each(self, wanted)
 
-        def store(ds: Dataset) -> None:
-            try:
-                got = private.read_summary(self.lake, ds)
-                found[ds.id] = None if got is None else _store_summary(ds, got)
-            except Exception:  # noqa: BLE001 - as above
-                _ops_log.error("the private store of %s couldn't be listed", ds.id)
-                failed.append(ds.id)
+        try:
+            with deadline.call_deadline(kept_live.HUB_CAP_S):
+                deadline.bounded(every)
+        except deadline.DeadlineExceeded as e:
+            if not started.is_set():
+                self._looking.difference_update(ids)
+            if isinstance(e, deadline.HelpersBusy):
+                raise
+            deadline.check()  # the whole call's time is spent; else list without the ones still coming
 
-        workers = [
-            threading.Thread(target=store, args=(d,), daemon=True)
-            for d in wanted
-            if d.entry.tier == "private"
-        ]
-        if group := [d for d in wanted if d.entry.tier == "live"]:
-            workers.append(threading.Thread(target=live, args=(group,), daemon=True))
-        for w in workers:
-            w.start()
-        left = deadline.remaining()
-        end = now + (kept_live.HUB_CAP_S if left is None else min(kept_live.HUB_CAP_S, left))
-        for w in workers:
-            w.join(max(0.0, end - time.monotonic()))
-        # One that failed is looked for again sooner than one that was found (kept_live.HUB_RETRY_S).
-        again = now - private.HUB_TTL_S + kept_live.HUB_RETRY_S
-        self._saved_summaries.update({i: (again, None) for i in list(failed)})
-        self._saved_summaries.update({i: (now, m) for i, m in found.copy().items()})
+    def _learned(self, dataset_id: str, m: Manifest | None) -> None:
+        self._saved_summaries[dataset_id] = (time.monotonic(), m)
+
+    def _not_learned(self, dataset_id: str) -> None:
+        """One that failed is looked for again sooner than one that was found (kept_live.HUB_RETRY_S)."""
+        from health_data_registry import kept_live, private
+
+        again = time.monotonic() - private.HUB_TTL_S + kept_live.HUB_RETRY_S
+        self._saved_summaries[dataset_id] = (again, None)
 
     def open_saved(self, dataset_id: str) -> None:
         """On the hosted server, load a source's saved copy so it is described from it (rows, periods, filter
@@ -3223,9 +3309,22 @@ class Engine:
         return m
 
     def _refuse_no_place_held(self, ds: Dataset | None, m: Manifest | None) -> None:
-        """On the hosted server, a private store holding none of the question's places is not loaded for them."""
-        if self.hosted and m is not None and ds is not None and (none_held := self._no_asked_place_held(ds)):
-            raise self._not_loaded(ds, none_held)
+        """On the hosted server, a private store holding none of the question's places is not loaded for them; one
+        holding some (the source's `always` places among them) has the answer name the others first, and counts."""
+        from health_data_registry.live import always_places
+
+        if not self.hosted or m is None or ds is None or ds.id not in self._private_parts:
+            return
+        if not (lacking := self._lacking_places(ds)):
+            return
+        always = always_places(ds)
+        others = [p for p in lacking if p not in always]
+        if self._no_asked_place_held(ds):
+            raise self._not_loaded(ds, others or lacking)
+        if others and ds.id not in self.call_notes:
+            self.call_notes[ds.id] = _places_note(ds, others, [p for p in always if p not in lacking])
+            if self.on_not_loaded is not None:
+                self.on_not_loaded(ds.id)
 
     def _why_not_held(self, dataset_id: str, ds: Dataset | None) -> QueryRefused | None:
         """The reason a source's table isn't held, where there is one to give."""

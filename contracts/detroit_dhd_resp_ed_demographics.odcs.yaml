@@ -3,14 +3,14 @@ kind: DataContract
 id: detroit_dhd_resp_ed_demographics
 name: Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus Dashboard,
   Illness)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
   purpose: The Illness tab's splits of COVID-19, influenza and RSV emergency department visits by age band
     and by race and ethnicity.
   usage: Read one diagnosis and one group. Never add shares. The weekly share of all visits is detroit_dhd_resp_ed_weekly.
-    Read live; never stored.
+    Never published.
   limitations: 'A dashboard, not a dataset: the period is not a column of this table, and the layout hash stops the
     load if columns change.'
   authoritativeDefinitions:

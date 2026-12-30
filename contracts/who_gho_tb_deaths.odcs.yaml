@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_tb_deaths
 name: Deaths due to tuberculosis among HIV-negative people (per 100 000 population)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -35,7 +35,7 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator MDG_0000000017: estimated tuberculosis deaths among HIV-negative people per 100,000
-    population per year. One row is one place in one year. The figures are WHO''s, read live and never stored; give
+    population per year. One row is one place in one year. The figures are WHO''s, never published by this registry; give
     WHO''s terms with them.'
   constraints:
   - id: who-terms

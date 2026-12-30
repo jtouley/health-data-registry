@@ -1,0 +1,360 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_covid_demographics
+name: COVID-19 cases and deaths in Detroit by age, sex, race and ethnicity (Detroit Health Department COVID-19 Archived Dashboard)
+version: 0.3.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "All-time COVID-19 cases and deaths in the City of Detroit, in total and by age, sex, race and ethnicity, as the Detroit Health Department's archived public COVID-19 dashboard shows them on its Demographic Cases tab."
+  usage: "Read one total, or one group on one chart. Never add groups from two charts: each chart counts the same people again. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
+  limitations: "An archived dashboard, not a dataset: totals for the whole pandemic only, with race or ethnicity unknown for many cases. The layout can change without notice (the worksheet layout hash stops the load when it does)."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard", description: "Dashboard view read (fetched 2026-12-22)"}
+    - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes", description: "The dashboard's Dashboard Notes tab (not opened; see openQuestions)"}
+context:
+  instructions: "COVID-19 totals for Detroit for the whole pandemic, from the city's archived dashboard. Race or ethnicity is unknown for many cases."
+servers:
+  - id: detroit_tableau
+    server: codtableau.detroitmi.gov
+    type: api
+    location: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+    description: "Tableau Server guest view (DemographicCasesDashboard), read in a browser; the data come from the view's bootstrapSession answer (adapters/tableau.py)."
+schema:
+  - name: detroit_dhd_covid_demographics
+    physicalName: detroit_dhd_covid_demographics
+    physicalType: table
+    logicalType: object
+    description: "One row per group on each of 12 charts (confirmed cases and deaths by age, sex, race and ethnicity, and the totals of confirmed and probable cases and deaths), plus the unlabelled centre mark of each ring chart."
+    dataGranularityDescription: "chart (worksheet) x age group, sex, race or ethnicity"
+    context:
+      instructions: "Read one total, or one group on one chart."
+      constraints:
+        - id: charts-repeat-people
+          constraint: "Do not add groups from two charts without saying that each chart counts the same people again."
+    customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: US-26163/detroit, level: city}
+        description: "Every row is the Detroit Health Department's own figure for the City of Detroit (dim_place US-26163/detroit), so a question about Detroit reads it. Whether a person is counted by residence stays open (geographyBasis)."
+      - property: totalRows
+        value: "age_group IS NULL AND sex IS NULL AND race IS NULL AND ethnicity IS NULL"
+        description: "A row with no group is everyone: the four headline totals (Cases, Cases (probable) (2), Deaths, Deaths (probable) (3)) and the unlabelled centre mark of six ring charts, some of which repeat the total. A group labelled Unknown is a group, not a total."
+      - {property: tableShape, value: surveillance_series}
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: period
+          provisionalFlag: null
+        description: "Every row is COVID-19, as the dashboard's title says. The chart (worksheet) says whether it counts confirmed or probable cases or deaths."
+    properties:
+      - name: view
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The dashboard tab the row was read from (DemographicCasesDashboard); for provenance."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "view"}
+      - name: worksheet
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The chart the row was read from, which says what is counted (cases or deaths, confirmed or probable) and how it is split (age, sex, race, ethnicity, or not at all)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "worksheet"}
+      - name: period
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The period every figure covers, in the words of the tab's own selector: 'All Time', the choice the tab opens on. It is declared by the catalog entry, not read from the dashboard: no chart carries a date and the data answer does not say which choice the selector is on. A check that each headline total is at least the archived figure catches a shorter period."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "period"}
+          - {property: periodSpans, value: {"All Time": "the whole pandemic, from 2020 to the dashboard's archive in 2026"}}
+      - name: age_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The age group in years, as the age charts label it ('< 20', '20-29' to '70-79', '80 +'); empty on the other charts."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Age Group 1 (alias)"}
+      - name: sex
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The person's sex as the sex charts label it (Female, Male or Unknown); empty on the other charts."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Patient Sex (alias)"}
+      - name: race
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The person's race as the race charts label it (Black/African American, Caucasian, Other or Unknown); empty on the other charts."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Patient_Race (group) (alias)"}
+      - name: ethnicity
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The person's ethnicity as the ethnicity charts label it (Hispanic or Latino, Not Hispanic or Latino, or Unknown); empty on the other charts."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "Hispanic_Ethnicity (group) (alias)"}
+      - name: total_records
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The chart's 'Total Records' figure. On the case charts it is the number of confirmed COVID-19 cases. On the death charts it repeats the deaths, except on the race chart of deaths (Race Death Donut), where the dashboard puts the group's share of all deaths in this field: read deaths instead."
+        customProperties:
+          - property: measureMeaning
+            value:
+              is: "Confirmed COVID-19 cases in Detroit over the whole period the dashboard covers (2020 to its archive in 2026), as the Detroit Health Department shows them."
+              isNot: "Not cases in one year, not probable cases, and not a rate."
+            description: "From the dashboard's own labels and this contract's evidence. Shown with every answer."
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGG(Total Records) (alias)"}
+          - {property: unit, value: "cases on the case charts (see the description for the death charts)"}
+      - name: deaths
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Confirmed COVID-19 deaths in the group over the whole period; empty on the case charts, and where the dashboard shows a marker in place of the count."
+        customProperties:
+          - property: measureMeaning
+            value:
+              is: "Confirmed COVID-19 deaths in Detroit over the whole period the dashboard covers (2020 to its archive in 2026), as the Detroit Health Department shows them."
+              isNot: "Not deaths in one year, not probable deaths, and not a rate. The dashboard's data do not say how a COVID-19 death is defined."
+            description: "From the dashboard's own labels and this contract's evidence. Shown with every answer."
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGG(Tot Records Suppressed) (alias)"}
+          - {property: unit, value: "deaths"}
+      - name: probable_records
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The chart's 'Total Records Probable' figure: probable COVID-19 cases on the probable cases chart; on the probable deaths chart it repeats the probable deaths."
+        customProperties:
+          - property: measureMeaning
+            value:
+              is: "Probable COVID-19 cases in Detroit over the whole period the dashboard covers (2020 to its archive in 2026), as the Detroit Health Department shows them."
+              isNot: "Not confirmed cases, not cases in one year, and not a rate."
+            description: "From the dashboard's own labels and this contract's evidence. Shown with every answer."
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGG(Total Records Probable) (alias)"}
+          - {property: unit, value: "cases on the probable cases chart"}
+      - name: probable_deaths
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Probable COVID-19 deaths, on the probable deaths chart only."
+        customProperties:
+          - property: measureMeaning
+            value:
+              is: "Probable COVID-19 deaths in Detroit over the whole period the dashboard covers (2020 to its archive in 2026), as the Detroit Health Department shows them."
+              isNot: "Not confirmed deaths, not deaths in one year, and not a rate."
+            description: "From the dashboard's own labels and this contract's evidence. Shown with every answer."
+          - {property: role, value: measure}
+          - {property: sourceField, value: "AGG(Tot Rec Prob Suppressed) (alias)"}
+          - {property: unit, value: "deaths"}
+      - name: total_records_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The dashboard's marker in place of the 'Total Records' figure, exactly as shown (for example '<16'); empty when the count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts to suppress comes back empty with its reason, never as a number."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGG(Total Records) flag"}
+          - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
+          - {property: flagFor, value: total_records}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
+      - name: deaths_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The dashboard's marker in place of the deaths, exactly as shown (for example '<16'); empty when the count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts to suppress comes back empty with its reason, never as a number."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGG(Tot Records Suppressed) flag"}
+          - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
+          - {property: flagFor, value: deaths}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
+      - name: probable_records_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The dashboard's marker in place of the probable records, exactly as shown (for example '<16'); empty when the count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts to suppress comes back empty with its reason, never as a number."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGG(Total Records Probable) flag"}
+          - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
+          - {property: flagFor, value: probable_records}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
+      - name: probable_deaths_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The dashboard's marker in place of the probable deaths, exactly as shown (for example '<16'); empty when the count is shown. No chart on the tab showed one on 2026-12-22; it is read so that a count the dashboard starts to suppress comes back empty with its reason, never as a number."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AGG(Tot Rec Prob Suppressed) flag"}
+          - {property: mayBeEmpty, value: true, description: "The dashboard adapter writes this field only on a mark the dashboard shows suppressed (adapters/tableau.py), so a read with no suppressed count carries none of it."}
+          - {property: flagFor, value: probable_deaths}
+          - {property: flagCodes, value: {"<16": "the dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
+      - name: case_rate_sex
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The dashboard's cumulative case rate for the sex group, as published. What it is a rate per, and the population behind it, are not stated (see openQuestions), so no answer uses it yet."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AVG(Cumulative case rate sex (Sheet 121)) (alias)"}
+          - {property: thousandsSeparator, value: ","}
+      - name: death_rate_sex
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The dashboard's cumulative death rate for the sex group, as published. What it is a rate per, and the population behind it, are not stated (see openQuestions), so no answer uses it yet."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AVG(Cumulative death rate sex (Sheet 121)) (alias)"}
+          - {property: thousandsSeparator, value: ","}
+      - name: case_rate_race
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The dashboard's cumulative case rate for the race group, as published. What it is a rate per, and the population behind it, are not stated (see openQuestions), so no answer uses it yet."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AVG(Cumulative case rate race) (alias)"}
+          - {property: thousandsSeparator, value: ","}
+      - name: death_rate_race
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The dashboard's cumulative death rate for the race group, as published. What it is a rate per, and the population behind it, are not stated (see openQuestions), so no answer uses it yet."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "AVG(Cumulative death rate race) (alias)"}
+          - {property: thousandsSeparator, value: ","}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hdr_read_date}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: hdr_revised_after}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
+    quality:
+      - id: headline_totals_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "The dashboard's own four totals are read, each a number or a marker: confirmed and probable cases and deaths."
+        query: "SELECT COUNT(*) FROM {object} WHERE (worksheet = 'Cases' AND (total_records IS NOT NULL OR total_records_flag IS NOT NULL)) OR (worksheet = 'Deaths' AND (deaths IS NOT NULL OR deaths_flag IS NOT NULL)) OR (worksheet = 'Cases (probable) (2)' AND (probable_records IS NOT NULL OR probable_records_flag IS NOT NULL)) OR (worksheet = 'Deaths (probable) (3)' AND (probable_deaths IS NOT NULL OR probable_deaths_flag IS NOT NULL))"
+        mustBe: 4
+      - id: all_time_totals_not_below_archive
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "The totals are served as 'All Time', which the data answer does not state. An archived total only stays or grows, so one below the figure read on 2026-12-22 (188,357 confirmed and 18,031 probable cases, 3,855 confirmed and 232 probable deaths) means the dashboard now shows a shorter period, such as its last 90 days, or the archive changed."
+        query: "SELECT COUNT(*) FROM {object} WHERE (worksheet = 'Cases' AND total_records < 188357) OR (worksheet = 'Deaths' AND deaths < 3855) OR (worksheet = 'Cases (probable) (2)' AND probable_records < 18031) OR (worksheet = 'Deaths (probable) (3)' AND probable_deaths < 232)"
+        mustBe: 0
+        customProperties:
+          - {property: wholeLoad, value: true}
+      - id: empty_cases_only_where_flagged
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A group's cases are empty on a case chart only where the dashboard shows a marker: an empty count with no marker is a read failure, not suppression."
+        query: "SELECT COUNT(*) FROM {object} WHERE worksheet IN ('Cases Age bars', 'Sex Donut', 'Race Case Donut', 'Ethnicity Donut') AND NOT (age_group IS NULL AND sex IS NULL AND race IS NULL AND ethnicity IS NULL) AND total_records IS NULL AND total_records_flag IS NULL"
+        mustBe: 0
+      - id: empty_deaths_only_where_flagged
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A group's deaths are empty on a death chart only where the dashboard shows a marker: an empty count with no marker is a read failure, not suppression."
+        query: "SELECT COUNT(*) FROM {object} WHERE worksheet IN ('Deaths Age Bars', 'Sex Donut of Death', 'Race Death Donut', 'Ethnicity Donut of Death') AND NOT (age_group IS NULL AND sex IS NULL AND race IS NULL AND ethnicity IS NULL) AND deaths IS NULL AND deaths_flag IS NULL"
+        mustBe: 0
+      - id: one_row_per_chart_and_group
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one row per chart and group (the chart's own total has no group)."
+        query: "SELECT COUNT(*) FROM (SELECT worksheet, age_group, sex, race, ethnicity FROM {object} GROUP BY worksheet, age_group, sex, race, ethnicity HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: deaths_by_group_add_to_total
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Every published group's deaths by age, sex, race and ethnicity add up to the dashboard's own total on each chart, as they did on 2026-12-22 (checked only where no group is suppressed)."
+        query: "SELECT COUNT(*) FROM (SELECT worksheet FROM {object} WHERE worksheet IN ('Deaths Age Bars', 'Sex Donut of Death', 'Race Death Donut', 'Ethnicity Donut of Death') AND NOT (age_group IS NULL AND sex IS NULL AND race IS NULL AND ethnicity IS NULL) GROUP BY worksheet HAVING COUNT(*) = COUNT(deaths) AND SUM(deaths) <> (SELECT MAX(deaths) FROM {object} WHERE worksheet = 'Deaths'))"
+        mustBe: 0
+      - id: cases_by_group_add_to_total
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Every published group's confirmed cases by sex, race and ethnicity add up to the dashboard's own total on each chart, as they did on 2026-12-22 (checked only where no group is suppressed)."
+        query: "SELECT COUNT(*) FROM (SELECT worksheet FROM {object} WHERE worksheet IN ('Sex Donut', 'Race Case Donut', 'Ethnicity Donut') AND NOT (age_group IS NULL AND sex IS NULL AND race IS NULL AND ethnicity IS NULL) GROUP BY worksheet HAVING COUNT(*) = COUNT(total_records) AND SUM(total_records) <> (SELECT MAX(total_records) FROM {object} WHERE worksheet = 'Cases'))"
+        mustBe: 0
+      - id: archived_row_count
+        dimension: completeness
+        severity: warn
+        type: library
+        metric: rowCount
+        description: "An archived dashboard: 45 rows on the 12 charts read on 2026-12-22. A different count means the archive changed and the contract needs review."
+        mustBe: 45
+customProperties:
+  - {property: licence, value: no-terms-stated}
+  - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'the Detroit Health Department states no terms of reuse; the maintainer decided on 23 Dec 2026 to keep a private copy, never published'}
+  - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
+  - {property: citation, value: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Demographic Cases. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard"}
+  - {property: refresh, value: irregular}
+  - {property: geographyBasis, value: "unresolved: the dashboard does not say whether deaths and cases are counted by residence in Detroit"}
+  - property: unreliableRule
+    value:
+      kind: publisher_suppressed
+      threshold: 16
+      description: "No count on this tab was shown as a marker on 2026-12-22, but the death charts read a field named 'Tot Records Suppressed' and the same dashboard's timeline shows small counts as '<16'. A count shown that way is read as suppressed and left empty. The tab does show one count below 16 (11 deaths under age 20), so it does not apply the timeline's marker to every small count (see openQuestions)."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-23T00:26:46Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DemographicCasesDashboard?:embed=y&:showVizHome=no
+        user_agent: "health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)"
+        robots_txt: "404 (none published, 2026-11-24)"
+        raw_sha256: fbd14ae32dfac8e37f2cea28b041521b9b20e34e16a149185a7e506605691044
+        period: "Parameter Buttons - Demographics offers 'All Time' and '90D' (Last 90 Days). The tab opens on All Time: its confirmed cases (188,357) and deaths (3,855) equal the totals on the Timeline tab, whose own selector reads All Time."
+        read: "Confirmed cases 188,357; probable cases 18,031; confirmed deaths 3,855; probable deaths 232. Deaths by age, sex, race and ethnicity each add up to 3,855; cases by sex, race and ethnicity each add up to 188,357, and by age to 188,296."
+        not_read: "The percent beside each count (the same figures as a share of the total) and the buttons, logo and timestamp."
+  - property: openQuestions
+    value:
+      - "Rates: the race and sex charts carry a cumulative rate (deaths: 552 for Black/African American, 500 for Caucasian). Per what population, from which source and year? The rate for Unknown race can't have a population of its own, and for deaths it equals the rate for Other (379). No rate is served until DHD explains them."
+      - "Age: 61 confirmed cases are in the total but in no age group. Is their age unknown?"
+      - "Race: what does 'Other' hold, and is race recorded separately from Hispanic ethnicity? The charts say 'Caucasian', and that label is kept as printed."
+      - "Suppression: this tab shows 11 deaths under age 20 while the Timeline tab replaces every daily count below 16. Which rule applies here, if any? The figure is served as DHD publishes it."
+      - "Probable: which definition of a probable case and a probable death is used, and over which dates?"
+      - "Which date places a case or death in the 'All Time' total, and what is the last date counted?"
+      - "Is a person counted by residence in Detroit? (geographyBasis is unresolved until then.)"
+      - "What makes a death a COVID-19 death here: a death certificate, a positive test before death, or both? The dashboard data do not say."
+      - "Archive: the timestamp reads 'Wednesday, May 27'. Is the dashboard frozen, and is there a final DHD statement of the archive date?"
+      - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."

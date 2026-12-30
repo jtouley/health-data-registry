@@ -82,7 +82,7 @@ from health_data_registry.registry import (
     spelling_key,
 )
 from health_data_registry.sql_quoting import quote_ident as _q
-from health_data_registry.store import UNCONFIRMED_NOTE
+from health_data_registry.store import UNCONFIRMED_NOTE, Manifest
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -532,7 +532,14 @@ def _freshness(engine: Engine | None, ds: Dataset) -> str:
     if engine is None:
         return ""
     m = engine.held_manifest(ds.id)
-    return m.retrieved_at[:10] if m else "not fetched yet"
+    return _dated(m, m.retrieved_at[:10]) if m else "not fetched yet"
+
+
+def _dated(m: Manifest, date: str) -> str:
+    """A copy's read date as a listing says it: "not stated" where the copy doesn't record one, and "part of it"
+    where only part of a privately kept source is held."""
+    said = date or "not stated"
+    return f"{said} (part of it)" if m.origin == "private" and m.partial else said
 
 
 # source_name is how an answer names the source; citation (APA 7, with source_url and retrieved_at) is given only
@@ -556,7 +563,7 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
     return {
         "source_name": source_name(ds),
         "source_url": cite_url(ds),
-        "retrieved_at": str(m.retrieved_at)[:19] if m else "not fetched yet",
+        "retrieved_at": _dated(m, str(m.retrieved_at)[:19]) if m else "not fetched yet",
         "citation": apa_citation(ds, str(m.retrieved_at) if m else ""),
         "licence": f"{ds.entry.licence.plain_name} ({ds.entry.licence.terms_url})",
         "audit_raw_sha256": sha if hashes else (_no_hash(m) if m else "not fetched yet"),
@@ -1998,7 +2005,7 @@ def _retrieved_at(engine: Engine | None, ds: Dataset) -> str:
     if engine is None:
         return ""
     m = engine.held_manifest(ds.id)
-    return str(m.retrieved_at)[:19] if m else "not fetched yet"
+    return _dated(m, str(m.retrieved_at)[:19]) if m else "not fetched yet"
 
 
 def _audit_short(ds: Dataset, engine: Engine | None) -> tuple[str, str, str]:

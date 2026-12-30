@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_places
 name: COVID-19 vaccination by place on the Detroit citywide stats tab
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
   purpose: Initiation and completion figures for Detroit and nearby counties.
-  usage: Read one place and one chart. Never add percentages. Read live; never stored.
+  usage: Read one place and one chart. Never add percentages. Never published.
   limitations: The as-of date has no year and is not read. Sex and age charts are separate sources.
   authoritativeDefinitions:
   - type: canonicalUrl

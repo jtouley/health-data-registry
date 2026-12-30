@@ -243,7 +243,10 @@ def ingest_command(registry: Registry, a: argparse.Namespace) -> int:
     from health_data_registry import ingest
 
     if a.cmd == "ingest-jobs":
-        print(f"sources={json.dumps(ingest.jobs(registry, a.kind, scheduled=a.scheduled))}")
+        names = ingest.jobs(registry, a.kind, scheduled=a.scheduled)
+        if a.unread:
+            names = ingest.unread_jobs(registry, lake_root(), names)
+        print(f"sources={json.dumps(names)}")
         return 0
     return ingest.command(registry, lake_root(), a.dataset, years=a.years, scheduled=a.scheduled,
                           store=not a.no_store, max_requests=a.max_requests, unread=a.unread)  # fmt: skip
@@ -1294,6 +1297,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     ij.add_argument("kind", choices=[*KINDS, KEEP])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
+    ij.add_argument(
+        "--unread", action="store_true", help="only private stores with a part no answer could use"
+    )
     hs = sub.add_parser("host-state", help="copy the recorded refusals, for a job that reads publishers")
     hs.add_argument("--to", required=True)
     ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")

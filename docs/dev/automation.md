@@ -369,10 +369,16 @@ so removing one stops its reads at once; any other change to how a source is rea
 the next release. To stop all reads now, disable the workflow. The browser image is main's, so after a Playwright
 bump on main, sources read in a browser fail here until the next release. The workflow's commands, variable names
 and tool pins are main's too, so a change to one of them must keep working with the released code. Before the
-Space switches to a new release, `deploy-space.yml` starts a run with `ahead`, which takes the named release
-instead of asking `/healthz` and reads what has no copy that release reads, so the new server has its copies from
-its first question; the served server passes those newer copies over. The deploy goes on if that run fails or takes
-too long. Each runs
+Space switches to a new release, `deploy-space.yml` starts a run with `ahead`, which takes the newest release tag
+(no other is accepted) instead of asking `/healthz` and reads what has no copy that release reads, so the new server
+has its copies from its first question; the served server passes those newer copies over. The deploy goes on if that
+run fails, with a warning in its summary. Only the switch itself takes turns between deploys, so a run by hand or a
+rollback goes straight through, and a pushed tag that one or a newer tag has overtaken is not deployed. GitHub keeps
+one waiting run per concurrency group and drops the one before it, so the schedule's own run waits in another group
+and reads nothing: it starts a read only when none is waiting.
+Each run also writes each source's index (`index.manifest.json`): the newest copy of each contract text and
+compiled models, with its read date. A listing and an answer both pick from it. Where a source has none yet, the
+server looks at the newest few copies only (`control_plane/saved_copies.yaml`). Each runs
 `health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
 it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
 `control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
@@ -419,7 +425,9 @@ not be read. A source main no longer lists is not read; any other change to how 
 next release. After each Space deploy (`deploy-space.yml` starts it, with the release's tag) the job waits for the
 server to run that release, and reads a source only when its stored copy has a partition that release doesn't read,
 or lacks one (`ingest --unread`). The same `--unread` run happens every day at 07:43 UTC, so a missing part loads
-within a day and a store that is all there asks its publisher nothing. A fill after a deploy that fails opens an
+within a day and a store that is all there asks its publisher nothing. On both, an `unread` job first lists the
+stores with such a part from their manifests (in the `crawl` environment, outside `publisher-reads`), and only
+those are queued. A fill after a deploy that fails opens an
 issue. Sources are filled one at a time,
 and one run at a time. On a local install, a question about a place the store doesn't hold yet is read live for
 that answer only and says so; the hosted server says the figures aren't loaded yet.
