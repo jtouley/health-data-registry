@@ -1892,6 +1892,8 @@ class OpenAlexConfig(Strict):
     select: list[OpenAlexField] = Field(default_factory=list)  # OpenAlex's ``select``
     ids_per_request: int = cap(50, ceiling=100)  # OpenAlex takes at most 100 values in one filter
     recheck_days: int = Field(default=90, ge=1, le=3650)  # a record is asked for again after this
+    # The private mart the lookup job builds and keeps after its walks (openalex_marts.py).
+    mart: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
     # How many years after an abstract's own year its first author's works are asked for.
     follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
     authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)

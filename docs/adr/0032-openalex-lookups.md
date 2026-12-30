@@ -59,6 +59,15 @@ handing off to OpenAlex's own connector.
 - A match is called a likely follow-on paper, never a confirmed one. A record with no DOI (CROI) is not matched;
   matching those by title is a later step.
 
+## The follow-on table
+
+After its walks, and after its stores are sent home, the lookup job pins those two stores alone and runs `dbt build`
+over `fct_openalex_followups` and its parents: one row per abstract or case report, with the citation count, the
+likely follow-on paper, whether the walks are settled and when it was read. "none" is written only when the
+thresholds exist and every first author's walk is settled. The table is kept privately in the saved live tables'
+shape. It is never part of a hub release and doesn't go through the release gate. A failed build or test keeps the
+last copy and costs no data. Searches don't read it yet.
+
 ## Consequences
 
 - A record is asked for again every `recheck_days`, so citation counts and retractions are up to that old.

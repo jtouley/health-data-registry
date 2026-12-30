@@ -45,7 +45,7 @@ jobs:
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
-        run: uv sync --locked --no-dev
+        run: uv sync --locked --no-dev --group transform
       - name: Look up what is due
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
@@ -62,4 +62,17 @@ jobs:
           fi
           for source in $sources; do
             uv run --no-sync health-data-registry ingest "$source"
+          done
+      # A step of its own, after the stores are sent home: a build that fails costs no data, and the last saved copy
+      # stays in use.
+      - name: Build and keep the follow-on table
+        env:
+          HDR_PRIVATE_HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        shell: bash
+        run: |
+          set +x
+          list=$(uv run --no-sync health-data-registry ingest-jobs lookup --scheduled)
+          sources=$(jq -r '.[]' <<< "${list#sources=}")
+          for source in $sources; do
+            uv run --no-sync health-data-registry keep-mart "$source"
           done

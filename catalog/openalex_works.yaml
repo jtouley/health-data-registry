@@ -53,6 +53,8 @@ source:
     select: [id, doi, ids, title, type, publication_date, publication_year, language, authorships, is_authors_truncated, biblio, primary_location, cited_by_count, referenced_works, is_retracted, is_pulled, pull_notice_works, updated_date]
     ids_per_request: 50
     recheck_days: 90
+    # Its model is built by dbt after the walks and kept privately (contracts/models/fct_openalex_followups).
+    mart: fct_openalex_followups
 codebook_url: https://help.openalex.org/data/works/attributes/
 caveats:
   - "Holds only works behind records held here and the later works of held abstracts' first authors. A work not here was not necessarily missing from OpenAlex: see the lookups."
