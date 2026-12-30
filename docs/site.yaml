@@ -244,28 +244,51 @@ guide:
       [the helpers page]({repository}/blob/main/docs/helpers.md).
 
 # One card for each thing a doctor can now do, newest first, linked to the guide topic that says how. Written with
-# the release that brings it (`version`) and approved with it.
+# the release that brings it (`version`) and approved with it. `ask`, if a card has one, is a question to paste into
+# Claude: only one the live tool answers as worded.
 news:
   - version: 0.1.9
     month: December 2026
-    title: Hepatitis and TB by state
+    title: Flu vaccine effectiveness by season
     topic: ask
-    text: Ask for tuberculosis in your state, 2000 to 2023, or for “acute hepatitis B from AtlasPlus”.
+    text: >-
+      See CDC’s estimates of how well the vaccine prevented laboratory-confirmed flu each season since 2004-05, except 2020-21. The latest two seasons are preliminary.
+    ask: How effective was the flu vaccine in each of the last five seasons?
   - version: 0.1.9
     month: December 2026
-    title: More vaccine figures
-    topic: ask
-    text: Find CDC’s vaccination coverage for nursing home residents and health care workers, and flu and COVID-19 vaccine doses.
+    title: Search PubMed case reports
+    topic: abstracts
+    text: >-
+      Look for cases like yours among about 79,000 reports of infections of the heart, large blood vessels and their devices. The collection also holds infections in patients who are transplant recipients, pregnant, immunosuppressed or back from travel.
+    ask: What case reports describe Nocardia infection in transplant patients?
   - version: 0.1.9
     month: December 2026
-    title: Respiratory deaths and HIV care
+    title: TB and hepatitis, 2000 to 2023
     topic: ask
-    text: See weekly respiratory deaths by age group, 2020 to 2023, and HIV treatment and viral suppression by group from CDC’s Medical Monitoring Project.
+    text: >-
+      Get your state’s yearly tuberculosis figures and reported acute hepatitis A, B and C cases from CDC. For hepatitis back to 2000, name CDC’s AtlasPlus in your question.
+    ask: How many acute hepatitis B cases from AtlasPlus did Ohio report each year from 2000 to 2023?
   - version: 0.1.9
     month: December 2026
-    title: Enteric adenovirus
+    title: HIV care by age, race and gender
     topic: ask
-    text: Asking for “enteric adenovirus infection” now finds CDC’s figures.
+    text: >-
+      Viral suppression and other HIV care measures for US adults are broken down by group, from CDC’s Medical Monitoring Project. These are national figures, and 2022 is the latest cycle.
+    ask: How does viral suppression differ by age among US adults with diagnosed HIV?
+  - version: 0.1.9
+    month: December 2026
+    title: Central line infections by state
+    topic: ask
+    text: >-
+      Compare states’ 2024 central line bloodstream infections in acute care hospitals, using CDC’s standardized infection ratio (SIR). Below 1 means fewer infections than CDC’s 2015 baseline predicts.
+    ask: How did Michigan’s central line infection SIR compare with Ohio’s in 2024?
+  - version: 0.1.9
+    month: December 2026
+    title: Flu and COVID-19 shots by state
+    topic: ask
+    text: >-
+      Immunization registries show the share of children and adults with a flu or COVID-19 dose, season by season. CDC publishes no national figure, and many states are missing from recent seasons.
+    ask: What share of California adults 65 and older have a COVID-19 vaccine dose in the immunization registry for 2026-27?
   - version: 0.1.8
     month: December 2026
     title: Everyday disease names

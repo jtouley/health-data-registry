@@ -248,12 +248,9 @@ class SocrataAskBy(Strict):
 
 
 class Fetching(Strict):
-    """How a private-store job reads this source's publisher (ingest.py): in small batches, asking for nothing it
+    """How a private-store job reads this source's publisher (ingest.py): asking for nothing it
     already holds, and leaving the whole host alone after a refusal."""
 
-    # The most files (documents and spreadsheets) one run asks a host for, shared by the run's jobs on that host;
-    # the next run carries on. Pages aren't files.
-    files_per_run: int = cap(20, ceiling=200)
     # The least seconds between two requests. It can only slow a read: never under the 10 s of the access policy.
     file_gap_s: float = Field(default=10.0, ge=10.0, le=3_600.0, allow_inf_nan=False)
     # After a refusal (401, 403, 429 or a block page), how long no job asks that host for anything.
