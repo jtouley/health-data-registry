@@ -238,7 +238,7 @@ src/health_data_registry/
   ingest.py       the one job behind every crawl and private fill (ADR 0029): job lists from the catalog,
                   restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit).
                   One reader per host: a private record of each host's pace and refusals that every such job reads,
-                  the listing page first, files in small batches (source.fetching in the catalog)
+                  the listing page first, then only the files not already held (source.fetching in the catalog)
   listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
                   and checkpoint last, a snapshot only when the crawl matches the listing's own total
   source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
@@ -310,8 +310,8 @@ src/health_data_registry/
                   PubMed records by search term into a private store, a publication year at a time (ADR 0031,
                   adapters/eutils.py): the `ingest` harvest job runs it, never a question
   openalex_harvest.py
-                  the OpenAlex works behind records other private stores hold, asked by DOI or PMID within a daily
-                  spend limit (ADR 0032): the `ingest` lookup job runs it, never a question
+                  the OpenAlex works behind records other private stores hold, asked by DOI or PMID
+                  (ADR 0032): the `ingest` lookup job runs it, never a question
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; pdf_titled.py finds undrawn tables by their captions; reconcile.py checks printed totals as
