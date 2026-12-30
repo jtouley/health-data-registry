@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import functools
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -98,15 +97,12 @@ def test_a_county_whose_report_card_cannot_be_read_is_named(tmp_path: Path) -> N
     assert "report file for Keweenaw was not read into this copy" in refused, refused
 
 
-def test_the_report_cards_are_read_in_batches_over_days(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The batched fill (ingest.py): files are asked for a few a day, held, and stored as one read once all are."""
+def test_the_report_cards_are_all_read_in_one_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fill (ingest.py): every file is asked for in one run, held, and stored as one read."""
     reg = load_registry(ROOT)
     ds = reg.get(CARDS)
     assert ingest.kind_of(ds) == "fill" and CARDS in ingest.jobs(reg, "fill", scheduled=True)
     assert ds.entry.source.fetching.version_params == ["rev"]
-    object.__setattr__(ds.entry.source.fetching, "files_per_run", 2)  # this test's own registry
     pages = site()
     asked: list[str] = []
     fetch = getter(pages)
@@ -116,26 +112,12 @@ def test_the_report_cards_are_read_in_batches_over_days(
         return fetch(url)
 
     monkeypatch.setattr(private_fill, "fill", functools.partial(private_fill.fill, sleep=lambda _s: None))
-    today = [datetime.now(UTC)]
-
-    class Day:
-        now = staticmethod(lambda tz=None: today[0])
-        fromisoformat = staticmethod(datetime.fromisoformat)
-
-    monkeypatch.setattr(ingest, "datetime", Day)
     found = ingestion(ROOT)
     assert found is not None
-    stored = []
-    for number in (1, 2):
-        monkeypatch.setenv("GITHUB_RUN_ID", str(number))
-        today[0] += timedelta(days=1)
-        asked.clear()
-        job = ingest.Job(reg, tmp_path, ds, found.crawl, scheduled=True, get=get)
-        assert ingest.ingest(job, api=None) == 0
-        stored.append((private.partitions(tmp_path, ds), [n.split("?")[0] for n in asked if ".xlsx" in n]))
-    (first, one), (second, two) = stored
-    assert not first and one == ["all.xlsx", "state.xlsx"]  # nothing half read is stored
-    assert second and two == ["Bay.xlsx"]  # the held files are not asked for again
+    job = ingest.Job(reg, tmp_path, ds, found.crawl, scheduled=True, get=get)
+    assert ingest.ingest(job, api=None) == 0
+    assert private.partitions(tmp_path, ds)
+    assert [n.split("?")[0] for n in asked if ".xlsx" in n] == ["all.xlsx", "state.xlsx", "Bay.xlsx"]
 
 
 def test_a_reread_that_differs_only_in_when_it_was_fetched_is_the_same_read() -> None:
