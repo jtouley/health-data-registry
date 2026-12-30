@@ -235,7 +235,7 @@ def test_a_workbook_is_capped_over_all_its_sheets(cap: str, value: int) -> None:
 
 
 # The data review's cases for a file that prints no date: the row is dated the day it was read, and says so.
-WAIVERS = "the workbook prints no date; this is the day it was read"
+WAIVERS = "which prints no date: the date shown is the day it was read"
 
 
 def _asked(engine: Engine, tool: Any, **more: Any) -> str:
