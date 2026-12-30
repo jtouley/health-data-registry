@@ -29,6 +29,7 @@ undeclared field (a poster PDF, a page's HTML) can never slip into a store.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import logging
@@ -1151,6 +1152,46 @@ def _usable(ds: Dataset, got: PrivateRows | None) -> PrivateRows | None:
     if got.skipped:
         _log.warning("no stored read of %s can be used (%d left out)", ds.id, len(got.skipped))
     return None
+
+
+def read_summary(lake: Path, ds: Dataset) -> PrivateRows | None:
+    """What a source's private store holds, from its partition manifests alone: no rows, and nothing of the store is
+    downloaded but those manifests (for a listing of many sources). The partitions counted are the ones a read would
+    keep, so the version is the read's own. None when there is no store to be had."""
+    require_private(ds)
+    for folder in (area(lake, ds.id), hub_cache(lake, ds.id)):
+        if folder.is_dir() and any(folder.glob(f"*{MANIFEST_SUFFIX}")):
+            return _manifests_in(folder, ds)
+    repo = hf_repo(ds.id)
+    token = os.environ.get(HF_TOKEN_ENV, "").strip()
+    if repo is None or not token:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:  # owner-only, and gone when read
+        revision = download_private(repo, token, Path(tmp), [f"*{MANIFEST_SUFFIX}"])
+        return _manifests_in(Path(tmp), ds, revision)
+
+
+def _history_kept(ds: Dataset, partition: str, found: dict[str, Any] | None, digest: str) -> str | None:
+    return "stored without its manifest" if found is None else _history_left_out(ds, found, digest)
+
+
+def _manifests_in(folder: Path, ds: Dataset, revision: str | None = None) -> PrivateRows | None:
+    keep: Keep
+    if ds.entry.history is None:
+        keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
+    else:
+        keep = functools.partial(_history_kept, ds)
+    kept = []
+    for path in sorted(
+        folder.glob(f"*{MANIFEST_SUFFIX}"), key=lambda p: f"{p.name.removesuffix(MANIFEST_SUFFIX)}.jsonl"
+    ):
+        partition = path.name.removesuffix(MANIFEST_SUFFIX)
+        found = read_manifest(folder, partition)
+        if found is not None and keep(partition, found, str(found.get("sha256"))) is None:
+            kept.append(found)
+    if not kept:
+        return None
+    return PrivateRows([], "hub", kept, revision, selection=selection_digest(ds.entry))
 
 
 def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) -> PrivateRows | None:

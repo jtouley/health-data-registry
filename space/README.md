@@ -20,8 +20,8 @@ source, version and method.
 `https://jtouley-health-data-registry-mcp.hf.space/mcp`. There is no sign-in.
 
 - It reads only published, tagged releases of the
-  [open data hub](https://huggingface.co/datasets/jtouley/health-data-registry), and reads WHO data live from
-  WHO without storing it.
+  [open data hub](https://huggingface.co/datasets/jtouley/health-data-registry), and answers
+  restricted sources such as WHO from private saved copies. It reads no publisher while you wait.
 - It never asks for, accepts or stores patient information.
 - Your questions are not logged. The server counts only which tool was used, whether it answered, refused or
   failed, and roughly how long it took. See [PRIVACY.md](PRIVACY.md).

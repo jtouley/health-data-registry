@@ -1114,9 +1114,8 @@ def test_the_start_up_line_holds_source_ids_and_states_only() -> None:
     assert decoded == states and set(decoded.values()) <= set(get_args(private.HubState))
     assert body[end:] == (
         "; a store that is token_refused or not_private refuses every question. Any other store not visible is "
-        "read live from the publisher: a dashboard's dated store for any question (unless the catalog marks it "
-        "blocked), a store of pages only for a question that names places, and the rest are refused. "
-        "docs/dev/hosting.md gives the fix for each state"
+        "answered as not loaded yet (a store of abstracts says why it can't be searched). docs/dev/hosting.md gives the "
+        "fix for each state"
     )
     assert hosted.private_stores_line({"s1": "visible"}) == (
         logging.INFO,

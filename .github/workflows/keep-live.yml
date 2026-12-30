@@ -8,12 +8,18 @@
 # workflow itself runs from main, so the token stays main-only. deploy-space.yml starts it after each deploy; `plan`
 # then waits for the server to come up on the new release. A source main no longer lists is not read.
 #
+# A deploy runs it twice. Before the server switches (`ahead`), the new release's copies are saved beside the served
+# ones, which are never rewritten, so no source goes without one; after it, to read whatever that run didn't.
+#
 # The job list is that release's catalog's (`ingest-jobs keep`), and each job runs `ingest <source>`: it restores only the manifests of the copies already
 # kept, reads the source once through the server's own live path (same pace and refusals), and uploads the new
 # copy when the figures changed. Only from main.
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails.
 name: Keep live tables
+# deploy-space.yml finds its run by this title.
+run-name: >-
+  ${{ inputs.ahead && format('Keep live tables ahead of {0}', inputs.release) || 'Keep live tables' }}
 
 on:
   schedule:
@@ -27,6 +33,9 @@ on:
         type: string
       due_only:
         description: "Read only the sources that are due, which includes any whose copy the server can't read."
+        type: boolean
+      ahead:
+        description: "The server doesn't run `release` yet: build its copies now, before it switches (deploy-space.yml)."
         type: boolean
 
 permissions:
@@ -65,6 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ inputs.release }}
+          AHEAD: ${{ inputs.ahead }}
           TRIES: 40   # a deploy rebuilds the Space, which takes a few minutes
           WAIT_S: 60
         run: |
@@ -72,6 +82,8 @@ jobs:
           url=$(python3 -I -c 'import tomllib
           print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["health-data-registry"]["HDR_PUBLIC_URL"])')
           tag=""
+          # Ahead of a deploy the release is named, and the server doesn't run it yet.
+          if [ "${AHEAD:-}" = "true" ] && [[ "$WANTED" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then tag="$WANTED"; TRIES=0; fi
           for try in $(seq 1 "$TRIES"); do
             version=$(curl -sS --max-time 60 "${url%/mcp}/healthz" | jq -r '.version // empty') || version=""
             if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { [ -z "$WANTED" ] || [ "v$version" = "$WANTED" ]; }; then
@@ -93,7 +105,7 @@ jobs:
             exit 1
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "::notice::Saving copies with the code of $tag, which the hosted server runs."
+          echo "::notice::Saving copies with the code of $tag, the release the server runs or is about to."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.commit }}

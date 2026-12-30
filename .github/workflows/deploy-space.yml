@@ -15,6 +15,11 @@
 # (docs/dev/automation.md); its secrets live there, so no other ref or workflow can read them. `verify` stays
 # as defence in depth.
 #
+# Before a pushed tag is deployed, `copies` has keep-live.yml save the live sources' tables with the new release's
+# code and waits for it, so the server has them the moment it switches. It never holds the deploy back for good: a
+# run that fails, is cancelled or takes too long only leaves those sources said to be not loaded yet until a later
+# run reads them. A run of this workflow by hand deploys at once.
+#
 # After a deploy, keep-live starts keep-live.yml on main, which saves the live sources' tables with this release's code,
 # and fill-private.yml, which fills the private stores this release doesn't read.
 #
@@ -64,9 +69,39 @@ jobs:
       tag: true
       outcome: Nothing deployed.
 
+  copies:
+    name: Save the new release's tables before the server switches
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      actions: write # start keep-live.yml and watch its run; this job reads and writes nothing else
+    steps:
+      - name: Run keep-live.yml on main ahead of the deploy
+        continue-on-error: true # the deploy goes on either way
+        timeout-minutes: 350 # under the job's limit, so a long run ends this step and not the job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh workflow run keep-live.yml --repo "$GITHUB_REPOSITORY" --ref main -f release="$TAG" -f due_only=true -f ahead=true
+          run=""
+          for _ in $(seq 1 20); do
+            sleep 15
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow keep-live.yml --event workflow_dispatch --limit 20 \
+              --json databaseId,displayTitle \
+              --jq "[.[] | select(.displayTitle == \"Keep live tables ahead of $TAG\")][0].databaseId // empty")
+            if [ -n "$run" ]; then break; fi
+          done
+          gh run watch "${run:?the run did not appear}" --repo "$GITHUB_REPOSITORY" --interval 60 --exit-status
+
   deploy:
     name: Sync space/ to the Space
-    needs: verify
+    needs: [verify, copies]
+    # `copies` is skipped on a run by hand, and never stops a deploy.
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: space
@@ -131,7 +166,7 @@ jobs:
   keep-live:
     name: Start the saved tables and private copies for this release
     needs: deploy
-    if: needs.deploy.outputs.deployed == 'true'
+    if: ${{ !cancelled() && needs.deploy.outputs.deployed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

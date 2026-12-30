@@ -11,7 +11,7 @@ refusals), served over Streamable HTTP by `health-data-registry serve --http`, w
 Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Face proxy)
     --> container: uvicorn on 0.0.0.0:7860 --> /mcp (Streamable HTTP, stateless), /healthz, /
         --> hub releases (hf://datasets/jtouley/health-data-registry@release-<date>), cached on disk
-        --> restricted sources (WHO GHO): privately saved tables, else read live (live.py)
+        --> restricted sources (WHO GHO): privately saved tables only (kept_live.py)
 ```
 
 - **Transport:** Streamable HTTP at `/mcp`, the MCP Python SDK's (2.3) `stateless_http` mode. No session state
@@ -25,8 +25,12 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   and provenance records both (`release_ref`, `release_commit`); a tag that doesn't resolve is refused. The
   release's `build.json` is downloaded once and checked (its sha256, layout, and that its build id is the hash of
   its pinned part) before provenance names its build. Never a
-  local lake. Restricted sources are read live by their rules, or from their private store with
+  local lake. Restricted sources are read from their saved tables or their private store with
   `HDR_PRIVATE_HF_TOKEN`, a Space secret read only from the environment.
+- **No publisher is read during a question** (the maintainer's decision of 30 Dec 2026). A source with no usable
+  copy is answered as not loaded yet, with the publisher's page; the image holds no browser. The scheduled jobs
+  load it: `keep-live.yml` and `fill-dashboards.yml` daily, `fill-private.yml` daily for a part no answer could
+  use. The content-free counters record the source id each time, and `caps-report` lists them, most asked first.
 - **Which release.** The newest tag, unless it was built from contracts newer than the server's (a data merge
   published before the new version is deployed). Then the server takes the newest earlier release in which it can
   read every source the newest one holds, and logs both tags and the source ids. Every source's data can then be
@@ -43,12 +47,6 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   some off, set `HDR_SOURCES_OFF` to their ids, separated by commas (for example
   `HDR_SOURCES_OFF=mdhhs_measles_county`), and restart. The start-up log names what is off. An
   id that names no source stops the start, and the message says which.
-- **Browser:** the image holds headless Chromium (about 290 MB) for the sources whose catalog entry says
-  `browser: true`, the Detroit and Michigan dashboards. It starts only for a question that reads one.
-  It gets none of the server's secrets in its environment. Chromium's own sandbox is off (Playwright's default): it
-  needs kernel rights a Space's container doesn't promise, so the container is the boundary. Detroit's yearly
-  dashboard, the slowest, took 63 seconds to read on 22 Dec 2026, inside the 200-second limit of a call; other
-  questions wait while it is read.
 - **Every tool is read-only** (`readOnlyHint`), as on stdio.
 - **Warm start:** at start-up a background thread resolves the release, reads its manifest and opens the
   engine, so the first question doesn't wait for that. `/healthz` answers at once with
@@ -88,19 +86,17 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
 `HDR_QUERY_RESULT_MB` are no longer read; the server logs a warning naming any that is still set.
 
 - **Deadline:** one budget per call caps every fetch, retry and hub download inside it. It counts from when the
-  request arrives, so waiting for a worker thread or the engine uses it up too. Without it a live WHO
-  read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
-  attempt is shortened to what is left, no retry starts once its back-off would pass the deadline, and the
+  request arrives, so waiting for a worker thread or the engine uses it up too. Each download is shortened to what
+  is left, and the
   clinician gets "This question needed more time than the hosted server allows…" with a next step. If a library
   call ignores the deadline, the guard answers anyway after the grace, and the engine is poisoned until that
   call ends (see Query isolation).
-- **Reads in parallel:** when a `get_series` or `get_aligned_with_gbd` question matches two or more sources that must be read afresh (a private store, or a
-  publisher live), they are read at the same time first (`Engine.prefetched_live`), with no limit of their own: each
-  read runs within the call's deadline, as one read alone would. Private stores and publishers are read together;
-  if a store can't answer and its source must be read live instead, that read comes after. One host's sources are read one after another by one
-  worker, so its pace holds, and every source read with the browser shares one worker, so the server runs one browser
-  at a time. A failure of one read is that source's alone, reported beside the others' rows, and is forgotten when
-  the answer ends. The call's own deadline running out still stops the whole answer.
+- **Reads in parallel:** when a `get_series` or `get_aligned_with_gbd` question matches two or more private
+  stores that must be read afresh, they are read at the same time first (`Engine.prefetched_live`), each within the
+  call's deadline. A failure of one read is that source's alone, reported beside the others' rows, and is forgotten
+  when the answer ends. The call's own deadline running out still stops the whole answer. A listing of sources
+  (`list_sources`, `search_datasets`, `suggest_datasets`) reads only the saved copies' manifests, for their read
+  dates and provenance.
 - **A stop lets calls finish:** on a redeploy or restart, the server waits for calls in flight before it exits,
   up to the tool-call limit plus its grace (210 s by default; `uvicorn_config`). Without this, the reply stream
   closed at once and the client got a `200` with an empty body. A platform that kills the process sooner still cuts
@@ -231,24 +227,6 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
 - **Host checks.** `serve --http` binds to 127.0.0.1 unless `--host` says otherwise, and the Host and Origin
   headers are checked (the SDK's DNS-rebinding protection) whenever the address isn't the explicitly public
   `0.0.0.0` or `::`. The Space passes `--host 0.0.0.0` behind Hugging Face's proxy.
-- **No egress proxy unless it enforces the publisher allowlist.** `HDR_HTTPS_PROXY` sends every fetch through an
-  HTTP CONNECT proxy, which looks up the publisher's address itself, so the fetcher's refusal of private or
-  loopback addresses becomes advisory (`fetch.py`). `serve --http` therefore refuses to start while
-  `HDR_HTTPS_PROXY` is set, with a plain message that names the next step. The opt-in is
-  `HDR_PROXY_ENFORCES_ALLOWLIST=<host:port>`, the host and port of the proxy `HDR_HTTPS_PROXY` names (for
-  `HDR_HTTPS_PROXY=http://proxy.internal:3128`, set `HDR_PROXY_ENFORCES_ALLOWLIST=proxy.internal:3128`; a proxy
-  URL with no port is port 80). Set it only when that proxy itself allows nothing but the catalogued publisher
-  hosts on public addresses. The declaration vouches for that one proxy: when it names a different host or port,
-  it is void, the server logs a warning that says so and doesn't start, so pointing `HDR_HTTPS_PROXY` at a new
-  proxy never inherits the old declaration. A value that isn't `host:port` (the old `1`, `true`, a URL) is read as
-  not set, with a warning that names the expected form, so the server doesn't start and a typo never turns the
-  check off. With no proxy the opt-in is ignored, and the server logs a warning that it has nothing to vouch for,
-  so a stale one can be removed before a proxy is added later. With a matching opt-in, the proxy address must
-  look like `http://host:port` with no credentials, or the server doesn't start; it then logs one warning that
-  names the proxy's host and port. The opt-in also means `HDR_EXTRA_CA_FILE`, if set, is trusted for every
-  publisher, as it is in any proxy mode, so set that file only for a proxy that re-terminates TLS and that you
-  control. Local use (`serve` on stdio, `refresh`, `fetch`) is unchanged: it still fetches through the proxy and
-  warns. The Space sets no proxy.
 - **TLS.** Every fetch by `fetch.py` verifies the publisher's certificate chain and host name, needs TLS 1.2 or
   newer, and applies OpenSSL's strict X.509 checks (`VERIFY_X509_STRICT`, RFC 5280): Python 3.13's default, set
   explicitly too (`fetch._tls_context`; `tests/test_fetch.py` pins each setting). The browser fetcher
@@ -379,7 +357,7 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    | `visible` | The store | Nothing |
    | `token_refused` | A refusal; nothing is read | Renew `HDR_PRIVATE_HF_TOKEN`, or give it read access |
    | `not_private` | A refusal; nothing is read | Make the dataset private on the hub |
-   | `not_visible` | A live read from the publisher: for a dashboard's dated store any question (unless the catalog marks it blocked), for a store of pages one that names places; a refusal otherwise | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
+   | `not_visible` | The source is answered as not loaded yet (a store of abstracts says why it can't be searched) | Create the dataset, or give the token access to it; check `HDR_PRIVATE_HF_OWNER` for a typo |
    | `disabled` | As `not_visible` | Re-enable the dataset on the hub |
    | `not_configured` | As `not_visible` | Set both `HDR_PRIVATE_HF_OWNER` (a valid owner name) and `HDR_PRIVATE_HF_TOKEN` |
    | `not_reached` | As `not_visible`, or the store once the hub answers | The hub didn't answer in time; restart the Space to check again. Every store `not_reached` means the hub, not the stores |

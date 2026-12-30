@@ -539,3 +539,26 @@ def test_a_place_whose_page_names_another_place_is_not_stored_and_its_pages_are_
     saved = crawl.saved(url("C", "42", "N"))
     assert saved is not None and saved.content == page("C", "82", "N")
     assert private.read_manifest(private.area(tmp_path, DS), "c-42") is None
+
+
+def test_a_filled_store_is_listed_and_described_from_its_copy(reg: Registry, tmp_path: Path) -> None:
+    _fill(reg, tmp_path, Site(site_pages()))
+
+    def hosted() -> Engine:
+        return Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=True, hosted=True)
+
+    read = hosted().manifest(DS)
+    listed = hosted()
+    listed.look_up([reg.get(DS)])
+    summary = listed.held_manifest(DS)
+    assert summary is not None and DS not in listed.manifests  # from the manifests, nothing loaded
+    assert (summary.snapshot_id, summary.retrieved_at, summary.raw_sha256) == (
+        read.snapshot_id,
+        read.retrieved_at,
+        read.raw_sha256,
+    )
+    out = str(tools.describe_dataset(reg, DS, hosted(), fmt="json"))
+    assert read.retrieved_at[:10] in out
+    assert not any(
+        w in out for w in ("not fetched yet", "no copy loaded", "not loaded yet", "no copy of the data")
+    )

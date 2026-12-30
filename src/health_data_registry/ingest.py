@@ -610,7 +610,8 @@ def _ended_before_asking(job: Job, held: Storage | None, host: HostState) -> int
     """The run's exit code when nothing is to be asked: a stored copy that is all read (--unread), or a host still
     left alone after a refusal. None: go on."""
     if job.unread and held is not None and not private.unread_partitions(job.lake, job.ds):
-        _say([f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"])
+        note = f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"
+        _say([_partial(note) if job.scheduled else note])  # a day's look for missing parts is no pull
         return 0
     host.restore()  # after the source's state, whose copy of the pace is older
     job.host = host

@@ -27,7 +27,7 @@ from health_data_registry.fetch import FetchRefused
 from health_data_registry.landing import ingestion
 from health_data_registry.live import LiveTable
 from health_data_registry.publish import export_public
-from health_data_registry.query import Engine
+from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import load_registry
 from health_data_registry.store import Manifest, RawFetch
 from tests.conftest import raw_fetch
@@ -228,6 +228,143 @@ def test_a_saved_copy_with_a_check_that_did_not_run_is_held_back_as_a_stored_cop
     engine = _engine(tmp_path, _down)
     out = tools.get_series(engine.registry, engine, fmt="json", **ASK)
     assert isinstance(out, dict) and out.get("refused") and not out.get("rows"), out
+
+
+def _not_asked(*_: Any, **__: Any) -> RawFetch:
+    pytest.fail("a hosted question read a publisher")
+
+
+def _hosted(lake: Path, **kw: Any) -> Engine:
+    return Engine(
+        registry=registry(), lake=lake, hub=None, fetch_at_run_time=True, hosted=True, getter=_not_asked, **kw
+    )
+
+
+def test_a_hosted_question_without_a_copy_says_so_plainly_and_reads_no_publisher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(crawl, "fetcher", _not_asked)
+    missed: list[str] = []
+    engine = _hosted(tmp_path, on_not_loaded=missed.append)
+    out = tools.get_series(engine.registry, engine, fmt="json", **ASK)
+    assert isinstance(out, dict) and out.get("refused") == ["source_unreadable"] and not out.get("rows"), out
+    said = json.dumps(out, default=str)
+    ds = registry().get(DS)
+    assert "aren't loaded here yet" in said and ds.entry.source.landing_url in said
+    assert "suggest_datasets" in said
+    assert not any(
+        w in said.lower() for w in ("fail", "couldn't", "could not", " job", "check", "unreachable")
+    )
+    assert missed and set(missed) == {DS}
+    assert engine.not_served_reason(DS) is None
+
+
+def test_a_hosted_question_is_answered_from_the_saved_copy(tmp_path: Path) -> None:
+    _keep(tmp_path)
+    missed: list[str] = []
+    assert series(_hosted(tmp_path, on_not_loaded=missed.append), **ASK)
+    assert missed == []
+
+
+def test_a_hosted_saved_copy_that_cannot_be_opened_is_no_copy(tmp_path: Path) -> None:
+    record = tmp_path / "private" / DS / "kept" / str(_keep(tmp_path)) / "copy.manifest.json"
+    m = json.loads(record.read_text(encoding="utf-8"))
+    m["tables"][m["mart"]]["columns"] = [["x", "NOT A TYPE"]]
+    record.write_text(json.dumps(m), encoding="utf-8")
+    with pytest.raises(QueryRefused) as e:
+        _hosted(tmp_path).manifest(DS)
+    assert e.value.code == "not_loaded"
+
+
+def _for_the_next_release(lake: Path, name: str) -> Path:
+    """A newer copy beside the source's one, as the next release's job saves it: built with other models."""
+    held = private.kept_area(lake, DS) / name
+    newer = held.with_name("99990101t000000z-next")
+    newer.mkdir()
+    for f in held.iterdir():
+        (newer / f.name).write_bytes(f.read_bytes())
+    m = json.loads((newer / "copy.manifest.json").read_text(encoding="utf-8"))
+    (newer / "copy.manifest.json").write_text(json.dumps({**m, "models_sha256": "0" * 64}), encoding="utf-8")
+    return newer
+
+
+def test_the_next_releases_copy_never_hides_the_served_ones(tmp_path: Path) -> None:
+    name = str(_keep(tmp_path))
+    _for_the_next_release(tmp_path, name)
+    found = kept_live.newest(tmp_path, registry().get(DS))
+    assert found is not None and found.folder.name == name
+    assert series(_hosted(tmp_path), **ASK)
+    assert _keep(tmp_path) is None  # compared with the copy this code reads, so nothing is added
+
+
+def test_the_private_dataset_is_searched_back_to_the_newest_copy_this_code_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = tmp_path / "job"
+    name = str(_keep(held))
+    newer = _for_the_next_release(held, name)
+    root = private.private_root(held)
+    files = [p.relative_to(root).as_posix() for p in sorted(root.rglob("*")) if p.is_file()]
+    fetched: list[str] = []
+
+    class Hub(_Api):
+        def snapshot_download(self, repo_id: str, **kwargs: Any) -> None:
+            for rel in filter_repo_objects(files, allow_patterns=kwargs["allow_patterns"]):
+                fetched.append(rel)
+                to = Path(kwargs["local_dir"]) / rel
+                to.parent.mkdir(parents=True, exist_ok=True)
+                to.write_bytes((root / rel).read_bytes())
+
+    monkeypatch.setattr("huggingface_hub.HfApi", lambda **_: Hub(files))
+    monkeypatch.setattr("huggingface_hub.snapshot_download", Hub().snapshot_download)
+    _hub(monkeypatch)
+    found = kept_live.newest(tmp_path / "server", registry().get(DS))
+    assert found is not None and found.folder.name == name
+    marts = [f for f in fetched if f.endswith(".jsonl")]
+    assert marts == [f"{DS}/kept/{name}/fct_{DS}.jsonl"] and not any(newer.name in f for f in marts)
+
+
+def test_due_is_judged_by_the_copy_and_the_read_of_this_release(tmp_path: Path) -> None:
+    ds = registry().get(DS)
+    name = str(_keep(tmp_path))
+    today = datetime.fromisoformat(
+        json.loads((private.kept_area(tmp_path, DS) / name / "copy.manifest.json").read_text())[
+            "retrieved_at"
+        ]
+    ).date()
+    _for_the_next_release(tmp_path, name)
+    assert not kept_live.is_due(tmp_path, ds, today)  # another release's copy asks nothing of this one
+    dated = private.kept_area(tmp_path, DS) / kept_live.CHECKED
+    dated.write_text(
+        json.dumps({"checked_on": today.isoformat(), "by_models": {"0" * 64: today.isoformat()}})
+    )
+    assert kept_live.is_due(tmp_path, ds, today)  # only the other release has read it lately
+
+
+def test_a_saved_copy_is_described_from_the_copy(tmp_path: Path) -> None:
+    name = str(_keep(tmp_path))
+    held = private.kept_area(tmp_path, DS) / name / "copy.manifest.json"
+    read_on = json.loads(held.read_text(encoding="utf-8"))["retrieved_at"][:10]
+    reg = registry()
+    listed = tools.list_sources(reg, _hosted(tmp_path), fmt="json")
+    assert isinstance(listed, dict)
+    row = next(dict(zip(listed["columns"], r, strict=True)) for r in listed["rows"] if r[0] == DS)
+    assert row["retrieved_at"].startswith(read_on) and row["audit_snapshot_id"].startswith("saved-")
+    assert "saved copy" in row["data_from"] and "not loaded" not in row["data_from"]
+    for out in (
+        tools.search_datasets(reg, topic="mpox wastewater", engine=_hosted(tmp_path), fmt="json"),
+        tools.suggest_datasets(
+            reg, question="mpox in wastewater in Michigan", engine=_hosted(tmp_path), fmt="json"
+        ),
+    ):
+        assert isinstance(out, dict)
+        row = next(dict(zip(out["columns"], r, strict=True)) for r in out["rows"] if r[0] == DS)
+        assert row["retrieved_at"].startswith(read_on), row
+    said = str(tools.describe_dataset(reg, DS, _hosted(tmp_path), fmt="json"))
+    assert read_on in said
+    assert not any(
+        w in said for w in ("not fetched yet", "no copy loaded", "not loaded yet", "no copy of the data")
+    )
 
 
 class _Api:
@@ -495,6 +632,16 @@ def test_the_workflow_checks_out_the_release_the_server_runs(tmp_path: Path, wan
     # The plan lists the sources from that release too: its last checkout is of the same commit.
     listed = [s for s in jobs["plan"]["steps"] if "actions/checkout" in s.get("uses", "")][-1]
     assert listed["with"]["ref"] == "${{ steps.release.outputs.commit }}"
+
+
+def test_ahead_of_a_deploy_the_named_release_is_read_without_asking_the_server(tmp_path: Path) -> None:
+    stubs = {
+        "curl": "exit 1",
+        "gh": f'case "$2" in */commits/refs/tags/v9.8.7) echo {SERVED};; */compare/main...*) echo behind;; '
+        "*) exit 1;; esac",
+    }
+    env = {"GITHUB_REPOSITORY": "org/repo", "WANTED": "v9.8.7", "AHEAD": "true", "TRIES": "2", "WAIT_S": "0"}
+    assert _run_step(tmp_path, "release", stubs, env) == (0, f"commit={SERVED}\n")
 
 
 @pytest.mark.parametrize(

@@ -54,17 +54,23 @@ class _Hub:
         pass
 
 
+@pytest.mark.parametrize("scheduled", [False, True])
 def test_a_copy_that_is_all_read_is_not_asked_for_again(
-    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    scheduled: bool,
+) -> None:  # fmt: skip
+    """The daily look for missing parts runs scheduled: a store that is all there is asked nothing and is no pull."""
     monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "someone")
     config = ingestion(catalogue.root)
     assert config is not None
     _store(catalogue, tmp_path)
     site = Site({})
-    job = ingest.Job(catalogue, tmp_path, catalogue.get(DS), config.crawl, unread=True, get=site)
+    job = ingest.Job(
+        catalogue, tmp_path, catalogue.get(DS), config.crawl, unread=True, scheduled=scheduled, get=site
+    )
     assert ingest.ingest(job, api=_Hub()) == 0
     assert site.calls == []
+    assert (f"::notice title={ingest.PARTIAL_TITLE}::" in capsys.readouterr().out) is scheduled
 
 
 def _step(name: str, job: str, step_id: str) -> dict[str, Any]:
@@ -78,7 +84,9 @@ def test_every_fill_takes_the_served_release_as_keep_live_does() -> None:
         _step("fill-private.yml", "plan", "release"),
         _step("keep-live.yml", "plan", "release"),
     )
-    assert fill["run"] == keep["run"] and fill["env"] == keep["env"] and "if" not in fill
+    # keep-live alone is also run ahead of a deploy (AHEAD), which the fill never is.
+    env = {k: v for k, v in keep["env"].items() if k != "AHEAD"}
+    assert fill["run"] == keep["run"] and fill["env"] == env and "if" not in fill
     listed = _step("keep-live.yml", "plan", "list")["run"]
     assert _step("fill-private.yml", "plan", "list")["run"] == listed.replace(
         "ingest-jobs keep", "ingest-jobs fill --scheduled"
@@ -88,7 +96,10 @@ def test_every_fill_takes_the_served_release_as_keep_live_does() -> None:
     (checkout,) = [s for s in jobs["fill"]["steps"] if "actions/checkout" in s.get("uses", "")]
     assert checkout["with"]["ref"] == "${{ needs.plan.outputs.commit }}"
     assert jobs["fill"]["strategy"]["max-parallel"] == 1
-    assert jobs["fill"]["steps"][-1]["env"]["UNREAD"] == "${{ inputs.release && '--unread' || '' }}"
+    assert (
+        jobs["fill"]["steps"][-1]["env"]["UNREAD"]
+        == "${{ (inputs.release || github.event.schedule == '43 7 * * *') && '--unread' || '' }}"
+    )
 
 
 def test_each_space_deploy_starts_the_fill_and_a_failed_one_is_reported() -> None:
@@ -130,3 +141,14 @@ def test_a_job_stops_when_the_server_no_longer_runs_its_release(
         return
     with pytest.raises(SystemExit, match="not this job's release"):
         runpy.run_path(str(script))
+
+
+def test_the_fill_looks_every_day_for_a_missing_part_and_a_deploy_waits_for_the_new_copies() -> None:
+    fill = workflow_jobs("fill-private.yml")["fill"]["steps"][-1]["env"]
+    assert "github.event.schedule == '43 7 * * *'" in fill["UNREAD"]
+    space = workflow_jobs("deploy-space.yml")
+    assert space["deploy"]["needs"] == ["verify", "copies"] and "!cancelled()" in space["deploy"]["if"]
+    assert "!cancelled()" in space["keep-live"]["if"]  # a run by hand skips `copies`, never what follows
+    (step,) = space["copies"]["steps"]
+    assert step["continue-on-error"] is True and "-f ahead=true" in step["run"]
+    assert space["copies"]["if"] == "github.event_name == 'push'"

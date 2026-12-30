@@ -19,7 +19,7 @@ from eval import golive_ci
 from health_data_registry import golive, hosted
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
-from health_data_registry.query import Engine
+from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch
@@ -479,18 +479,16 @@ def test_a_passed_source_with_no_lake_copy_still_stops_the_export(
         export_public(reg, tmp_path / "empty-lake", str(tmp_path / "out"), run_date=RUN)
 
 
-def test_the_hosted_engine_reads_a_restricted_source_that_hasnt_passed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_the_hosted_engine_asks_no_question_set_before_answering_about_a_restricted_source(
+    tmp_path: Path,
 ) -> None:
-    """ADR 0027: no question set holds a source back on the hosted server, restricted ones included."""
+    """ADR 0027: no question set holds a source back. With no saved copy it is not loaded yet, never held back."""
     reg = load_registry(REPO)
     ds = next(d for d in reg if not d.entry.hosted and not d.golive.ready and d.entry.tier == "live")
     eng = Engine(registry=reg, lake=tmp_path / "none", hub=None, fetch_at_run_time=True, hosted=True)
-    read: list[str] = []
-    monkeypatch.setattr(eng, "_fetch_live", lambda d, fallback=None: read.append(d.id))
-    monkeypatch.setattr(eng, "_reconnect", lambda: None)
-    eng._obtain(ds)
-    assert read == [ds.id]
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest(ds.id)
+    assert e.value.code == "not_loaded"
 
 
 def test_a_source_is_switched_off_by_name(

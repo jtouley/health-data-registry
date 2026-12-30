@@ -39,6 +39,9 @@ on:
     - cron: "13 9 21 * *"
     - cron: "13 9 22 * *"
     - cron: "13 9 23 * *"
+    # Every day, 07:43 UTC (03:43 Eastern): only a store with a part no answer could use is read (--unread), so one
+    # that is all there is asked nothing, and a missing one loads within a day instead of at the month's run.
+    - cron: "43 7 * * *"
   workflow_dispatch:
     inputs:
       release:
@@ -87,6 +90,8 @@ jobs:
           url=$(python3 -I -c 'import tomllib
           print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["health-data-registry"]["HDR_PUBLIC_URL"])')
           tag=""
+          # Ahead of a deploy the release is named, and the server doesn't run it yet.
+          if [ "${AHEAD:-}" = "true" ] && [[ "$WANTED" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then tag="$WANTED"; TRIES=0; fi
           for try in $(seq 1 "$TRIES"); do
             version=$(curl -sS --max-time 60 "${url%/mcp}/healthz" | jq -r '.version // empty') || version=""
             if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { [ -z "$WANTED" ] || [ "v$version" = "$WANTED" ]; }; then
@@ -108,7 +113,7 @@ jobs:
             exit 1
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "::notice::Saving copies with the code of $tag, which the hosted server runs."
+          echo "::notice::Saving copies with the code of $tag, the release the server runs or is about to."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.commit }}
@@ -192,7 +197,7 @@ jobs:
         env:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
-          UNREAD: ${{ inputs.release && '--unread' || '' }}
+          UNREAD: ${{ (inputs.release || github.event.schedule == '43 7 * * *') && '--unread' || '' }}
           DUE: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
         run: uv run --no-sync health-data-registry ingest "$SOURCE" ${UNREAD:+"$UNREAD"} ${DUE:+"$DUE"} ${KEEP:+"$KEEP"}
 

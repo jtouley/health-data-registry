@@ -6,9 +6,10 @@ tables, which are this registry's own, in one private dataset with a folder per 
 rewritten, with the pages it was read from, the sha256 of their bytes (the bytes are not kept), the contract version
 and the data checks. They are never public: the licence's terms still hold.
 
-The server only reads. A question is answered from the newest saved mart, as from any stored source, and says when
-it was read and what period it runs through. The publisher is read only when there is no copy the current contract
-and models can read.
+The server only reads. A question is answered from the newest saved mart the current contract and models can read,
+as from any stored source, and says when it was read and what period it runs through. Copies are never rewritten, so
+the next release's copies are saved beside the served ones before the server switches (deploy-space.yml). Without a
+usable copy the hosted server says the figures aren't loaded yet; a local install reads the publisher.
 """
 
 from __future__ import annotations
@@ -20,10 +21,11 @@ import logging
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -63,7 +65,7 @@ _READ_COLUMNS: Final = frozenset(
 _TYPE: Final = re.compile(r"(?:VARCHAR|BIGINT|INTEGER|HUGEINT|DOUBLE|BOOLEAN|DATE|TIMESTAMP(?: WITH TIME ZONE)?|DECIMAL\(\d+,\d+\))(?:\[\])?")  # fmt: skip
 # A text column's first and last by letter mean nothing, so it gives no period (as Engine.row_profile).
 _PERIOD_TYPES: Final = ("BIGINT", "INTEGER", "HUGEINT", "DATE", "TIMESTAMP")
-HUB_CAP_S: Final = 20.0  # the most one question waits for the private dataset before it reads the publisher
+HUB_CAP_S: Final = 20.0  # the most one question waits for the private dataset
 HUB_RETRY_S: Final = 300.0  # how long a failed hub read is remembered, so each question doesn't try again
 
 _log = logging.getLogger(__name__)
@@ -155,7 +157,7 @@ def save(lake: Path, ds: Dataset, table: LiveTable) -> str | None:
     if not tables[_mart_name(ds)]:  # an empty answer would hide the last good copy
         raise NotKept(f"{ds.id}: the read gave no rows, so it is not saved over the newest copy")
     digest = _digest(ds, tables)
-    newest_held = _newest(private.kept_area(lake, ds.id))
+    newest_held = _newest(private.kept_area(lake, ds.id), ds)
     if newest_held is not None and newest_held.manifest.get("content_sha256") == digest:
         return None
     m = table.manifest
@@ -195,19 +197,26 @@ def save(lake: Path, ds: Dataset, table: LiveTable) -> str | None:
     return name
 
 
-def _checked_on(lake: Path, ds: Dataset) -> date | None:
+def _checked(lake: Path, ds: Dataset) -> dict[str, Any]:
     path = private.kept_area(lake, ds.id) / CHECKED
-    if not path.is_file():
-        return None
-    return date.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["checked_on"])
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def _checked_on(lake: Path, ds: Dataset) -> date | None:
+    """When the source was last read with these models: two releases' reads date themselves apart, so one never
+    passes for the other's. A record from before they did has one date for all."""
+    record = _checked(lake, ds)
+    by_models = record.get("by_models")
+    on = record.get("checked_on") if by_models is None else by_models.get(models_fingerprint(ds))
+    return None if on is None else date.fromisoformat(on)
 
 
 def is_due(lake: Path, ds: Dataset, today: date, max_age_days: int | None = None) -> bool:
     """Whether the source's next read is due: no copy the current contract reads, or the last read is as old as the
     catalog's `refresh` cadence, or as `max_age_days` where that is sooner (ingestion's live_copy_max_age_days)."""
-    held = _newest(private.kept_area(lake, ds.id))
+    held = _newest(private.kept_area(lake, ds.id), ds)
     checked = _checked_on(lake, ds)
-    if held is None or checked is None or not readable(ds, held.manifest):
+    if held is None or checked is None:
         return True
     days = CADENCE_DAYS[ds.entry.refresh]
     return (today - checked).days >= (days if max_age_days is None else min(days, max_age_days))
@@ -219,19 +228,22 @@ def read_and_save(lake: Path, ds: Dataset, get: Any) -> str | None:
     table = fetch_live(ds, get, scope=full_scope(ds))
     name = save(lake, ds, table)
     folder = private.kept_area(lake, ds.id)
-    (folder / CHECKED).write_text(
-        json.dumps({"checked_on": table.manifest.retrieved_at[:10]}) + "\n", "utf-8"
-    )
+    on = table.manifest.retrieved_at[:10]
+    by_models = {**_checked(lake, ds).get("by_models", {}), models_fingerprint(ds): on}
+    (folder / CHECKED).write_text(json.dumps({"checked_on": on, "by_models": by_models}) + "\n", "utf-8")
     (folder / CHECKED).chmod(0o600)
     return name
 
 
-def _newest(folder: Path) -> SavedCopy | None:
-    """The newest copy in a source's kept folder (by name, which starts with the read's time)."""
+def _newest(folder: Path, ds: Dataset) -> SavedCopy | None:
+    """The newest copy in a source's kept folder (by name, which starts with the read's time) that the current
+    contract and models read; a newer one saved for another release is passed over."""
     for copy in sorted((p for p in folder.glob("[!.]*") if p.is_dir()), reverse=True):
         record = copy / MANIFEST
         if record.is_file():
-            return SavedCopy(copy, json.loads(record.read_text(encoding="utf-8")))
+            manifest = json.loads(record.read_text(encoding="utf-8"))
+            if readable(ds, manifest):
+                return SavedCopy(copy, manifest)
     return None
 
 
@@ -247,13 +259,14 @@ def readable(ds: Dataset, manifest: Mapping[str, Any]) -> bool:
 
 def newest(lake: Path, ds: Dataset, *, downloader: private.Downloader | None = None) -> SavedCopy | None:
     """The newest saved copy the current contract can read: on this machine, else in the private dataset (with the
-    server's read token). None when there is none, so the publisher is read; never an error."""
-    if ds.entry.tier != "live":
-        return None
-    found = _newest(private.kept_area(lake, ds.id))
-    if found is None:
+    server's read token). None when there is none; never an error. Any source that has one is read, whatever its
+    tier."""
+    local = private.kept_area(lake, ds.id)
+    if any(local.glob(f"*/{MANIFEST}")):
+        found = _newest(local, ds)
+    else:
         found = _from_hub(lake, ds, downloader or _download(ds))
-    if found is None or not readable(ds, found.manifest) or not _intact(found):
+    if found is None or not _intact(found):
         return None
     return found
 
@@ -271,7 +284,8 @@ def repo_name() -> str | None:
 
 
 def _download(ds: Dataset) -> private.Downloader:
-    """Only the newest copy's manifest and mart: never the older copies or the intermediate table."""
+    """Only the newest readable copy's manifest and mart, looking back from the newest a manifest at a time: never
+    another copy's mart or an intermediate table."""
 
     def download(repo_id: str, token: str, local_dir: Path) -> str | None:
         from huggingface_hub import HfApi, snapshot_download
@@ -281,16 +295,22 @@ def _download(ds: Dataset) -> private.Downloader:
         prefix = f"{ds.id}/{private.KEPT_DIR}/"
         files = api.list_repo_files(repo_id, repo_type="dataset", revision=revision)
         copies = sorted(f for f in files if f.startswith(prefix) and f.endswith(f"/{MANIFEST}"))
-        if copies:
-            folder = copies[-1].removesuffix(MANIFEST)
+
+        def get(*patterns: str) -> None:
             snapshot_download(
                 repo_id,
                 repo_type="dataset",
                 token=token,
                 local_dir=str(local_dir),
                 revision=revision,
-                allow_patterns=[f"{folder}{MANIFEST}", f"{folder}{_mart_name(ds)}.jsonl"],
+                allow_patterns=list(patterns),
             )
+
+        for manifest in reversed(copies):
+            get(manifest)
+            if readable(ds, json.loads((local_dir / manifest).read_text(encoding="utf-8"))):
+                get(manifest, f"{manifest.removesuffix(MANIFEST)}{_mart_name(ds)}.jsonl")
+                break
         return revision
 
     return download
@@ -317,19 +337,64 @@ def _from_hub(lake: Path, ds: Dataset, downloader: private.Downloader) -> SavedC
         try:
             with deadline.call_deadline(HUB_CAP_S):
                 deadline.bounded(fetch)
-        except Exception as e:  # noqa: BLE001 - no copy to be had: the publisher is read as before
+        except Exception as e:  # noqa: BLE001 - no copy to be had
             _hub_failed_at[ds.id] = time.monotonic()
             status = getattr(getattr(e, "response", None), "status_code", "")
             _log.warning(
                 "the saved copy of %s couldn't be downloaded (%s %s)", ds.id, type(e).__name__, status
             )
-    return _newest(cache / ds.id / private.KEPT_DIR)
+    return _newest(cache / ds.id / private.KEPT_DIR, ds)
 
 
 def forget() -> None:
     """Drop what is remembered of the private dataset (tests)."""
     _hub_read_at.clear()
     _hub_failed_at.clear()
+
+
+def newest_manifests(lake: Path, datasets: Sequence[Dataset]) -> dict[str, dict[str, Any]]:
+    """Each live source's newest readable copy's manifest, and nothing else of it (for a listing of many sources):
+    from this machine, else from the private dataset in one look, a manifest at a time back from the newest."""
+    found: dict[str, dict[str, Any]] = {}
+    rest = []
+    for ds in datasets:
+        folders = (private.kept_area(lake, ds.id), private.hub_cache(lake, ds.id) / ds.id / private.KEPT_DIR)
+        held = next((c for f in folders if (c := _newest(f, ds)) is not None), None)
+        if held is None:
+            rest.append(ds)
+        else:
+            found[ds.id] = held.manifest
+    repo = repo_name()
+    token = os.environ.get(private.HF_TOKEN_ENV, "").strip()
+    if not rest or repo is None or not token:
+        return found
+    from huggingface_hub import HfApi, snapshot_download
+
+    api = HfApi(token=token)
+    revision = private.require_private_repo(repo, api)
+    files = api.list_repo_files(repo, repo_type="dataset", revision=revision)
+    older = {
+        ds: sorted(
+            f for f in files if f.startswith(f"{ds.id}/{private.KEPT_DIR}/") and f.endswith(f"/{MANIFEST}")
+        )
+        for ds in rest
+    }
+    with tempfile.TemporaryDirectory() as tmp:  # owner-only, and gone when read
+        while ask := {ds: held.pop() for ds, held in older.items() if held}:
+            snapshot_download(
+                repo,
+                repo_type="dataset",
+                token=token,
+                local_dir=tmp,
+                revision=revision,
+                allow_patterns=sorted(ask.values()),
+            )
+            for ds, name in ask.items():
+                manifest = json.loads((Path(tmp) / name).read_text(encoding="utf-8"))
+                if readable(ds, manifest):
+                    found[ds.id] = manifest
+                    del older[ds]
+    return found
 
 
 def period(ds: Dataset, copy: SavedCopy) -> str | None:
@@ -345,6 +410,25 @@ def period(ds: Dataset, copy: SavedCopy) -> str | None:
     return str(max(values)) if values else None
 
 
+def summary(ds: Dataset, m: Mapping[str, Any]) -> Manifest:
+    """What a copy's manifest says about it, with no rows read: enough to name its read date and provenance."""
+    return Manifest(
+        dataset=ds.id,
+        snapshot_id=f"saved-{str(m['content_sha256'])[:12]}",
+        contract_version=str(m["contract_version"]),
+        semantic_version=ds.semantic.version,
+        catalog_status=ds.entry.status,
+        retrieved_at=str(m["retrieved_at"]),
+        source_urls=list(m["source_urls"]),
+        raw_sha256=list(m["raw_sha256"]),
+        row_count=int(m["tables"][m["mart"]]["rows"]),
+        licence=ds.entry.licence.id,
+        redistribution=False,
+        partial=False,
+        origin="private",
+    )
+
+
 def as_read(registry: Registry, ds: Dataset, copy: SavedCopy) -> LiveTable:
     """A saved copy in the shape of a live read, so the engine holds it, and lets it go, as it does one."""
     m = copy.manifest
@@ -355,20 +439,8 @@ def as_read(registry: Registry, ds: Dataset, copy: SavedCopy) -> LiveTable:
         f"saved copy, read from the publisher on {str(m['retrieved_at'])[:10]}"
     )
     said += f", running through {through}." if through else "."
-    manifest = Manifest(
-        dataset=ds.id,
-        snapshot_id=f"saved-{str(m['content_sha256'])[:12]}",
-        contract_version=str(m["contract_version"]),
-        semantic_version=ds.semantic.version,
-        catalog_status=ds.entry.status,
-        retrieved_at=str(m["retrieved_at"]),
-        source_urls=list(m["source_urls"]),
-        raw_sha256=list(m["raw_sha256"]),
-        row_count=int(m["tables"][m["mart"]]["rows"]),
-        licence=e.licence.id,
-        redistribution=False,
-        partial=False,
-        origin="private",
+    manifest = replace(
+        summary(ds, m),
         notes=[f"{said} Cite as: {e.citation}", *m["notes"]],
         layouts=m["layouts"],
         method=m["method"],
