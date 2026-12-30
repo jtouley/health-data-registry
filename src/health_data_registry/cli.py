@@ -5,6 +5,7 @@ decide, caps-report, and the analysis tools."""
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from collections.abc import Callable, Sequence
@@ -581,11 +582,12 @@ def export_public(
     run_date: str | None,
     tag_file: Path | None = None,
     build: str | None = None,
+    left_out: Sequence[str] = (),
 ) -> int:
     from health_data_registry.publish import PublishCheckFailed, export_public
 
     try:
-        result = export_public(registry, lake, to, run_date=run_date, build=build)
+        result = export_public(registry, lake, to, run_date=run_date, build=build, left_out=left_out)
     except PublishCheckFailed as e:
         print(f"export stopped: {e}", file=sys.stderr)
         return 1
@@ -1346,6 +1348,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "build that passed the gate)",
     )
     ex.add_argument(
+        "--left-out",
+        type=json.loads,
+        default=[],
+        help="JSON list of sources never published that there is no pull of (the weekly refresh): listed, not held",
+    )
+    ex.add_argument(
         "--tag-file",
         type=Path,
         default=None,
@@ -1726,7 +1734,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return crawl_listing(registry, a.source_id, a.years, max_requests=a.max_requests, lake=lake_root())
     if a.cmd == "export-public":
         return export_public(
-            registry, a.to, lake=lake_root(), run_date=a.run_date, tag_file=a.tag_file, build=a.build
+            registry,
+            a.to,
+            lake=lake_root(),
+            run_date=a.run_date,
+            tag_file=a.tag_file,
+            build=a.build,
+            left_out=a.left_out,
         )
     if a.cmd == "discover":
         return discover(registry, a.out, a.previous, a.settings)
