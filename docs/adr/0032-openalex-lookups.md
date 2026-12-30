@@ -28,18 +28,16 @@ handing off to OpenAlex's own connector.
    every looked-up id to a row of the works.
 5. **Primary sources.** OpenAlex is used here for matching and citations. Where the publisher's or PubMed's record
    of a work exists, it comes first.
-6. **Cost stays inside the free allowance.** The catalog entry declares a daily limit ($0.50 of the free $1) and a
-   reserve of the account's free day. Each request's cost is recorded in the shared host state before it is sent
-   and counted over any 24 hours, the fetcher's retries included, so a second run can't pass the limit. The account's own remaining budget is read
-   from `/rate-limit` (free, never saved) so use by anything else on the account counts too. A record of spending
-   or a budget answer that can't be read stops the job.
+6. **No spending limit of its own** (the maintainer's decision of 26 Dec 2026): the job asks for everything that is
+   due, and OpenAlex's refusal once the day's allowance is used up is what ends a run early. Each run reports its
+   counts in the job log: requests sent, the cost OpenAlex stated, the allowance it last said is left (`/rate-limit`,
+   free, never saved), ids done and waiting, and refusals by kind. Nothing is decided from them.
 7. **The key** goes only as an `Authorization` header to `api.openalex.org`. The adapter type names the variable,
    so no catalog entry can.
 8. **It goes on where it stopped.** Each answer is saved with the shared checkpoint (ADR 0029). A run that was
-   stopped (the day's limit, its time, a publisher error, a killed process) first stores what the saved answers
-   hold, then asks only what is left. Reaching the limit is a normal end, shown with the count left. A runner lost
-   outright keeps what it last sent home, so the answers since (at most `flush_every_units`) are asked again. What
-   they cost is already counted: spending is recorded and sent home 50 requests ahead.
+   stopped (the day's allowance, its time, a publisher error, a killed process) first stores what the saved answers
+   hold, then asks only what is left. Using up the allowance is a normal end, shown with the count left. A runner
+   lost outright keeps what it last sent home, so the answers since (at most `flush_every_units`) are asked again.
 9. **Private, never released.** OpenAlex's data is CC0, but which records were looked up follows private stores.
 
 ## Consequences

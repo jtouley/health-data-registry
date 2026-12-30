@@ -100,25 +100,29 @@ def _json(content: bytes, what: str) -> Any:
 
 
 def _money(value: Any) -> float:
-    """A sum of US dollars as OpenAlex states one. NaN, infinity or a negative one would turn the spend checks off,
-    so it is refused."""
+    """A sum of US dollars as OpenAlex states one. NaN, infinity or a negative one is not a sum, so it is
+    refused."""
     got = float(value)
     if not (math.isfinite(got) and got >= 0):
         raise OpenAlexLayoutError("a sum of money that is not a number of 0 or more")
     return got
 
 
-def parse_works(content: bytes) -> tuple[int, float, list[Any]]:
-    """(how many works match, what the request cost in US dollars, the works on this page)."""
+def parse_works(content: bytes) -> tuple[int, float | None, list[Any]]:
+    """(how many works match, what the request cost in US dollars, the works on this page). The cost is only
+    counted (telemetry), so one that isn't stated, or isn't a sum, is None and the works are still read."""
     body = _json(content, "not JSON")
     try:
         meta, works = body["meta"], body["results"]
         count = int(meta["count"])
-        cost = _money(meta["cost_usd"])
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise OpenAlexLayoutError("no results") from e
     if not isinstance(works, list):
         raise OpenAlexLayoutError("results that are not a list")
+    try:
+        cost: float | None = _money(meta["cost_usd"])
+    except (KeyError, TypeError, ValueError):
+        cost = None
     return count, cost, works
 
 
