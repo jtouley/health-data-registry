@@ -130,7 +130,7 @@ def build(
     now = now or datetime.now(UTC)
     said = _save(lake, ds, mart, columns, rows, pinned=pinned, build_id=build_id, now=now)
     try:
-        said += openalex_sample.draw(registry, lake, ds, transform / DATABASE, pinned=pinned, now=now)
+        said += openalex_sample.draw(registry, lake, ds, target / DATABASE, pinned=pinned, now=now)
     except (
         Exception
     ) as e:  # any failure: the lookup and the mart are done, and the pairs only measure the rule
@@ -186,7 +186,7 @@ def keep(registry: Registry, lake: Path, ds: Dataset, api: Any, *, code: Mapping
 
     kept_live.restore(api, lake, ds)
     said = build(registry, lake, ds, code=code)
-    (registry.root / "transform" / DATABASE).unlink(missing_ok=True)
+    (registry.root / "transform" / "target" / DATABASE).unlink(missing_ok=True)
     kept_live.upload(api, lake, ds)
     openalex_sample.send(api, lake, ds)
     return said

@@ -14,7 +14,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import build_manifest, cli, openalex_marts, private
+from health_data_registry import build_manifest, cli, openalex_marts, openalex_sample, private
 from health_data_registry.publish import export_public
 from health_data_registry.registry import load_registry
 from tests.publish_helpers import RUN, make_lake, write_hub_registry
@@ -138,3 +138,19 @@ def test_the_command_takes_the_token_the_workflow_step_holds_and_says_no_address
     assert cli.main(["keep-mart", "openalex_works"]) == 1
     said = capsys.readouterr().err
     assert "OSError" in said and "huggingface" not in said and "is not set" not in said
+
+
+def test_the_pairs_are_drawn_from_the_database_the_build_wrote(
+    lake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[str] = []
+
+    def draw(*args: Any, **_kwargs: Any) -> list[str]:
+        con = duckdb.connect(str(args[3]), read_only=True)
+        seen.extend(r[0] for r in con.execute("SELECT table_name FROM information_schema.tables").fetchall())
+        con.close()
+        return []
+
+    monkeypatch.setattr(openalex_sample, "draw", draw)
+    _build(lake, Dbt())
+    assert seen == [MART]
