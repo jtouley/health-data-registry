@@ -586,6 +586,46 @@ def test_a_page_is_counted_before_it_is_asked_for(tmp_path: Path) -> None:
         assert db.execute("SELECT opened FROM counted").fetchall() == [(1,)]
 
 
+# ------------------------------------------------------------------------------------------------ vendor folders
+
+C = "https://health.example.mi.us"
+VENDOR = "https://cms.example.com/sites/county"
+
+
+def _vendor_links() -> dict[str, Any]:
+    doc = _settings(join=None)
+    doc["sites"] = [
+        {"host": "health.example.mi.us", "start": [f"{C}/"], "cap": 20,
+         "vendor_folder": "cms.example.com/sites/county/"}
+    ]  # fmt: skip
+    return doc
+
+
+def test_a_vendor_folders_pages_are_the_sites_own_and_the_rest_of_the_host_is_not(tmp_path: Path) -> None:
+    pages = {f"{C}/": _page(f"{VENDOR}/data", "https://cms.example.com/sites/other/data")}
+    opened, out, _ = _run(tmp_path, pages, _vendor_links())
+    assert f"{VENDOR}/data" in opened and not any("/sites/other/" in u for u in opened)
+    assert _coverage(out)["sites"]["health.example.mi.us"]["opened"] == 2
+
+
+def test_a_start_page_that_led_elsewhere_is_asked_again_and_the_log_counts_why(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def moved(url: str) -> None:
+        if url.startswith(C):
+            raise FetchRefused("redirect_refused", "sent elsewhere")
+
+    links = _vendor_links()
+    _, out, _ = _run(tmp_path, {}, links, gate=moved)
+    said = capsys.readouterr().out
+    assert "sites not opened: 1 (start page on another host: 1)" in said
+    assert "example" not in said.split("sites not opened")[1].splitlines()[0]
+    # The next day, with the settings now naming the host, the page is opened again.
+    opened, out, _ = _run(tmp_path, {}, links, previous=out, day=27)
+    assert f"{C}/" in opened
+    assert "sites not opened: 0\n" in capsys.readouterr().out
+
+
 def test_a_failed_scoring_step_leaves_the_crawl_to_go_on(tmp_path: Path) -> None:
     links = _settings(join=None, max_pages_per_run=2)
     first, out, _ = _run(tmp_path, SITE_A, links)

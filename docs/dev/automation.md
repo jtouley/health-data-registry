@@ -571,7 +571,12 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    - **A day's cap** is counted per site on its own, so no tidy, requeue or restart lowers it.
    - **A server error or timeout** is asked again twice in the same run, 5 and 10 minutes later, then in the next run.
    - **Redirects** are judged before they are followed: the page's own redirect off its hosts refuses the page; an
-     image's or script's is dropped and the page kept; `http` on an allowed host is asked for by `https`.
+     image's or script's is dropped and the page kept; `http` on an allowed host is asked for by `https`. A start page
+     that led to another host is asked again in the next scan, in case the settings name that host by then.
+   - **Vendor folders:** some governments' sites keep their files, `robots.txt` included, on their website vendor's
+     host. A site's `vendor_folder` (`host/folder/`) opens that folder for that site only, in its job: nothing else on
+     the vendor's host but its `robots.txt`, which is obeyed. The site and the vendor's host share one 10-second pace,
+     and the trial pull has the same allowance. A vendor's host is never a government host.
    - **Changes:** a page a sitemap redates is opened again; any other after `recheck_days`.
    - **Refused:** a refusal from any phase goes to the jobs' shared record of refusals, so nothing asks that host
      again for 7 days, a 429 included; a crawled site shows it in its coverage and the others go on.
@@ -581,7 +586,7 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    - **New sites** (`join`): a government host a health page links to, that the screen rates a Michigan public
      health site, joins on its own, a few a run and no more than `max_joined` in all. Hosts ending as `never` lists
      don't join, and one added there after joining is left. Other hosts go to a list for a person. A data file on a
-     host the job doesn't open, such as a county's file vendor, is marked for a person in `scored.csv`.
+     host the job doesn't open, such as a file vendor no site names, is marked for a person in `scored.csv`.
    - **Schedule:** Mondays, and daily while there are pages never opened. A small `due` job decides that without
      taking a place in `publisher-reads`. On those other days the scan opens only health pages never opened and no
      Tableau tab, and the crawl jobs only pages never opened. An address that can't be read is counted as
@@ -599,7 +604,7 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    crawl goes on from it whatever the score job does.
 3. **Trial pull** (`link_trial.py`, the `trial` job, in `publisher-reads`). The best new links at or above the
    cut-off, up to the cap, are each fetched once ever, with the scan's browser fetcher, robots.txt policy and pace,
-   on government hosts only and up to the size cap. A refusal stops the host and is recorded for every job that
+   on government hosts and the sites' vendor folders only, and up to the size cap. A refusal stops the host and is recorded for every job that
    reads it. The file is read by what its bytes are (CSV, TSV, xlsx, ruled PDF tables, HTML tables, JSON records)
    and profiled: columns, rows, blanks, periods, places and marks. The row guard reads each table under its header and
    under each leading row taken as one, so a title can't hide it. A file is called population-level only when all
@@ -623,7 +628,7 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
   could be opened. A site is done when its coverage shows nothing left.
 - **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
   `nav_min_pages`, `skip_link_hosts`; `sites` (each `host`, `aliases`, `start`, `sitemap` (a name in
-  `dashboard_scan.yaml`), `health` path prefixes, `cap`), `max_pages_per_run`, `recheck_days`, `query_cap`,
+  `dashboard_scan.yaml`), `health` path prefixes, `cap`, and optionally `vendor_folder`), `max_pages_per_run`, `recheck_days`, `query_cap`,
   `number_cap`, `health_words`, `last_words`, `first_words` (optional), `shared_group` (each site and `join` also name a `group`); `join` (`score`, `max_new_per_run`, `max_joined`, `cap`, `suffixes`, `never`);
   `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
   `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,

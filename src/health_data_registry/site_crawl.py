@@ -85,6 +85,16 @@ class Site:
     cap: int
     sitemap: str | None = None
     group: str = "main"
+    vendor: lf.Folder | None = None  # its folder on its website vendor's host
+
+    def owns(self, url: str) -> bool:
+        return (urlsplit(url).hostname or "") in self.hosts or (
+            self.vendor is not None and self.vendor.holds(url)
+        )
+
+    def reads(self) -> frozenset[str]:
+        """Every host a load for this site may ask."""
+        return self.hosts if self.vendor is None else self.hosts | {self.vendor.host}
 
 
 def pattern_of(url: str) -> str:
@@ -146,15 +156,19 @@ class Inventory:
         for s in self.settings.sites:
             hosts = frozenset(h for x in (s.host, *s.aliases) for h in lf.variants(x) if self._may_open(h))
             if hosts:
-                out[s.host] = Site(s.host, hosts, tuple(s.start), tuple(s.health), s.cap, s.sitemap, s.group)
+                vendor = lf.Folder.parse(s.vendor_folder) if s.vendor_folder else None
+                if vendor is not None and vendor.host in self.scan.skip_hosts:
+                    vendor = None
+                out[s.host] = Site(
+                    s.host, hosts, tuple(s.start), tuple(s.health), s.cap, s.sitemap, s.group, vendor
+                )
         return out
 
     def _site_of(self, url: str) -> Site | None:
-        host = urlsplit(url).hostname or ""
-        return next((s for s in self.sites.values() if host in s.hosts), None)
+        return next((s for s in self.sites.values() if s.owns(url)), None)
 
     def hosts(self) -> frozenset[str]:
-        return frozenset(h for s in self.sites.values() for h in s.hosts)
+        return frozenset(h for s in self.sites.values() for h in s.reads())
 
     def _may_join(self, host: str) -> bool:
         """Whether today's settings let this host be a joined site: asked again for one already joined."""
@@ -330,6 +344,12 @@ class Inventory:
             "AND (lastmod IS NULL OR state IN ('failed', 'closed by robots.txt'))",
             (before,),
         )
+        # A start page that led to another host is asked again too: the settings may name that host now.
+        self.db.execute(
+            "UPDATE pages SET state = 'queued', opened_on = NULL, reason = NULL "
+            "WHERE state = 'failed' AND instr(reason, ?) = 1 AND opened_on < ?",
+            (ELSEWHERE, self.today),
+        )
         # A page the last run couldn't reach is asked again in this one.
         self.db.execute(
             "UPDATE pages SET state = 'queued' WHERE state = 'unreachable' AND opened_on < ?", (self.today,)
@@ -369,7 +389,7 @@ class Inventory:
         clicked = lf.clicked(body, url) if is_page else frozenset()
         for link in lf.links_on(body, url, self.scan, self.today) if is_page else []:
             self.add(link)
-            own = site is not None and urlsplit(link.url).hostname in site.hosts
+            own = site is not None and site.owns(link.url)
             follow = own and link.kind == "page" and link.url in clicked
             if site is not None and follow and link.url.startswith("https://"):
                 self.queue(site, link.url, link.text)
@@ -521,7 +541,7 @@ class Inventory:
         self, run: ds.PageRun, sites: list[Site], taken: Counter[str], backlog: bool
     ) -> tuple[Site, str] | None:
         """The site furthest behind its share that has a page waiting, and that page."""
-        waiting = [s for s in sites if taken[s.name] < s.cap and not s.hosts & run.stopped]
+        waiting = [s for s in sites if taken[s.name] < s.cap and not s.reads() & run.stopped]
         for site in sorted(waiting, key=lambda s: (taken[s.name] + 1) / s.cap):
             if (url := self._next(site.name, backlog)) is not None:
                 return site, url

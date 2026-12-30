@@ -330,3 +330,27 @@ def test_a_reserved_link_that_is_never_asked_for_keeps_its_turn(tmp_path: Path) 
     asked: list[str] = []
     _trial(tmp_path, tmp_path / "out", lambda url, hosts: asked.append(url) or _got(url, CSV))
     assert not asked and discovery.read_csv(tmp_path / "out" / lt.TRIALS_CSV) == []
+
+
+def test_a_file_in_a_sites_vendor_folder_is_tried_and_the_rest_of_that_host_is_not(tmp_path: Path) -> None:
+    held = "https://cms.example.com/sites/county/a.csv"
+    other = "https://cms.example.com/sites/other/b.csv"
+    _scored(tmp_path, [(held, "csv", 0.95), (other, "csv", 0.9)])
+    settings = lf.load_settings(FIXTURES)
+    assert settings is not None
+    site = settings.sites[0].model_copy(update={"vendor_folder": "cms.example.com/sites/county/"})
+    settings = settings.model_copy(update={"sites": [site]})
+    asked: list[str] = []
+
+    def get(url: str, hosts: frozenset[str]) -> fetch.FetchResult:
+        asked.append(url)
+        return _got(url, CSV)
+
+    out = tmp_path / "out"
+    lt.trial(
+        tmp_path, out, settings, ds.load_config(write_settings(tmp_path)), stops=tmp_path / "stops", get=get,
+        robots=None, pace=Pace(10, sleep=lambda s: None), today="2026-12-26",
+    )  # fmt: skip
+    assert asked == [held]
+    rows = {r["url"]: r["status"] for r in discovery.read_csv(out / lt.TRIALS_CSV)}
+    assert rows == {held: "read", other: "not fetched"}

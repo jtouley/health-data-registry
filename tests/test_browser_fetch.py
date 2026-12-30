@@ -1608,3 +1608,66 @@ def test_the_pages_own_redirect_into_an_address_never_opened_is_not_sent() -> No
     assert dict(devtools.said) == {"script": "continueRequest", "page": "failRequest"}
     with pytest.raises(FetchRefused, match="never opens"):
         guard.judged("www.example.gov")
+
+
+def _vendor() -> lf.VendorFolders:
+    county = frozenset({"www.example.gov", "example.gov"})
+    town = frozenset({"town.example.gov"})
+    return lf.VendorFolders(
+        [
+            (county, lf.Folder.parse("cms.example.com/sites/county/")),
+            (town, lf.Folder.parse("files.example.com/town/")),
+        ]
+    )
+
+
+def test_a_robots_txt_redirect_is_followed_into_the_sites_vendor_folder_only() -> None:
+    hosts = frozenset({"www.example.gov", "town.example.gov"}) | _vendor().hosts
+    reach, gate, opens = _vendor().narrow("https://www.example.gov/robots.txt", hosts, None)
+    assert reach == {"www.example.gov", "town.example.gov", "cms.example.com"}  # not the other site's vendor
+    assert gate is not None and opens is not None
+    devtools = _Devtools()
+    guard = bf._Redirects(
+        reach, lambda url: bf.request_allowed(url, reach), gate, [], host="www.example.gov", opens=opens
+    )
+    guard.watch(devtools, object())
+    devtools.step("asked", "https://www.example.gov/robots.txt", first=True)
+    devtools.step("own", "https://cms.example.com/sites/county/robots.txt")
+    devtools.step("root", "https://cms.example.com/robots.txt")
+    devtools.step("other", "https://cms.example.com/sites/other/robots.txt")
+    devtools.step("up", "https://cms.example.com/sites/county/..%2fother/robots.txt")
+    sent = [name for name, said in devtools.said if said == "continueRequest"]
+    assert sent == ["asked", "own", "root"]  # the vendor's own robots.txt is read to be obeyed
+    with pytest.raises(FetchRefused, match="never opens"):
+        guard.judged("www.example.gov")
+
+
+def test_robots_still_decides_inside_a_vendor_folder_and_each_load_gets_its_sites_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    got: list[tuple[str, dict[str, Any]]] = []
+    page = SimpleNamespace(page=SimpleNamespace(content=b"", final_url=""))
+    monkeypatch.setattr(bf, "browser_fetch", lambda url, **k: got.append((url, k)) or page)
+    read: list[str] = []
+
+    def allow(url: str) -> bool:
+        read.append(url)
+        return "closed" not in url
+
+    fetch = ds.browser_fetch_page(frozenset(), allow=allow, folders=_vendor())
+    fetch("https://www.example.gov/a", frozenset({"www.example.gov"}))
+    assert read == ["https://cms.example.com/"]  # read before the browser opens
+    kw = got[-1][1]
+    assert kw["allowed_hosts"] == {"www.example.gov", "cms.example.com"}
+    inside = "https://cms.example.com/sites/county/report.pdf"
+    assert kw["allow"](inside) and kw["opens"](inside)
+    assert not kw["allow"]("https://cms.example.com/sites/county/closed.pdf")
+    assert not kw["allow"]("https://cms.example.com/sites/other/x.pdf")
+    assert not kw["allow"]("https://files.example.com/town/x.pdf")
+    # A vendor address is opened as its own site's, and a site with no folder reaches no vendor.
+    fetch(inside, frozenset({"cms.example.com"}))
+    assert got[-1][1]["allowed_hosts"] == {"cms.example.com"}
+    other = frozenset({"health.example.gov", "cms.example.com"})
+    fetch("https://health.example.gov/a", other)
+    assert got[-1][1]["allowed_hosts"] == {"health.example.gov"}
+    assert not got[-1][1]["allow"](inside)
