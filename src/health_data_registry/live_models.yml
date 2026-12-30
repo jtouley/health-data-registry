@@ -4190,7 +4190,7 @@ datasets:
     contract: contracts/mdhhs_imm_report_cards.odcs.yaml
     contract_version: 0.2.0
     # what the live read of mdhhs_imm_report_cards runs
-    contract_sha256: 111eb84f311547fcdeac6e31ffcca35ad8632aa215a5df701db2f8b34801353b
+    contract_sha256: 7d24422038ee4427645befdb05033553edb8d497e40dbdec76cf46eae83363b2
     mart_contract: contracts/models/fct_mdhhs_imm_report_cards.odcs.yaml
     mart_contract_sha256: 372c0af1596019233ad47ad4f73b5f6f37dcf8a04e5c1b668c138490c57c2067
     staging_steps_sha256: 91d62e53c0f22367ac6fb97e8a74004a22c871e6a8a3b48ce63fed0cbafeb79c

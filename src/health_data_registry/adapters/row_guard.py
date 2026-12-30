@@ -245,7 +245,10 @@ def _declared_figures(
     return out
 
 
-_MARK: Final = re.compile(r"[^0-9A-Za-z]+")
+# The missing and suppression marks every declaration accepts, beside a limit such as <5 or >95%: punctuation alone
+# (*, -) and NA or N/A. Any other mark is one the contract lists (``marks``).
+_MARK: Final = re.compile(r"[^0-9A-Za-z]+|[Nn]/?[Aa]")
+_LIMIT: Final = re.compile(r"[<>≤≥]=?\s*")
 _SHEET_PERCENT: Final = re.compile(r"\d+(\.\d+)?\s*%?")
 _SHEET_RANK: Final = re.compile(r"\d+(\.0+)?")
 
@@ -257,10 +260,18 @@ def _reads_as(value: str, kind: str, areas: int) -> bool:
     return bool(_SHEET_RANK.fullmatch(value)) and 1 <= float(value) <= areas
 
 
+def _is_mark(value: str, figure: AreaFigure, areas: int) -> bool:
+    """A mark kept as sent: one every declaration accepts, one the contract lists, or a limit on the figure."""
+    if _MARK.fullmatch(value) or value in figure.marks:
+        return True
+    limit = _LIMIT.match(value)
+    return limit is not None and _reads_as(value[limit.end() :], figure.kind, areas)
+
+
 def _column_holds(figure: AreaFigure, rows: Sequence[Mapping[str, Any]]) -> bool:
     """Every value of the declared column is a mark, a blank or what the column is declared as, and one is that."""
     texts = [str(v).strip() for r in rows if (v := r.get(figure.field)) is not None]
-    values = [v for v in texts if v and not _MARK.fullmatch(v)]
+    values = [v for v in texts if v and not _is_mark(v, figure, len(rows))]
     return bool(values) and all(_reads_as(v, figure.kind, len(rows)) for v in values)
 
 
@@ -272,8 +283,9 @@ def _sheet_figures(
     elsewhere: Sequence[tuple[str, str]],
 ) -> frozenset[str]:
     """The columns a spreadsheet's declaration makes figures here: all of them or none. None unless the area column
-    and each declared column head the table once, each row is one area and no area repeats, each declared column
-    reads as declared, and nothing else on the worksheet reads as a person-level field."""
+    and each declared column head the table once, each row is an area of the declared kind (or a row the contract
+    names) and none repeats, each declared column reads as declared, and nothing else on the worksheet reads as a
+    person-level field."""
     mine = [f for f in figures if f.file]
     if not mine or not rows:
         return frozenset()
@@ -287,7 +299,7 @@ def _sheet_figures(
         and all(list(fields).count(f) == 1 for f in (area, *declared))
         and all(kinds.get(f, "date") == "date" for f in declared)
         and set(kinds) <= declared
-        and all(names)
+        and all(n in mine[0].areas for n in names)
         and len(set(names)) == len(names)
         and all(_column_holds(f, rows) for f in mine)
         and not any(person_kind(t) or is_identifier(t) for t in others)
@@ -347,7 +359,7 @@ def check_grain(
         return
     # A population or estimate field is a count only when it holds numbers on the rows read; with no rows (the
     # staged-fields check), or with text in it, it never silences the "no count" rule.
-    declared = _declared_figures(figures, fields, kinds, rows)
+    declared = _declared_figures([f for f in figures if not f.file], fields, kinds, rows)
     measures = [f for f in fields if f not in kinds and (f in declared or _is_measure_on(f, rows))]
     if not measures:
         raise RowLevelRefused(

@@ -890,6 +890,11 @@ def _is_text(value: str | None) -> bool:
     return False
 
 
+def _unheaded(header: Mapping[str, str], below: Sequence[Mapping[str, str]]) -> bool:
+    """Whether a row below holds a value in a column the header row gives no name."""
+    return any(v.strip() for row in below for column, v in row.items() if column not in header)
+
+
 def _sheet_tables(where: str, records: Sequence[Mapping[str, str | None]]) -> Iterator[GuardTable]:
     """What the row guard checks of a sheet read cell by cell, which names no header: every text cell as a field
     name (one that identifies a person), and every row of two or more texts as the header of the rows below it, as
@@ -910,14 +915,16 @@ def _sheet_tables(where: str, records: Sequence[Mapping[str, str | None]]) -> It
                 continue
             below = [rows[k] for k in numbers[i + 1 : i + 1 + _GUARD_ROWS]]
             values = [{name: row.get(column) for column, name in header.items()} for row in below]
-            table = GuardTable(f"{where}, sheet {n}, row {number}", list(header.values()), values)
-            # A declared area figure is taken only under the sheet's first row, and only when every row below it is
-            # handed to the check.
-            if i == 0 and len(numbers) - 1 <= _GUARD_ROWS:
+            table = GuardTable(
+                f"{where}, sheet {n}, row {number}", list(header.values()), values, file=where, sheet=sheet
+            )
+            # A declared area figure is taken only under the sheet's first row, when every row below it is handed to
+            # the check and every cell below is under a header.
+            if i == 0 and len(numbers) - 1 <= _GUARD_ROWS and not _unheaded(header, below):
                 elsewhere = [
                     (header.get(column, ""), v) for row in below for column, v in row.items() if _is_text(v)
                 ]
-                table = dataclasses.replace(table, file=where, sheet=sheet, elsewhere=elsewhere)
+                table = dataclasses.replace(table, declarable=True, elsewhere=elsewhere)
             yield table
 
 

@@ -44,6 +44,8 @@ class GuardTable:
     # (its column's header, its text), so a contract's declared area figures can be taken there and nowhere else.
     file: str = ""
     sheet: str = ""
+    # Whether a declaration may be taken here: the sheet's first row is the header and every cell below is under one.
+    declarable: bool = False
     elsewhere: Sequence[tuple[str, str]] = ()
 
 
@@ -203,9 +205,37 @@ def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[A
     from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
     try:
-        for table in page.tables:
-            where = (table.file, table.sheet) if table.file else ("", table.name)
-            mine = [f for f in figures if (f.file, f.table) == where]
+        held = _check_tables(name, page, live, figures)
+        records = [r for r in page.records if r.get("sheet_name") not in held]
+        if held and not records:  # nothing left to load without them: the page is flagged whole
+            raise RowLevelRefused(next(iter(held.values())))
+        fields = list(dict.fromkeys(k for r in records for k in r))
+        check_grain(name, fields, records, figures=[f for f in figures if not f.file])
+    except RowLevelRefused as e:
+        if live:
+            raise
+        return replace(page, person_level=str(e))
+    if not held:
+        return page
+    aside = tuple(
+        set_aside(why, f"{file}, worksheet {sheet}: held back by the person-level row check")
+        for (file, sheet), why in _worksheets(page, held)
+    )
+    return replace(page, records=records, rejected=page.rejected + aside)
+
+
+def _check_tables(name: str, page: Page, live: bool, figures: Sequence[AreaFigure]) -> dict[str, str]:
+    """Each table of the page through the row guard. A worksheet the contract declares figures on is held back
+    alone, returned by name with why, so the rest of its file and the other files still load; any other table that
+    is refused refuses the page."""
+    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+
+    declared = {(f.file, f.table) for f in figures if f.file}
+    held: dict[str, str] = {}
+    for table in page.tables:
+        where = (table.file, table.sheet) if table.file else ("", table.name)
+        mine = [f for f in figures if (f.file, f.table) == where and (table.declarable or not table.file)]
+        try:
             check_grain(
                 f"{name}: {table.name}",
                 list(table.fields),
@@ -213,13 +243,17 @@ def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[A
                 figures=mine,
                 elsewhere=table.elsewhere,
             )
-        fields = list(dict.fromkeys(k for r in page.records for k in r))
-        check_grain(name, fields, page.records, figures=[f for f in figures if not f.file])
-    except RowLevelRefused as e:
-        if live:
-            raise
-        return replace(page, person_level=str(e))
-    return page
+        except RowLevelRefused as e:
+            if live or where not in declared:
+                raise
+            held[table.sheet] = str(e)
+    return held
+
+
+def _worksheets(page: Page, held: Mapping[str, str]) -> list[tuple[tuple[str, str], str]]:
+    """Each held worksheet with the file it is in."""
+    files = {t.sheet: t.file for t in page.tables if t.sheet in held}
+    return [((files[sheet], sheet), why) for sheet, why in held.items()]
 
 
 class _Distinct(str):

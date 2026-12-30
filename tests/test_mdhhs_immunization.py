@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import ingest, private, private_fill, tools
+from health_data_registry import analysis, ingest, private, private_fill, tools
 from health_data_registry.adapters.errors import LayoutError
 from health_data_registry.adapters.https_file import read_records
 from health_data_registry.history import unchanged
@@ -234,20 +234,23 @@ def test_a_workbook_is_capped_over_all_its_sheets(cap: str, value: int) -> None:
         read_records(reg.datasets[CARDS].entry, cfg.model_copy(update={cap: value}), all_counties(80.0))
 
 
-def test_a_workbook_row_is_given_no_date_and_is_kept_when_years_are_asked(tmp_path: Path) -> None:
+# The data review's cases for a file that prints no date: the row is dated the day it was read, and says so.
+WAIVERS = "the workbook prints no date; this is the day it was read"
+
+
+def _asked(engine: Engine, tool: Any, **more: Any) -> str:
+    return str(tool(engine.registry, engine, condition="School waivers", source_id=CARDS, **more))
+
+
+def test_an_undated_workbook_is_dated_the_day_it_was_read_and_says_so(tmp_path: Path) -> None:
     engine = filled(tmp_path)
-    for years in ({}, {"year_start": 2026, "year_end": 2026}):
-        answer = str(
-            tools.get_series(
-                engine.registry,
-                engine,
-                condition="School waivers",
-                locations=["Bay County"],
-                source_id=CARDS,
-                **years,
-            )
-        )
-        assert "Bay,,4.5" in answer and "prints no date" in answer, answer
+    answer = _asked(engine, tools.get_series, locations=["Bay County"])
+    assert "Bay," in answer and ",4.5," in answer and WAIVERS in answer, answer
+    for year in (2019, 2030):  # no year we didn't read it: nothing is given for it without saying so
+        asked = _asked(engine, tools.get_series, locations=["Bay County"], year_start=year, year_end=year)
+        assert ",4.5," not in asked or "NOT EXACTLY WHAT WAS ASKED" in asked, asked
+        rate = _asked(engine, analysis.get_rate, locations=["Bay County"], year=year)
+        assert ",4.5," not in rate or "NOT EXACTLY WHAT WAS ASKED" in rate, rate
 
 
 def _with_sheets(sheets: dict[str, Cells]) -> dict[str, bytes]:
@@ -255,6 +258,25 @@ def _with_sheets(sheets: dict[str, Cells]) -> dict[str, bytes]:
     (url,) = [u for u in pages if u.endswith("all.xlsx?rev=1")]
     pages[url] = all_counties(80.0, sheets)
     return pages
+
+
+_GRADES = table(
+    [["cntyname", "waiv_K", "waiv_7", "waiv_O"], ["Bay", 4.5, 6.5, 8.5], ["Keweenaw", 50, 51, 52]]
+)
+
+
+def test_the_undated_waivers_still_compare_and_trend(tmp_path: Path) -> None:
+    fill(tmp_path, CARDS, getter(_with_sheets({"Schools": _GRADES})))
+    engine = Engine(load_registry(ROOT), tmp_path)
+    read = int(str(_rows(engine, f"SELECT DISTINCT year(read_date) FROM {CARDS}")[0][0]))
+    got = _asked(
+        engine, analysis.compare_rates, location="Bay County", other_location="Keweenaw County", year=read
+    )
+    for bay, keweenaw in (("4.5", "50"), ("6.5", "51"), ("8.5", "52")):  # each grade's two figures
+        assert bay in got and keweenaw in got, got
+    assert "4.5" in _asked(engine, analysis.get_rate, locations=["Bay County"], year=read)
+    trend = _asked(engine, analysis.get_trend, location="Bay County", year_start=2019, year_end=read)
+    assert "None to None" not in trend and "None:" not in trend, trend
 
 
 _BIRTH = table([["cntyname", "covgBirth", "Birth_Rank"], ["Bay", 80.5, 1], ["Alger", ".", "."]])
@@ -266,6 +288,41 @@ def test_the_declared_birth_columns_are_read_on_their_own_sheet_only(
 ) -> None:
     summary = fill(tmp_path, CARDS, getter(_with_sheets({sheet: _BIRTH})))
     assert ("person-level row check" in " ".join(summary.warnings)) is held, summary.warnings
+
+
+_HEAD = ["cntyname", "covgBirth", "Birth_Rank"]
+_ROWS: list[list[object]] = [["Bay", 80.5, 1], ["Alger", "<5", "*"]]
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        [_HEAD, *_ROWS, ["Keweenaw", "see note", 2]],  # a mark outside the list
+        [["Made-up title", "for the sheet"], _HEAD, *_ROWS],
+        [_HEAD, *_ROWS, ["A made-up note about these figures"]],
+        [["cntyname", "covgBirth ", "Birth_Rank"], *_ROWS],
+        [_HEAD, ["Bay", 80.5, 1, 45000]],  # a value under no header
+    ],
+)
+def test_a_worksheet_that_is_not_as_declared_is_held_alone(tmp_path: Path, cells: list[list[object]]) -> None:
+    summary = fill(tmp_path, CARDS, getter(_with_sheets({"Child_Covg": table(cells)})))
+    assert "or worksheet(s)" in " ".join(summary.warnings), summary.warnings
+    got = _rows(
+        Engine(load_registry(ROOT), tmp_path),
+        f"SELECT sheet_name, report FROM {CARDS} WHERE report <> 'state report card' GROUP BY ALL",
+    )
+    assert ["Schools", "all counties workbook"] in got and ["Bay", "county report card"] in got, got
+    assert not [r for r in got if r[0] == "Child_Covg"], got
+
+
+def test_a_declared_worksheet_keeps_its_usual_marks(tmp_path: Path) -> None:
+    summary = fill(tmp_path, CARDS, getter(_with_sheets({"Child_Covg": table([_HEAD, *_ROWS])})))
+    assert not summary.warnings, summary.warnings
+    got = _rows(
+        Engine(load_registry(ROOT), tmp_path),
+        f"SELECT published_value FROM {CARDS} WHERE sheet_name = 'Child_Covg' AND published_value = '<5'",
+    )
+    assert got == [["<5"]]
 
 
 def test_a_row_for_no_county_is_kept_and_is_not_a_place(tmp_path: Path) -> None:

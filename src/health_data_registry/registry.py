@@ -44,6 +44,7 @@ from health_data_registry.source_config import (
     Fetching,
     HtmlTableConfig,
     HttpsFileConfig,
+    LinkedFiles,
     ODataConfig,
     OpenAlexConfig,
     PdfTableConfig,
@@ -1664,33 +1665,86 @@ class AreaFigure:
     kind: str  # "percent", "count" (a dashboard) or "rank" (a spreadsheet)
     file: str = ""  # a spreadsheet's linked file; "" for a dashboard
     area: str = ""  # a spreadsheet's area column header
+    # The names, casefolded, its area column may hold: the declared state, its counties and cities, and the other
+    # rows the contract names.
+    areas: frozenset[str] = frozenset()
+    marks: tuple[
+        str, ...
+    ] = ()  # marks beyond the ones every declaration accepts, as the publisher prints them
 
 
-# The keys of each form of a publishedAreaFigures item, and the kinds it may declare.
-_AREA_FIGURE_FORMS: Final = (
-    ({"table", "field", "is"}, ("percent", "count")),
-    ({"file", "worksheet", "area", "field", "is"}, ("percent", "rank")),
+# The keys of each form of a publishedAreaFigures item, the keys it may add, and the kinds it may declare.
+_AREA_FIGURE_FORMS: Final[tuple[tuple[set[str], set[str], tuple[str, ...]], ...]] = (
+    ({"table", "field", "is"}, set(), ("percent", "count")),
+    (
+        {"file", "worksheet", "area", "state", "counties", "field", "is"},
+        {"marks", "otherRows"},
+        ("percent", "rank"),
+    ),
 )
 
 
-def _area_figures(value: Any, where: str) -> tuple[AreaFigure, ...]:
-    if value is None:
+def _area_item(item: Any) -> bool:
+    if not isinstance(item, Mapping):
+        return False
+    lists = {"marks", "otherRows"}
+    return any(
+        keys <= set(item) <= keys | more and item["is"] in kinds for keys, more, kinds in _AREA_FIGURE_FORMS
+    ) and all(
+        isinstance(v, str) and v.strip()
+        for k, value in item.items()
+        for v in (value if k in lists and isinstance(value, list) and value else [value])
+    )
+
+
+def _area_names(item: Mapping[str, Any], columns: Sequence[Column], where: str) -> frozenset[str]:
+    """What the area column may hold: the declared state, the counties the named column is asked by (askedAs), the
+    cities of that state the registry knows, and the other rows the item names."""
+    state = geo.place(item["state"])
+    counties = next((c.asked_as for c in columns if c.name == item["counties"]), ())
+    if state is None or state.level != "state" or not counties:
+        raise RegistryError(
+            f"{where}: publishedAreaFigures names a US state and, as counties, a column with askedAs"
+        )
+    cities = [n for c in geo.cities() if geo.within(geo.key_of(state), c.key) for n in (c.name, *c.aliases)]
+    named = [state.name, *cities, *(n for pair in counties for n in pair), *item.get("otherRows", [])]
+    return frozenset(n.strip().casefold() for n in named)
+
+
+def _area_figures(properties: Any, columns: Sequence[Column], where: str) -> tuple[AreaFigure, ...]:
+    declared = [p for p in properties or [] if p.get("property") == "publishedAreaFigures"]
+    if not declared:
         return ()
+    value, said = declared[0].get("value"), str(declared[0].get("description") or "")
     if not isinstance(value, list) or not value:
         raise RegistryError(f"{where}: publishedAreaFigures lists one or more figures")
     out = []
     for item in value:
-        if (
-            not isinstance(item, Mapping)
-            or not any(set(item) == keys and item["is"] in kinds for keys, kinds in _AREA_FIGURE_FORMS)
-            or any(not isinstance(v, str) or not v.strip() for v in item.values())
-        ):
+        if not _area_item(item):
             raise RegistryError(
                 f"{where}: each publishedAreaFigures item names a table, a field and is: percent or count, or a file, "
-                f"a worksheet, an area column, a field and is: percent or rank, not {item!r}"
+                f"a worksheet, an area column, a state, counties, a field and is: percent or rank, not {item!r}"
             )
-        table = item.get("table") or item["worksheet"]
-        out.append(AreaFigure(table, item["field"], item["is"], item.get("file", ""), item.get("area", "")))
+        if "file" not in item:
+            out.append(AreaFigure(item["table"], item["field"], item["is"]))
+            continue
+        for key in ("worksheet", "area", "field"):
+            if not re.search(rf"(?<!\w){re.escape(item[key])}(?!\w)", said):
+                raise RegistryError(
+                    f"{where}: publishedAreaFigures names the {key} {item[key]!r}, which its description, what the "
+                    "contract says the sheet holds, does not"
+                )
+        out.append(
+            AreaFigure(
+                item["worksheet"],
+                item["field"],
+                item["is"],
+                item["file"],
+                item["area"],
+                _area_names(item, columns, where),
+                tuple(item.get("marks", [])),
+            )
+        )
     return tuple(out)
 
 
@@ -3139,7 +3193,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         conformed=conformed,
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
-        area_figures=_area_figures(obj_custom.get("publishedAreaFigures"), expected_id),
+        area_figures=_area_figures(obj.get("customProperties"), cols, expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
         provisional_column=provisional_column,
         dataset_status=dataset_status,
@@ -3432,9 +3486,6 @@ class Dimension(_Strict):
     # A figure means nothing without it (a wastewater sample's identifier): an answer grouped by it says every
     # breakdown on every row, a lone row included.
     said_always: bool = False
-    # For a time dimension whose publisher prints no date on some rows: a question that asks for years still gets
-    # them, with the period empty, never a date of ours in its place.
-    keeps_undated: bool = False
     # Set when one row holds several values of this dimension in one text value, joined by this separator (a
     # research abstract's word-rule tags: 'hiv; tuberculosis'). A metric grouped by it counts each row once under
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole
@@ -5509,30 +5560,71 @@ def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
         )
 
 
+def _group_one(pattern: str) -> str:
+    """The source of a pattern's one capturing group."""
+    depth, start, inside = 0, None, 0
+    for token in re.finditer(r"\\.|\[(?:\\.|[^\]])*\]|\(\?P<\w+>|\(\?|\(|\)", pattern):
+        if token[0] == ")":
+            if start is not None and depth == inside:
+                return pattern[start : token.start()]
+            depth -= 1
+        elif token[0].startswith("("):
+            depth += 1
+            if start is None and (token[0] == "(" or token[0].startswith("(?P<")):
+                start, inside = token.end(), depth
+    return pattern
+
+
+def _sheet_is_read(entry: CatalogEntry, a: AreaFigure, file_field: str) -> bool:
+    """Whether a column rule of the entry reads the declared column: that file, worksheet and header."""
+    wanted = {"sheet_name": a.table, "column_header": a.field, file_field: a.file}
+    rules = [
+        rule.get("when") or {}
+        for use in entry.source.extensions
+        for column in (use.args.get("columns") or {}).values()
+        for rule in column
+    ]
+    return any(
+        {"sheet_name", "column_header"} <= set(when)
+        and all(re.fullmatch(when[k], v) for k, v in wanted.items() if k in when)
+        for when in rules
+    )
+
+
+def _check_sheet_figure(entry: CatalogEntry, linked: LinkedFiles | None, a: AreaFigure) -> None:
+    if linked is None or re.fullmatch(_group_one(linked.link_text_pattern), a.file) is None:
+        raise RegistryError(
+            f"{entry.id}: publishedAreaFigures names the file {a.file!r}, which is not a linked spreadsheet this "
+            "source reads cell by cell"
+        )
+    if not _sheet_is_read(entry, a, linked.field):
+        raise RegistryError(
+            f"{entry.id}: publishedAreaFigures names the column {a.field!r} of worksheet {a.table!r}, which no "
+            "column rule of this source reads"
+        )
+
+
 def _check_area_figures(entry: CatalogEntry, contract: Contract) -> None:
     """Each declared area figure names a table this source's dashboard reads, or a file this source's spreadsheet
-    links, read cell by cell: a declaration that names anything else is refused when the catalog loads, so it can
-    never widen what another source is read with."""
+    links, read cell by cell, with a worksheet and column one of its column rules reads: a declaration that names
+    anything else is refused when the catalog loads, so it can never widen what another source is read with."""
     if not contract.area_figures:
         return
     spec = entry.source.tableau
     tables = {f"{v.view}/{w}" for v in spec.views for w in v.worksheets} if spec else set()
     sheets = entry.source.https_file
     linked = sheets.linked if sheets is not None and sheets.cells else None
-    areas: dict[tuple[str, str], str] = {}
+    areas: dict[tuple[str, str], tuple[str, frozenset[str]]] = {}
     for a in contract.area_figures:
         if not a.file and a.table not in tables:
             raise RegistryError(
                 f"{entry.id}: publishedAreaFigures names the table {a.table!r}, which is not a view/worksheet this "
                 "source reads"
             )
-        if a.file and (linked is None or re.fullmatch(linked.link_text_pattern, a.file) is None):
-            raise RegistryError(
-                f"{entry.id}: publishedAreaFigures names the file {a.file!r}, which is not a linked spreadsheet this "
-                "source reads cell by cell"
-            )
-        if areas.setdefault((a.file, a.table), a.area) != a.area:
-            raise RegistryError(f"{entry.id}: publishedAreaFigures names two area columns for one worksheet")
+        if a.file:
+            _check_sheet_figure(entry, linked, a)
+        if areas.setdefault((a.file, a.table), (a.area, a.areas)) != (a.area, a.areas):
+            raise RegistryError(f"{entry.id}: publishedAreaFigures describes one worksheet's areas two ways")
 
 
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:

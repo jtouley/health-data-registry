@@ -20,7 +20,8 @@ models:
   columns:
   - name: place
     data_type: varchar
-    description: Michigan, a county, or Detroit, as MDHHS names it.
+    description: Michigan, a county, or Detroit, as MDHHS names it. Empty on a row that is for no county (a label
+      starting "No").
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

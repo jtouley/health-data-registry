@@ -211,8 +211,9 @@ def _fill_part(
         summary.failed, summary.reason = part.name, why
         return False
     if unread and _of_files(ds):  # names and reasons stay in the private copy's manifest: this log is public
+        parts = "linked file(s)" + (" or worksheet(s)" if any(", worksheet " in u for u in unread) else "")
         summary.warnings.append(
-            f"{len(unread)} linked file(s) couldn't be read as declared or were held back by the person-level "
+            f"{len(unread)} {parts} couldn't be read as declared or were held back by the person-level "
             "row check; the others were read."
         )
     _keep(lake, ds, part.name, records, fetches, person_level, summary, unread)

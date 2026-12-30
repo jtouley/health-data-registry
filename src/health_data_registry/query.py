@@ -743,7 +743,6 @@ def compile_metric(
             period_where.append(f"{col} <= {cast}")
             period_params.append(end)
         period_where, period_params = _or_spans(ds.contract.column(tcol), period_where, period_params)
-        period_where = _or_undated(period_where, col, dims[pname].keeps_undated)
 
     group_cols = [dim(g) for g in group_by]
     # A sum never adds across a dimension the semantic model declares non-additive (its values overlap or count
@@ -1234,12 +1233,6 @@ def label_key_sql(expr: str, renamed: Sequence[tuple[str, str]] = ()) -> str:
         return key
     whens = " ".join(f"WHEN {_lit(label_key(a))} THEN {_lit(label_key(b))}" for a, b in renamed)
     return f"CASE {key} {whens} ELSE {key} END"
-
-
-def _or_undated(where: list[str], col: str, keeps: bool) -> list[str]:
-    """A year filter that also keeps rows the publisher prints no date on, where the dimension says to: they are
-    shown with the period empty."""
-    return [f"(({' AND '.join(where)}) OR {col} IS NULL)"] if keeps and where else where
 
 
 def _or_spans(column: Column, where: list[str], params: list[Any]) -> tuple[list[str], list[Any]]:

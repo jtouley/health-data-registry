@@ -4,6 +4,7 @@ spreadsheet, only for areas and only while the values read as it says. Made-up p
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,14 @@ import pytest
 
 from health_data_registry.adapters import GuardTable, Page, guard_page
 from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
-from health_data_registry.registry import AreaFigure, RegistryError, _area_figures, load_registry
+from health_data_registry.registry import (
+    AreaFigure,
+    RegistryError,
+    _area_figures,
+    _check_area_figures,
+    _group_one,
+    load_registry,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = "Vaccinations/Map"
@@ -83,13 +91,14 @@ def test_a_live_page_is_opened_only_for_the_declared_table() -> None:
 )  # fmt: skip
 def test_a_declaration_that_is_not_exact_is_refused(value: Any) -> None:
     with pytest.raises(RegistryError):
-        _area_figures(value, "x")
+        _area_figures([{"property": "publishedAreaFigures", "value": value}], (), "x")
 
 
 # A spreadsheet's declaration: two columns of one worksheet, one row per area.
 AREAS = "county"
-SHARE = AreaFigure("Kids", "birthDoseCovg", "percent", "Made Up File", AREAS)
-PLACE = AreaFigure("Kids", "Birth_Rank", "rank", "Made Up File", AREAS)
+NAMES = frozenset({"toy", "sample", "else", "other"})
+SHARE = AreaFigure("Kids", "birthDoseCovg", "percent", "Made Up File", AREAS, NAMES)
+PLACE = AreaFigure("Kids", "Birth_Rank", "rank", "Made Up File", AREAS, NAMES)
 HEADS = [AREAS, "birthDoseCovg", "Birth_Rank"]
 
 
@@ -122,6 +131,12 @@ def test_a_declared_worksheet_of_areas_is_read_and_undeclared_it_is_not() -> Non
         (("Toy", "81", "1.5"), ("Else", "80", "2")),
         (("Toy", "81", "20190304"), ("Else", "80", "2")),
         (("Toy", ".", "1"), ("Else", "*", "2")),  # nothing but marks
+        (("Toy", "<5", "1"), ("Else", "NA", "2")),  # nothing but marks
+        (("Toy", "81", "1"), ("Else", "S", "2")),  # a mark the contract doesn't list
+        (("Toy", "81", "1"), ("Else", "81*", "2")),
+        (("Toy", "81", "1"), ("Else", "<200", "2")),  # a limit past the range
+        (("Toy", "81", "1"), ("A Person", "80", "2")),  # not an area
+        (("Toy", "81", "1"), ("10234", "80", "2")),
     ],
 )
 def test_a_declared_worksheet_that_does_not_read_as_declared_is_refused(
@@ -129,6 +144,25 @@ def test_a_declared_worksheet_that_does_not_read_as_declared_is_refused(
 ) -> None:
     with pytest.raises(RowLevelRefused):
         check_grain("t", HEADS, sheet(*rows), figures=[SHARE, PLACE])
+
+
+@pytest.mark.parametrize("mark", ["<5", "<5%", ">95%", "\u226595", "NA", "n/a", "N/A", "*", "-"])
+def test_the_usual_suppression_and_missing_marks_are_kept(mark: str) -> None:
+    check_grain("t", HEADS, sheet(("Toy", mark, "1"), ("Else", "80", "2")), figures=[SHARE, PLACE])
+
+
+def test_a_mark_the_contract_lists_is_kept() -> None:
+    listed = dataclasses.replace(SHARE, marks=("S", "81*"))
+    rows = sheet(("Toy", "S", "1"), ("Else", "81*", "2"), ("Other", "80", "3"))
+    check_grain("t", HEADS, rows, figures=[listed, PLACE])
+
+
+def test_a_spreadsheet_figure_is_never_taken_by_the_dashboard_rule() -> None:
+    heads = ["zip", "city", "MMR_Rank"]
+    rows = [dict(zip(heads, ("99901", "Toy City", rank), strict=True)) for rank in ("1", "2", "3")]
+    declared = AreaFigure("Kids", "MMR_Rank", "rank", "Made Up File", AREAS, NAMES)
+    with pytest.raises(RowLevelRefused):
+        check_grain("t", heads, rows, figures=[declared])
 
 
 @pytest.mark.parametrize("other", ["Age", "Sex", "ZIP", "Race", "Onset Date", "Patient ID", "Birth"])
@@ -182,7 +216,7 @@ def test_the_reviewed_person_tables_are_refused(fields: list[str], row: list[obj
 
 def test_a_worksheet_page_is_opened_only_for_the_declared_file_and_sheet() -> None:
     def one(file: str, name: str) -> Page:
-        table = GuardTable("t", HEADS, sheet(*GOOD), file=file, sheet=name)
+        table = GuardTable("t", HEADS, sheet(*GOOD), file=file, sheet=name, declarable=True)
         return Page(fetch=None, records=[], tables=(table,))  # type: ignore[arg-type]
 
     figures = [SHARE, PLACE]
@@ -201,15 +235,57 @@ def test_a_worksheet_page_is_opened_only_for_the_declared_file_and_sheet() -> No
 )
 def test_a_worksheet_declaration_that_is_not_exact_is_refused(value: Any) -> None:
     with pytest.raises(RegistryError):
-        _area_figures(value, "x")
+        _area_figures([{"property": "publishedAreaFigures", "value": value}], (), "x")
+
+
+SAID = "The sheet W heads its columns a and f."
+ITEM = {
+    "file": "F",
+    "worksheet": "W",
+    "area": "a",
+    "state": "Michigan",
+    "counties": "place",
+    "field": "f",
+    "is": "rank",
+}
+
+
+@pytest.mark.parametrize("key", ["worksheet", "area", "field"])
+def test_a_name_the_contract_does_not_give_the_sheet_is_refused(key: str) -> None:
+    columns = load_registry(ROOT).datasets["mdhhs_imm_report_cards"].contract.columns
+    prop = {"property": "publishedAreaFigures", "description": SAID, "value": [ITEM]}
+    assert _area_figures([prop], columns, "x")
+    with pytest.raises(RegistryError, match="does not"):
+        _area_figures([{**prop, "value": [{**ITEM, key: "mistyped"}]}], columns, "x")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"file": "Report Card"}, {"table": "Child_Cov"}, {"field": "covgBrith"}],
+)
+def test_a_name_the_catalog_does_not_read_is_refused(change: dict[str, str]) -> None:
+    ds = load_registry(ROOT).datasets["mdhhs_imm_report_cards"]
+    first, *rest = ds.contract.area_figures
+    _check_area_figures(ds.entry, ds.contract)
+    wrong = dataclasses.replace(ds.contract, area_figures=(dataclasses.replace(first, **change), *rest))
+    with pytest.raises(RegistryError):
+        _check_area_figures(ds.entry, wrong)
+
+
+def test_the_file_is_checked_against_the_patterns_group() -> None:
+    assert _group_one(r"The (?:new )?(Toy|St\. Sample) file[)]") == r"Toy|St\. Sample"
+    assert _group_one(r"(Toy (East|West))") == "Toy (East|West)"
 
 
 def test_only_the_report_card_workbooks_two_columns_are_declared() -> None:
     declared = {d.id: d.contract.area_figures for d in load_registry(ROOT) if d.contract.area_figures}
+    assert list(declared) == ["mdhhs_imm_report_cards"]
     where = ("Report Card All Data", "cntyname")
-    assert declared == {
-        "mdhhs_imm_report_cards": (
-            AreaFigure("Child_Covg", "covgBirth", "percent", *where),
-            AreaFigure("Child_Covg", "Birth_Rank", "rank", *where),
-        )
-    }
+    assert [
+        (f.table, f.field, f.kind, f.file, f.area, f.marks) for f in declared["mdhhs_imm_report_cards"]
+    ] == [
+        ("Child_Covg", "covgBirth", "percent", *where, ()),
+        ("Child_Covg", "Birth_Rank", "rank", *where, ()),
+    ]
+    areas = declared["mdhhs_imm_report_cards"][0].areas
+    assert {"michigan", "detroit", "keweenaw", "st. clair"} <= areas and "ohio" not in areas

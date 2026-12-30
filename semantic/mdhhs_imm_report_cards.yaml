@@ -50,9 +50,8 @@ dimensions:
   type: time
   non_additive: true
   non_additive_reason: each date is its own running figure
-  description: The date MDHHS says the data run to; empty where the file prints none.
+  description: The date MDHHS says the data run to.
   grain: period_end
-  keeps_undated: true
 - name: read_date
   column: read_date
   type: time
@@ -693,7 +692,7 @@ series:
   - exemption
   - exemptions
 - condition: School waivers
-  label: Percent of kindergarten students with a waiver (the all-counties workbook prints no date, so none is given)
+  label: Percent of kindergarten students with a waiver (all-counties workbook; the workbook prints no date; this is the day it was read)
   metric: school_waiver_percent
   measure: percent
   filters:
@@ -703,7 +702,7 @@ series:
     subgroup: all
     report: all counties workbook
   location_dimension: place
-  time_dimension: period
+  time_dimension: read_date
   asked_with:
   - waiver
   - waivers
@@ -714,7 +713,7 @@ series:
     - kindergarten
     said: kindergartners
 - condition: School waivers
-  label: Percent of seventh grade students with a waiver (the all-counties workbook prints no date, so none is given)
+  label: Percent of seventh grade students with a waiver (all-counties workbook; the workbook prints no date; this is the day it was read)
   metric: school_waiver_percent
   measure: percent
   filters:
@@ -724,14 +723,14 @@ series:
     subgroup: all
     report: all counties workbook
   location_dimension: place
-  time_dimension: period
+  time_dimension: read_date
   asked_with:
   - waiver
   - waivers
   - exemption
   - exemptions
 - condition: School waivers
-  label: Percent of new entrants students with a waiver (the all-counties workbook prints no date, so none is given)
+  label: Percent of new entrants students with a waiver (all-counties workbook; the workbook prints no date; this is the day it was read)
   metric: school_waiver_percent
   measure: percent
   filters:
@@ -741,7 +740,7 @@ series:
     subgroup: all
     report: all counties workbook
   location_dimension: place
-  time_dimension: period
+  time_dimension: read_date
   asked_with:
   - waiver
   - waivers
