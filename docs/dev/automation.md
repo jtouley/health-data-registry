@@ -9,7 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`crawl-openalex.yml`](../../.github/workflows/crawl-openalex.yml) | Looks up in OpenAlex the works behind held abstracts and case reports, within a daily spend limit ([OpenAlex lookups](#openalex-lookups-crawl-openalexyml), ADR 0032) | 07:23 daily | Two private datasets (works, lookups) |
+| [`crawl-openalex.yml`](../../.github/workflows/crawl-openalex.yml) | Looks up in OpenAlex the works behind held abstracts and case reports ([OpenAlex lookups](#openalex-lookups-crawl-openalexyml), ADR 0032) | 07:23 daily | Two private datasets (works, lookups) |
 | [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily and after each Space deploy; each source when due | One private dataset, a folder per source |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th to the 23rd of each month, 09:13 (night in US time), after the 17th only what is left; and after a Space deploy for the copies the new release doesn't read | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
@@ -381,8 +381,11 @@ newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's note of 25
 
 `ingest openalex_works` reads the DOIs and PMIDs the private stores named in its catalog entry hold, asks OpenAlex
 for those not asked in the last `recheck_days`, many to a filter request, and writes the works and the lookups to
-their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It stops at `daily_budget_usd` in any 24
-hours, or when the account has less than `account_reserve_usd` of its free day left, and the next run carries on.
+their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It sets no spending limit: when OpenAlex
+refuses because the day's allowance is used up, the run saves what it has, ends normally and says so, and the next run
+carries on. The job log and summary give the run's counts: requests sent, the cost OpenAlex stated, the allowance it
+last said is left, ids done and still waiting, and refused or failed requests by kind. The allowance is left out
+when it can't be read or when the run stopped on it; reading it never stops a run.
 The job runs on main in the `crawl` environment, which holds `OPENALEX_API_KEY` (a free key) and reads the Hugging
 Face token. Start it by hand:
 
@@ -431,7 +434,7 @@ cancelled: the fill after a deploy and the three weekly jobs open their issue fo
 checks' issue counts it as one, and the weekly crawl report lists a dropped job of a `whole_only` workflow.
 
 **A refusal stops everyone.** The jobs share one private ops dataset, `host-state`: the time of the last request to
-each host, its refusals and what paid requests to it cost. Each refusal is a file of its own and is never changed,
+each host and its refusals. Each refusal is a file of its own and is never changed,
 so an older copy can't undo a newer one. A 401, 403 or block page ends the run's reads of that host with no retry,
 and for `fetching.refused_wait_hours` no ingest job asks it anything. A 429 (too many requests) is waited out once,
 as the reply asks; if it comes again, the host is left for the rest of the run and until the next day (UTC). This

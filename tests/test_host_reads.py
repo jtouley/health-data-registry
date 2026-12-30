@@ -307,17 +307,6 @@ def test_a_re_run_reads_the_listing_again(
     assert site.asked.count(crawl_jobs.sources.get(FIRST).entry.source.api_url) == 1 and site.files == []
 
 
-def test_an_earlier_releases_count_of_files_is_ignored_and_its_spending_still_counts(tmp_path: Path) -> None:
-    ds = load_registry(ROOT).get(FIRST)
-    state = ingest.HostState.of(tmp_path, ds)
-    day = tmp_path / "hosts" / state.host / "asked" / datetime.now(UTC).date().isoformat()
-    day.mkdir(parents=True)
-    spent = [[datetime.now(UTC).isoformat(), 0.5]]
-    (day / "old.json").write_text(json.dumps({"files": 20}), encoding="utf-8")
-    (day / "paid.json").write_text(json.dumps({"files": 3, "spent": spent}), encoding="utf-8")
-    assert state.spent_usd() == 0.5
-
-
 def test_a_stopped_host_is_refused_by_the_fetcher_until_its_wait_is_over(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

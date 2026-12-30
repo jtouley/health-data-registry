@@ -49,11 +49,6 @@ source:
     lookups: openalex_lookups
     select: [id, doi, ids, title, type, publication_date, publication_year, language, authorships, is_authors_truncated, biblio, primary_location, cited_by_count, referenced_works, is_retracted, is_pulled, pull_notice_works, updated_date]
     ids_per_request: 50
-    # A free key has $1 of use a day and the OpenAlex connector may draw on the same account, so the job stops at
-    # half of it, and whenever the account has under a quarter left (help.openalex.org/access/pricing, 26 Dec 2026).
-    daily_budget_usd: 0.5
-    account_reserve_usd: 0.25
-    request_cost_usd: 0.0001   # one filter request (help.openalex.org/access/example-costs, 26 Dec 2026)
     recheck_days: 90
 codebook_url: https://help.openalex.org/data/works/attributes/
 caveats:
