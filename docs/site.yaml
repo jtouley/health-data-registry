@@ -250,7 +250,7 @@ news:
     month: December 2026
     title: Hepatitis and TB by state
     topic: ask
-    text: Ask for acute hepatitis A, B or C, or tuberculosis, in your state, from CDC’s AtlasPlus, 2000 to 2023.
+    text: Ask for tuberculosis in your state, 2000 to 2023, or for “acute hepatitis B from AtlasPlus”.
   - version: 0.1.9
     month: December 2026
     title: More vaccine figures

@@ -15,7 +15,7 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 - CDC's AtlasPlus tuberculosis figures by state, 2000 to 2023, by race and ethnicity, sex, age group or U.S.-born
   status.
 - CDC's AtlasPlus acute hepatitis A, B and C by state, 2000 to 2023, and for the United States by race and
-  ethnicity, sex and age group.
+  ethnicity, sex and age group. Name AtlasPlus in a hepatitis question, as in "acute hepatitis B from AtlasPlus".
 - COVID-19 vaccine doses recorded in state immunization registries (CDC, `cdc_iis_covid_doses`): the number and
   share of people with at least one dose each season, by month, age group and jurisdiction, from 2023-24.
 - Eight CDC tables from data.cdc.gov: COVID-19 test positivity by HHS region and enteric virus test positivity
