@@ -44,6 +44,7 @@ from health_data_registry.source_config import (
     Fetching,
     HtmlTableConfig,
     HttpsFileConfig,
+    LinkedFiles,
     ODataConfig,
     OpenAlexConfig,
     PdfTableConfig,
@@ -1652,6 +1653,102 @@ LOAD_MODES = ("snapshot", "incremental")
 
 
 @dataclass(frozen=True)
+class AreaFigure:
+    """A column a contract declares to be a published figure about an area (hard rule 4), never one person's value.
+    On a dashboard: in the table ``table`` ("<view>/<worksheet>"), the field ``field`` holds a percent of the area's
+    people, or a count of a group of them. In a spreadsheet: in the linked file ``file``, on the worksheet ``table``,
+    the column headed ``field`` holds a percent or a rank of the area named in the column headed ``area``. The row
+    guard (adapters/row_guard.py) takes it only there, and only while the values read as ``kind`` says."""
+
+    table: str
+    field: str
+    kind: str  # "percent", "count" (a dashboard) or "rank" (a spreadsheet)
+    file: str = ""  # a spreadsheet's linked file; "" for a dashboard
+    area: str = ""  # a spreadsheet's area column header
+    # The names, casefolded, its area column may hold: the declared state, its counties and cities, and the other
+    # rows the contract names.
+    areas: frozenset[str] = frozenset()
+    marks: tuple[
+        str, ...
+    ] = ()  # marks beyond the ones every declaration accepts, as the publisher prints them
+
+
+# The keys of each form of a publishedAreaFigures item, the keys it may add, and the kinds it may declare.
+_AREA_FIGURE_FORMS: Final[tuple[tuple[set[str], set[str], tuple[str, ...]], ...]] = (
+    ({"table", "field", "is"}, set(), ("percent", "count")),
+    (
+        {"file", "worksheet", "area", "state", "counties", "field", "is"},
+        {"marks", "otherRows"},
+        ("percent", "rank"),
+    ),
+)
+
+
+def _area_item(item: Any) -> bool:
+    if not isinstance(item, Mapping):
+        return False
+    lists = {"marks", "otherRows"}
+    return any(
+        keys <= set(item) <= keys | more and item["is"] in kinds for keys, more, kinds in _AREA_FIGURE_FORMS
+    ) and all(
+        isinstance(v, str) and v.strip()
+        for k, value in item.items()
+        for v in (value if k in lists and isinstance(value, list) and value else [value])
+    )
+
+
+def _area_names(item: Mapping[str, Any], columns: Sequence[Column], where: str) -> frozenset[str]:
+    """What the area column may hold: the declared state, the counties the named column is asked by (askedAs), the
+    cities of that state the registry knows, and the other rows the item names."""
+    state = geo.place(item["state"])
+    counties = next((c.asked_as for c in columns if c.name == item["counties"]), ())
+    if state is None or state.level != "state" or not counties:
+        raise RegistryError(
+            f"{where}: publishedAreaFigures names a US state and, as counties, a column with askedAs"
+        )
+    cities = [n for c in geo.cities() if geo.within(geo.key_of(state), c.key) for n in (c.name, *c.aliases)]
+    named = [state.name, *cities, *(n for pair in counties for n in pair), *item.get("otherRows", [])]
+    return frozenset(n.strip().casefold() for n in named)
+
+
+def _area_figures(properties: Any, columns: Sequence[Column], where: str) -> tuple[AreaFigure, ...]:
+    declared = [p for p in properties or [] if p.get("property") == "publishedAreaFigures"]
+    if not declared:
+        return ()
+    value, said = declared[0].get("value"), str(declared[0].get("description") or "")
+    if not isinstance(value, list) or not value:
+        raise RegistryError(f"{where}: publishedAreaFigures lists one or more figures")
+    out = []
+    for item in value:
+        if not _area_item(item):
+            raise RegistryError(
+                f"{where}: each publishedAreaFigures item names a table, a field and is: percent or count, or a file, "
+                f"a worksheet, an area column, a state, counties, a field and is: percent or rank, not {item!r}"
+            )
+        if "file" not in item:
+            out.append(AreaFigure(item["table"], item["field"], item["is"]))
+            continue
+        for key in ("worksheet", "area", "field"):
+            if not re.search(rf"(?<!\w){re.escape(item[key])}(?!\w)", said):
+                raise RegistryError(
+                    f"{where}: publishedAreaFigures names the {key} {item[key]!r}, which its description, what the "
+                    "contract says the sheet holds, does not"
+                )
+        out.append(
+            AreaFigure(
+                item["worksheet"],
+                item["field"],
+                item["is"],
+                item["file"],
+                item["area"],
+                _area_names(item, columns, where),
+                tuple(item.get("marks", [])),
+            )
+        )
+    return tuple(out)
+
+
+@dataclass(frozen=True)
 class RawLoad:
     """How a source lands in raw (contract property rawLoad). Raw is append-only either way.
 
@@ -2445,6 +2542,8 @@ class Contract:
     gbd_scope: Mapping[str, GbdScope] = field(default_factory=dict)
     # The case statuses each condition label's counts hold, by year, where the publisher says they changed.
     case_status_spans: tuple[CaseStatusSpan, ...] = ()
+    # The published area figures the row guard may take as figures (publishedAreaFigures); none by default.
+    area_figures: tuple[AreaFigure, ...] = ()
 
     def case_status_in(self, condition: str, year: int) -> str | None:
         """The case status the publisher says this label's counts hold in this year, if the contract declares one."""
@@ -3094,6 +3193,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         conformed=conformed,
         coverage=coverage,
         case_status_spans=_case_status_by_condition(top_custom.get("caseStatusByCondition"), expected_id),
+        area_figures=_area_figures(obj.get("customProperties"), cols, expected_id),
         gbd_scope=_gbd_scope(top_custom.get("gbdScope"), expected_id),
         provisional_column=provisional_column,
         dataset_status=dataset_status,
@@ -5460,11 +5560,79 @@ def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
         )
 
 
+def _group_one(pattern: str) -> str:
+    """The source of a pattern's one capturing group."""
+    depth, start, inside = 0, None, 0
+    for token in re.finditer(r"\\.|\[(?:\\.|[^\]])*\]|\(\?P<\w+>|\(\?|\(|\)", pattern):
+        if token[0] == ")":
+            if start is not None and depth == inside:
+                return pattern[start : token.start()]
+            depth -= 1
+        elif token[0].startswith("("):
+            depth += 1
+            if start is None and (token[0] == "(" or token[0].startswith("(?P<")):
+                start, inside = token.end(), depth
+    return pattern
+
+
+def _sheet_is_read(entry: CatalogEntry, a: AreaFigure, file_field: str) -> bool:
+    """Whether a column rule of the entry reads the declared column: that file, worksheet and header."""
+    wanted = {"sheet_name": a.table, "column_header": a.field, file_field: a.file}
+    rules = [
+        rule.get("when") or {}
+        for use in entry.source.extensions
+        for column in (use.args.get("columns") or {}).values()
+        for rule in column
+    ]
+    return any(
+        {"sheet_name", "column_header"} <= set(when)
+        and all(re.fullmatch(when[k], v) for k, v in wanted.items() if k in when)
+        for when in rules
+    )
+
+
+def _check_sheet_figure(entry: CatalogEntry, linked: LinkedFiles | None, a: AreaFigure) -> None:
+    if linked is None or re.fullmatch(_group_one(linked.link_text_pattern), a.file) is None:
+        raise RegistryError(
+            f"{entry.id}: publishedAreaFigures names the file {a.file!r}, which is not a linked spreadsheet this "
+            "source reads cell by cell"
+        )
+    if not _sheet_is_read(entry, a, linked.field):
+        raise RegistryError(
+            f"{entry.id}: publishedAreaFigures names the column {a.field!r} of worksheet {a.table!r}, which no "
+            "column rule of this source reads"
+        )
+
+
+def _check_area_figures(entry: CatalogEntry, contract: Contract) -> None:
+    """Each declared area figure names a table this source's dashboard reads, or a file this source's spreadsheet
+    links, read cell by cell, with a worksheet and column one of its column rules reads: a declaration that names
+    anything else is refused when the catalog loads, so it can never widen what another source is read with."""
+    if not contract.area_figures:
+        return
+    spec = entry.source.tableau
+    tables = {f"{v.view}/{w}" for v in spec.views for w in v.worksheets} if spec else set()
+    sheets = entry.source.https_file
+    linked = sheets.linked if sheets is not None and sheets.cells else None
+    areas: dict[tuple[str, str], tuple[str, frozenset[str]]] = {}
+    for a in contract.area_figures:
+        if not a.file and a.table not in tables:
+            raise RegistryError(
+                f"{entry.id}: publishedAreaFigures names the table {a.table!r}, which is not a view/worksheet this "
+                "source reads"
+            )
+        if a.file:
+            _check_sheet_figure(entry, linked, a)
+        if areas.setdefault((a.file, a.table), (a.area, a.areas)) != (a.area, a.areas):
+            raise RegistryError(f"{entry.id}: publishedAreaFigures describes one worksheet's areas two ways")
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
     _check_place_is(entry, contract, semantic)
     _check_history_key(entry, contract)
+    _check_area_figures(entry, contract)
     # The contract's gbdScope is about the catalog's own crosswalk: each declaration names a condition the catalog
     # maps, to the same GBD cause and pathogen, so the two can never disagree (#913).
     crosswalk = {g.condition: (g.cause, g.pathogen) for g in entry.gbd.causes}

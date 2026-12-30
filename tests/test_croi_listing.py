@@ -16,7 +16,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
-import multiprocessing
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -47,6 +46,7 @@ from tests.croi_pages import (
     poster_url,
     title,
 )
+from tests.host_lock_helpers import holding
 
 
 @pytest.fixture(autouse=True)
@@ -766,45 +766,24 @@ def test_a_crash_after_any_write_resumes_to_identical_stores(
 # ------------------------------------------------------------------------------- D28: one crawler per host
 
 
-def _hold(path: str, ready: Any, done: Any) -> None:
-    lock = access.HostLock(HOST, Path(path))
-    ready.set()
-    done.wait(30)
-    lock.release()
-
-
-def _holder(tmp_path: Path) -> tuple[Any, Any, Any]:
-    """Another process holding CROI's host lock until ``done`` is set: (process, ready, done)."""
-    ctx = multiprocessing.get_context("fork")
-    ready, done = ctx.Event(), ctx.Event()
-    p = ctx.Process(target=_hold, args=(str(tmp_path / "locks" / f"{HOST}.lock"), ready, done))
-    p.start()
-    assert ready.wait(30)
-    return p, ready, done
-
-
 def test_a_second_process_cannot_crawl_croi_at_the_same_time(
     tmp_path: Path, catalogue: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
 ) -> None:
     site = Site(3)
-    p, _ready, done = _holder(tmp_path)
-    try:
+    with holding(HOST, tmp_path / "locks" / f"{HOST}.lock"):
         run = crawl(catalogue, tmp_path, site)
         assert (run.years[0].complete, run.years[0].code) == (False, "host_locked")
         assert site.calls == []  # refused before any request
         assert any("run the same command again to carry on" in line for line in run.lines())
-    finally:
-        done.set()
-        p.join(30)
     assert crawl(catalogue, tmp_path, site).finished  # free once the other process let go
     assert stores(tmp_path) == reference[3]
 
 
 def test_a_killed_crawler_leaves_no_stale_lock(tmp_path: Path, catalogue: Registry, clock: Clock) -> None:
-    p, _ready, _done = _holder(tmp_path)
-    p.kill()
-    p.join(30)
-    assert crawl(catalogue, tmp_path, Site(3)).finished
+    with holding(HOST, tmp_path / "locks" / f"{HOST}.lock") as p:
+        p.kill()
+        p.join(30)
+        assert crawl(catalogue, tmp_path, Site(3)).finished
 
 
 # ------------------------------------------------------------------------------------------------ the CLI
@@ -925,7 +904,7 @@ def test_a_person_level_year_is_read_saved_and_flagged_and_its_rows_not_stored(
     recorded, and only the rows the source is served from are held back (hard rule 4)."""
     from health_data_registry.adapters import row_guard
 
-    def reads_as_persons(name: str, *_a: object) -> None:
+    def reads_as_persons(name: str, *_a: object, **_k: object) -> None:
         raise row_guard.RowLevelRefused(f"{name}: one row per person")
 
     monkeypatch.setattr(row_guard, "check_grain", reads_as_persons)
@@ -1154,7 +1133,7 @@ def test_nothing_is_stored_when_the_saved_pages_cannot_be_trusted(
         (path / "checkpoint.json").write_text("not json")
     else:
 
-        def reads_as_persons(name: str, *_a: object) -> None:
+        def reads_as_persons(name: str, *_a: object, **_k: object) -> None:
             raise row_guard.RowLevelRefused(f"{name}: one row per person")
 
         monkeypatch.setattr(row_guard, "check_grain", reads_as_persons)

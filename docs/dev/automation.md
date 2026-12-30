@@ -9,7 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`crawl-openalex.yml`](../../.github/workflows/crawl-openalex.yml) | Looks up in OpenAlex the works behind held abstracts and case reports, within a daily spend limit ([OpenAlex lookups](#openalex-lookups-crawl-openalexyml), ADR 0032) | 07:23 daily | Two private datasets (works, lookups) |
+| [`crawl-openalex.yml`](../../.github/workflows/crawl-openalex.yml) | Looks up in OpenAlex the works behind held abstracts and case reports ([OpenAlex lookups](#openalex-lookups-crawl-openalexyml), ADR 0032) | 07:23 daily | Two private datasets (works, lookups) |
 | [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily and after each Space deploy; each source when due | One private dataset, a folder per source |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th to the 23rd of each month, 09:13 (night in US time), after the 17th only what is left; and after a Space deploy for the copies the new release doesn't read | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
@@ -392,10 +392,17 @@ publisher itself.
 
 `ingest openalex_works` reads the DOIs and PMIDs the private stores named in its catalog entry hold, asks OpenAlex
 for those not asked in the last `recheck_days`, many to a filter request, and writes the works and the lookups to
-their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It stops at `daily_budget_usd` in any 24
-hours, or when the account has less than `account_reserve_usd` of its free day left, and the next run carries on.
+their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It then asks for the later works of each
+abstract's first author. It sets no spending limit: when OpenAlex
+refuses because the day's allowance is used up, the run saves what it has, ends normally and says so, and the next run
+carries on. The job log and summary give the run's counts: requests sent, the cost OpenAlex stated, the allowance it
+last said is left, ids done and still waiting, and refused or failed requests by kind. The allowance is left out
+when it can't be read or when the run stopped on it; reading it never stops a run.
 The job runs on main in the `crawl` environment, which holds `OPENALEX_API_KEY` (a free key) and reads the Hugging
-Face token. Start it by hand:
+Face token.
+
+A second step then builds the follow-on table from the two stores with dbt and keeps it privately; if it fails, the
+last saved table stays and the stored answers are unaffected. Start the job by hand:
 
 ```bash
 gh workflow run crawl-openalex.yml
@@ -443,7 +450,7 @@ cancelled: the fill after a deploy and the three weekly jobs open their issue fo
 checks' issue counts it as one, and the weekly crawl report lists a dropped job of a `whole_only` workflow.
 
 **A refusal stops everyone.** The jobs share one private ops dataset, `host-state`: the time of the last request to
-each host, its refusals and what was asked of it that day. Each refusal is a file of its own and is never changed,
+each host and its refusals. Each refusal is a file of its own and is never changed,
 so an older copy can't undo a newer one. A 401, 403 or block page ends the run's reads of that host with no retry,
 and for `fetching.refused_wait_hours` no ingest job asks it anything. A 429 (too many requests) is waited out once,
 as the reply asks; if it comes again, the host is left for the rest of the run and until the next day (UTC). This
@@ -453,23 +460,25 @@ neither passed nor failed. The stored copies stay as they are. The other jobs th
 refresh, discovery, the hosted server) don't read the record. A refused fill carries the `Publisher refused`
 annotation, so the hourly retry leaves it alone.
 
-**List first, then small batches** (the source's `fetching` block in the catalog). The listing page is read once a
-run and every file link it holds is saved with its link text and the date first listed. A saved file whose address
-names its edition (`version_params`) isn't asked for again; one without is asked for conditionally, at most once in
-`recheck_days`. The fill asks a host for at most `files_per_run` files a day, at least `file_gap_s` apart and never
-under 10 s; the rest wait for the next day, in the catalog's order, and the job says it read only part. So the
-schedule runs on the 17th and the six days after it: a source read whole asks nothing on those days, and a host left
+**List first, then only what isn't held** (the source's `fetching` block in the catalog). The listing page is read
+once a run and every file link it holds is saved with its link text and the date first listed. A saved file whose
+address names its edition (`version_params`) isn't asked for again; one without is asked for conditionally, at most
+once in `recheck_days`. A run reads every file it needs, at least `file_gap_s` apart and never under 10 s (the
+maintainer's decision of 30 Dec 2026: no limit on files per day). Each file is saved on the runner as it arrives and
+reaches private storage every 50 responses or 10 minutes (`control_plane/ingestion.yaml`), or when the run ends. So a
+run that stops is carried on by the next, and a lost runner asks again only for what came after the last save. A
+refusal stops the run at once. The schedule runs on the 17th and the six days after it, to carry on after a run that
+stopped or failed: a source read whole asks nothing on those days, and a host left
 alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th,
 where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`).
 
 A source whose dated reads are of linked report files (`linked` with `history`) is filled here too, not by the
-dashboard job: its files are asked for in the same small batches, and a read is stored only once every file is held.
-A question never fetches them.
+dashboard job: its files are asked for in the same way, and a read is stored only once every file is held. A question
+never fetches them.
 
-**What waits for a release.** The fill runs the served release's code, so the listing and batch rules, and a fill
-recording a refusal, start with the first release that has them; until then the days after the 17th read nothing.
-The workflows' shared group, the drift check's skip and the other jobs reading the record run main's code, so they
-apply at once.
+**What waits for a release.** The fill runs the served release's code and catalog, so a change to how it reads starts
+with the first release that has it. The workflows' shared group, the drift check's skip and the other jobs reading
+the record run main's code, so they apply at once.
 
 ### Sitemap snapshots (`sitemaps.yml`)
 

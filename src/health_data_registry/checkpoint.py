@@ -19,7 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
@@ -30,10 +30,6 @@ from health_data_registry.access import NotModified, atomic_write, redact_url
 from health_data_registry.store import RawFetch
 
 Getter = Callable[..., RawFetch]
-
-
-class BatchFull(Exception):
-    """The run has asked for as many files as it may (source.fetching.files_per_run); the next run carries on."""
 
 
 class TimeUp(Exception):
@@ -103,6 +99,18 @@ class Crawl:
         self.units = {}
         self._write()
 
+    def keep_only(self, urls: Sequence[str]) -> None:
+        """Forget every saved unit but those of ``urls``: what the others held is stored, and these are a walk of
+        pages not yet read to its end, so they are still to be read. The saved bytes stay."""
+        keys = {_unit(url, (), {}) for url in urls}
+        self.units = {key: unit for key, unit in self.units.items() if key in keys}
+        self._write()
+
+    def drop(self, url: str) -> None:
+        """Forget one saved unit, so it is asked afresh; its bytes stay."""
+        if self.units.pop(_unit(url, (), {}), None) is not None:
+            self._write()
+
     def unanswered(self, url: str, why: str, *args: Any, **kwargs: Any) -> None:
         """A saved answer that said the publisher couldn't answer just now: the unit is asked again, and is a
         publisher error like a failed request. A request that isn't saved is a caller's mistake."""
@@ -155,6 +163,10 @@ class Saving:
     def unanswered(self, url: str, why: str, *args: Any, **kwargs: Any) -> None:
         if self.replay:
             self.crawl.unanswered(url, why, *args, **kwargs)
+
+    def drop(self, url: str) -> None:
+        if self.replay:
+            self.crawl.drop(url)
 
     def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
         return self.replay and self.crawl.saved(url, *args, **kwargs) is not None
