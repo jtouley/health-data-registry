@@ -2,7 +2,7 @@
 
 `make docs` (no arguments) writes the files kept in git: docs/helpers.md, the template's Claude Code skills
 (template/.claude/skills/<name>/SKILL.md), the plugin (plugin/), its marketplace (.claude-plugin/marketplace.json),
-the tool lists in README.md, docs/tools.md and CLAUDE.md, the version and date in CITATION.cff, and the site pages
+the tool lists in README.md and docs/tools.md, the version and date in CITATION.cff, and the site pages
 (site/) with the README blocks they share (webpages.py).
 Skill folders that no longer match a workflow are removed.
 `--check` writes nothing and fails, listing each file, if any of those files differs from what `make docs` would

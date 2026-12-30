@@ -428,7 +428,7 @@ The MCP surface (`server.py`):
 When a tool's name, parameters, columns or refusals change in `server.py` or `tools.py`, update
 [docs/tools.md](../tools.md) in the same PR; when a contract changes how a number is read (missing codes, total rows,
 provisional status, uncertainty, places), update [docs/data-conventions.md](../data-conventions.md). The tool table in
-README.md, docs/tools.md and CLAUDE.md is generated from the server's registry by `make docs`, and a test fails if it
+README.md and docs/tools.md is generated from the server's registry by `make docs`, and a test fails if it
 drifts; the rest of docs/tools.md, and all of docs/data-conventions.md, is written by hand.
 
 Everything a clinician reads (tool descriptions, helpers, refusals) follows the writing rules in
