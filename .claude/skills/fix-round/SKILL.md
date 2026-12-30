@@ -24,7 +24,7 @@ fixes as one.
 ## While fixing
 
 - CLAUDE.md's "How changes land" and hard rules hold here as everywhere.
-- Apply the skills in CLAUDE.md's skills table that match the files you touch, as criteria only; never run their
+- Apply the skills in docs/dev/outside-skills.md's table that match the files you touch, as criteria only; never run their
   scripts. simplify is optional inside this round.
 - Merge the base branch into the PR branch rather than rebasing, and never force-push. Commits go through the
   hooks (never `--no-verify`) and carry the trailers.
