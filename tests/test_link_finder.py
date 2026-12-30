@@ -302,7 +302,7 @@ def test_a_known_file_is_found_under_a_cache_stamp_or_an_alias(tmp_path: Path) -
 def _with_folder(folder: str | None, **over: Any) -> dict[str, Any]:
     doc: dict[str, Any] = yaml.safe_load((FIXTURES / "link_finder.yaml").read_text(encoding="utf-8"))
     doc["sites"][0]["vendor_folder"] = folder
-    return doc | over
+    return doc | {"vendor_domains": ["example.com", "example.gov"]} | over
 
 
 @pytest.mark.parametrize(
@@ -314,12 +314,24 @@ def _with_folder(folder: str | None, **over: Any) -> dict[str, Any]:
         "cms.example.com:8443/county/",
         "cms.example.com/a/../county/",
         "cms.example.com/a%2fb/",
+        "user@cms.example.com/county/",
+        "8.8.8.8/county/",
+        "0x7f.0x1/county/",
+        "localhost/county/",
         "files.example.gov/county/",  # a government host is named in aliases
     ],
 )
 def test_a_vendor_folder_is_a_host_and_a_folder_on_it(folder: str) -> None:
     with pytest.raises(ValueError, match="vendor folder"):
         lf.Settings.model_validate(_with_folder(folder))
+
+
+@pytest.mark.parametrize("domains", [[], ["vendor.example.org"], ["com"], ["8.8.8.8"]])
+def test_a_folder_must_be_on_one_of_the_settings_vendor_domains(domains: list[str]) -> None:
+    with pytest.raises(ValueError, match="vendor_domains"):
+        lf.Settings.model_validate(_with_folder("cms.example.com/county/", vendor_domains=domains))
+    with pytest.raises(ValueError, match="vendor_domains"):  # a look-alike is not under the domain
+        lf.Settings.model_validate(_with_folder("badexample.com/county/", vendor_domains=["example.com"]))
 
 
 def test_one_vendor_host_has_one_reader() -> None:
@@ -339,6 +351,12 @@ def test_a_vendor_folder_holds_only_what_is_under_it_and_shares_its_hosts_pace()
         "http://cms.example.com/sites/county/a.pdf",
         "https://cms.example.com/sites/countyother/a.pdf",
         "https://cms.example.com/sites/county/%2e%2e/other/a.pdf",
+        "https://cms.example.com/sites/county/%252e%252e/other/a.pdf",
+        "https://cms.example.com/sites/county/..;/other/a.pdf",
+        "https://cms.example.com/sites/county/%2e%2e%3b/other/a.pdf",
+        "https://cms.example.com/sites/county/a%2fb.pdf",
+        "https://cms.example.com/sites/county/a%252Fb.pdf",
+        "https://cms.example.com/sites/county/a%5cb.pdf",
         "https://cms.example.com.evil.example/sites/county/a.pdf",
         "https://other.example.com/sites/county/a.pdf",
     ):
@@ -395,3 +413,14 @@ def test_an_account_out_of_credit_stops_at_once_and_says_so(
     assert (previous / lf.INVENTORY).read_bytes() == inventory and not (out / lf.INVENTORY).exists()
     rows = discovery.read_csv(out / lf.SCORED_CSV)
     assert all("out of credit" in r["screen_note"] for r in rows) and len(rows) == 12
+
+
+def test_a_www_vendor_host_and_its_bare_name_share_one_pace() -> None:
+    settings = lf.Settings.model_validate(_with_folder("www.example.com/sites/county/"))
+    waited: list[float] = []
+    pace = crawl_jobs.SitePace(
+        10, folders=lf.VendorFolders.of(settings), sleep=waited.append, clock=lambda: 0.0
+    )
+    for url in (f"{HOST}/a", "https://www.example.com/sites/county/a", "https://example.com/b"):
+        pace.wait(url)
+    assert waited == [10, 10]

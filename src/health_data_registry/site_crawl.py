@@ -48,6 +48,7 @@ CREATE INDEX IF NOT EXISTS seen_page ON seen(page_url);
 CREATE TABLE IF NOT EXISTS sites(site TEXT PRIMARY KEY, start TEXT, joined_on TEXT, refused_on TEXT);
 CREATE TABLE IF NOT EXISTS patterns(pattern TEXT PRIMARY KEY, site TEXT, queued INTEGER, set_aside INTEGER);
 CREATE TABLE IF NOT EXISTS for_person(host TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS elsewhere(site TEXT PRIMARY KEY, settings TEXT);
 CREATE TABLE IF NOT EXISTS counted(site TEXT, day TEXT, opened INTEGER, PRIMARY KEY(site, day));
 CREATE TABLE IF NOT EXISTS part_group(name TEXT PRIMARY KEY, opened INTEGER DEFAULT 0);
 """
@@ -73,6 +74,7 @@ _TAKE_SITE: Final = (
     "INSERT OR REPLACE INTO patterns SELECT * FROM part.patterns WHERE site = ?",
     "INSERT OR REPLACE INTO sites SELECT * FROM part.sites WHERE site = ?",
     "INSERT OR REPLACE INTO counted SELECT * FROM part.counted WHERE site = ?",
+    "INSERT OR REPLACE INTO elsewhere SELECT * FROM part.elsewhere WHERE site = ?",
 )
 
 
@@ -95,6 +97,11 @@ class Site:
     def reads(self) -> frozenset[str]:
         """Every host a load for this site may ask."""
         return self.hosts if self.vendor is None else self.hosts | {self.vendor.host}
+
+    def fingerprint(self) -> str:
+        """Of what decides where this site's pages may lead: another one and a start page is worth asking again."""
+        said = [sorted(self.hosts), self.start, self.vendor and [self.vendor.host, self.vendor.prefix]]
+        return hashlib.sha256(json.dumps(said).encode()).hexdigest()[:12]
 
 
 def pattern_of(url: str) -> str:
@@ -344,11 +351,12 @@ class Inventory:
             "AND (lastmod IS NULL OR state IN ('failed', 'closed by robots.txt'))",
             (before,),
         )
-        # A start page that led to another host is asked again too: the settings may name that host now.
-        self.db.execute(
+        # A start page that led to another host is asked again once the site's settings change.
+        asked = dict(self.db.execute("SELECT site, settings FROM elsewhere").fetchall())
+        self.db.executemany(
             "UPDATE pages SET state = 'queued', opened_on = NULL, reason = NULL "
-            "WHERE state = 'failed' AND instr(reason, ?) = 1 AND opened_on < ?",
-            (ELSEWHERE, self.today),
+            "WHERE site = ? AND state = 'failed' AND instr(reason, ?) = 1",
+            [(n, ELSEWHERE) for n, s in self.sites.items() if asked.get(n) != s.fingerprint()],
         )
         # A page the last run couldn't reach is asked again in this one.
         self.db.execute(
@@ -574,7 +582,7 @@ class Inventory:
         if (
             body is None and run.last_code == "host_stopped"
         ):  # another job's refusal: the page keeps its place
-            run.stopped.add(urlsplit(url).hostname or "")
+            run.stopped.add(run.last_host)
             return True
         if body is None:
             self._not_opened(run, site, url)
@@ -615,6 +623,7 @@ class Inventory:
         reason = "closed by robots.txt" if closed else run.failures[-1].reason
         if run.last_code == "redirect_refused" and url in site.start and "never opens" not in reason:
             reason = f"{ELSEWHERE}: {reason}"
+            self.db.execute("INSERT OR REPLACE INTO elsewhere VALUES (?, ?)", (site.name, site.fingerprint()))
         self.db.execute(
             "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
             (
@@ -624,7 +633,7 @@ class Inventory:
                 url,
             ),
         )
-        if urlsplit(url).hostname in run.stopped:  # a refusal: the site waits
+        if site.reads() & run.stopped:  # a refusal, the site's own or its vendor's: the site waits
             self.db.execute(
                 "INSERT INTO sites(site, refused_on) VALUES (?, ?) ON CONFLICT(site) DO UPDATE SET "
                 "refused_on = excluded.refused_on",

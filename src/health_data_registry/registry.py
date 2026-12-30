@@ -441,9 +441,6 @@ GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "cityoftaylor.com",  # Taylor: 23555 Goddard Road
     "kentwood.us",  # Kentwood: its mayor's office pages
     "mijackson.org",  # Jackson County: www.co.jackson.mi.us redirects here, to its "Official Website" (seen 30 Dec 2026)
-    # Ingham County's own domain (ingham.org): health.ingham.org's robots.txt redirects here (seen 30 Dec 2026). No
-    # page was opened: that robots.txt asks programs like this one not to read.
-    "docs.ingham.org",
 )
 
 

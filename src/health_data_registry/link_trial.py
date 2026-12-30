@@ -80,8 +80,9 @@ def browser_get(
     def get(url: str, hosts: frozenset[str]) -> FetchResult:
         from health_data_registry.browser_fetch import browser_fetch
 
-        reach, gate, opens = (folders or lf.VendorFolders()).narrow(url, hosts, allow)
-        return browser_fetch(url, allowed_hosts=reach, max_bytes=max_bytes, allow=gate, opens=opens).page
+        reach, gate, within = (folders or lf.VendorFolders()).narrow(url, hosts, allow)
+        got = browser_fetch(url, allowed_hosts=reach, max_bytes=max_bytes, allow=gate, within=within)
+        return got.page
 
     return get
 
@@ -210,7 +211,8 @@ def trial(
     hosts = frozenset(urlsplit(r["url"]).hostname or "" for r in queue)
     run = ds.PageRun(scan, hosts, pace, robots, ds.Checkpoint())
     run.stop_at = run.clock() + MAX_MINUTES * 60
-    run.in_folder = lf.VendorFolders.of(settings, scan.skip_hosts).holds
+    folders = lf.VendorFolders.of(settings, scan.skip_hosts)
+    run.in_folder = folders.holds
     fetch = keeping_refusals(get, stops)
     held = {r["url"] for r in queue}
     before = [r for r in discovery.read_csv(previous / TRIALS_CSV) if r["url"] not in held]
@@ -226,8 +228,9 @@ def trial(
         if run.clock() >= run.stop_at:
             break
         url = row["url"]
-        # A host another job was refused by isn't asked, and its link keeps its turn.
-        if stopped_until(urlsplit(url).hostname or "", root=stops) or not run.may_open(url):
+        # A host that refused isn't asked, and its link keeps its turn: nor the vendor a site's link may lead to.
+        reads = folders.reads(url)
+        if any(stopped_until(h, root=stops) for h in reads) or reads & run.stopped or not run.may_open(url):
             continue
         # Written before the fetch: a run that dies here has still had this link's one turn.
         line = {"url": url, "status": "tried", "tried_at": today}

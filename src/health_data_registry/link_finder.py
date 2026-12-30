@@ -126,18 +126,28 @@ class Folder:
     @classmethod
     def parse(cls, value: str) -> Folder:
         found = _FOLDER.fullmatch(value)
-        if found is None:
+        # The last label holds a letter: an IP address, however it is written, is no vendor's name.
+        if (
+            found is None
+            or found[1].rsplit(".", 1)[1].isdigit()
+            or found[1].rsplit(".", 1)[1].startswith("0x")
+        ):
             raise ValueError("a vendor folder is a host and a folder on it, ending in a slash")
         return cls(found[1], found[2])
 
     def holds(self, url: str) -> bool:
         parts = urlsplit(url)
-        path = unquote(parts.path).replace("\\", "/")
+        path = parts.path
+        while (decoded := unquote(path)) != path:  # as a server that decodes twice would read it
+            path = decoded
+        # No slash that was written encoded, and no "..", with or without path parameters ("..;").
+        if "\\" in path or path.count("/") != parts.path.count("/"):
+            return False
         return (
             parts.scheme == "https"
             and parts.netloc.lower().removesuffix(":443") == self.host
             and path.startswith(self.prefix)
-            and ".." not in path.split("/")
+            and all(segment.split(";")[0] != ".." for segment in path.split("/"))
         )
 
 
@@ -203,6 +213,8 @@ class Settings(Strict):
     shared_group: str = "shared"
     screen: Screen
     trial: Trial
+    # The website vendors' domains a site's vendor_folder may be on: its host is one of these or under one.
+    vendor_domains: list[str] = Field(default_factory=list)
     # Addresses of reports found by hand: each run says how many the links hold and how they score.
     known_links: list[str] = Field(default_factory=list)
 
@@ -215,6 +227,20 @@ class Settings(Strict):
     def _few_groups(self) -> Settings:
         if len(self.groups()) > MAX_GROUPS:
             raise ValueError(f"at most {MAX_GROUPS} crawl groups beside the shared one")
+        return self
+
+    @field_validator("vendor_domains")
+    @classmethod
+    def _whole_domains(cls, v: list[str]) -> list[str]:
+        if not all(re.fullmatch(r"([a-z0-9-]+\.)+[a-z][a-z0-9-]+", domain) for domain in v):
+            raise ValueError("vendor_domains are domain names of two labels or more")
+        return v
+
+    @model_validator(mode="after")
+    def _folders_on_vendors(self) -> Settings:
+        hosts = [Folder.parse(s.vendor_folder).host for s in self.sites if s.vendor_folder]
+        if not all(any(h == d or h.endswith("." + d) for d in self.vendor_domains) for h in hosts):
+            raise ValueError("a vendor folder's host must be under one of vendor_domains")
         return self
 
     @model_validator(mode="after")
@@ -285,14 +311,17 @@ class VendorFolders:
         folder = self._folder_for(url)
         return url if folder is None else f"https://{folder.host}/"
 
-    def narrow(
-        self, url: str, hosts: frozenset[str], allow: Allow, opens: Allow = None
-    ) -> tuple[frozenset[str], Allow, Allow]:
-        """``hosts``, ``allow`` and ``opens`` for one load of ``url``: of the vendor hosts, only the one of the
-        site ``url`` belongs to, and on it only that site's folder and robots.txt. robots.txt (``allow``) still
-        decides inside the folder."""
+    def reads(self, url: str) -> frozenset[str]:
+        """The hosts a load of ``url`` may ask: its own, and its site's vendor host."""
+        folder = self._folder_for(url)
+        return frozenset({urlsplit(url).hostname or ""} | ({folder.host} if folder else set()))
+
+    def narrow(self, url: str, hosts: frozenset[str], allow: Allow) -> tuple[frozenset[str], Allow, Allow]:
+        """``hosts``, ``allow`` and ``within`` (browser_fetch) for one load of ``url``: of the vendor hosts, only
+        the one of the site ``url`` belongs to, and on it only that site's folder and robots.txt. robots.txt
+        (``allow``) still decides inside the folder."""
         if not self.hosts:
-            return hosts, allow, opens
+            return hosts, allow, None
         mine = self._folder_for(url)
         hosts = (hosts - self.hosts) | ({mine.host} if mine else frozenset())
         # Read now: a robots.txt asked for inside a load would start a browser within one.
@@ -310,10 +339,7 @@ class VendorFolders:
         def gate(address: str) -> bool:
             return permits(address) and (allow is None or allow(address))
 
-        def follow(address: str) -> bool:
-            return permits(address) and (opens is None or opens(address))
-
-        return hosts, gate, follow
+        return hosts, gate, permits
 
 
 def clean_address(href: str, base: str | None = None) -> str | None:

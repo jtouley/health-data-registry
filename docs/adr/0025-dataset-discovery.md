@@ -148,6 +148,6 @@ what it is.
 The first real run could not open the sites of governments whose `robots.txt` is redirected to their website
 vendor's host. The maintainer wants those public pages readable. A site in the private settings may now name the one
 folder it owns there (`vendor_folder`: a host and a path prefix). Only that folder, and the host's `robots.txt`, may
-be opened there, for that site only, in its crawl job and in the trial pull, at one 10-second pace shared with the
+be opened there, on a host under one of the vendor domains the private settings list, for that site only, in its crawl job and in the trial pull, at one 10-second pace shared with the
 site, with `robots.txt` obeyed. The vendor's host is not a government host (`registry.is_government_host` doesn't
 change), so nothing else opens on it, and a source on one still needs a catalogued host and a reviewed contract.

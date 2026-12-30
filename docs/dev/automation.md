@@ -572,11 +572,13 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    - **A server error or timeout** is asked again twice in the same run, 5 and 10 minutes later, then in the next run.
    - **Redirects** are judged before they are followed: the page's own redirect off its hosts refuses the page; an
      image's or script's is dropped and the page kept; `http` on an allowed host is asked for by `https`. A start page
-     that led to another host is asked again in the next scan, in case the settings name that host by then.
+     that led to another host, or outside a vendor folder, is asked again once that site's settings change.
    - **Vendor folders:** some governments' sites keep their files, `robots.txt` included, on their website vendor's
      host. A site's `vendor_folder` (`host/folder/`) opens that folder for that site only, in its job: nothing else on
      the vendor's host but its `robots.txt`, which is obeyed. The site and the vendor's host share one 10-second pace,
-     and the trial pull has the same allowance. A vendor's host is never a government host.
+     and the trial pull has the same allowance. A vendor's host is never a government host. The folder's host must be under one of the settings' `vendor_domains`,
+     never an IP address or a single word, and the folder is below the host's root. A refusal from the vendor rests
+     the vendor's host, and with it the sites that keep files there.
    - **Changes:** a page a sitemap redates is opened again; any other after `recheck_days`.
    - **Refused:** a refusal from any phase goes to the jobs' shared record of refusals, so nothing asks that host
      again for 7 days, a 429 included; a crawled site shows it in its coverage and the others go on.
@@ -633,7 +635,8 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
   `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
   `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,
   `michigan_health`); `trial` (`cutoff`,
-  `max_per_run`, `max_bytes`); and optionally `known_links`, report addresses found by hand.
+  `max_per_run`, `max_bytes`); and optionally `vendor_domains` (needed for any `vendor_folder`) and `known_links`,
+  report addresses found by hand.
 - **Reports found by hand:** with `known_links`, each `link-score` run prints how many the recorded links hold and
   how many score at or above the trial cutoff, and keeps one row per address in `latest/known.csv`.
 - **How good the score is:** run by hand, with the screen's key as `GEMINI_API_KEY`:

@@ -544,6 +544,7 @@ class PageRun:
     last_code: str | None = None  # the last failure's refusal code, when it was a refusal
     last_status: int | None = None
     last_final: bool = False  # the failure will not change however often it is asked
+    last_host: str = ""  # who the last failure came from: after a redirect, not always the host asked
     stop_at: float = 0.0
     links: Inventory | None = None
     # An address on another host that may be opened all the same: one in a site's vendor folder.
@@ -582,11 +583,12 @@ class PageRun:
         self.last_code = getattr(err, "code", None)
         self.last_status = getattr(err, "status", None)
         self.last_final = bool(getattr(err, "final", False))
+        self.last_host = getattr(err, "host", None) or _host(url)
         self.failures.append(PageFailure(url, reason))
         self.checkpoint.failed.pop(url, None)  # to the back of the line
         self.checkpoint.failed[url] = reason
         if is_refusal(err):
-            self.stopped.add(_host(url))
+            self.stopped.add(self.last_host)
         self.saved()
 
     def load(self, url: str, ask: str, fetch: Callable[[str, frozenset[str]], Any]) -> Any:
@@ -685,17 +687,17 @@ def browser_fetch_page(
         ):  # read now: a robots.txt asked for inside a load would start a browser within one
             for host in sorted(hosts - {_host(url)}):
                 allow(f"https://{host}/")
-        reach, gate = hosts or allowed_hosts, allow
-        opens: Callable[[str], bool] | None = openable if keep_page else None
+        reach, gate, within = hosts or allowed_hosts, allow, None
         if folders is not None:
-            reach, gate, opens = folders.narrow(url, reach, gate, opens)
+            reach, gate, within = folders.narrow(url, reach, gate)
         got = browser_fetch(
             url,
             allowed_hosts=reach,
             rendered=rendered,
             allow=gate,
             keep_page_on_stray=keep_page,
-            opens=opens,
+            opens=openable if keep_page else None,
+            within=within,
         )
         if keep_page and got.page.final_url != url:  # the link finder reads links against it
             return Landed(got.page.content, got.page.final_url)
@@ -734,8 +736,16 @@ def robots_for(
     that host."""
 
     def read(url: str) -> tuple[bytes, datetime]:
+        from health_data_registry.crawl import REFUSALS
+
         pace.wait(url)
-        return fetch(url, allowed_hosts), datetime.now(UTC)
+        try:
+            return fetch(url, allowed_hosts), datetime.now(UTC)
+        except FetchRefused as e:
+            # A refused robots.txt is for every job to know, like a refused page (crawl.REFUSALS).
+            if is_refusal(e) and (told := REFUSALS.get()) is not None:
+                told(e.host or _host(url), e.status)
+            raise
 
     return BrowserRobots(
         allowed_hosts,

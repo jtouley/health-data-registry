@@ -81,7 +81,7 @@ class SitePace(Pace):
         self.folders = folders or lf.VendorFolders()
 
     def wait(self, url: str) -> None:
-        super().wait(self.folders.clock(lf.bare(url)))
+        super().wait(lf.bare(self.folders.clock(url)))  # a vendor's www. and bare host share it
 
 
 def _nothing_asked(url: str, hosts: frozenset[str]) -> bytes:
@@ -130,7 +130,7 @@ def keeping_refusals[T](
             return get(url, hosts)
         except FetchRefused as e:
             if ds.is_refusal(e):
-                record_refusal(stops, urlsplit(url).hostname or "", e.status)
+                record_refusal(stops, e.host or urlsplit(url).hostname or "", e.status)
             raise
 
     return one

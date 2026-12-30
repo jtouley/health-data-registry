@@ -19,8 +19,10 @@ from health_data_registry import browser_fetch as bf
 from health_data_registry import crawl
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import link_finder as lf
+from health_data_registry.crawl import REFUSALS
 from health_data_registry.fetch import USER_AGENT, FetchRefused, NotInstalled
 from health_data_registry.registry import load_registry
+from health_data_registry.sitemaps import Pace
 
 HOSTS = frozenset({"dash.example.gov"})
 VIEW = "https://dash.example.gov/views/Toy/TB?:embed=y"
@@ -1623,12 +1625,12 @@ def _vendor() -> lf.VendorFolders:
 
 def test_a_robots_txt_redirect_is_followed_into_the_sites_vendor_folder_only() -> None:
     hosts = frozenset({"www.example.gov", "town.example.gov"}) | _vendor().hosts
-    reach, gate, opens = _vendor().narrow("https://www.example.gov/robots.txt", hosts, None)
+    reach, gate, within = _vendor().narrow("https://www.example.gov/robots.txt", hosts, None)
     assert reach == {"www.example.gov", "town.example.gov", "cms.example.com"}  # not the other site's vendor
-    assert gate is not None and opens is not None
+    assert gate is not None and within is not None
     devtools = _Devtools()
     guard = bf._Redirects(
-        reach, lambda url: bf.request_allowed(url, reach), gate, [], host="www.example.gov", opens=opens
+        reach, lambda url: bf.request_allowed(url, reach), gate, [], host="www.example.gov", within=within
     )
     guard.watch(devtools, object())
     devtools.step("asked", "https://www.example.gov/robots.txt", first=True)
@@ -1638,8 +1640,11 @@ def test_a_robots_txt_redirect_is_followed_into_the_sites_vendor_folder_only() -
     devtools.step("up", "https://cms.example.com/sites/county/..%2fother/robots.txt")
     sent = [name for name, said in devtools.said if said == "continueRequest"]
     assert sent == ["asked", "own", "root"]  # the vendor's own robots.txt is read to be obeyed
-    with pytest.raises(FetchRefused, match="never opens"):
-        guard.judged("www.example.gov")
+    # Refused like any redirect off the hosts, which the crawl records as a start page on another host.
+    assert guard.judged("www.example.gov") == [
+        "https://cms.example.com/sites/other/robots.txt",
+        "https://cms.example.com/sites/county/..%2fother/robots.txt",
+    ]
 
 
 def test_robots_still_decides_inside_a_vendor_folder_and_each_load_gets_its_sites_folder(
@@ -1660,7 +1665,7 @@ def test_robots_still_decides_inside_a_vendor_folder_and_each_load_gets_its_site
     kw = got[-1][1]
     assert kw["allowed_hosts"] == {"www.example.gov", "cms.example.com"}
     inside = "https://cms.example.com/sites/county/report.pdf"
-    assert kw["allow"](inside) and kw["opens"](inside)
+    assert kw["allow"](inside) and kw["within"](inside)
     assert not kw["allow"]("https://cms.example.com/sites/county/closed.pdf")
     assert not kw["allow"]("https://cms.example.com/sites/other/x.pdf")
     assert not kw["allow"]("https://files.example.com/town/x.pdf")
@@ -1671,3 +1676,33 @@ def test_robots_still_decides_inside_a_vendor_folder_and_each_load_gets_its_site
     fetch("https://health.example.gov/a", other)
     assert got[-1][1]["allowed_hosts"] == {"health.example.gov"}
     assert not got[-1][1]["allow"](inside)
+
+
+@pytest.mark.parametrize("status", [401, 403, 429])
+def test_a_block_after_a_redirect_names_the_host_that_answered(status: int) -> None:
+    vendor = "https://cms.example.com/sites/county/robots.txt"
+    hosts = frozenset({"dash.example.gov", "cms.example.com"})
+    script = Script(responses=[Resp(vendor, status, request=Req(vendor))])
+    with pytest.raises(FetchRefused) as e:
+        bf.browser_fetch(
+            VIEW, allowed_hosts=hosts, playwright=fake_playwright(script, {}), resolve=resolver()
+        )
+    assert (e.value.code, e.value.host) == ("blocked", "cms.example.com")
+
+
+def test_a_refused_robots_txt_is_told_under_the_host_that_answered() -> None:
+    told: list[tuple[str, int | None]] = []
+
+    def refused(url: str, hosts: frozenset[str]) -> bytes:
+        raise FetchRefused("blocked", "refused", status=403, host="cms.example.com")
+
+    robots = ds.robots_for(
+        frozenset({"www.example.gov"}), frozenset(), refused, Pace(10, sleep=lambda s: None)
+    )
+    token = REFUSALS.set(lambda host, status: told.append((host, status)))
+    try:
+        with pytest.raises(FetchRefused):
+            robots.wait_turn("https://www.example.gov/a")
+    finally:
+        REFUSALS.reset(token)
+    assert told == [("cms.example.com", 403)]

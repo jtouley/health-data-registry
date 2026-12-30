@@ -625,6 +625,9 @@ class _Redirects:
     picture: bool = False  # a pictured load: an image or font that strays is just not drawn
     opens: Callable[[str], bool] | None = None  # which addresses the page's own redirect may lead to
     unopened: list[str] = field(default_factory=list)  # one that did and was not sent
+    within: Callable[[str], bool] | None = (
+        None  # on the allowed hosts, where the page's own redirect may lead
+    )
 
     def unwanted(self, request: Any, skipped: frozenset[str], page: Any) -> bool:
         """What ``route`` never lets out: a resource not loaded, a popup's request (its redirects would go unseen), and
@@ -705,6 +708,9 @@ class _Redirects:
         never opens, or a frame's to another site."""
         if not top:
             return self._leaving(event, url)
+        if self.within is not None and self.reached(url) and not self.within(url):
+            self.strays.append(url)  # an allowed host, but not the part of it this load may read
+            return True
         if self.opens is None or self.opens(url):
             return False
         self.unopened.append(url)
@@ -855,6 +861,19 @@ def _counting_late_blocks(late_blocks: Sequence[int], host: str) -> Iterator[Non
             "fetched. This is recorded and not worked around.",
             status=late_blocks[0],
         ) from e
+
+
+@contextmanager
+def _naming_the_refuser(refusers: Sequence[str], answers: Sequence[FetchResult]) -> Iterator[None]:
+    """A block says which host answered it: after a redirect that is not the host that was asked, and it is the
+    one to leave alone. ``answers`` is read when the block is raised, so it may still be filling now."""
+    try:
+        yield
+    except FetchRefused as e:
+        if e.code == "blocked":
+            blocked = [*refusers, *(_host(r.final_url) for r in answers if is_blocked(r.status, r.content))]
+            e.host = next(reversed(blocked), None)
+        raise
 
 
 def _check_load(
@@ -1037,6 +1056,7 @@ def browser_fetch(
     picture: bool = False,
     keep_page_on_stray: bool = False,
     opens: Callable[[str], bool] | None = None,
+    within: Callable[[str], bool] | None = None,
 ) -> BrowserResult:
     """Open ``url`` in headless Chromium under the rules in the module doc.
 
@@ -1062,6 +1082,8 @@ def browser_fetch(
         keep_page_on_stray: a stray image, script or frame redirect is dropped instead of refusing the page, and an
             ``http`` step on an allowed host is asked for by ``https``. For finding links, never for keeping data.
         opens: False for an address the page's own redirect is not to be followed to (``redirect_refused``).
+        within: False for an address on an allowed host that this load may not be redirected to, refused like a
+            redirect to another host.
 
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
@@ -1102,6 +1124,7 @@ def browser_fetch(
     kept_file = False
     dom: bytes | None = None
     refusals: list[int] = []  # the blocks among the answers that would be kept
+    refusers: list[str] = []  # and the hosts that sent them
     response: Any = None
     started_download = False
 
@@ -1152,6 +1175,7 @@ def browser_fetch(
             return
         if int(resp.status) in BLOCK_STATUSES:
             refusals.append(int(resp.status))  # before its body is read: a block is one at any size
+            refusers.append(_host(resp.url))
         room = TOTAL_BODY_CAPS * max_bytes - sum(len(r.content) for r in (*documents, *captured))
         body = _read_response_body(resp, min(max_bytes, room), host, large)
         if body is None:
@@ -1174,7 +1198,15 @@ def browser_fetch(
             p.close()
 
     redirects = _Redirects(
-        allowed_hosts, reached, allow, strays, keep_page_on_stray, host=host, picture=picture, opens=opens
+        allowed_hosts,
+        reached,
+        allow,
+        strays,
+        keep_page_on_stray,
+        host=host,
+        picture=picture,
+        opens=opens,
+        within=within,
     )
     with _unchanged_or(unchanged), playwright() as pw:
         browser = _launch(pw, launch)
@@ -1236,7 +1268,8 @@ def browser_fetch(
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
     file = started_download or kept_file or asked_for_file
     with _counting_late_blocks(late_blocks, host):
-        _check_load(host, redirects.judged(host), oversized, refusals, documents, captured, file=file)
+        with _naming_the_refuser(refusers, (*captured, *documents)):
+            _check_load(host, redirects.judged(host), oversized, refusals, documents, captured, file=file)
         if (response is None and not kept_file) or not documents:  # nothing reached the page
             raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
         main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
