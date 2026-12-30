@@ -162,15 +162,16 @@ def held_counts(registry: Registry, lake: Path, ds: Dataset) -> list[str]:
 def first_authors(registry: Registry, lake: Path, ds: Dataset) -> dict[int, list[str]]:
     """{year of the abstract's record: the first authors of the abstracts found that year}, from the stores."""
     works_store, lookups_store = stores(registry, ds)
-    lookups = _held(lake, lookups_store)
-    works = _held(lake, works_store)
+    wanted = {(key,) for key in _abstract_works(registry, lake, ds, _held(lake, lookups_store))}
     found: dict[int, set[str]] = {}
-    for key in _abstract_works(registry, lake, ds, lookups):
-        work = works.get((key,))
-        if work is None or not str(work.get("publication_year") or "").isdigit():
-            continue
-        first = {author for position, author in openalex.authors_of(work) if position == "first"}
-        found.setdefault(int(work["publication_year"]), set()).update(first)
+    # A partition at a time, keeping none: with later works in it the store is too large to hold whole.
+    for partition in private.partitions(lake, works_store):
+        rows = private.stored_rows(lake, works_store, partition)
+        for key in wanted & rows.keys():
+            work = rows[key]
+            if str(work.get("publication_year") or "").isdigit():
+                first = {author for position, author in openalex.authors_of(work) if position == "first"}
+                found.setdefault(int(work["publication_year"]), set()).update(first)
     return {year: sorted(authors) for year, authors in sorted(found.items()) if authors}
 
 
