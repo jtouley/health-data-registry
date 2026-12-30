@@ -15,7 +15,7 @@ import os
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import partial
@@ -206,12 +206,20 @@ def merge_parts(
             merged += 1
     inventory.write_coverage(out)
     links = inventory.link_count()
+    why = inventory.not_opened()
     inventory.close()
     records = ds.merge_index(
         ds.read_index_csv(previous / ds.INDEX_CSV), found, today=today, registry=registry, config=scan
     )
     ds.write_index(out, records, ds.read_failures(previous / ds.INDEX_FAILURES))
+    print(not_opened_line(why))
     return {"parts merged": merged, "links on record": links, "dashboards on record": len(records)}
+
+
+def not_opened_line(why: Mapping[str, int]) -> str:
+    """One public line: how many sites couldn't be opened, and why, never which."""
+    said = ", ".join(f"{reason}: {count}" for reason, count in sorted(why.items()))
+    return f"sites not opened: {sum(why.values())}" + (f" ({said})" if said else "")
 
 
 # ------------------------------------------------------------------------------------------------- the commands

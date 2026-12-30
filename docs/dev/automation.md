@@ -619,7 +619,8 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
   `latest/coverage.json` (per site: pages known, opened, left, failed, set aside, refused, and links by kind),
   `latest/scored.csv` (each link once, with the rule that set it aside or its score), `latest/trials.csv`,
   `latest/file_links.csv` (links inside pulled files), `parts/` (the crawl jobs' parts, until merged), `files/`, `trials/` (one report a file) and `drafts/`. The
-  log gives counts only. A site is done when its coverage shows nothing left.
+  log gives counts only. The `merge` job's line "sites not opened" counts, by reason, the sites no page of which
+  could be opened. A site is done when its coverage shows nothing left.
 - **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
   `nav_min_pages`, `skip_link_hosts`; `sites` (each `host`, `aliases`, `start`, `sitemap` (a name in
   `dashboard_scan.yaml`), `health` path prefixes, `cap`), `max_pages_per_run`, `recheck_days`, `query_cap`,

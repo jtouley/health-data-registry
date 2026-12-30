@@ -653,6 +653,32 @@ class Inventory:
             "hosts_for_a_person": [h for (h,) in self.db.execute("SELECT host FROM for_person ORDER BY host")],
         }  # fmt: skip
 
+    def not_opened(self) -> Counter[str]:
+        """The sites no page of which could be opened, counted by why. The reasons are fixed words: no site is
+        named. A site not asked yet isn't counted."""
+        why: Counter[str] = Counter()
+        # A configured site with no host this job may open was left out altogether.
+        if left_out := sum(s.host not in self.sites for s in self.settings.sites):
+            why["not a government host"] = left_out
+        for name in self.sites:
+            rows = self.db.execute(
+                "SELECT state, COALESCE(reason, '') FROM pages WHERE site = ?", (name,)
+            ).fetchall()
+            states = {state for state, _ in rows}
+            if states & {"opened", "file"}:
+                continue
+            if self._refused_lately(name):
+                why["refused us"] += 1
+            elif "closed by robots.txt" in states:
+                why["closed by robots.txt"] += 1
+            elif any(reason.startswith(ELSEWHERE) for _, reason in rows):
+                why["start page on another host"] += 1
+            elif "unreachable" in states:
+                why["no answer or a server error"] += 1
+            elif "failed" in states:
+                why["start page failed to load"] += 1
+        return why
+
     def write_coverage(self, out: Path) -> None:
         ds.write_text(out / lf.COVERAGE, json.dumps(self.coverage(), indent=1) + "\n")
 

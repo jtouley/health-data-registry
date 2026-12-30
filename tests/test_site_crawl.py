@@ -602,3 +602,14 @@ def test_a_failed_scoring_step_leaves_the_crawl_to_go_on(tmp_path: Path) -> None
     again, later, _ = _run(tmp_path, SITE_A, links, previous=out, day=27)
     assert again and not set(again) & set(first)
     assert _coverage(later)["sites"]["www.example.gov"]["opened"] == len(first) + len(again)
+
+
+def test_the_merge_says_how_many_sites_were_not_opened_and_names_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def down(url: str) -> None:
+        raise FetchRefused("http_error", "down", status=404)
+
+    _run(tmp_path, SITE_A, _settings(join=None), gate=down)
+    line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith("sites not opened"))
+    assert line == "sites not opened: 1 (start page failed to load: 1)"
