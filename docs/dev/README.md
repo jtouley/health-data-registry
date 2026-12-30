@@ -39,7 +39,7 @@ edited by hand. `pages.yml` checks and deploys them.
 |---|---|
 | `make install` | `uv sync` |
 | `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout. They run the tests a commit affects |
-| `make check` | Optional: lint, typecheck, every test; not all of CI (`lint`, `typecheck` and `test`: the quick local loop) |
+| `make check` | Optional: `lint`, `typecheck` and `test`, the quick local loop; not all of CI |
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) ([below](#the-pr-gate)) |
 | `make source ID=<id>` | Check one new source before its PR (`ID="a b c"` for several): generate, validate, fixture draft, its tests, its dbt models on the fixtures, a live read into a scratch lake, answers and routing before and after ([the short path](#the-short-path)). Gates nothing; CI runs everything |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([below](#the-trusted-gate)) |
@@ -49,11 +49,11 @@ edited by hand. `pages.yml` checks and deploys them.
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [Smoke journey](#smoke-journey)) |
 | `make sprawl` | No new test-to-test imports, duplicate fixtures, dead code or copy-paste; the rule is in [.claude/rules/tests.md](../../.claude/rules/tests.md) |
-| `make mutate` | Optional: mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); gates nothing (`MUTATION_FLOOR`; `BASE` defaults to `origin/main`) |
+| `make mutate` | Optional: mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`; `BASE` defaults to `origin/main`; floor 70%, `MUTATION_FLOOR`); gates nothing |
 | `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md and docs/tools.md from the server, the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL`, and the pages in `site/` with the README blocks they share from `docs/site.yaml` |
 | `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([distribution.md](distribution.md)) |
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
-| `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [hosting.md](hosting.md)); on port 7860; submitting it to Claude's Connectors Directory: [directory-submission.md](directory-submission.md) |
+| `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [hosting.md](hosting.md); port 7860; submitting it to Claude's Connectors Directory: [directory-submission.md](directory-submission.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
 | `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/` (writing a plain mart for a source with none), and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
 | `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it, then its checks on that build: the bad-fixture scenarios, a corrupt raw object stopping its staging model, and the live mart checks matching dbt's tests |
