@@ -87,13 +87,13 @@ unit_tests:
         0.5::double as min_title_overlap, 0.5::double as min_shared_authors
   expect:
     rows:
-    - {asked_id: "doi:10.9999/found", walk_settled: true, later_status: found, later_work_id: W2, later_source_url: "https://api.openalex.org/p", later_checked_at: "2026-12-31"}
-    - {asked_id: "doi:10.9999/none", walk_settled: true, later_status: none, later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
-    - {asked_id: "doi:10.9999/unsettled", walk_settled: false, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "doi:10.9999/unread", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "doi:10.9999/untitled", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "doi:10.9999/undecided", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "pmid:900000001", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/found", checked_fully: true, later_status: found, later_reason: null, later_work_id: W2, later_source_url: "https://api.openalex.org/p", later_checked_at: "2026-12-31"}
+    - {asked_id: "doi:10.9999/none", checked_fully: true, later_status: none, later_reason: null, later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
+    - {asked_id: "doi:10.9999/unsettled", checked_fully: false, later_status: not settled, later_reason: "The later papers of a first author couldn't be looked up in full.", later_work_id: null, later_source_url: "https://api.openalex.org/x", later_checked_at: "2026-12-30"}
+    - {asked_id: "doi:10.9999/unread", checked_fully: true, later_status: not settled, later_reason: "The lookup of the abstract's own record couldn't be completed.", later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
+    - {asked_id: "doi:10.9999/untitled", checked_fully: true, later_status: not settled, later_reason: "The abstract or a candidate couldn't be judged: a date, title or author name is missing.", later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
+    - {asked_id: "doi:10.9999/undecided", checked_fully: true, later_status: not settled, later_reason: "The abstract or a candidate couldn't be judged: a date, title or author name is missing.", later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
+    - {asked_id: "pmid:900000001", checked_fully: true, later_status: null, later_reason: null, later_work_id: null, later_source_url: null, later_checked_at: null}
 - name: fct_openalex_followups_says_nothing_of_a_later_paper_without_thresholds
   model: fct_openalex_followups
   config:
@@ -133,10 +133,10 @@ unit_tests:
       where false
   expect:
     rows:
-    - {asked_id: "doi:10.9999/found", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "doi:10.9999/none", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "doi:10.9999/unsettled", walk_settled: false, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "doi:10.9999/unread", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "doi:10.9999/untitled", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "doi:10.9999/undecided", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
-    - {asked_id: "pmid:900000001", walk_settled: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/found", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/none", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/unsettled", checked_fully: false, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/unread", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/untitled", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/undecided", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "pmid:900000001", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}

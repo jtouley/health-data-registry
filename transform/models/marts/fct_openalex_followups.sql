@@ -77,12 +77,21 @@ select
   records.asked_id,
   cited.publication_year,
   cited.cited_by_count,
-  coalesce(settled.walk_settled, false) as walk_settled,
+  coalesce(settled.walk_settled, false) as checked_fully,
   case
     when not rules.given or not starts_with(records.asked_id, 'doi:') then null
     when best.work_id is not null then 'found'
     when settled.walk_settled and records.not_settled = '' and unjudged.asked_id is null then 'none'
+    else 'not settled'
   end as later_status,
+  case
+    when later_status is distinct from 'not settled' then null
+    when records.not_settled <> '' then 'The lookup of the abstract''s own record couldn''t be completed.'
+    when settled.asked_id is null then 'OpenAlex has no record of the abstract to start from.'
+    when unjudged.asked_id is not null then
+      'The abstract or a candidate couldn''t be judged: a date, title or author name is missing.'
+    else 'The later papers of a first author couldn''t be looked up in full.'
+  end as later_reason,
   best.work_id as later_work_id,
   best.title as later_title,
   coalesce(later.doi, later.id) as later_url,
@@ -101,15 +110,15 @@ select
   -- What a found or none row rests on: the answer holding the paper, or the walk that found nothing.
   case
     when later_status = 'found' then best.looked_up_at
-    when later_status = 'none' then settled.walked_at
+    when later_status is not null then settled.walked_at
   end as later_checked_at,
   case
     when later_status = 'found' then later.source_url
-    when later_status = 'none' then settled.walk_url
+    when later_status is not null then settled.walk_url
   end as later_source_url,
   case
     when later_status = 'found' then later.raw_sha256
-    when later_status = 'none' then settled.walk_sha256
+    when later_status is not null then settled.walk_sha256
   end as later_raw_sha256,
   records.retrieved_at,
   records.source_url,
