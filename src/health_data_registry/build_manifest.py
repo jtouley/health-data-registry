@@ -348,6 +348,34 @@ def checks_qualify() -> bool:
     return bool(value)
 
 
+# The public sources never published that the weekly refresh has no pull of (scripts/last_good.py), as a JSON list.
+# It changes what a build may pass (transform/macros/odcs_check.sql, release_gate), so it is pinned with the dbt
+# vars, and the gate's own pin must name the same list. An environment variable, as the gate refuses --vars.
+LEFT_OUT_ENV = "HDR_LEFT_OUT"
+
+
+def left_out_ids(registry: Any, value: Any) -> list[str]:
+    """`value` as a left-out list: refused unless it is a list of catalogued public source ids."""
+    public = {ds.id for ds in registry if ds.entry.hosting == "public"}
+    if not (isinstance(value, list) and all(isinstance(s, str) and s in public for s in value)):
+        raise BuildManifestError(f"the left-out list must be a JSON list of public source ids, not {value!r}")
+    return sorted(set(value))
+
+
+def left_out(registry: Any, inputs: Mapping[str, Any]) -> list[str]:
+    """HDR_LEFT_OUT, checked: none of the sources it names may have a load among `inputs`."""
+    try:
+        value = json.loads(os.environ.get(LEFT_OUT_ENV) or "[]")
+    except ValueError as e:
+        raise BuildManifestError(f"{LEFT_OUT_ENV} is not a JSON list") from e
+    named = left_out_ids(registry, value)
+    if held := [s for s in named if (inputs.get(s) or {}).get("snapshot_id")]:
+        raise BuildManifestError(
+            f"{LEFT_OUT_ENV} leaves out {', '.join(held)}, which the lake holds a load of"
+        )
+    return named
+
+
 def code_state(root: Path, *, git: Callable[..., bytes], commit: str | None = None) -> dict[str, Any]:
     """The code a build ran: the git commit, uv.lock's hash, and a hash of any uncommitted change.
 
@@ -409,18 +437,24 @@ def pin(
 
     root = registry.root
     try:
+        inputs = resolve_inputs(
+            registry, lake, live_only_fixtures=live_only_fixtures, private_tier=private_tier
+        )
+        absent = left_out(registry, inputs)
         return {
             "manifest_version": MANIFEST_VERSION,
-            "inputs": resolve_inputs(
-                registry, lake, live_only_fixtures=live_only_fixtures, private_tier=private_tier
-            ),
+            "inputs": inputs,
             "control_plane": control_plane_files(root),
             "contracts": contract_files(registry, private_tier=private_tier),
             "semantic": semantic_files(registry, private_tier=private_tier),
             "transform": transform_files(root),
             "code": dict(code),
             "engines": dict(engine_versions) if engine_versions is not None else engines(),
-            "vars": {**dbt_vars(root), **({QUALIFY_ENV: True} if checks_qualify() else {})},
+            "vars": {
+                **dbt_vars(root),
+                **({QUALIFY_ENV: True} if checks_qualify() else {}),
+                **({LEFT_OUT_ENV: absent} if absent else {}),
+            },
         }
     except BuildManifestError:
         raise

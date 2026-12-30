@@ -59,3 +59,16 @@ def series_values(
     at = {name: n for n, name in enumerate(out["columns"])}
     rows = [(r[at["location"]], str(r[at["year"]]), r[at["value"]]) for r in out["rows"]]
     return sorted(rows), str(out)
+
+
+def enteric_record(pathogen: str, level: str, pct: str) -> dict[str, str]:
+    """One made-up row of the enteric table (yewv-3x24), by the publisher's field names."""
+    return {
+        "surveillance_year": "2023-24",
+        "pathogen": pathogen,
+        "mmwrweek_end": "2024-01-06T00:00:00.000",
+        "level": level,
+        "tests": "100",
+        "percent_positive_3wma": pct,
+        "posted": "2024-01-19T00:00:00.000",
+    }

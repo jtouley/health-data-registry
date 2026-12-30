@@ -23,6 +23,9 @@ def article(
     abstract: Sequence[tuple[str | None, str]] = (("CASE", "A synthetic patient."), (None, "Plain part.")),
     medline_date: str | None = None,
     types: Sequence[str] = ("Case Reports", "Journal Article"),
+    vernacular: str | None = None,
+    other_abstract: str | None = None,
+    notices: Sequence[str] = ("ErratumIn",),
 ) -> str:
     parts = "".join(
         f"<AbstractText{f' Label={chr(34)}{label}{chr(34)}' if label else ''}>{text}</AbstractText>"
@@ -32,19 +35,35 @@ def article(
     if year and not medline_date:
         date = f"<Year>{year}</Year><Month>Jan</Month>"
     kinds = "".join(f"<PublicationType>{t}</PublicationType>" for t in types)
+    native = f"<VernacularTitle>{vernacular}</VernacularTitle>" if vernacular else ""
+    other = (
+        f'<OtherAbstract Type="Publisher" Language="fre"><AbstractText>{other_abstract}</AbstractText>'
+        "<CopyrightInformation>Other synthetic notice.</CopyrightInformation></OtherAbstract>"
+        if other_abstract
+        else ""
+    )
+    linked = "".join(
+        f'<CommentsCorrections RefType="{n}"><RefSource>Synth J. 2025</RefSource></CommentsCorrections>'
+        for n in notices
+    )
+    abstracted = (
+        f"<Abstract>{parts}<CopyrightInformation>Synthetic notice.</CopyrightInformation></Abstract>"
+        if parts
+        else ""
+    )
     return f"""<PubmedArticle><MedlineCitation Status="MEDLINE"><PMID Version="1">{pmid}</PMID>
 <Article><Journal><JournalIssue><Volume>7</Volume><Issue>2</Issue><PubDate>{date}</PubDate></JournalIssue>
 <Title>Synthetic Journal</Title></Journal><ArticleTitle>{title}</ArticleTitle>
 <Pagination><MedlinePgn>e1-e2</MedlinePgn></Pagination>
-<Abstract>{parts}<CopyrightInformation>Synthetic notice.</CopyrightInformation></Abstract>
+{abstracted}{native}
 <AuthorList><Author><LastName>Doe</LastName><ForeName>Ann</ForeName></Author>
 <Author><CollectiveName>Synthetic Group</CollectiveName></Author></AuthorList>
 <Language>eng</Language><PublicationTypeList>{kinds}</PublicationTypeList></Article>
 <MeshHeadingList><MeshHeading><DescriptorName>Endocarditis, Bacterial</DescriptorName>
 <QualifierName>microbiology</QualifierName></MeshHeading></MeshHeadingList>
 <CommentsCorrectionsList><CommentsCorrections RefType="Cites"><RefSource>Ignored</RefSource></CommentsCorrections>
-<CommentsCorrections RefType="ErratumIn"><RefSource>Synth J. 2025</RefSource></CommentsCorrections>
-</CommentsCorrectionsList></MedlineCitation>
+{linked}
+</CommentsCorrectionsList>{other}</MedlineCitation>
 <PubmedData><ArticleIdList><ArticleId IdType="pubmed">{pmid}</ArticleId>
 <ArticleId IdType="doi">10.5555/synthetic.{pmid}</ArticleId></ArticleIdList>
 <ReferenceList><Reference><ArticleIdList><ArticleId IdType="doi">10.5555/a.reference</ArticleId></ArticleIdList>

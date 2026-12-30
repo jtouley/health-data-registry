@@ -33,8 +33,8 @@ hold no source's values: those are their arguments, in the catalog.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from health_data_registry.adapters.errors import LayoutError
@@ -97,6 +97,9 @@ class Extension:
     # staging only: what one raw field it reads holds, in plain words, for the generated raw-source docs
     # ("POP for YEAR 2023"), as (the staged field it lands in, the sentence); None when it is copied as it is.
     explain_input: Callable[[Any, str], tuple[str, str] | None] | None = None
+    # staging only: for a column of text the step makes, the raw fields it is made from, all of which the catalog
+    # entry's text_stored must name so the release leak check reads them.
+    made_from: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     version: str = "1"  # bumped when a change to the extension changes its output (snapshot identity)
 
 

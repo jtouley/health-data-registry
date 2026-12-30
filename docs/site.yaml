@@ -246,6 +246,26 @@ guide:
 # One card for each thing a doctor can now do, newest first, linked to the guide topic that says how. Written with
 # the release that brings it (`version`) and approved with it.
 news:
+  - version: 0.1.9
+    month: December 2026
+    title: Hepatitis and TB by state
+    topic: ask
+    text: Ask for tuberculosis in your state, 2000 to 2023, or for “acute hepatitis B from AtlasPlus”.
+  - version: 0.1.9
+    month: December 2026
+    title: More vaccine figures
+    topic: ask
+    text: Find CDC’s vaccination coverage for nursing home residents and health care workers, and flu and COVID-19 vaccine doses.
+  - version: 0.1.9
+    month: December 2026
+    title: Respiratory deaths and HIV care
+    topic: ask
+    text: See weekly respiratory deaths by age group, 2020 to 2023, and HIV treatment and viral suppression by group from CDC’s Medical Monitoring Project.
+  - version: 0.1.9
+    month: December 2026
+    title: Enteric adenovirus
+    topic: ask
+    text: Asking for “enteric adenovirus infection” now finds CDC’s figures.
   - version: 0.1.8
     month: December 2026
     title: Everyday disease names

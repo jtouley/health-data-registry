@@ -19,7 +19,7 @@ from health_data_registry import cli, geo, tools
 from health_data_registry.query import DEFAULT_NEXT_STEP, Engine, QueryRefused, compile_metric, next_step_for
 from health_data_registry.registry import Dataset, Registry, RegistryError, Series, load_registry, norm_label
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import CATALOG, RECORDS, SEMANTIC, raw_fetch, write_registry
+from tests.conftest import CATALOG, CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,9 +58,16 @@ def vocab_catalog(vocab: str = VOCAB) -> str:
     return CATALOG.replace("contract: contracts/", textwrap.dedent(vocab) + "contract: contracts/")
 
 
-def build(tmp: Path, records: list[dict[str, Any]], *, vocab: str = VOCAB) -> tuple[Registry, Engine]:
+def build(
+    tmp: Path, records: list[dict[str, Any]], *, vocab: str = VOCAB, contract: str = CONTRACT
+) -> tuple[Registry, Engine]:
     reg = load_registry(
-        write_registry(tmp / "reg", catalog=vocab_catalog(vocab), semantic=SEMANTIC + GENERIC + SYNONYMS)
+        write_registry(
+            tmp / "reg",
+            catalog=vocab_catalog(vocab),
+            contract=contract,
+            semantic=SEMANTIC + GENERIC + SYNONYMS,
+        )
     )
     lake = tmp / "lake"
     lake.mkdir(exist_ok=True)
@@ -746,3 +753,53 @@ def test_header_counts_only_the_rows_returned(tmp_path: Path) -> None:
     assert not any(n.startswith(("Rows cover", "Rows mix")) for n in out["notes"])
     both = _json(tools.get_series(reg, eng, condition="Q fever", fmt="json"))
     assert both["notes"][0].startswith("Rows cover 3 different condition labels")  # every label has rows
+
+
+def test_validate_compares_a_renamed_label_as_answers_show_it(tmp_path: Path) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: label}",
+        "{property: sourceField, value: label}, "
+        "{property: renamedLabels, value: {Q_fever: 'Q fever, Acute'}}",
+    )
+    assert contract != CONTRACT
+    records = RECORDS + [{"states": "OHIO", "year": "2023", "label": "Q_fever", "m1": "1", "m2": ""}]
+    reg, eng = build(tmp_path, records, contract=contract)
+    assert tools.unlisted_condition_labels(reg, eng) == {"toy_cases": []}
+    assert cli.validate(reg, eng.lake) == 0
+
+
+def test_the_real_catalogs_renamed_labels_count_as_listed() -> None:
+    """Every contract that renames labels in its condition column: the publisher's spellings are all listed."""
+    covered = []
+    for ds in load_registry(ROOT):
+        dim = ds.entry.conditions.dimension
+        if dim is None:
+            continue
+        renamed = ds.contract.column(ds.semantic.dimension(dim).column).renamed_labels
+        if renamed:
+            covered.append(ds.id)
+            assert ds.unlisted_labels([x for pair in renamed for x in pair]) == [], ds.id
+    assert "cdc_nrevss_enteric_positivity" in covered
+
+
+ANTHRAX = {"states": "OHIO", "year": "2023", "label": "Anthrax", "m1": "1", "m2": ""}
+
+
+def test_release_build_warns_of_an_unlisted_label_and_passes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HDR_CHECKS_QUALIFY", "1")
+    reg, eng = build(tmp_path, RECORDS + [ANTHRAX])
+    assert cli.validate(reg, eng.lake) == 0
+    out = capsys.readouterr().out
+    assert "warn toy_cases: the snapshot has condition labels the catalog doesn't list: 'Anthrax'" in out
+
+
+def test_release_build_still_fails_on_a_snapshot_it_cannot_read(
+    vocab: tuple[Registry, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HDR_CHECKS_QUALIFY", "1")
+    reg, eng = vocab
+    for db in eng.lake.rglob("data.duckdb"):
+        db.write_bytes(b"not a duckdb file")
+    assert cli.validate(reg, eng.lake) == 1

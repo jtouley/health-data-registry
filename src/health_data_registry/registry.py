@@ -45,6 +45,7 @@ from health_data_registry.source_config import (
     HtmlTableConfig,
     HttpsFileConfig,
     ODataConfig,
+    OpenAlexConfig,
     PdfTableConfig,
     SocrataConfig,
     Strict,
@@ -378,14 +379,66 @@ GOVERNMENT_HOST_SUFFIXES: tuple[str, ...] = (
     ".mi.us",  # Michigan state and local governments under the .us locality space
     ".state.us",
 )
-# Government bodies whose own domain is not under one of the suffixes above: the named county domains of the
-# Detroit metropolitan area. michigan.gov and detroitmi.gov are listed for the record (they are .gov already).
+# Government bodies whose own domain is not under one of the suffixes above: Michigan's county and district health
+# departments and counties (#1293), each named. michigan.gov and detroitmi.gov are listed for the record (they are
+# .gov already). Being listed doesn't turn robots.txt off: only a reviewed catalog entry's government_host does.
+# The list works this way, chosen in #1295: a host here counts as a government host everywhere
+# (is_government_host). A source on one still needs a catalogued host and a reviewed contract.
 GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "michigan.gov",
     "detroitmi.gov",
     "waynecounty.com",  # Wayne County, Michigan
     "oakgov.com",  # Oakland County, Michigan
     "macombgov.org",  # Macomb County, Michigan
+    "washtenaw.org",  # Washtenaw County Health Department
+    "allegancounty.org",  # Allegan County Health Department
+    "barryeatonhealth.org",  # Barry-Eaton District Health Department
+    "baycounty-mi.gov",  # Bay County Health Department (older address)
+    "bldhd.org",  # Benzie-Leelanau District Health Department
+    "bchdmi.org",  # Berrien County Health Department
+    "bhsj.org",  # Branch-Hillsdale-St. Joseph Community Health Agency
+    "cmdhd.org",  # Central Michigan District Health Department
+    "chippewahd.com",  # Chippewa County Health Department
+    "phdm.org",  # Public Health, Delta and Menominee Counties
+    "didhd.org",  # Dickinson-Iron District Health Department
+    "dhd10.org",  # District Health Department #10
+    "dhd2.org",  # District Health Department #2
+    "dhd4.org",  # District Health Department #4
+    "hchd.us",  # Huron County Health Department
+    "ioniacounty.org",  # Ionia County Health Department
+    "lenaweehealthdepartment.org",  # Lenawee County Health Department
+    "lchd.org",  # Livingston County Health Department
+    "lmasdhd.org",  # LMAS District Health Department
+    "mqthealth.org",  # Marquette County Health Department
+    "mmdhd.org",  # Mid-Michigan District Health Department
+    "muskegonhealth.net",  # Public Health Muskegon County
+    "nwhealth.org",  # Health Department of Northwest Michigan
+    "miottawa.org",  # Ottawa County Department of Public Health
+    "saginawpublichealth.org",  # Saginaw County Health Department
+    "sanilachealth.com",  # Sanilac County Health Department
+    "health.shiawassee.net",  # Shiawassee County Health Department
+    "shiawasseechd.net",  # The same department: health.shiawassee.net redirects here (seen 26 Dec 2026)
+    "stclaircounty.org",  # St. Clair County Health Department
+    "tchd.us",  # Tuscola County Health Department
+    "vbcassdhd.org",  # Van Buren/Cass District Health Department
+    "wuphd.org",  # Western Upper Peninsula Health Department
+    "wupdhd.org",  # The same department's other domain, on its own 2018 assessment (web search, 26 Dec 2026)
+    "health.ingham.org",  # Ingham County Health Department
+    # Michigan cities of about 50,000 people or more (#1293). Evidence for each, from web search results only on
+    # 26 Dec 2026 (no page was opened): pages on the domain carry the city's own City Hall address or departments,
+    # and a directory or encyclopedia entry gives the domain as the city's official site. No county or state page
+    # linking any of them was found.
+    "cityofwarren.org",  # Warren: One City Square on its own pages
+    "a2gov.org",  # Ann Arbor: its own news releases; listed by usgs.gov as the city partner
+    "cityofwestland.com",  # Westland: council agendas and assessment pages
+    "fhgov.com",  # Farmington Hills: resident information pages
+    "cityofflint.com",  # Flint: City Hall, 1101 S. Saginaw St., and department pages
+    "cityofsouthfield.com",  # Southfield: 26000 Evergreen Road
+    "rochesterhills.org",  # Rochester Hills: 1000 Rochester Hills Dr. and the mayor's office
+    "kalamazoocity.org",  # Kalamazoo: 241 W South Street
+    "cityofnovi.org",  # Novi: 45175 Ten Mile Road
+    "cityoftaylor.com",  # Taylor: 23555 Goddard Road
+    "kentwood.us",  # Kentwood: its mayor's office pages
 )
 
 
@@ -437,6 +490,7 @@ class Source(_Strict):
     pdf_table: PdfTableConfig | None = None
     dashboard_export: DashboardExportConfig | None = None
     eutils: EutilsConfig | None = None
+    openalex: OpenAlexConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
@@ -664,6 +718,7 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "pdf_table",
     "dashboard_export",
     "eutils",
+    "openalex",
 )
 
 
@@ -753,8 +808,8 @@ class Conditions(_Strict):
 
     `dimension` is the semantic-model dimension that holds the label (None when the whole dataset is one
     condition). `labels` are copied exactly as the publisher writes them, and `source` says where the list comes
-    from (the codebook or the contract's documented list). `validate` fails when a snapshot holds a label that
-    is not listed here.
+    from (the codebook or the contract's documented list). `validate` compares each label a snapshot holds as
+    answers show it (Dataset.unlisted_labels) and fails on one not listed here; the release build only warns.
     """
 
     dimension: str | None = None
@@ -909,9 +964,9 @@ class ResearchColumns(_Strict):
     record_type: Literal["meeting_abstract", "published_paper"] = "meeting_abstract"
     # Columns searched for a condition, data set or place besides the title and text (a paper's subject headings).
     search: list[str] = Field(default_factory=list)
-    # Where ``text`` is made on each read, the stored column it is made from (a JSON value of the publisher's own
+    # Where ``text`` is made on each read, the stored columns it is made from (JSON values of the publisher's own
     # parts), so the release leak check can read what the store holds.
-    text_stored: str | None = None
+    text_stored: list[str] = Field(default_factory=list)
     ids: list[str] = Field(
         default_factory=list
     )  # PubMed ids an enriching API gave, kept when it can't be read
@@ -931,7 +986,7 @@ class ResearchColumns(_Strict):
             *self.ids,
             *self.index,
             *self.search,
-            self.text_stored,
+            *self.text_stored,
         ]
         if self.attribution is not None:
             out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
@@ -1501,6 +1556,12 @@ class Column:
         of that area reads the same; any other label shows as published."""
         names = {label_key(x): b for a, b in self.renamed_labels for x in (a, b)}
         return self.place_name(label) or names.get(label_key(label), str(label))
+
+    def spellings(self, label: str) -> list[str]:
+        """`label`, then every other spelling renamedLabels declares for it: those shown as it is (display_label)."""
+        shown = self.display_label(label)
+        declared = [x for pair in self.renamed_labels for x in pair if self.display_label(x) == shown]
+        return list(dict.fromkeys([label, *declared]))
 
 
 # A label that is only a code: digits, or two letters.
@@ -3742,6 +3803,14 @@ class SameFigure(_Strict):
     source: str = Field(min_length=1)
 
 
+class GbdCounterpart(_Strict):
+    """A series' own GBD measure, from the measures the hand-off knows, and how the two still differ (said beside
+    its rows)."""
+
+    measure: Literal["incidence", "deaths"]
+    note: str = Field(min_length=1)
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -3811,6 +3880,8 @@ class Series(_Strict):
     # get_aligned_with_gbd then names the GBD cause but suggests no call, and says this. None: the measure's
     # declared GBD measure (_question_words.yaml gbd_measure_for_series_measure) applies.
     no_gbd_measure: str | None = None
+    # The GBD measure a maintainer declares for this series alone, where its series measure names none.
+    gbd_counterpart: GbdCounterpart | None = None
     # The metric whose figure this series is a published confidence limit of, where the publisher writes each limit
     # as a row of its own (CMS's CILOWER and CIUPPER rows) rather than beside the figure. get_series and get_rate
     # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
@@ -3910,10 +3981,21 @@ class Series(_Strict):
             raise ValueError("no_gbd_measure must say why no GBD measure matches, or be left out")
         return v
 
+    @model_validator(mode="after")
+    def _one_gbd_answer(self) -> Series:
+        if self.no_gbd_measure and self.gbd_counterpart:
+            raise ValueError(
+                "a series declares a GBD measure (gbd_counterpart) or why none matches, not both"
+            )
+        return self
+
     def gbd_measure(self, declared: Mapping[str, str]) -> str | None:
-        """The GBD measure that counts what this series counts: the one declared for its series measure, unless
-        the series says why none does (no_gbd_measure)."""
-        return None if self.no_gbd_measure else declared.get(self.estimate_of or self.measure)
+        """The GBD measure that counts what this series counts: the series' own (gbd_counterpart), else the one
+        declared for its series measure, unless the series says why none does (no_gbd_measure)."""
+        if self.no_gbd_measure:
+            return None
+        own = self.gbd_counterpart.measure if self.gbd_counterpart else None
+        return own or declared.get(self.estimate_of or self.measure)
 
     def why_no_gbd_measure(self, declared_none: Mapping[str, str]) -> str | None:
         """Why no GBD measure counts what this series counts, in plain words: the series' own reason
@@ -3958,6 +4040,9 @@ class GenericSeries(_Strict):
     week_dimension: str | None = None
     age_dimension: str | None = None
     ages: AgeBand | None = None  # as on Series
+    no_gbd_measure: str | None = None  # as on Series
+    # The same, for one publisher label among those the template serves (a late stage beside the other infections).
+    no_gbd_measure_labels: dict[str, str] = Field(default_factory=dict)
     asked_with: list[str] = Field(default_factory=list)  # as on Series
     bare_label_asks: list[str] | None = None  # as on Series
     # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten
@@ -4002,7 +4087,11 @@ class GenericSeries(_Strict):
     def bind(self, label: str, dimension: str | None, shown: str | None = None) -> Series:
         """The series for one publisher label: the template with `dimension` filtered to exactly that label, named
         `shown` in answers when given (the semantic model's series_labels), else by label_template."""
-        fields = self.model_dump(exclude={"label_template", "labels", "except_labels"})
+        fields = self.model_dump(
+            exclude={"label_template", "labels", "except_labels", "no_gbd_measure_labels"}
+        )
+        if why := self.no_gbd_measure_labels.get(label):
+            fields["no_gbd_measure"] = why
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
         if shown is None:
@@ -4693,6 +4782,25 @@ class Dataset:
         """The publisher's own condition labels, as catalogued."""
         return list(self.entry.conditions.labels)
 
+    def unlisted_labels(self, values: Iterable[object]) -> list[str]:
+        """The publisher's condition labels among `values` that the catalog doesn't list, as published. Each is
+        compared as answers show it (Column.display_label), so a label the contract renames counts as listed."""
+        dim = self.entry.conditions.dimension
+        if dim is None:
+            return []
+        column = self.contract.column(self.semantic.dimension(dim).column)
+        listed = set(self.condition_labels)
+        return sorted({str(v) for v in values if column.display_label(str(v)) not in listed})
+
+    def label_spellings(self, name: str, value: Any) -> list[Any]:
+        """The values a filter of `name` (a dimension or its column) to `value` has to match: every spelling the
+        contract declares for a condition label (Column.spellings), else the value alone."""
+        dim = self.entry.conditions.dimension
+        if dim is None or not isinstance(value, str):
+            return [value]
+        column = self.semantic.dimension(dim).column
+        return self.contract.column(column).spellings(value) if name in (dim, column) else [value]
+
     def meaning(self, s: Series | GenericSeries) -> tuple[str, str] | None:
         """What the figure a series reads is, and what it is not, from its measure column's measureMeaning in the
         contract; None when the contract declares none."""
@@ -4847,8 +4955,13 @@ class Registry:
     @property
     def hosts(self) -> frozenset[str]:
         """Every source's own publisher host: the allowlist of every fetcher but a DOI harvest's. A doi source's
-        enrich_hosts are left out, so they are reachable only from that harvest's fetcher (Source.hosts)."""
-        return frozenset(d.entry.source.host for d in self.datasets.values())
+        enrich_hosts are left out, so they are reachable only from that harvest's fetcher (Source.hosts), and so is
+        the host of a source that only looks records up (OpenAlex, ADR 0032): no other fetcher reaches it."""
+        from health_data_registry.adapters import capabilities  # it imports this module
+
+        return frozenset(
+            d.entry.source.host for d in self.datasets.values() if not capabilities(d.entry).looks_up_stores
+        )
 
 
 class ModelledMeasure(_Strict):
@@ -5214,6 +5327,11 @@ def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> Semant
             f"{entry.id}: series_labels names labels to bind to the generic templates, so the model needs "
             "generic_series and the catalog needs conditions.dimension"
         )
+    declared = {label for g in semantic.generic_series for label in g.no_gbd_measure_labels}
+    if unknown := sorted(declared - set(entry.conditions.labels)):
+        raise RegistryError(
+            f"{entry.id}: no_gbd_measure_labels names {unknown[0]!r}, which the catalog's conditions don't list"
+        )
     named = {s.condition for s in semantic.series}
     for label in semantic.series_labels:
         if label not in entry.conditions.labels:
@@ -5321,17 +5439,24 @@ def _check_left_out_labels(dataset_id: str, semantic: SemanticModel) -> None:
 
 
 def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
-    """A source whose text a staging step makes on each read says which stored column the text is in
-    (research_columns.text_stored), or the release leak check would have nothing to compare."""
+    """A source whose text a staging step makes on each read says which stored columns the text is in
+    (research_columns.text_stored), every one of them, or the release leak check would miss some."""
+    from health_data_registry.adapters.extensions import EXTENSIONS
     from health_data_registry.staging import made_fields, raw_fields
 
     cols = entry.research_columns
-    if cols is None or cols.text_stored is not None or cols.text not in made_fields(entry):
+    if cols is None or cols.text not in made_fields(entry):
         return
-    if cols.text not in raw_fields(entry, [cols.text]):
+    if not cols.text_stored and cols.text in raw_fields(entry, [cols.text]):
+        return
+    needed = {
+        f for choice in entry.source.extensions for f in EXTENSIONS[choice.name].made_from.get(cols.text, ())
+    }
+    if not cols.text_stored or needed - set(cols.text_stored):
+        named = f" ({', '.join(sorted(needed))})" if needed else ""
         raise RegistryError(
-            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names the stored column "
-            "it is made from"
+            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names every stored "
+            f"column it is made from{named}"
         )
 
 
