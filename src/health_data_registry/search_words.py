@@ -34,6 +34,11 @@ def _bound(text: str, cues: tuple[tuple[str, int], ...]) -> int | None:
     return None
 
 
+def said_years(text: str) -> list[int]:
+    """Every year the text asks about, never one out of a date, a birth year or a record number."""
+    return [int(y) for y in re.findall(rf"\b{_YEAR}\b", _NOT_YEARS.sub(" ", text))]
+
+
 def years(text: str) -> tuple[int | None, int | None]:
     """The first and last year a question asks about, None for an end it leaves open."""
     text = _NOT_YEARS.sub(" ", text)
@@ -43,7 +48,7 @@ def years(text: str) -> tuple[int | None, int | None]:
     start, end = _bound(text, _FROM), _bound(text, _TO)
     if start or end:
         return start, end
-    said = [int(y) for y in re.findall(rf"\b{_YEAR}\b", text)]
+    said = said_years(text)
     return (min(said), max(said)) if said else (None, None)
 
 
@@ -52,7 +57,9 @@ def recognised(text: str, known: Iterable[str]) -> list[str]:
     first where two overlap ("group A Streptococcus" is never also "Streptococcus")."""
     found: dict[int, str] = {}
     taken: list[tuple[int, int]] = []
-    for name in sorted(set(known), key=lambda n: (-len(n), n)):
+    low = text.lower()
+    # Only a name the text holds is worth a pattern, so a long question is still read quickly.
+    for name in sorted((n for n in set(known) if n.lower() in low), key=lambda n: (-len(n), n)):
         for hit in re.finditer(rf"(?<![\w-]){re.escape(name)}(?:e?s)?(?![\w-])", text, re.I):
             if not any(hit.start() < end and start < hit.end() for start, end in taken):
                 taken.append(hit.span())

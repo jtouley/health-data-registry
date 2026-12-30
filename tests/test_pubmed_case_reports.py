@@ -314,7 +314,7 @@ def test_a_literature_question_is_handed_on_with_clinical_words_only(catalogue: 
     out = tools.suggest_datasets(catalogue, QUESTION, fmt="json")
     notes = " ".join(out["notes"])  # type: ignore[index]
     assert "Run find_prior_work(condition='Bartonella endocarditis')" in notes
-    assert "for 'Bartonella endocarditis AND Case Reports[pt]'" in notes
+    assert "for 'Bartonella AND endocarditis AND Case Reports[pt]'" in notes
     assert "query_sql" not in notes
     got = {r["source_id"]: r for r in _named(out)}
     assert got[SOURCE]["can_answer"] == "unknown" and "heart" in got[SOURCE]["why"]
@@ -356,7 +356,7 @@ def test_before_the_first_fill_the_answer_says_reports_are_not_loaded(
     out = tools.find_prior_work(catalogue, engine, **asked)  # type: ignore[arg-type]
     first = out["notes"][0]  # type: ignore[index]
     assert first.startswith("Published case reports aren't loaded here yet")
-    assert "Search PubMed for 'Bartonella endocarditis AND Case Reports[pt]'" in first
+    assert "Search PubMed for 'Bartonella AND endocarditis AND Case Reports[pt]'" in first
     alone = tools.find_prior_work(catalogue, engine, conference="PubMed", **asked)  # type: ignore[arg-type]
     assert alone["message"].startswith("Published case reports aren't loaded here yet")  # type: ignore[index]
     assert "conference abstracts" not in alone["message"]  # type: ignore[index]
@@ -689,7 +689,11 @@ def test_the_note_and_the_pubmed_search_cover_every_name_and_filter(
     link = re.search(r"https://pubmed\S+", said)
     assert link is not None
     term = parse_qs(urlsplit(link.group()).query)["term"][0]
-    assert "gallolyticus" in term and "Streptococcus bovis endocarditis" in term and "2024:2024[dp]" in term
+    assert (
+        "gallolyticus" in term
+        and '"Streptococcus bovis"' in term
+        and "AND endocarditis AND 2024:2024[dp]" in term
+    )
 
 
 def test_two_renamed_names_are_both_searched_and_a_name_is_never_split(

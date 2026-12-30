@@ -1818,6 +1818,12 @@ def _states_for_gbd(places: Sequence[str]) -> list[str]:
     ]
 
 
+def _gbd_call_places(places: Sequence[str]) -> list[str]:
+    """The places a GBD call may name: a recognised US place, country or WHO region, or the world. A town or any
+    other word written where a place goes is never sent."""
+    return [p for p in _gbd_places(places) if p == "Global" or geo.place(p) or geo.country_code(p)]
+
+
 def gbd_burden_calls(
     registry: Registry, topic: str, places: Sequence[str], year: int | None, measure: str
 ) -> list[str]:
@@ -1828,7 +1834,7 @@ def gbd_burden_calls(
         # The declared crosswalk names the GBD cause and, for a pathogen within it, GBD's etiology call.
         return list(
             dict.fromkeys(
-                gbd_call(c, p, _gbd_places(places), None, year, measure)
+                gbd_call(c, p, _gbd_call_places(places), None, year, measure)
                 if p
                 else _burden_call(c, places, year, measure)
                 for c, p in crosswalk
@@ -1838,13 +1844,21 @@ def gbd_burden_calls(
     if not causes and (why := no_gbd_cause(registry, topic)):
         return why  # a catalog entry records that GBD has no cause for it: no call is made up
     if not causes:
-        # No catalog crosswalk names a GBD cause for these words: the call passes the words as asked, and says so,
-        # so no GBD cause name is ever made up here.
+        # No catalog crosswalk names a GBD cause for these words: each recognised name is passed as it is, and said
+        # so, so no GBD cause name is ever made up here.
+        names = _recognised(registry, topic, terms=False)
         return [
-            f"No GBD cause is mapped here for '{topic.strip()}'; this call passes those words, which the IHME GBD "
-            f"connector matches to its own cause names: " + _burden_call(topic.strip(), places, year, measure)
-        ]
+            f"No GBD cause is mapped here for '{n}'; this call passes that name, which the IHME GBD connector "
+            f"matches to its own cause names: " + _burden_call(n, places, year, measure)
+            for n in names
+        ] or [NO_GBD_NAME]
     return [_burden_call(c, places, year, measure) for c in causes]
+
+
+NO_GBD_NAME = (
+    "No IHME GBD call is filled in, because no disease or organism name was recognised: look up the disease or "
+    "organism you mean in the IHME GBD connector, without patient details."
+)
 
 
 def no_gbd_cause(registry: Registry, topic: str) -> list[str]:
@@ -1867,21 +1881,21 @@ def no_gbd_cause(registry: Registry, topic: str) -> list[str]:
         return []
     ds = reporting[0]
     return [
-        f"No IHME GBD call for '{topic.strip()}': {ds.entry.gbd.no_cause} (recorded in {ds.id}'s catalog "
+        f"No IHME GBD call for '{' and '.join(_recognised(registry, topic)) or 'this'}': {ds.entry.gbd.no_cause} (recorded in {ds.id}'s catalog "
         "entry). The observed rows here are the figures there are."
     ]
 
 
 def _top_causes_call(places: Sequence[str], year: int | None, measure: str) -> str:
     """The IHME GBD connector's ranking of causes, for the first place asked (Global when none)."""
-    gbd = _gbd_places(places)
+    gbd = _gbd_call_places(places)
     end = min(year or GBD_LAST_YEAR, GBD_LAST_YEAR)
     return next_steps.gbd_top_causes(gbd[0] if gbd else None, end, measure).call + _year_capped(year)
 
 
 def _burden_call(cause: str, places: Sequence[str], year: int | None, measure: str) -> str:
     end = min(year or GBD_LAST_YEAR, GBD_LAST_YEAR)
-    return next_steps.gbd_burden(cause, _gbd_places(places), end, measure).call + _year_capped(year)
+    return next_steps.gbd_burden(cause, _gbd_call_places(places), end, measure).call + _year_capped(year)
 
 
 def _year_capped(year: int | None) -> str:
@@ -2848,7 +2862,7 @@ def _literature_row(
 
 
 def _hand_off_notes(
-    question: str, search: str, meetings: list[str], years: list[int], held: set[str]
+    question: str, search: str, outside: str, meetings: list[str], years: list[int], held: set[str]
 ) -> list[str]:
     """How a literature question was read, the find_prior_work call to run, and the short search for the
     connectors."""
@@ -2857,7 +2871,7 @@ def _hand_off_notes(
         first, last = min(years), max(years)
         call.append(f"years='{first}'" if first == last else f"years='{first}-{last}'")
     call += [f"conference='{m}'" for m in meetings if len(meetings) == 1 and m in held]
-    query = f"{search} AND Case Reports[pt]" if search and _CASE_REPORTS.search(question) else search
+    query = f"{outside} AND Case Reports[pt]" if outside and _CASE_REPORTS.search(question) else outside
     return [
         f"Read as: a literature question (papers, abstracts or prior work) about '{search or 'no topic named'}', "
         f"meetings {_listed(meetings) or 'any'}, years {_year_span(years)}.",
@@ -2882,7 +2896,7 @@ def _suggest_literature(
     rows.sort(key=lambda r: (rank[r[1]], r[0]))
     search = _literature_search(question, meeting_words)
     held = {m for ds in registry if (m := _meeting_of(ds))}
-    notes = _hand_off_notes(question, search, meetings, years, held)
+    notes = _hand_off_notes(question, search, _search_query(registry, question), meetings, years, held)
     if outside := [m for m in meetings if m not in held]:
         notes.append(
             f"No abstract table here holds {_listed(outside)}: for its abstracts and papers, {SEARCH_PUBMED}."
@@ -2908,7 +2922,9 @@ def _suggest_literature(
         "hand_off_to": list(LITERATURE_CONNECTORS),
     }
     why = "This collection holds some abstracts and case reports; OpenAlex also covers papers and preprints beyond it."
-    step = _openalex_beyond(_search_query(registry, question), why, search_words.years(question))
+    step = _openalex_beyond(
+        _search_query(registry, question), why, search_words.years(question), _left_out(registry, question)
+    )
     extra["outside_registry"] = next_steps.plan([step])
     return Result(columns, short, [*notes, *cut_note], extra=extra).render(fmt)
 
@@ -3724,7 +3740,7 @@ def _modelled_burden_calls(
     for cause, pathogen in _gbd_crosswalk_named(registry, words):
         named = f"{cause} ({pathogen})" if pathogen else cause
         measure = "deaths" if pathogen else "incidence"
-        call = gbd_call(cause, pathogen, _gbd_places(places), None, year, measure)
+        call = gbd_call(cause, pathogen, _gbd_call_places(places), None, year, measure)
         instead = f" ({_pathogen_deaths_said('incidence')})" if pathogen else ""
         lines.append(f"For modelled burden of {named}, ask the IHME GBD connector: {call}{instead}")
     return lines or _gbd_causes_named(registry, words, places, year)
@@ -4147,10 +4163,11 @@ def suggest_datasets(
             f"{places} as a whole (shown as context in the table). For that figure, use get_series for {places}."
         )
     extra: dict[str, Any] = {"presentation_rules": PRESENTATION_RULES}
+    gbd_year = max(search_words.said_years(question), default=None)
     if not any(r[1] == "yes" for r in rows) and not gbd_measure and not asks_deaths:
         # Nothing here fits: the GBD cause the condition words name, as a structured hand-off (outside_registry).
         words = " ".join(sorted(specific))
-        gbd = _modelled_burden_calls(registry, words, place_names, y1)
+        gbd = _modelled_burden_calls(registry, words, place_names, gbd_year)
         if gbd:
             extra["outside_registry"] = gbd
     if gbd_measure or asks_deaths:
@@ -4161,9 +4178,9 @@ def suggest_datasets(
         measure = q.modelled or ("deaths" if asks_deaths else "dalys")
         gbd_places = [*place_names, *q.elsewhere]  # GBD also models places outside the US
         extra["outside_registry"] = (
-            [_top_causes_call(gbd_places, y1, measure)]
+            [_top_causes_call(gbd_places, gbd_year, measure)]
             if q.ranks_causes
-            else gbd_burden_calls(registry, topic, gbd_places, y1, measure)
+            else gbd_burden_calls(registry, topic, gbd_places, gbd_year, measure)
         )
         # Fits, or reports the condition.
         held_here = [r[0] for r in rows if r[1] != "no" or r[4][1] < 0]
@@ -4350,7 +4367,7 @@ def _study_plan(
     if found is None:
         return {}
     ds, s = found
-    years = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
+    years = search_words.said_years(question)
     span = (min(years), max(years)) if years else (None, None)
     word, names = _asked_names(registry, question, s.condition)
     usable = {r[0] for r in rows if r[1] != "no"}
@@ -4358,7 +4375,7 @@ def _study_plan(
     ds, s = _fuller_named(registry, word, (ds, s), usable, score)
     choices = _series_choices(registry, word, (ds, s), usable, score)
     steps, background = _gbd_for_plan(registry, ds, s, places, span)
-    steps = [*_registry_steps(word, choices, places, span), *steps, *_literature_steps(names, places)]
+    steps = [*_registry_steps(word, choices, places, span), *steps, *_literature_steps(registry, names)]
     return {"plan": next_steps.plan(steps), "gbd_context": next_steps.background(background)}
 
 
@@ -4494,20 +4511,15 @@ def _registry_steps(
     return [first, *trends, prior]
 
 
-def _literature_steps(names: Sequence[str], places: Sequence[str]) -> list[next_steps.Step]:
-    def either(words: Sequence[str]) -> str:
-        return f"({' OR '.join(words)})" if len(words) > 1 else "".join(words)
-
-    query = f"{either(names)} AND {either(places)}" if places else either(names)
+def _literature_steps(registry: Registry, names: Sequence[str]) -> list[next_steps.Step]:
+    query = _search_query(registry, "; ".join(names), " OR ")
     unstudied = "Finding none doesn't show the topic is unstudied."
-    missed = f"Try the condition alone. {unstudied}" if places else ""
-    also = "" if places else f" {unstudied}"
-    return [
-        replace(next_steps.pubmed_search(query), why=f"Published papers, which are held here only in part.{also}",
-                otherwise=missed),
-        replace(next_steps.openalex_search(query),
-                why=f"Follow-on work, meeting abstracts and papers outside PubMed.{also}", otherwise=missed),
-    ]  # fmt: skip
+    pubmed = [
+        replace(next_steps.pubmed_search(query),
+                why=f"Published papers, which are held here only in part. {unstudied}")
+    ] if query else []  # fmt: skip
+    why = f"Follow-on work, meeting abstracts and papers outside PubMed. {unstudied}"
+    return [*pubmed, replace(next_steps.openalex_search(query), why=why)]
 
 
 def _scope_said(name: str, scope: Scope | None) -> str:
@@ -7521,7 +7533,8 @@ def _uncovered_gbd(
         if x.condition == s.condition
     ]
     why_none = [] if crosswalks else no_gbd_cause(registry, condition)
-    words = [] if crosswalks or why_none else _gbd_cause_names(registry, condition) or [condition]
+    named = _gbd_cause_names(registry, condition) or _recognised(registry, condition, terms=False)
+    words = [] if crosswalks or why_none else named
     targets = _uncovered_targets(crosswalks, words, covered)
     measures = _gbd_measures(registry, matches)
     added = _fallback_calls(targets, measures, rows, locations, years, background)
@@ -7665,7 +7678,7 @@ def _fallback_call(
     y0, y1 = years
     if pathogen:  # a pathogen lookup reads one year
         y0 = y1 = min(y1 or y0 or GBD_LAST_YEAR, GBD_LAST_YEAR)
-    step = gbd_step(cause, pathogen, _gbd_places(locations), y0, y1, measure)
+    step = gbd_step(cause, pathogen, _gbd_call_places(locations), y0, y1, measure)
     because = [f"GBD's estimates end in {GBD_LAST_YEAR}, before the years asked"] if late else []
     because += [_pathogen_deaths_said(asked)] if measure != asked else []
     because += [s for scope in sorted(scopes, key=str) if (s := _scope_said(pathogen or cause, scope))]
@@ -8737,31 +8750,22 @@ def _loose_note(
     ]
 
 
-def _search_parts(asked: Sequence[tuple[str, str]]) -> list[str]:
-    """One part of a literature search for each thing asked, a condition under every one of its names."""
-    parts = []
-    for kind, term in asked:
-        names = _all_names(term) if kind == "condition" else [term]
-        words = list(dict.fromkeys(w for n in names if (w := _literature_search(n, []))))
-        if words:
-            parts.append(f"({' OR '.join(words)})" if len(words) > 1 else words[0])
-    return parts
-
-
-def _pubmed_query(asked: Sequence[tuple[str, str]], span: tuple[int, int] | None) -> str:
-    """The case-report search on PubMed for what was asked: every name of the condition, the data set, the place and
-    the years. Empty when the question names no words to search."""
-    parts = _search_parts(asked)
-    if not parts:
+def _pubmed_query(registry: Registry, asked: Sequence[tuple[str, str]], span: tuple[int, int] | None) -> str:
+    """The case-report search on PubMed for what was asked: the recognised conditions and clinical words, and the
+    years. Empty when nothing asked is recognised."""
+    query = _search_query(registry, "; ".join(v for _, v in asked))
+    if not query:
         return ""
     years = [f"{span[0]}:{span[1]}[dp]"] if span is not None else []
-    return " AND ".join([*parts, *years, "Case Reports[pt]"])
+    return " AND ".join([query, *years, "Case Reports[pt]"])
 
 
-def _pubmed_link(asked: Sequence[tuple[str, str]], span: tuple[int, int] | None) -> list[str]:
-    """A search of the same names and filters on PubMed, so a short list can be checked against everything
+def _pubmed_link(
+    registry: Registry, asked: Sequence[tuple[str, str]], span: tuple[int, int] | None
+) -> list[str]:
+    """A search of the recognised names and the years on PubMed, so a short list can be checked against everything
     published. PubMed matches words its own way, so it is a similar search, not the same one."""
-    query = _pubmed_query(asked, span)
+    query = _pubmed_query(registry, asked, span)
     if not query:
         return []
     address = "https://pubmed.ncbi.nlm.nih.gov/?" + urlencode({"term": query})
@@ -8769,6 +8773,7 @@ def _pubmed_link(asked: Sequence[tuple[str, str]], span: tuple[int, int] | None)
 
 
 def _paper_notes(
+    registry: Registry,
     searched: Sequence[Dataset],
     asked: Sequence[tuple[str, str]],
     rows: Sequence[Sequence[Any]],
@@ -8785,7 +8790,7 @@ def _paper_notes(
             notes.append(f"For {_conference_name(ds)}, subject headings and keywords were searched too.")
         notes.append(f"{_conference_name(ds)} holds only: {ds.entry.summary or ds.entry.title}")
         notes += _attribution(ds)
-        notes += _pubmed_link(asked, span)
+        notes += _pubmed_link(registry, asked, span)
     if retracted := sum(str(row[1]).startswith(RETRACTED) for row in rows):
         notes.append(
             f"{retracted} listed here {'is' if retracted == 1 else 'are'} RETRACTED (see record_type and "
@@ -8816,9 +8821,10 @@ BEYOND_INDEX = (
 )
 
 
-def _search_names(registry: Registry) -> set[str]:
-    """Every name a search may carry: the conditions and organisms the infectious-disease sources declare, their
-    synonyms, the renamed and general names, and the clinical words in config (question words, search_terms)."""
+def _search_names(registry: Registry, *, terms: bool = True) -> set[str]:
+    """Every name a hand-off may carry: the conditions and organisms the infectious-disease sources declare, their
+    synonyms, the renamed and general names, and config's search_organisms (question words); with ``terms``, its
+    clinical words (search_terms) too."""
     names = {n for group in (*_VOCAB.search_names, *_VOCAB.general_words) for n in group[0]}
     for ds in registry:
         if "infectious_disease" not in ds.entry.research_areas:
@@ -8826,30 +8832,47 @@ def _search_names(registry: Registry) -> set[str]:
         names |= {_base_name(s.condition) for s in ds.semantic.series}
         names |= {s.synonym for s in ds.semantic.condition_synonyms}
         names |= {n for c in ds.entry.gbd.causes for n in (c.cause, c.pathogen) if n}
+    names |= set(registry.words.search_organisms) | set(registry.words.search_terms if terms else ())
     # A publisher's code ("TB_1", "313 vaccination series") is no search word.
-    return {
-        n
-        for n in (*names, *registry.words.search_terms)
-        if len(n) > 1 and "_" not in n and not n[0].isdigit()
-    }
+    return {n for n in names if len(n) > 1 and "_" not in n and not n[0].isdigit()}
 
 
-def _search_query(registry: Registry, text: str) -> str:
-    """The search for the names and words recognised in ``text``; empty when none is. Never ``text`` itself."""
-    said = search_words.recognised(text, _search_names(registry))
-    parts = [list(dict.fromkeys(_all_names(n))) for n in said]
-    several = sum(map(len, parts)) > 1
+def _recognised(registry: Registry, text: str, *, terms: bool = True) -> list[str]:
+    """The only words of a question any outside call or link may carry (hard rule 4)."""
+    return search_words.recognised(text, _search_names(registry, terms=terms))
+
+
+def _search_query(registry: Registry, text: str, joined: str = " AND ") -> str:
+    """The search for what is recognised in ``text``, each with its other names; empty when nothing is. Never
+    ``text`` itself. ``joined`` is " OR " where every name is for one condition."""
+    parts = [list(dict.fromkeys(_all_names(n))) for n in _recognised(registry, text)]
+    several = joined != " OR " and sum(map(len, parts)) > 1
     quoted = [[f'"{w}"' if several and " " in w else w for w in names] for names in parts]
-    return " AND ".join(f"({' OR '.join(q)})" if len(q) > 1 else q[0] for q in quoted)
+    grouped = [f"({' OR '.join(q)})" if len(q) > 1 and joined != " OR " else " OR ".join(q) for q in quoted]
+    query = joined.join(dict.fromkeys(grouped))
+    return f"({query})" if joined == " OR " and " OR " in query else query
+
+
+def _left_out(registry: Registry, text: str) -> bool:
+    """Whether ``text`` holds a word, beyond the filler of a question, that the search doesn't."""
+    for name in _recognised(registry, text):
+        text = re.sub(rf"(?i)(?<![\w-]){re.escape(name)}(?:e?s)?(?![\w-])", " ", text)
+    return bool(_literature_search(text, []))
+
+
+# Said where a word asked about is not in the search, so nothing is lost without the clinician knowing.
+NOT_ADDED = (
+    "A word asked about wasn't added to the search: add the organism or drug yourself if one is missing."
+)
 
 
 def _openalex_beyond(
-    query: str, why: str, years: tuple[int | None, int | None] = (None, None)
+    query: str, why: str, years: tuple[int | None, int | None] = (None, None), left_out: bool = False
 ) -> next_steps.Step:
     """The OpenAlex search for papers beyond those held here, with a link for someone without the connector. With
     nothing recognised there is no query: the line says what to put in."""
     step = next_steps.openalex_search(query, *years)
-    add = "Add any other clinical terms the question needs. " if query else ""
+    add = f"{NOT_ADDED} " if query and left_out else ""
     limited = ", a broader search with no year limit" if query and any(years) else ""
     link = next_steps.openalex_link(query)
     return step.because(f"{why} {add}{NO_PATIENT_IN_SEARCH} Without the connector{limited}: {link}")
@@ -8858,7 +8881,9 @@ def _openalex_beyond(
 def _papers_call(registry: Registry, question: str) -> list[str]:
     """suggest_datasets' OpenAlex call for a question no source here fits."""
     why = "This collection holds figures; OpenAlex also covers published papers and preprints beyond it."
-    step = _openalex_beyond(_search_query(registry, question), why, search_words.years(question))
+    step = _openalex_beyond(
+        _search_query(registry, question), why, search_words.years(question), _left_out(registry, question)
+    )
     return next_steps.plan([step])
 
 
@@ -8923,9 +8948,10 @@ def _openalex_next(
     ``span``: the years asked, or what couldn't be read as years."""
     steps = []
     if asked:
-        query = _search_query(registry, "; ".join(v for _, v in asked))
+        said = "; ".join(v for _, v in asked)
         years = span if isinstance(span, tuple) else search_words.years(span or "")
-        steps.append(_openalex_beyond(query, BEYOND_INDEX, years))
+        query = _search_query(registry, said)
+        steps.append(_openalex_beyond(query, BEYOND_INDEX, years, _left_out(registry, said)))
     topic = _search_query(registry, "; ".join(v for k, v in asked if k == "condition"))
     listed = (dict(zip(cols, row, strict=True)) for row in rows)
     abstract = next((r for r in listed if r["record_type"] == "meeting abstract"), None)
@@ -8944,6 +8970,7 @@ def _count_next(
 
 
 def _reports_missing(
+    registry: Registry,
     sources: Sequence[Dataset],
     scope: Mapping[str, dict[str, Any]],
     asked: Sequence[tuple[str, str]],
@@ -8952,7 +8979,7 @@ def _reports_missing(
     """What an answer says first when published case reports aren't loaded, or only some years are, and the PubMed
     search that covers the rest. With matches: how many, and that more may exist in the years it names. With none:
     that the answer can't say whether any exist. Never read as "none found"."""
-    query = _pubmed_query(asked, span) or "Case Reports[pt] AND Infections[mh]"
+    query = _pubmed_query(registry, asked, span) or "Case Reports[pt] AND Infections[mh]"
     search = f"Search PubMed for '{query}'."
     for ds in sources:
         if _record_type(ds) != "published_paper":
@@ -9054,16 +9081,14 @@ def find_prior_work(
     sources = [ds for ds in registry if area in ds.entry.research_areas]
     asked = [(k, v.strip()) for k, v in (("condition", condition), ("dataset", dataset), ("geography", geography))
              if v and v.strip()]  # fmt: skip
-    given = dict(asked)
+    span = _prior_years(years)
+    pubmed_words = _search_query(registry, "; ".join(v for _, v in asked))
     pubmed = (
-        "Search PubMed"
-        + (f" for '{given['condition']}'" if "condition" in given else "")
-        + (f" with '{given['dataset']}'" if "dataset" in given else "")
-        + (f" in {given['geography']}" if "geography" in given else "")
-        + (f", {years}" if years else "")
+        "Search PubMed for "
+        + (f"'{pubmed_words}'" if pubmed_words else "the condition by name")
+        + (f", {_year_span(list(span))}" if isinstance(span, tuple) else "")
         + "."
     )
-    span = _prior_years(years)
     beyond = _openalex_next(registry, asked, span)
     if not sources:
         return message(
@@ -9261,7 +9286,7 @@ def find_prior_work(
                 row.append(text or no_text)
             rows.append([*row, apis, when, src, sha])
             exact_flags.append(bool(as_written))
-    unloaded = _reports_missing(sources, scope, asked, span)
+    unloaded = _reports_missing(registry, sources, scope, asked, span)
     if unread and len(unread) == len(sources):
         return _nothing_read(unread, unloaded, pubmed, fmt, beyond)
     for ds, why in unread:
@@ -9294,7 +9319,7 @@ def find_prior_work(
             **beyond,
         )
     notes += _match_notes(asked, ruled, exact_flags, counting=bool(by))
-    notes += _paper_notes([ds for ds in sources if ds.id in held_by], asked, rows, span)
+    notes += _paper_notes(registry, [ds for ds in sources if ds.id in held_by], asked, rows, span)
     if titles_only:
         notes.append(
             f"For {_listed(titles_only)}, the search index holds only titles, not abstract text, so search words "
