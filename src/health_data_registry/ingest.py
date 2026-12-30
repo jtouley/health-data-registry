@@ -1040,9 +1040,11 @@ def _unfinished(job: Job, crawl: checkpoint.Crawl, run: Run) -> int:
     error = next(iter(crawl.errors.values()), None)
     if error and capabilities(job.ds.entry).looks_up_stores:
         error = _without_addresses(error)
-    said = (
-        f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
-    )
+    saved = f"{len(crawl.units)} responses"
+    # A fill's files are held in their own index, not as the crawl's units.
+    if files := len(_read_json(job.lake / "crawl_state" / "files" / f"{job.ds.id}.json").get("files", {})):
+        saved += f" and {files} files"
+    said = f"FAIL {job.ds.id}: {run.failed}. {saved} saved; the next run goes on from there"
     return _said_and_failed(said + (f" (last error: {error})" if error else ""))
 
 

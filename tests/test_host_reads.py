@@ -178,13 +178,14 @@ def test_a_run_reads_every_file_however_many(crawl_jobs: Jobs, site: Publisher) 
 
 
 def test_a_stopped_run_is_carried_on_without_asking_for_a_held_file_again(
-    crawl_jobs: Jobs, site: Publisher
+    crawl_jobs: Jobs, site: Publisher, capsys: pytest.CaptureFixture[str]
 ) -> None:
     sources = crawl_jobs.sources
     broken = f"{MEDIA}/c.pdf?rev=c"
     site.refuse[broken] = 500
     assert crawl_jobs.run(1) == 1
     assert not private.partitions(crawl_jobs.lake(1), sources.get(FIRST))  # nothing half read is stored
+    assert "and 2 files saved" in capsys.readouterr().err
     del site.refuse[broken]
     site.asked.clear()
     assert crawl_jobs.run(2) == 0

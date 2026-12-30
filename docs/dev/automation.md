@@ -445,9 +445,11 @@ annotation, so the hourly retry leaves it alone.
 once a run and every file link it holds is saved with its link text and the date first listed. A saved file whose
 address names its edition (`version_params`) isn't asked for again; one without is asked for conditionally, at most
 once in `recheck_days`. A run reads every file it needs, at least `file_gap_s` apart and never under 10 s (the
-maintainer's decision of 30 Dec 2026: no limit on files per day). Each file is saved as it arrives, so a run that
-stops is carried on by the next, and a refusal stops it at once. The schedule runs on the 17th and the six days after
-it, to carry on after a run that stopped or failed: a source read whole asks nothing on those days, and a host left
+maintainer's decision of 30 Dec 2026: no limit on files per day). Each file is saved on the runner as it arrives and
+reaches private storage every 50 responses or 10 minutes (`control_plane/ingestion.yaml`), or when the run ends. So a
+run that stops is carried on by the next, and a lost runner asks again only for what came after the last save. A
+refusal stops the run at once. The schedule runs on the 17th and the six days after it, to carry on after a run that
+stopped or failed: a source read whole asks nothing on those days, and a host left
 alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th,
 where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`).
 
