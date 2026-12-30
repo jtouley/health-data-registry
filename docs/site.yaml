@@ -244,28 +244,51 @@ guide:
       [the helpers page]({repository}/blob/main/docs/helpers.md).
 
 # One card for each thing a doctor can now do, newest first, linked to the guide topic that says how. Written with
-# the release that brings it (`version`) and approved with it.
+# the release that brings it (`version`) and approved with it. `ask`, if a card has one, is a question to paste into
+# Claude: only one the live tool answers as worded.
 news:
   - version: 0.1.9
     month: December 2026
-    title: Hepatitis and TB by state
+    title: Measles in Michigan
     topic: ask
-    text: Ask for tuberculosis in your state, 2000 to 2023, or for “acute hepatitis B from AtlasPlus”.
+    text: >-
+      See the state health department’s measles figures: cases by week, by age and vaccine status, and each county’s outbreak status.
+    ask: What is the measles outbreak status of each Michigan county?
   - version: 0.1.9
     month: December 2026
-    title: More vaccine figures
+    title: TB and hepatitis since 2000
     topic: ask
-    text: Find CDC’s vaccination coverage for nursing home residents and health care workers, and flu and COVID-19 vaccine doses.
+    text: >-
+      Get CDC’s yearly tuberculosis figures and reported acute hepatitis A, B and C cases for your state, 2000 to 2023. For hepatitis, add “from AtlasPlus”, the CDC source, to your question.
+    ask: What was Michigan’s tuberculosis rate each year from 2000 to 2023?
   - version: 0.1.9
     month: December 2026
-    title: Respiratory deaths and HIV care
-    topic: ask
-    text: See weekly respiratory deaths by age group, 2020 to 2023, and HIV treatment and viral suppression by group from CDC’s Medical Monitoring Project.
+    title: More case reports to search
+    topic: abstracts
+    text: >-
+      Check what has been reported about a rare infection in about 79,000 PubMed case reports. They cover heart, blood vessel and device infections, and infections with transplant, pregnancy, travel or immunosuppression.
+    ask: What case reports describe Nocardia infection in transplant patients?
   - version: 0.1.9
     month: December 2026
-    title: Enteric adenovirus
+    title: Answers by race, sex or age
     topic: ask
-    text: Asking for “enteric adenovirus infection” now finds CDC’s figures.
+    text: >-
+      Name the split and see every group, where the source publishes it. That includes HIV care among adults, from CDC’s Medical Monitoring Project.
+    ask: How does viral suppression differ by age among adults with diagnosed HIV?
+  - version: 0.1.9
+    month: December 2026
+    title: Central line infections by state
+    topic: ask
+    text: >-
+      Compare states using CDC’s 2024 standardized infection ratio (SIR) for central line bloodstream infections. Below 1 means fewer infections than predicted.
+    ask: How did Michigan’s central line infection SIR compare with Ohio’s in 2024?
+  - version: 0.1.9
+    month: December 2026
+    title: How well the flu shot worked
+    topic: ask
+    text: >-
+      See CDC’s vaccine effectiveness estimates from its study sites, for flu seasons since 2004-05. The latest two are preliminary.
+    ask: How effective was the flu vaccine in each of the last five seasons?
   - version: 0.1.8
     month: December 2026
     title: Everyday disease names

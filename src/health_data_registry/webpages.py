@@ -251,6 +251,7 @@ def _news(cards: list[dict[str, Any]], guide: str) -> str:
                 '<article class="news">',
                 f'<div class="news-head"><h3>{inline(n["title"])}</h3><p class="when">{inline(n["month"])}</p></div>',
                 _p(n["text"]),
+                *([_p(f"“{n['ask']}”", "question")] if "ask" in n else []),
                 f'<p><a href="{guide}#{n["topic"]}">Learn more<span class="vh"> about {inline(n["title"])}</span>'
                 ' <span aria-hidden="true">→</span></a></p>',
                 "</article>",
