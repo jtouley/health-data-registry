@@ -110,15 +110,16 @@ work the rule touches:
 5. **No data in git:** no snapshots, raw fetches, Parquet or DuckDB files. Tests use synthetic data and tiny
    hand-written fixtures only; live checks write nothing and are marked `network`.
 6. **Fetches** only to catalogued publisher hosts, only over HTTPS, primary sources only (news and aggregator sites
-   never; ADR 0002 records the one exception). No telemetry: only content-free counters stay on the hosted server.
-   The one narrow exception is for finding data on government hosts; anything loaded, stored or used in an answer
-   still needs a catalogued host and a reviewed contract.
+   never; ADR 0002 records the one exception). One narrow exception to catalogued hosts: sitemaps and portal catalog
+   listings on government hosts, only to find data; anything loaded, stored or used in an answer still needs a
+   catalogued host and a reviewed contract. No telemetry: only content-free counters stay on the hosted server.
 7. **GBD is never fetched or mirrored,** and the server never returns a "GBD vs local" verdict.
 8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version.
 9. **No LLM extraction into stored data.** Model output is a suggestion for a reviewer, never a stored fact.
 10. **Licences decide what is mirrored.** Restricted sources (e.g. WHO, non-commercial) are never published and
-    their terms show with every result. Of a source read live, no raw response, raw record or staging row is saved.
-11. **Infectious disease only,** plus population denominators (never a topic), covariates (only beside an
+    their terms show with every result. Of a source read live, no raw response, raw record or staging row is saved;
+    its intermediate and mart tables are saved privately.
+11. **Infectious disease only for now,** plus population denominators (never a topic), covariates (only beside an
     infectious-disease answer, never a rate's denominator) and internal place-code reference lists (no tool has
     them), all area-level.
 12. **Built for clinicians:** plain clinical words and a next step; never a stack trace, HTTP code or bare
@@ -132,8 +133,9 @@ work the rule touches:
     Never rewrite an existing snapshot. A raw-layer change bumps the contract version and re-pulls. Binding for new
     load code and any value a PR touches.
 16. **Nothing hard-coded:** thresholds, weights, model paths and dataset lists are control-plane config, never
-    written in code, and change in a PR of their own. Discovery settings and the sitemap list are private settings; the limits that protect
-    publishers and keys stay fixed in code.
+    written in code, and change in a PR that changes nothing else, for the maintainer to approve. The exception:
+    discovery settings and the sitemap list live in a private dataset and change there without a PR. The limits that
+    protect publishers and keys stay fixed in code.
 17. **Go-live question tests are optional:** only the maintainer enables or starts them, never on a schedule, and
     they block nothing. No answer says whether a dataset passed. Replies to physicians name the source in plain
     words; the URL, date and citation only when asked; never a hash, snapshot id or contract version.
@@ -162,6 +164,7 @@ Rules for every skill:
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
   `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
   the files it touches.
-- Outside skills are installed per session in `~/.claude/skills`, their markdown only, and never committed.
+- Outside skills are installed per session in `~/.claude/skills`, their markdown only, with their
+  `allowed-tools` lines removed, and never committed.
 - Builders use odcs-data-contracts for every contract and odcs-context for every `context` block. A question only a
   person can answer becomes an open question in the contract (hard rules 1 and 9), and the work doesn't wait for it.
