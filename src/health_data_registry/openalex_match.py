@@ -266,7 +266,7 @@ def candidates_sql(works: str, lookups: str) -> str:
 
 # The mart a search for prior work is to read (contracts/models/fct_openalex_followups): one row per record.
 _FOLLOWUPS: Final = r"""with looked as (
-  select asked_id, work_ids, retrieved_at, source_url, raw_sha256, not_settled
+  select asked_id, work_ids, retrieved_at, source_url, raw_sha256, coalesce(not_settled, '') as not_settled
   from {{ ref('__LOOKUPS__') }}
 ),
 records as (select * from looked where not starts_with(asked_id, 'author:')),
@@ -275,7 +275,7 @@ held as (
   from records
 ),
 works as (
-  select work_id, id, doi, title, authorships,
+  select work_id, id, doi, title, authorships, source_url, raw_sha256, retrieved_at,
     try_cast(publication_date as date) as publication_date,
     try_cast(publication_year as bigint) as publication_year,
     try_cast(cited_by_count as bigint) as cited_by_count
@@ -283,6 +283,7 @@ works as (
 ),
 cited as (
   select held.asked_id, max(works.cited_by_count) as cited_by_count,
+    arg_max(works.retrieved_at, works.cited_by_count) as cited_by_read_at,
     min(works.publication_year) as publication_year
   from held left join works using (work_id)
   group by held.asked_id
@@ -291,8 +292,10 @@ cited as (
 walks as (
   select
     held.asked_id,
-    walk.asked_id is not null and coalesce(walk.not_settled, '') = '' as settled,
-    walk.retrieved_at as walked_at
+    walk.asked_id is not null and walk.not_settled = '' as settled,
+    walk.retrieved_at as walked_at,
+    walk.source_url as walk_url,
+    walk.raw_sha256 as walk_sha256
   from held
   left join works using (work_id)
   left join looked as walk
@@ -305,7 +308,8 @@ walks as (
        ) || '@' || cast(works.publication_year as varchar)
 ),
 settled as (
-  select asked_id, bool_and(settled) as walk_settled, min(walked_at) as walked_at
+  select asked_id, bool_and(settled) as walk_settled, min(walked_at) as walked_at,
+    arg_min(walk_url, walked_at) as walk_url, arg_min(walk_sha256, walked_at) as walk_sha256
   from walks
   group by asked_id
 ),
@@ -313,12 +317,23 @@ best as (
   select held.asked_id, candidate.*
   from held
   join {{ ref('__CANDIDATES__') }} as candidate on candidate.abstract_work_id = held.work_id
-  where candidate.likely
+  where candidate.likely and starts_with(held.asked_id, 'doi:')
+    and exists (select 1 from {{ source('control_plane', 'openalex_match') }})
   qualify row_number() over (
     partition by held.asked_id
     order by coalesce(candidate.is_retracted, false), candidate.title_overlap desc,
       candidate.shared_author_share desc, candidate.work_id
   ) = 1
+),
+-- Records the rule couldn't judge: a work with no title, one with no readable author name, or a candidate left
+-- undecided (a date is missing). Nothing found is never said of these.
+unjudged as (
+  select distinct held.asked_id
+  from held
+  left join works using (work_id)
+  left join {{ ref('__CANDIDATES__') }} as candidate on candidate.abstract_work_id = held.work_id
+  where trim(coalesce(works.title, '')) = ''
+    or (candidate.work_id is not null and (candidate.likely is null or candidate.abstract_authors = 0))
 ),
 -- Whether the maintainer has given thresholds: without them nothing is said about a later paper.
 rules as (select count(*) > 0 as given from {{ source('control_plane', 'openalex_match') }})
@@ -330,7 +345,7 @@ select
   case
     when not rules.given or not starts_with(records.asked_id, 'doi:') then null
     when best.work_id is not null then 'found'
-    when settled.walk_settled then 'none'
+    when settled.walk_settled and records.not_settled = '' and unjudged.asked_id is null then 'none'
   end as later_status,
   best.work_id as later_work_id,
   best.title as later_title,
@@ -346,11 +361,21 @@ select
     || ' the abstract''s record.'
     || case when best.is_retracted then ' OpenAlex marks this paper retracted.' else '' end
   end as later_basis,
+  cited.cited_by_read_at,
+  -- What a found or none row rests on: the answer holding the paper, or the walk that found nothing.
   case
-    when best.work_id is not null then best.looked_up_at
-    when rules.given and settled.walk_settled and starts_with(records.asked_id, 'doi:') then settled.walked_at
-    else records.retrieved_at
-  end as checked_at,
+    when later_status = 'found' then best.looked_up_at
+    when later_status = 'none' then settled.walked_at
+  end as later_checked_at,
+  case
+    when later_status = 'found' then later.source_url
+    when later_status = 'none' then settled.walk_url
+  end as later_source_url,
+  case
+    when later_status = 'found' then later.raw_sha256
+    when later_status = 'none' then settled.walk_sha256
+  end as later_raw_sha256,
+  records.retrieved_at,
   records.source_url,
   records.raw_sha256
 from records
@@ -358,6 +383,7 @@ cross join rules
 left join cited using (asked_id)
 left join settled using (asked_id)
 left join best using (asked_id)
+left join unjudged using (asked_id)
 left join works as later on later.work_id = best.work_id
 """
 

@@ -68,7 +68,7 @@ models:
           severity: warn
   - name: walk_settled
     data_type: boolean
-    description: True where every first author's later works were read whole, so no candidate means none found.
+    description: True where the whole list of each first author's later works could be read.
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
@@ -81,8 +81,11 @@ models:
         name: fct_openalex_followups_walk_settled_not_null
   - name: later_status
     data_type: varchar
-    description: 'found: a likely follow-on paper. none: none found, with every walk settled. Empty where neither
-      can be said: no thresholds, not an abstract, or not settled. Empty never means unpublished.'
+    description: 'found: a likely follow-on paper. none: none found among the works OpenAlex files under the same
+      first author''s id, dated from the year before the abstract''s record to three years after, leaving out conference
+      abstracts and other held abstracts, by the thresholds then set. Empty where neither can be said: no thresholds,
+      not an abstract, a list or work that couldn''t be read, or a candidate that couldn''t be judged. Neither none
+      nor empty means the work was never published.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -185,19 +188,80 @@ models:
         name: fct_openalex_followups_later_basis_filled
         config:
           severity: warn
-  - name: checked_at
+  - name: cited_by_read_at
     data_type: varchar
-    description: When what this row says was read from OpenAlex.
+    description: When OpenAlex gave the citation count.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: checked_at
+      source_field: cited_by_read_at
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_all_empty:
-        name: fct_openalex_followups_checked_at_filled
+        name: fct_openalex_followups_cited_by_read_at_filled
+        config:
+          severity: warn
+  - name: later_checked_at
+    data_type: varchar
+    description: When what later_status says was read from OpenAlex; empty where it says nothing.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: later_checked_at
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_openalex_followups_later_checked_at_filled
+        config:
+          severity: warn
+  - name: later_source_url
+    data_type: varchar
+    description: 'The OpenAlex request behind later_status: the one that returned the paper, or the first author''s
+      search that found none.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: later_source_url
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_openalex_followups_later_source_url_filled
+        config:
+          severity: warn
+  - name: later_raw_sha256
+    data_type: varchar
+    description: SHA-256 of that answer.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: later_raw_sha256
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_openalex_followups_later_raw_sha256_filled
+        config:
+          severity: warn
+  - name: retrieved_at
+    data_type: varchar
+    description: When the record was looked up.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: retrieved_at
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_openalex_followups_retrieved_at_filled
         config:
           severity: warn
   - name: source_url

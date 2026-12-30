@@ -14,10 +14,11 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import build_manifest, openalex_marts, private
+from health_data_registry import build_manifest, cli, openalex_marts, private
 from health_data_registry.publish import export_public
 from health_data_registry.registry import load_registry
 from tests.publish_helpers import RUN, make_lake, write_hub_registry
+from tests.workflows_helpers import workflow_jobs
 
 REPO = Path(__file__).resolve().parents[1]
 REGISTRY = load_registry(REPO)
@@ -43,11 +44,10 @@ class Dbt:
 
     def __call__(self, command: Sequence[str], **kw: Any) -> subprocess.CompletedProcess[str]:
         self.ran.append(list(command))
+        assert not {"OPENALEX_API_KEY", "HF_TOKEN", "HDR_PRIVATE_HF_TOKEN"} & set(kw["env"])
         if command[:2] != ["dbt", "build"]:
             return subprocess.CompletedProcess(command, 0, "", "")
-        assert not {"OPENALEX_API_KEY", "HF_TOKEN"} & set(kw["env"])
-        target = Path(kw["cwd"]) / "target"
-        target.mkdir(exist_ok=True)
+        target = Path(kw["env"]["HDR_TRANSFORM_DB"]).parent
         if self.fails:
             results = {
                 "results": [{"unique_id": "test.synthetic_rule", "status": "fail", "message": "10.9999"}]
@@ -56,14 +56,17 @@ class Dbt:
             return subprocess.CompletedProcess(command, 1, "10.9999/in-the-output", "")
         con = duckdb.connect(kw["env"]["HDR_TRANSFORM_DB"])
         con.execute("CREATE SCHEMA main_private")
-        con.execute(f"CREATE TABLE main_private.{MART} (asked_id VARCHAR, checked_at VARCHAR)")
+        con.execute(f"CREATE TABLE main_private.{MART} (asked_id VARCHAR, retrieved_at VARCHAR)")
         con.execute(f"INSERT INTO main_private.{MART} VALUES (?, '2026-12-30')", [self.asked_id])
         con.close()
         return subprocess.CompletedProcess(command, 0, "", "")
 
 
 def _build(lake: Path, dbt: Dbt, now: datetime = NOW) -> list[str]:
-    return openalex_marts.build(REGISTRY, lake, WORKS, code=CODE, run=dbt, now=now)
+    # Its own target folder: the checkout's is shared by every test worker.
+    return openalex_marts.build(
+        REGISTRY, lake, WORKS, code=CODE, run=dbt, now=now, target=lake.parent / "target"
+    )
 
 
 def _copies(lake: Path) -> list[Path]:
@@ -73,7 +76,8 @@ def _copies(lake: Path) -> list[Path]:
 def test_the_mart_is_kept_once_with_what_it_was_built_from(
     lake: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("OPENALEX_API_KEY", "synthetic")
+    for secret in ("OPENALEX_API_KEY", "HF_TOKEN", "HDR_PRIVATE_HF_TOKEN"):
+        monkeypatch.setenv(secret, "synthetic")
     dbt = Dbt()
     said = _build(lake, dbt)
     assert said == [f"openalex_works: saved {MART} with 1 rows"]
@@ -116,3 +120,21 @@ def test_a_public_release_holds_nothing_of_the_mart(tmp_path: Path, lake: Path) 
     export_public(reg, public, str(out), run_date=RUN)
     held = [p for p in out.rglob("*") if p.is_file()]
     assert held and not any(MART in p.as_posix() or b"marker-7f3" in p.read_bytes() for p in held)
+
+
+def test_the_command_takes_the_token_the_workflow_step_holds_and_says_no_address(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (step,) = [
+        s for s in workflow_jobs("crawl-openalex.yml")["lookup"]["steps"] if "keep-mart" in str(s.get("run"))
+    ]
+    for name in step["env"]:
+        monkeypatch.setenv(name, "synthetic")
+
+    def broken(*_args: Any, **_kwargs: Any) -> list[str]:
+        raise OSError("https://huggingface.co/datasets/synthetic/private")
+
+    monkeypatch.setattr(openalex_marts, "keep", broken)
+    assert cli.main(["keep-mart", "openalex_works"]) == 1
+    said = capsys.readouterr().err
+    assert "OSError" in said and "huggingface" not in said and "is not set" not in said
