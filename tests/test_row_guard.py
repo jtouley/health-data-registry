@@ -528,3 +528,25 @@ def test_a_patient_list_with_a_birth_date_is_still_refused() -> None:
             ["Birth", "ZIP", "Insurance Coverage"],
             [{"Birth": "3", "ZIP": "4", "Insurance Coverage": "1"}],
         )
+
+
+@pytest.mark.parametrize("value", ["2019", "20190304", "3/4/2019", "1,204"])
+def test_a_birth_coverage_column_holding_years_or_dates_is_still_refused(value: str) -> None:
+    fields = ["Birth_Coverage", "birth_rank"]
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", fields, [{"Birth_Coverage": value, "birth_rank": "1"}] * 2)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [["Birth_Order", "Birth_Year"], ["Birth_Order", "birthDoseCovg"], ["birth_rank", "Birth Weight"]],
+)
+def test_a_birth_column_that_is_neither_coverage_nor_rank_is_still_refused(fields: list[str]) -> None:
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", fields, [{f: "2" for f in fields}] * 2)
+
+
+@pytest.mark.parametrize("field", ["Birth Date Coverage", "birthdate_rank", "DOB Coverage"])
+def test_a_birth_date_named_as_a_coverage_or_rank_is_still_refused(field: str) -> None:
+    with pytest.raises(RowLevelRefused, match="identifies individual people"):
+        check_grain("t", [field], [{field: "1"}])

@@ -29,8 +29,8 @@ the figure is suppressed, so a small place whose every count is suppressed is st
 (hard rule 4): a page whose only measures are blank is read as having no count, since a blank says nothing about
 what the column holds.
 
-A name with "birth" in it is not read as a birth date when it says coverage and holds numbers, or is a rank
-("..._Rank") and holds whole numbers: it is a figure about a group. This holds only in a table with no other
+A name with "birth" in it is not read as a birth date when it says coverage and holds percents or shares, or is a
+rank ("..._Rank") and holds whole numbers: it is a figure about a group. This holds only in a table with no other
 person-level field, and such a field is never taken as a count.
 
 The PDF reader's own fields are matched by their whole names (source_config): the fields it writes on each line,
@@ -158,8 +158,8 @@ _RANK: Final = re.compile(r"_rank$")
 
 def _is_birth_figure(field: str, rows: Sequence[Mapping[str, Any]]) -> bool:
     """Whether "birth" in this name is part of a figure's name, not a person's birth date: a coverage that holds
-    numbers, or a rank that holds whole numbers. Blanks and marks ("*", ".") are skipped; with no rows (the
-    staged-fields check, its rows checked as they were read) the name decides."""
+    percents or shares, or a rank that holds whole numbers. Blanks and marks ("*", ".") are skipped; with no rows
+    (the staged-fields check, its rows checked as they were read) the name decides."""
     n = _norm(field)
     words = n.split("_")
     if "birth" not in words or person_kind("_".join(w for w in words if w != "birth")) is not None:
@@ -167,7 +167,8 @@ def _is_birth_figure(field: str, rows: Sequence[Mapping[str, Any]]) -> bool:
     if _RANK.search(n):
         form = re.compile(r"^\d+(\.0+)?$")
     elif _COVERAGE.search(n):
-        form = re.compile(r"^\d+(\.\d+)?\s*%?$")
+        # a percent or share, never a year or a date run together
+        form = re.compile(r"^\d{1,3}(\.\d+)?\s*%?$")
     else:
         return False
     values = [str(v).strip() for r in rows if (v := r.get(field)) is not None]
