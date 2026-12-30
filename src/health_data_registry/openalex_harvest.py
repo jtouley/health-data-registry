@@ -131,6 +131,23 @@ def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
     return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts).for_source(ds.entry.source)
 
 
+def account_getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
+    """A getter of its own for reading the account's status, which is only reported: what it meets blocks no other
+    request and is not recorded as the host's refusal, so it can't stop this run or a later one."""
+    from health_data_registry.crawl import REFUSALS
+
+    own = getter(registry, lake, ds)
+
+    def get(url: str) -> RawFetch:
+        token = REFUSALS.set(None)
+        try:
+            return own(url)
+        finally:
+            REFUSALS.reset(token)
+
+    return get
+
+
 @dataclass
 class Summary:
     source: str
@@ -141,6 +158,7 @@ class Summary:
     resumed: int = 0  # ids stored from answers an earlier, stopped run had saved
     unread: int = 0  # works that came back and couldn't be read: not stored, kept in the raw answer
     stopped: str | None = None  # why ids are left for a later run
+    unstored: bool = False  # stopped with a saved answer not wholly stored: the next run reads it again
     said: list[str] = field(default_factory=list)
 
     def lines(self) -> list[str]:
@@ -156,7 +174,8 @@ class Summary:
                 f"::warning::{self.source}: {self.unread} works couldn't be read; their answers are kept"
             )
         if self.stopped:
-            out.append(f"{self.due - self.asked} ids are left for the next run: {self.stopped}")
+            left = self.due - self.asked
+            out.append(f"{left if left > 0 else 'some'} ids are left for the next run: {self.stopped}")
         return out
 
 
@@ -186,7 +205,7 @@ class Telemetry:
     since: datetime = field(default_factory=lambda: datetime.now(UTC))
     cost_usd: float | None = None  # the sum of what the answers stated (``meta.cost_usd``)
     left_usd: float | None = None  # of the day's allowance, as OpenAlex last stated it
-    done: int = 0  # ids stored by this run
+    ids: set[str] = field(default_factory=set)  # ids stored by this run, each once; only their number is said
     waiting: int | None = None  # ids due that are still to be asked
 
     def add_cost(self, cost: float | None) -> None:
@@ -201,7 +220,7 @@ class Telemetry:
         if self.left_usd is not None:
             out.append(f"{source}: allowance OpenAlex last said is left today: ${self.left_usd:.4f}")
         waiting = "" if self.waiting is None else f", still waiting: {self.waiting}"
-        out.append(f"{source}: ids done: {self.done}{waiting}")
+        out.append(f"{source}: ids done: {len(self.ids)}{waiting}")
         kinds = ", ".join(f"{kind}: {n}" for kind, n in sorted(refused.items())) or "none"
         out.append(f"{source}: refused or failed requests by kind: {kinds}")
         return out
@@ -233,14 +252,16 @@ class _Run:
         lake: Path,
         ds: Dataset,
         send: Getter,
+        account: Getter,
         wrap: Callable[[Getter], Getter],
         telemetry: Telemetry,
         summary: Summary,
         flush_every: int,
     ) -> None:
         self.lake, self.send, self.telemetry, self.summary = lake, send, telemetry, summary
+        self.account = account
         self.get = wrap(self._paid)  # the checkpoint answers a saved request itself, and never reaches _paid
-        self.free = wrap(send)  # a single record, which costs nothing
+        self.free = wrap(self._single)  # a single record, which costs nothing
         self.works, self.lookups = stores(registry, ds)
         self.cfg = config(ds)
         self.base = ds.entry.source.api_url
@@ -252,29 +273,40 @@ class _Run:
         self.paid_requests = 0  # filter requests sent by this run; each is billed
 
     def read_allowance(self) -> None:
-        """Note what OpenAlex says is left of the day's allowance, for the run's telemetry alone."""
-        try:
+        """Note what OpenAlex says is left of the day's allowance, for the run's telemetry alone: whatever goes wrong,
+        the figure is left out and the run goes on."""
+        self.telemetry.left_usd = None
+        with contextlib.suppress(Exception):
             # Read and never saved: the answer shows part of the key.
-            left = openalex.account_remaining(self.send(openalex.rate_limit_url(self.base)).content)
-        except openalex.OpenAlexLayoutError:
-            return
-        self.telemetry.left_usd = left
+            content = self.account(openalex.rate_limit_url(self.base)).content
+            self.telemetry.left_usd = openalex.account_remaining(content)
+
+    def _send(self, url: str) -> RawFetch:
+        """Send a request for works. "Too many requests" that outlasts the fetcher's back-off ends the run normally:
+        the job asks far slower than OpenAlex's rate limit, so it is the day's allowance."""
+        try:
+            return self.send(url)
+        except FetchRefused as e:
+            if e.status != 429:
+                raise
+            raise _Stop(
+                "OpenAlex's allowance for the day is used up (it answered that there were too many requests)"
+            ) from e
 
     def _paid(self, url: str) -> RawFetch:
         """Send one request that costs money. It runs only once the request is really going."""
         if self.paid_requests % ACCOUNT_CHECK_EVERY == 0:
             self.read_allowance()
         self.paid_requests += 1
+        return self._send(url)
+
+    def _single(self, url: str) -> RawFetch:
+        """One work's own record. Refused, the answer that named the work is saved and not yet wholly stored."""
         try:
-            return self.send(url)
-        except FetchRefused as e:
-            # The fetcher has already waited and asked again. The job asks far slower than OpenAlex's rate limit, so
-            # what still answers "too many requests" is the day's allowance.
-            if e.status != 429:
-                raise
-            raise _Stop(
-                "OpenAlex's allowance for the day is used up (it answered that there were too many requests)"
-            ) from e
+            return self._send(url)
+        except _Stop:
+            self.summary.unstored = True
+            raise
 
     def url(self, kind: str, values: Sequence[str]) -> str:
         return openalex.works_url(self.base, kind, values, self.cfg.select)
@@ -343,7 +375,7 @@ class _Run:
             self.done.add(asked)
             if works:
                 self.found.add(asked)
-        self.summary.asked, self.summary.found = len(self.done), len(self.found)
+            self.summary.asked, self.summary.found = len(self.done), len(self.found)
 
     def _row(self, work: Any) -> tuple[str, dict[str, Any]]:
         key = openalex.work_key(work["id"])
@@ -391,6 +423,7 @@ def harvest(
     saved: Sequence[str] = (),
     now: datetime | None = None,
     telemetry: Telemetry | None = None,
+    account: Getter | None = None,
 ) -> Summary:
     """Ask for every id that is due, until done or OpenAlex's allowance is used up. What was read is stored
     whatever stops the run."""
@@ -401,7 +434,7 @@ def harvest(
         raise HarvestRefused(f"{ds.id}: the seed stores hold no id, so nothing was asked")
     _, lookups = stores(registry, ds)
     telemetry = telemetry or Telemetry()
-    run = _Run(registry, lake, ds, send, wrap, telemetry, summary, flush_every)
+    run = _Run(registry, lake, ds, send, account or send, wrap, telemetry, summary, flush_every)
     due: list[tuple[str, str]] | None = None
     try:
         _resume(run, saved)
@@ -414,27 +447,29 @@ def harvest(
                 if i % flush_every == 0:
                     run.store()
         if run.paid_requests:
-            # The work is done and stored below, so a status that can't be read only leaves the figure out.
-            with contextlib.suppress(FetchRefused):
-                run.read_allowance()
+            run.read_allowance()
     except _Stop as e:
         summary.stopped = str(e)
+        telemetry.left_usd = None  # read before the allowance ran out, so it no longer says what is left
     finally:
         run.store()
-        telemetry.done += summary.resumed + summary.asked
+        telemetry.ids |= run.done
         if due is not None:
             telemetry.waiting = len(due) - summary.asked
     return summary
 
 
 def _resume(run: _Run, saved: Sequence[str]) -> None:
-    """Store what answers saved by a stopped run hold. Nothing is sent: an id whose answer wasn't saved (half of a
-    batch asked again in halves) is left to be asked with the others."""
-    for url in saved:
-        if "filter=" in url and run.held(url):
-            run.ask(*openalex.asked_of(url), saved_only=True)
-    run.store()
-    run.summary.resumed = len(run.done)
-    run.done.clear()
-    run.found.clear()
-    run.summary.asked = run.summary.found = 0
+    """Store what answers saved by a stopped run hold. No works are asked for: an id whose answer wasn't saved (half
+    of a batch asked again in halves) is left to be asked with the others."""
+    try:
+        for url in saved:
+            if "filter=" in url and run.held(url):
+                run.ask(*openalex.asked_of(url), saved_only=True)
+        run.store()
+    finally:
+        run.telemetry.ids |= run.done
+        run.summary.resumed = len(run.done)
+        run.done.clear()
+        run.found.clear()
+        run.summary.asked = run.summary.found = 0

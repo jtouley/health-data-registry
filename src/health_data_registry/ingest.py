@@ -35,6 +35,7 @@ again in the same run after the configured waits, and again by the next run, fro
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -858,6 +859,7 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
 
     job.telemetry = job.telemetry or openalex_harvest.Telemetry()
     polite = job.get if job.get is not None else openalex_harvest.getter(job.registry, job.lake, job.ds)
+    account = job.get or openalex_harvest.account_getter(job.registry, job.lake, job.ds)
     try:
         summary = openalex_harvest.harvest(
             job.registry,
@@ -869,6 +871,7 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
             saved=[unit["url"] for unit in crawl.units.values()],
             flush_every=job.cfg.flush_every_units,
             telemetry=job.telemetry,
+            account=account,
         )
     except openalex_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
@@ -881,7 +884,8 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
         raise IngestRefused(f"stopped on an unexpected {type(e).__name__}") from None
     said = summary.lines()
     if summary.stopped:
-        crawl.complete()  # every saved answer is in the store, so the next run starts from the store alone
+        if not summary.unstored:
+            crawl.complete()  # every saved answer is in the store, so the next run starts from the store alone
         return Run(False, [*said[:-1], _partial(f"{job.ds.id}: {said[-1]}")], paused=True)
     return Run(True, said)
 
@@ -994,9 +998,11 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
         with _minding(host, job.ds):
             run = _attempts(job, READERS[kind], crawl, sleep)
     finally:
-        _say_telemetry(job)
-        _keep_both(host, held)
-        _pages(job, held, host)
+        try:
+            _keep_both(host, held)
+            _pages(job, held, host)
+        finally:
+            _say_telemetry(job)  # after what was read is sent home
     if crawl.blocked:
         _refusal_said()
     if run.done or run.paused:
@@ -1005,9 +1011,14 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
 
 
 def _say_telemetry(job: Job) -> None:
-    """A lookup run's counts, however it ended."""
-    if job.telemetry is not None:
-        _say(job.telemetry.lines(job.lake, job.ds.id))
+    """A lookup run's counts, however it ended. A count that can't be worked out or written never fails the run."""
+    if job.telemetry is None:
+        return
+    lines = [f"::warning::{job.ds.id}: this run's counts couldn't be worked out"]
+    with contextlib.suppress(Exception):
+        lines = job.telemetry.lines(job.lake, job.ds.id)
+    with contextlib.suppress(Exception):
+        _say(lines)
 
 
 def _keep_both(host: HostState, held: Storage | None) -> None:

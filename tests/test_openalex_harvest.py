@@ -125,7 +125,7 @@ def test_a_run_reads_everything_due_whatever_it_costs_or_the_account_has_left(se
     got = _run(seed_lake, dear, telemetry)
     assert got.asked == got.due and got.stopped is None
     assert telemetry.cost_usd == pytest.approx(5.0 * len(dear.urls))
-    assert telemetry.left_usd == 0.0 and telemetry.waiting == 0 and telemetry.done == got.due
+    assert telemetry.left_usd == 0.0 and telemetry.waiting == 0 and len(telemetry.ids) == got.due
 
 
 def test_an_unreadable_account_status_stops_nothing_and_is_left_out(seed_lake: Path) -> None:
@@ -394,6 +394,28 @@ def test_a_resume_with_the_allowance_used_up_stores_every_saved_answer(seed_lake
     assert got.due == len(values) and got.asked == 0 and got.stopped
 
 
+def _real_openalex(
+    monkeypatch: pytest.MonkeyPatch, rate: Callable[[], bytes], works: Callable[[str], bytes] | None = None
+) -> None:
+    """The real fetcher over a made-up OpenAlex: ``rate`` answers the account's status, ``works`` a works request."""
+
+    def one_each(url: str) -> bytes:
+        kind, values = asked(url)
+        return answer([work(sum(map(ord, v)), **{kind: v}) for v in values])
+
+    def send(url: str, **_kwargs: Any) -> fetch.FetchResult:
+        if url.endswith("/robots.txt"):
+            content = b""
+        elif url.endswith("/rate-limit"):
+            content = rate()
+        else:
+            content = (works or one_each)(url)
+        return fetch.FetchResult(url, url, 200, content, None, hashlib.sha256(content).hexdigest(), NOW)
+
+    monkeypatch.setattr(fetch, "fetch", send)
+    monkeypatch.setenv("OPENALEX_API_KEY", "synthetic-key")
+
+
 @pytest.mark.parametrize("wait", [0.1, 86_400.0])
 def test_openalex_refusing_ends_the_run_normally_and_it_is_counted(
     seed_lake: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], wait: float
@@ -402,23 +424,16 @@ def test_openalex_refusing_ends_the_run_normally_and_it_is_counted(
     stopped and what it sent, in counts only, and leaves the host until the next day."""
     works_requests: list[str] = []
 
-    def send(url: str, **_kwargs: Any) -> fetch.FetchResult:
-        if url.endswith("/robots.txt"):
-            content = b""
-        elif url.endswith("/rate-limit"):
-            content = rate_limit(0.0002)
-        else:
-            works_requests.append(url)
-            if len(works_requests) > 3:
-                raise fetch.FetchRefused(
-                    "http_error", "The publisher answered with status 429.", status=429, retry_after=wait
-                )
-            kind, values = asked(url)
-            content = answer([work(sum(map(ord, v)), **{kind: v}) for v in values])
-        return fetch.FetchResult(url, url, 200, content, None, hashlib.sha256(content).hexdigest(), NOW)
+    def works(url: str) -> bytes:
+        works_requests.append(url)
+        if len(works_requests) > 3:
+            raise fetch.FetchRefused(
+                "http_error", "The publisher answered with status 429.", status=429, retry_after=wait
+            )
+        kind, values = asked(url)
+        return answer([work(sum(map(ord, v)), **{kind: v}) for v in values])
 
-    monkeypatch.setattr(fetch, "fetch", send)
-    monkeypatch.setenv("OPENALEX_API_KEY", "synthetic-key")
+    _real_openalex(monkeypatch, lambda: rate_limit(0.0002), works)
     job = _job(seed_lake, Fake())
     job.get = None
     assert ingest.ingest(job) == 0
@@ -430,12 +445,112 @@ def test_openalex_refusing_ends_the_run_normally_and_it_is_counted(
     waiting = sum(map(len, ids.values())) - 3 * 4
     assert len(_rows(seed_lake, LOOKUPS)) == 3 * 4
     assert f"requests sent: {1 + 3 + attempts}" in text
-    assert "cost OpenAlex stated: $0.0003" in text and "is left today: $0.0002" in text
+    # The figure read before the refusal no longer says what is left.
+    assert "cost OpenAlex stated: $0.0003" in text and "is left today" not in text
     assert f"ids done: 12, still waiting: {waiting}" in text
     assert f"refused or failed requests by kind: status 429: {attempts}" in text
     assert "allowance for the day is used up" in text and "::error" not in text
     assert "https://" not in text and "synthetic-key" not in text
     assert access.stopped_until(openalex.HOST, root=seed_lake) is not None
+
+
+@pytest.mark.parametrize(
+    "refused",
+    [
+        fetch.FetchRefused("http_error", "status 429", status=429, retry_after=0.1),
+        fetch.FetchRefused("http_error", "status 403", status=403),
+        fetch.FetchRefused("http_error", "status 500", status=500, retry_after=86_400.0),
+    ],
+    ids=["429", "403", "500"],
+)
+def test_a_refused_account_status_neither_stops_nor_fails_a_run(
+    seed_lake: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    refused: fetch.FetchRefused,
+) -> None:
+    def rate() -> bytes:
+        raise refused
+
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
+    _real_openalex(monkeypatch, rate)
+    job = _job(seed_lake, Fake())
+    job.get = None
+    assert ingest.ingest(job) == 0
+    text = capsys.readouterr().out
+    ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
+    assert len(_rows(seed_lake, LOOKUPS)) == sum(map(len, ids.values()))
+    assert "still waiting: 0" in text and "is left today" not in text and "::error" not in text
+    assert access.stopped_until(openalex.HOST, root=seed_lake) is None
+
+
+def test_ids_done_counts_each_id_once_however_often_the_run_tries(
+    seed_lake: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Once(Fake):
+        failed = False
+
+        def __call__(self, url: str) -> RawFetch:
+            if not url.endswith("/rate-limit") and len(self.urls) == 3 and not self.failed:
+                self.failed = True
+                raise fetch.FetchRefused("http_error", "status 500", status=500)
+            return super().__call__(url)
+
+    job = _job(seed_lake, Once())
+    job.cfg = job.cfg.model_copy(update={"retry_waits_s": [0.0]})
+    assert ingest.ingest(job) == 0
+    ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
+    assert f"ids done: {sum(map(len, ids.values()))}, still waiting: 0" in capsys.readouterr().out
+
+
+def test_counts_that_cannot_be_worked_out_cost_no_data_and_fail_nothing(
+    seed_lake: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(*_args: Any) -> list[str]:
+        raise ValueError("a torn line")
+
+    monkeypatch.setattr(harvest.Telemetry, "lines", broken)
+    assert ingest.ingest(_job(seed_lake, Fake())) == 0
+    assert _rows(seed_lake, LOOKUPS)
+    assert "counts couldn't be worked out" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("when", ["asking", "resuming"])
+def test_a_refused_single_record_ends_the_run_normally_and_it_is_read_again(
+    seed_lake: Path, capsys: pytest.CaptureFixture[str], when: str
+) -> None:
+    def works(kind: str, values: list[str]) -> bytes:
+        found = [work(sum(map(ord, v)), **{kind: v}) for v in values]
+        found[1] = {**found[1], "is_authors_truncated": True}
+        return answer(found)
+
+    class Cut(Fake):
+        def __init__(self, refuse: bool) -> None:
+            super().__init__(works)
+            self.refuse = refuse
+
+        def __call__(self, url: str) -> RawFetch:
+            if "/works/W" not in url:
+                return super().__call__(url)
+            if self.refuse:
+                raise _used_up()
+            return _single_record(url)
+
+    first = Cut(refuse=True)
+    assert ingest.ingest(_job(seed_lake, first)) == 0
+    if when == "resuming":
+        again = Cut(refuse=True)
+        assert ingest.ingest(_job(seed_lake, again)) == 0
+        assert not again.urls  # the saved answer is read, and nothing else is asked
+    said = capsys.readouterr().out
+    assert "allowance for the day is used up" in said and "FAIL" not in said and "-1 ids" not in said
+    assert len(_rows(seed_lake, LOOKUPS)) == 1
+
+    last = Cut(refuse=False)
+    assert ingest.ingest(_job(seed_lake, last)) == 0
+    assert first.urls[0] not in last.urls  # not paid for twice
+    ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
+    assert len(_rows(seed_lake, LOOKUPS)) == sum(map(len, ids.values()))
 
 
 def test_another_refusal_still_fails_the_run(seed_lake: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -497,6 +612,12 @@ def test_a_work_is_always_filed_in_the_same_partition(seed_lake: Path) -> None:
             assert partition == f"part={int(row['work_id'][1:]) % 32:02d}"
 
 
+def _single_record(url: str) -> RawFetch:
+    """A work's own record, naming 140 authors."""
+    content = json.dumps({"authorships": [{}] * 140}).encode()
+    return RawFetch(url, content, hashlib.sha256(content).hexdigest(), NOW)
+
+
 def test_a_cut_author_list_is_counted_from_the_works_own_free_record(seed_lake: Path) -> None:
     class Cut(Fake):
         singles: list[str] = []
@@ -505,8 +626,7 @@ def test_a_cut_author_list_is_counted_from_the_works_own_free_record(seed_lake: 
             if "/works/W" not in url:
                 return super().__call__(url)
             self.singles.append(url)
-            content = json.dumps({"authorships": [{}] * 140}).encode()
-            return RawFetch(url, content, hashlib.sha256(content).hexdigest(), NOW)
+            return _single_record(url)
 
     def works(kind: str, values: list[str]) -> bytes:
         found = [work(sum(map(ord, v)), **{kind: v}) for v in values]
