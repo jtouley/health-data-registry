@@ -110,10 +110,16 @@ def test_each_card_draws_the_figures_it_states_with_a_source() -> None:
 
 def test_a_news_card_shows_its_question_only_if_it_has_one() -> None:
     card = {"title": "T", "month": "M", "topic": "ask", "text": "X."}
-    assert '<p class="question">“Why <em>C. auris</em>?”</p>' in webpages._news(
+    assert '<p class="question">Try asking: “Why <em>C. auris</em>?”</p>' in webpages._news(
         [{**card, "ask": "Why *C. auris*?"}], ""
     )
     assert 'class="question"' not in webpages._news([card], "")
+
+
+def test_the_guide_opens_on_get_started_and_ends_on_what_is_new() -> None:
+    guide = PAGES[webpages.GUIDE_PAGE]
+    order = [guide.index(f'<section id="{anchor}"') for anchor in ("get-started", "more", "new")]
+    assert order == sorted(order)
 
 
 def test_the_citation_on_the_start_page_is_built_from_citation_cff() -> None:
