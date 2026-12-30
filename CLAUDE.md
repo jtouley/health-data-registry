@@ -289,156 +289,60 @@ values on load.
 
 These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks one is wrong, whatever its evidence.
 
-1. **Facts that change a number** ([ADR 0007](docs/adr/0007-odcs-contracts-and-semantic-models.md), carried over
-   from the rules that ADR 0007 lists as "ADR017"; that label is not
-   [ADR 0017](docs/adr/0017-immutable-raw-reproducible-builds.md)). A fact that changes a number comes
-   only from the publisher's own codebook, an exact structural fact, or a maintainer's reviewed declaration.
-   Anything else is an open question in the contract, never a guess.
-2. **Show everything; qualify, don't decide** ([ADR 0018](docs/adr/0018-show-everything-qualify-dont-decide.md),
-   the maintainer's decision of 27 Nov 2026; it replaces the aggregation rule from ADR 0007). The ADR has the
-   examples; the clinician's copy is
-   [docs/data-conventions.md](docs/data-conventions.md#show-everything-qualify-dont-decide).
-   - Every row the publisher sent is returned with its flag and what it means (`-` is never turned into 0).
-     Published uncertainty ranges are always returned. Gaps are data a researcher can ask for
-     ([#223](https://github.com/jtouley/health-data-registry/issues/223)).
-   - Any figure we compute is computed when asked. Where a contract rule, a data check's result or a recorded
-     finding says it may mislead, the answer says so in plain words, cites that source
-     ([#225](https://github.com/jtouley/health-data-registry/issues/225)) and, where there is one, puts the figure
-     without that problem beside it, described by what it is, never as the safer or right one (ADR 0004).
-   - How current the data is, the one narrowing (the maintainer's decision of 12 Dec 2026,
-     [ADR 0022](docs/adr/0022-data-currency-declared-observed-derived.md) section 4): an answer never volunteers
-     that a copy is overdue, wasn't refreshed or failed to update. Asked how current the data is or when the latest
-     data is out, it says "the registry's copy runs through <period>; <publisher> has published data through
-     <period>", the second date only where the publisher's own page, listing or API metadata states it, never
-     guessed, and nothing about fetch failures or check names; those details are in `describe_dataset` and
-     `get_provenance`.
-   - One thing still blocks: a data check that never ran
-     ([#222](https://github.com/jtouley/health-data-registry/issues/222)). That is about our own honesty, not
-     deciding for physicians.
-   - Binding now for new code and for any refusal or dropped row a PR's own change touches. Code that already
-     refuses sums and rates or leaves total rows out moves in
-     [#226](https://github.com/jtouley/health-data-registry/issues/226), and code that holds back a copy after a
-     failed check moves in [#243](https://github.com/jtouley/health-data-registry/issues/243); a PR is not wrong
-     for leaving that code untouched. Comments and tests citing "hard rule 2" for a refusal mean the old rule.
-3. **Review.** Contracts and semantic models may be drafted by inference or a model, but merge only after a
-   maintainer reviews them. A review is an owner decision, recorded per contract text with
-   `health-data-registry decide review` (decisions.py); until one is in force the contract is held as a draft,
-   and a catalog entry that claims a review the decisions don't record fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
-   `control_plane/owner_decisions/` lands in a PR that changes nothing else, and only the maintainer approves it.
-   Going live needs neither the question tests nor `decide review`.
-   Amended 25 Dec 2026 (the maintainer's decision: "No you can't show doctors this or anything that would make them question out tool … Ai inherently carries this risk"): no answer, tool text or
-   document for doctors states a source's review or test status; only maintainer views (`validate`, `readiness`,
-   the control plane) do. `tests/test_no_self_doubt.py` checks it.
-   A metadata-only contract change needs no owner compatibility decision (the maintainer's decision of 20 Dec 2026,
-   relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr;
-   [ADR 0026](docs/adr/0026-metadata-changes-need-no-decision.md)): a release built with the earlier text is read
-   when every changed path is metadata, computed at load from the earlier text kept in `contracts/_history`, never
-   from a label, and failing closed on anything else. Rules, terms and schema changes still need a rebuilt release.
-4. **No patient data.** No upload or local-file tool, ever. Tools read only catalogued public sources. Never join
-   record-level public-use files to anything that could re-identify a person; keep publishers' suppression flags.
-5. **No data in git.** Snapshots, raw fetches, Parquet and DuckDB files stay out of the repo (`lake/` is ignored).
-   Tests use synthetic data and tiny hand-written fixtures only; live checks fetch at test time, write nothing, and
-   are marked `network`.
-6. **Fetches.** Only to catalogued publisher hosts, only over HTTPS. Primary sources only; news and aggregator
-   sites are never a source ([ADR 0002](docs/adr/0002-primary-sources-only.md), which records the one exception, a copy
-   of HHS's hospital data). No telemetry.
-   - "No telemetry" means nothing is sent off the server. Content-free counters kept on the hosted server are
-     allowed: tool, outcome, latency, the catalogued source id, and row-count and answer-size bands only, never a
-     question's text or a parameter's value (the maintainer's decisions of 9 and 12 Dec 2026; #804).
-   - One narrow exception (the maintainer's decision of 23 Dec 2026): the crawl list (the sitemap list and the
-     discovery portals) is a private setting changed without a PR, so the hosts it names aren't catalogued. It
-     covers only finding data (sitemaps and portal catalog listings) on government hosts that pass
-     `registry.is_government_host`. Any data loaded, stored or used in an answer still needs a catalogued host and a
-     reviewed contract ([ADR 0013](docs/adr/0013-browser-fetcher-on-government-hosts.md)).
-7. **GBD is never fetched or mirrored.** Fellows reach GBD through the IHME connector. This server returns aligned
-   observed data and never a "GBD vs local" verdict ([ADR 0004](docs/adr/0004-aligned-data-no-gbd-verdicts.md)).
-8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version
-   ([ADR 0003](docs/adr/0003-provenance-on-every-result.md)).
-9. **No LLM extraction into stored data.** Model output is a suggestion for a reviewer, never a stored fact
-   ([ADR 0006](docs/adr/0006-no-llm-extraction.md)).
-10. **Licences decide what is mirrored.** Public-domain US federal data may be snapshotted and published;
-    restricted terms (e.g. WHO, non-commercial) are never published and their terms show with every result
-    ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)). Of a source read live, no raw response, raw record or
-    staging row is saved; its intermediate and mart tables are saved privately (the maintainer's decision of
-    25 Dec 2026; ADR 0009's note).
-11. **Infectious disease, its denominators, its covariates and place-code reference lists** for now
-    ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md),
-    [ADR 0030](docs/adr/0030-place-code-reference-lists.md)). Don't add datasets from other fields
-    until ID passes its evaluation bar. Population denominators (Census) are allowed: they serve only as the
-    denominators of infectious-disease rates. Existing `census_county_pop` and `census_state_pop_age` stay
-    denominators and are not replaced. Covariates that explain infectious-disease rates (e.g. CDC/ATSDR's
-    Social Vulnerability Index) are allowed, with research area `covariate` and no conditions, series or GBD cause.
-    They are served only beside an infectious-disease answer, never as a topic of their own; the rate tools never
-    use them as a denominator; and they are area-level only (rule 4). They open no new fields of medicine.
-    Place-code reference lists that key infectious-disease, denominator and covariate rows are allowed, with
-    research area `reference` and no conditions, series or GBD cause. They are internal, inputs of dbt's `dim_place`
-    only: no tool has them; never a condition, series, rate or denominator; they are area-level only (rule 4); and
-    they open no new fields of medicine.
-12. **Built for clinicians** ([ADR 0012](docs/adr/0012-built-for-clinicians.md)). Tool descriptions, helpers and
-    every refusal are in plain clinical words with a next step: never a stack trace, an HTTP code or a bare
-    exception. Every step a clinician takes has a helper; change helper text only in `helpers.py`, then
-    `make docs` (a test fails if `docs/helpers.md` drifts). The main path in the README never needs a terminal.
-13. **Mutation tests are an optional manual run (workflow_dispatch, make mutate); they gate nothing.** Floor 70%.
-    `.github/workflows/mutation.yml` has no schedule; a run, when someone starts one, files each survivor as an
-    issue (label `mutation-survivors`) to kill with a test or explain there. No pull request, merge, data refresh,
-    hub publish, tag, release or Space deploy waits for a mutation run or a survivor issue, and `make check` does
-    not run them (the maintainer's decision of 12 Dec 2026: "Fix the mutation gate once and for all, just pull it as an optional run, no schedule.").
-14. **Sealed sets stay sealed.** Don't read `eval/sealed/` while developing, and never change prompts, contracts or
-    metrics because of a held-out result.
-15. **ELT, not ETL** ([ADR 0015](docs/adr/0015-elt-raw-data-stored-as-sent.md), proposed; audit in
-    [#104](https://github.com/jtouley/health-data-registry/issues/104)). The raw layer (each load's
-    `raw_records/<id>/<snapshot_id>.ndjson`, which dbt reads as its raw source) holds publisher data exactly as
-    the publisher sent it. We may add metadata, but we never change a value the publisher sent; changes happen
-    later, in staging and the dbt models. Metadata we add has its type declared up front in the contract and is
-    written in that type, or the load step (`crawl.py` and `store.py`) records it in the snapshot's
-    `manifest.json` instead of changing the dataset.
-    - Ingestion gets the data in ([ADR 0029](docs/adr/0029-ingestion-gets-the-data-in.md), proposed): each
-      response is saved and listed before anything reads it, and no parse, grain or format result stops or undoes
-      that. A record or value that can't be read is kept and flagged, never dropped or guessed.
-    - Binding now for new load code and for any value a PR's own change touches. Load code that already changes
-      values is listed in #104 and moves to staging there; a PR is not wrong for leaving that code untouched.
-    - Existing snapshots are never rewritten or migrated.
-    - A change to what the raw layer holds is a contract change: bump the contract version and re-pull to a new
-      snapshot.
-    - The raw source contract (`transform/models/staging/_raw_sources.yml`, generated from the ODCS contract) is
-      loose: every field the publisher sends, kept as sent, as text, with no projection and no casts.
-    - Types, casts and key checks happen in staging, using the column types the ODCS contract declares.
-16. **Nothing hard-coded.** Thresholds, weights, model paths and lists of datasets are control-plane config (e.g.
-    `control_plane/golive.yaml`), read by the code that applies them; no threshold or dataset id is written in code.
-    The config changes only in a PR that changes nothing else (`contract_check.py`), for the maintainer to approve.
-    By the maintainer's decision of 23 Dec 2026, the discovery settings and the sitemap list live in a private
-    Hugging Face dataset instead (`private_settings.py`), and change there without a PR; the limits that protect
+Each line below is the short form. The full text, which governs, is in `.claude/rules/`; read it before planning
+work the rule touches:
+
+- [numbers-and-answers.md](.claude/rules/numbers-and-answers.md): rules 1, 2, 3, 8 and 12.
+- [data-handling.md](.claude/rules/data-handling.md): rules 4, 5, 9 and 15.
+- [fetch-and-publish.md](.claude/rules/fetch-and-publish.md): rules 6, 7 and 10.
+- [scope.md](.claude/rules/scope.md): rule 11.
+- [ci-config-and-surfaces.md](.claude/rules/ci-config-and-surfaces.md): rules 13, 14, 16, 17 and 18.
+
+1. **Facts that change a number** come only from the publisher's own codebook, an exact structural fact or a
+   maintainer's reviewed declaration. Anything else is an open question in the contract, never a guess.
+2. **Show everything; qualify, don't decide.** Return every row the publisher sent with its flag and what it means
+   (`-` is never 0), and published uncertainty ranges. Where a computed figure may mislead, say so in plain words,
+   cite the source of that finding and, where there is one, put the figure without the problem beside it, never as
+   the safer or right one. Never volunteer that a copy is overdue or failed to update; asked how current it is,
+   give the period our copy runs through and the publisher's only where its own page or metadata states it. Only a
+   data check that never ran blocks. Binding for new code and what a PR touches.
+3. **Review.** Drafted contracts and semantic models merge only after a maintainer reviews them; only the
+   maintainer records decisions. No answer, tool text or document for doctors states a source's review or test
+   status. Rules, terms and schema changes need a rebuilt release; a metadata-only change needs no compatibility
+   decision.
+4. **No patient data.** No upload or local-file tool, ever; tools read only catalogued public sources. Never join
+   record-level files to anything that could re-identify a person; keep publishers' suppression flags.
+5. **No data in git:** no snapshots, raw fetches, Parquet or DuckDB files. Tests use synthetic data and tiny
+   hand-written fixtures only; live checks write nothing and are marked `network`.
+6. **Fetches** only to catalogued publisher hosts, only over HTTPS, primary sources only (news and aggregator sites
+   never; ADR 0002 records the one exception). No telemetry: only content-free counters stay on the hosted server.
+   The one narrow exception is for finding data on government hosts; anything loaded, stored or used in an answer
+   still needs a catalogued host and a reviewed contract.
+7. **GBD is never fetched or mirrored,** and the server never returns a "GBD vs local" verdict.
+8. **Provenance on every result:** source URL, `retrieved_at`, sha256 of the raw bytes, dataset version.
+9. **No LLM extraction into stored data.** Model output is a suggestion for a reviewer, never a stored fact.
+10. **Licences decide what is mirrored.** Restricted sources (e.g. WHO, non-commercial) are never published and
+    their terms show with every result. Of a source read live, no raw response, raw record or staging row is saved.
+11. **Infectious disease only,** plus population denominators (never a topic), covariates (only beside an
+    infectious-disease answer, never a rate's denominator) and internal place-code reference lists (no tool has
+    them), all area-level.
+12. **Built for clinicians:** plain clinical words and a next step; never a stack trace, HTTP code or bare
+    exception. Change helper text only in `helpers.py`. The README's main path never needs a terminal.
+13. **Mutation tests are an optional manual run** (floor 70%): no schedule, and they gate nothing.
+14. **Sealed sets stay sealed.** Don't read `eval/sealed/` while developing, or run its held-out pool
+    (`make eval` only verifies the seals), and never change prompts, contracts or metrics because of a held-out
+    result.
+15. **ELT, not ETL.** The raw layer holds what the publisher sent: never change a sent value on load; save each
+    response before anything reads it, and keep and flag what can't be read. Types and casts belong in staging.
+    Never rewrite an existing snapshot. A raw-layer change bumps the contract version and re-pulls. Binding for new
+    load code and any value a PR touches.
+16. **Nothing hard-coded:** thresholds, weights, model paths and dataset lists are control-plane config, never
+    written in code, and change in a PR of their own. Discovery settings and the sitemap list are private settings; the limits that protect
     publishers and keys stay fixed in code.
-17. **The go-live question tests are optional**
-    ([ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md), amended 25 Dec 2026; `golive.py`,
-    [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). The maintainer's decision of 25 Dec 2026:
-    "the question test may need to just be an optional thing and shouldn't block datasets from going live but it
-    sounds like it might be incredibly expensive, should shouldn't be on a set schedule. We might just need a golden
-    question set to check for overall regressions that hits enough of the data sources".
-    - They run only when the maintainer starts them, on the datasets they name, and block and gate nothing. The
-      workflow is disabled in the repository's Actions settings; only the maintainer enables or starts it.
-    - A run of a dataset writes 3 new question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
-      through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed
-      by `eval/score.py`, never by the judge. A dataset passes when all 3 sets, for its exact contract text, score
-      at least the config's threshold (80%) with every question answered.
-    - Passing qualifies an answer; it doesn't gate one. Every licence-allowed (`hosting: public`) dataset is in the
-      hub release, and the hosted server serves every source, restricted ones live or from their private store
-      ([ADR 0027](docs/adr/0027-every-source-served-off-switch-per-source.md); rule 10 still keeps restricted
-      licences out of the release). `HDR_SOURCES_OFF` switches sources off by id. Since 25 Dec
-      2026 (the maintainer's decision: "No you can't show doctors this or anything that would make them question out tool … Ai inherently carries this risk") no answer says whether a dataset has passed;
-      `readiness` and the release manifest do. The data checks that ran (quality.py, the release
-      gate's dbt build) qualify answers as before.
-    - They run in CI (the `eval` GitHub environment holds the keys), from main only, one matrix job per dataset.
-      Fix items become labelled issues; the readiness export (`control_plane/readiness_runs/`) lands by a bot PR
-      that changes nothing else.
-    - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
-      a hash, snapshot id or contract version (the rubric marks each as a defect).
-    - Mutation tests gate nothing here (rule 13: an optional manual run).
-18. **Thin surfaces over one core** ([ADR 0028](docs/adr/0028-surfaces-are-thin-adapters.md), #51). The MCP server,
-    the hosted HTTP API and the CLI are thin adapters over one shared core (registry, query, tools). No surface may
-    contain its own query, aggregation, refusal or provenance logic. `tests/test_surfaces.py` checks what a test can
-    (the machinery imports, engine reads and provenance fields, and the same answer through each surface; ADR 0028
-    lists what it can't), and review catches the rest.
+17. **Go-live question tests are optional:** only the maintainer enables or starts them, never on a schedule, and
+    they block nothing. No answer says whether a dataset passed. Replies to physicians name the source in plain
+    words; the URL, date and citation only when asked; never a hash, snapshot id or contract version.
+18. **Thin surfaces over one core:** no surface has its own query, aggregation, refusal or provenance logic.
 
 ## Skills and how to use them
 
