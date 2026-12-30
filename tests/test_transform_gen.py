@@ -722,9 +722,9 @@ def test_a_full_load_missing_a_declared_field_is_served_and_says_so(tmp_path: Pa
 def test_a_control_plane_export_is_a_source_only_while_a_model_reads_it(tmp_path: Path) -> None:
     """dbt-duckdb loads a plugin source only for a node that reads it: an export nothing reads would advertise a pin
     check and plugin checks that never run in a build (#398's data review)."""
-    assert tg.control_plane_read(REPO) == {"owner_decisions"}
+    assert tg.control_plane_read(REPO) == {"openalex_match", "owner_decisions"}
     doc = yaml.safe_load(tg.control_plane_sources(REPO))
-    assert [t["name"] for t in doc["sources"][0]["tables"]] == ["owner_decisions"]
+    assert [t["name"] for t in doc["sources"][0]["tables"]] == ["openalex_match", "owner_decisions"]
     model = tmp_path / "transform" / "models" / "reference" / "x.sql"
     model.parent.mkdir(parents=True)
     model.write_text("select * from {{ source( \"control_plane\" , 'readiness_runs' ) }}\n")

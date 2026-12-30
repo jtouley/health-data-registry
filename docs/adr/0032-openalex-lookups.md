@@ -40,6 +40,25 @@ handing off to OpenAlex's own connector.
    lost outright keeps what it last sent home, so the answers since (at most `flush_every_units`) are asked again.
 9. **Private, never released.** OpenAlex's data is CC0, but which records were looked up follows private stores.
 
+## The abstract-to-paper match (26 December 2026)
+
+- **Candidates** are the works of the abstract's first author (OpenAlex's author id), from the year before the year of
+  the abstract's record to three years after, asked a page at a time, one request for several authors. A walk of
+  pages stopped partway keeps its pages and is taken up first by the next run. Where it can't be said whose a work
+  is (its list cut at 100, or a merged id), or an author got none, the authors are halved until each is asked alone.
+- **None found is said only of a settled walk.** A walk whose pages can't be followed or are refused, that gives
+  fewer works than OpenAlex counted, that returns nothing for an author (not even the abstract) or a work that can't
+  be read records that author as `not_settled`, with why. It is asked afresh, alone, on each
+  later run, after the authors not yet tried. The run goes on with the other authors.
+- **The rule** is SQL over the two stores (`int_openalex_works_follow_on_candidates`, private tier): words the two
+  titles share, the abstract's authors also on the work (family name and first initial), whether the first author is
+  the same, and the days between. Every candidate is kept with these. Other abstracts, and works OpenAlex types as
+  conference abstracts, are not candidates. No model reads a title.
+- **The thresholds** are the maintainer's, in `control_plane/openalex_match.yaml`, in a change of its own with the
+  measured error and miss rates beside them. Without the file no candidate is marked likely or unlikely.
+- A match is called a likely follow-on paper, never a confirmed one. A record with no DOI (CROI) is not matched;
+  matching those by title is a later step.
+
 ## Consequences
 
 - A record is asked for again every `recheck_days`, so citation counts and retractions are up to that old.

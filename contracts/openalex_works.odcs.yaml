@@ -2,18 +2,19 @@ apiVersion: v3.2.0
 kind: DataContract
 id: openalex_works
 name: OpenAlex records of held abstracts and case reports
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: research_landscape
 description:
-  purpose: 'OpenAlex''s records of the held conference abstracts and case reports: authors, journal, citation count, what
-    each cites and whether it is retracted.'
+  purpose: OpenAlex's records of the held conference abstracts and case reports, and of the later works of each abstract's
+    first author, from which the paper that followed an abstract is looked for.
   usage: Filled by `health-data-registry ingest openalex_works` (openalex_harvest.py, ADR 0032) and modelled in the private
     dbt tier.
-  limitations: Only works behind records held here. No abstract text. Affiliations are left in the raw responses. A list
-    of authors stops at 100. A record is asked for again after 90 days, or later while the daily limit leaves a backlog,
-    so a count or retraction flag can be three months old or more; a work a later lookup no longer returns (merged or
-    removed) stays as last read. OpenAlex's matching can be wrong.
+  limitations: 'Only works behind records held here and the later works of held abstracts'' first authors: not a copy
+    of OpenAlex. No abstract text. Affiliations are left in the raw responses. A list of authors stops at 100. A record
+    is asked for again after 90 days, or later while the daily limit leaves a backlog, so a count or retraction flag can
+    be three months old or more; a work a later lookup no longer returns (merged or removed) stays as last read. OpenAlex''s
+    matching can be wrong.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://help.openalex.org/data/works/attributes/
@@ -34,7 +35,8 @@ context:
     constraint: Do not show a work with is_retracted or is_pulled true without saying so; an empty flag means unknown,
       not that it was not retracted.
   - id: not-a-publication-match
-    constraint: 'Do not say from this table whether an abstract was later published, or who cites a work: it holds neither.'
+    constraint: 'Do not say from this table whether an abstract was later published, or who cites a work: it holds neither.
+      A first author''s later work is not by that fact the abstract''s paper.'
   - id: cut-author-list
     constraint: Do not present authorships as the full list of authors where is_authors_truncated is true.
   - id: not-in-the-table-is-not-unpublished

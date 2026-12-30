@@ -14,16 +14,19 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
+import duckdb
 import pytest
 import yaml
 
-from health_data_registry import access, cli, crawl, fetch, ingest, landing, private
+from health_data_registry import access, cli, crawl, dbt_raw, fetch, ingest, landing, openalex_match, private
 from health_data_registry import openalex_harvest as harvest
 from health_data_registry.adapters import openalex
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import OpenAlexConfig
 from health_data_registry.store import RawFetch
+from tests.ingest_helpers import FakeHub
 from tests.openalex_helpers import answer, asked, rate_limit, work
 
 REPO = Path(__file__).resolve().parents[1]
@@ -54,12 +57,23 @@ class Fake:
             lambda kind, values: answer([work(sum(map(ord, v)), **{kind: v}) for v in values])
         )
 
+    def authors(self, url: str) -> bytes:
+        """A page of first authors' later works: only the abstract itself, as OpenAlex holds it, unless a test
+        says otherwise."""
+        ids = parse_qs(urlsplit(url).query)["filter"][0].split(",")[0].partition(":")[2].split("|")
+        mine = []
+        for author in ids:
+            held = work(900_000 + int(author[1:]), title="The abstract")
+            held["authorships"][0]["author"]["id"] = f"https://openalex.org/{author}"
+            mine.append(held)
+        return answer(mine)
+
     def __call__(self, url: str) -> RawFetch:
         if url.endswith("/rate-limit"):
             content = rate_limit(self.remaining)
         else:
             self.urls.append(url)
-            content = self.works(*asked(url))
+            content = self.authors(url) if "cursor=" in url else self.works(*asked(url))
         return RawFetch(url, content, hashlib.sha256(content).hexdigest(), NOW)
 
 
@@ -86,15 +100,20 @@ def _rows(lake: Path, ds: Any) -> list[dict[str, Any]]:
     return [r for p in private.partitions(lake, ds) for r in private.stored_rows(lake, ds, p).values()]
 
 
+def _records(lake: Path) -> list[dict[str, Any]]:
+    """The lookups of records: not those of first authors' later works."""
+    return [r for r in _rows(lake, LOOKUPS) if not r["asked_id"].startswith("author:")]
+
+
 def test_every_seed_id_is_asked_once_and_its_answer_stored(seed_lake: Path) -> None:
     ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
     total = sum(map(len, ids.values()))
     assert ids["doi"] and ids["pmid"]
     got = _run(seed_lake, Fake())
     assert got.due == got.asked == got.found == total and got.stopped is None
-    looked = _rows(seed_lake, LOOKUPS)
+    looked = _records(seed_lake)
     assert {r["asked_id"] for r in looked} == {f"{k}:{v}" for k, values in ids.items() for v in values}
-    assert len(_rows(seed_lake, WORKS)) == total
+    assert len(_rows(seed_lake, WORKS)) == total + 1  # and the one first author's abstract
     again = Fake()
     assert _run(seed_lake, again).due == 0 and not again.urls
 
@@ -115,7 +134,7 @@ def test_an_answer_that_cannot_be_shared_out_is_asked_for_in_halves(seed_lake: P
 
     got = _run(seed_lake, Fake(works))
     assert got.found == got.due
-    assert all(r["works_found"] == "1" for r in _rows(seed_lake, LOOKUPS))
+    assert all(r["works_found"] == "1" for r in _records(seed_lake))
 
 
 def test_a_run_reads_everything_due_whatever_it_costs_or_the_account_has_left(seed_lake: Path) -> None:
@@ -344,7 +363,7 @@ def test_a_work_that_cannot_be_read_is_counted_and_holds_nothing_up(seed_lake: P
     assert {w["reason"] for r in unread for w in json.loads(r["unread"])} == {
         "authorships that are not a list"
     }
-    assert len(_rows(seed_lake, WORKS)) == got.due - got.unread
+    assert len(_rows(seed_lake, WORKS)) == got.due - got.unread + 1  # the first author's abstract
     assert any("couldn't be read" in line for line in got.lines())
 
 
@@ -400,6 +419,8 @@ def _real_openalex(
     """The real fetcher over a made-up OpenAlex: ``rate`` answers the account's status, ``works`` a works request."""
 
     def one_each(url: str) -> bytes:
+        if "cursor=" in url:  # first authors' later works: the abstract itself
+            return Fake().authors(url)
         kind, values = asked(url)
         return answer([work(sum(map(ord, v)), **{kind: v}) for v in values])
 
@@ -479,7 +500,7 @@ def test_a_refused_account_status_neither_stops_nor_fails_a_run(
     assert ingest.ingest(job) == 0
     text = capsys.readouterr().out
     ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
-    assert len(_rows(seed_lake, LOOKUPS)) == sum(map(len, ids.values()))
+    assert len(_records(seed_lake)) == sum(map(len, ids.values()))
     assert "still waiting: 0" in text and "is left today" not in text and "::error" not in text
     assert access.stopped_until(openalex.HOST, root=seed_lake) is None
 
@@ -550,7 +571,7 @@ def test_a_refused_single_record_ends_the_run_normally_and_it_is_read_again(
     assert ingest.ingest(_job(seed_lake, last)) == 0
     assert first.urls[0] not in last.urls  # not paid for twice
     ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
-    assert len(_rows(seed_lake, LOOKUPS)) == sum(map(len, ids.values()))
+    assert len(_records(seed_lake)) == sum(map(len, ids.values()))
 
 
 def test_another_refusal_still_fails_the_run(seed_lake: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -702,3 +723,329 @@ def test_the_workflow_step_fails_when_a_command_it_depends_on_does(
     )
     assert (done.returncode == 0) is passes, done.stderr
     assert (log.read_text().split() if log.exists() else []) == ran
+
+
+def test_the_summary_counts_ids_without_a_work_and_ids_sharing_one(seed_lake: Path) -> None:
+    """Counted from the held rows, so a later run that asks nothing says the same."""
+
+    def works(kind: str, values: list[str]) -> bytes:
+        return answer([work(7, **{kind: v}) for v in values] if kind == "doi" else [])
+
+    ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
+    first = _run(seed_lake, Fake(works)).held
+    assert f"openalex_works: {len(ids['doi'])} ids share a work with another id (1 works)" in first
+    assert (
+        f"pubmed_case_reports: {len(ids['pmid'])} of {len(ids['pmid'])} ids looked up are without a work"
+        in first
+    )
+    assert all(": 0 of " in line for line in first if "looked up" in line and not line.startswith("pubmed"))
+    again = _run(seed_lake, Fake(works))
+    assert again.due == 0 and again.held == first and set(first) <= set(again.lines())
+    assert not any(value in line for line in first for values in ids.values() for value in values)
+
+
+class Pages(Fake):
+    """Each abstract's record names its own first author; an author's later works come two pages long."""
+
+    def __init__(self, stop_at: int | None = None, stop: BaseException | None = None) -> None:
+        def records(kind: str, values: list[str]) -> bytes:
+            found = []
+            for v in values:
+                one = work(sum(map(ord, v)), **{kind: v})
+                one["authorships"][0]["author"]["id"] = f"https://openalex.org/A{sum(map(ord, v))}"
+                found.append(one)
+            return answer(found)
+
+        super().__init__(records)
+        self.stop_at = stop_at
+        self.stop = stop or fetch.FetchRefused("http_error", "The publisher answered 500", status=500)
+
+    def authors(self, url: str) -> bytes:
+        ids = parse_qs(urlsplit(url).query)["filter"][0].split(",")[0].partition(":")[2].split("|")
+        page = parse_qs(urlsplit(url).query)["cursor"][0]
+        later = []
+        for author in ids:
+            paper = work(int(author[1:]) * 10 + (page != "*"), title="A later paper")
+            paper["authorships"][0]["author"]["id"] = f"https://openalex.org/{author}"
+            later.append(paper)
+        return answer(later, count=2 * len(ids), cursor="next" if page == "*" else None)
+
+    def __call__(self, url: str) -> RawFetch:
+        if self.stop_at is not None and "cursor=next" in url:
+            self.stop_at -= 1
+            if self.stop_at < 0:
+                raise self.stop
+        return super().__call__(url)
+
+
+def _authors(lake: Path) -> list[dict[str, Any]]:
+    return [r for r in _rows(lake, LOOKUPS) if r["asked_id"].startswith("author:")]
+
+
+def test_each_abstracts_first_author_is_asked_for_later_works(seed_lake: Path) -> None:
+    get = Pages()
+    got = _run(seed_lake, get)
+    abstracts = [r for r in _records(seed_lake) if r["asked_id"].startswith("doi:")]
+    # A case report (asked by PMID) has no follow-on paper to find.
+    assert got.authors_asked == got.authors_due == len(abstracts) == len(_authors(seed_lake))
+    held = {r["work_id"] for r in _rows(seed_lake, WORKS)}
+    for row in _authors(seed_lake):
+        author = row["asked_id"].partition(":")[2].partition("@")[0]
+        assert json.loads(row["work_ids"]) == sorted(
+            [f"W{int(author[1:]) * 10}", f"W{int(author[1:]) * 10 + 1}"]
+        )
+        assert set(json.loads(row["work_ids"])) <= held
+    walks = [u for u in get.urls if "cursor=" in u]
+    assert all(
+        "from_publication_date:2020-01-01" in u and "to_publication_date:2024-12-31" in u for u in walks
+    )
+    again = Pages()
+    assert _run(seed_lake, again).authors_due == 0 and not again.urls
+
+
+def _goes_on(lake: Path, whole: Path, second: Fake, first: Fake, unbroken: Fake) -> None:
+    """A second run asks exactly what the first didn't, and ends with the stores of an unbroken run."""
+    assert ingest.ingest(_job(lake, second)) == 0
+    assert first.urls + second.urls == unbroken.urls
+    assert _stored(lake) == _stored(whole)
+
+
+def _unbroken(seed_lake: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Pages, int]:
+    """(a second lake run without a stop, what it was asked, how many of those were for records)."""
+    whole = tmp_path_factory.mktemp("whole")
+    shutil.copytree(seed_lake / "private", whole / "private")
+    unbroken = Pages()
+    assert ingest.ingest(_job(whole, unbroken)) == 0
+    return whole, unbroken, sum("cursor=" not in u for u in unbroken.urls)
+
+
+@pytest.mark.parametrize("how", ["allowance used up", "publisher error"])
+def test_a_walk_stopped_between_pages_asks_no_page_twice(
+    seed_lake: Path, tmp_path_factory: pytest.TempPathFactory, how: str
+) -> None:
+    whole, unbroken, records = _unbroken(seed_lake, tmp_path_factory)
+    assert len(unbroken.urls) - records >= 2  # two pages a walk
+
+    if how == "allowance used up":
+        first = Pages(stop_at=0, stop=_used_up())
+        assert ingest.ingest(_job(seed_lake, first)) == 0
+    else:
+        first = Pages(stop_at=0)
+        assert ingest.ingest(_job(seed_lake, first)) == 1
+    assert sum("cursor=" in u for u in first.urls) == 1 and not _authors(seed_lake)  # stopped mid-walk
+
+    _goes_on(seed_lake, whole, Pages(), first, unbroken)
+
+
+class Bad(Pages):
+    """Pages whose second one can't be followed."""
+
+    def __init__(self, how: str) -> None:
+        super().__init__()
+        self.how = how
+
+    def authors(self, url: str) -> bytes:
+        body = json.loads(super().authors(url))
+        if "cursor=next" not in url:
+            return json.dumps(body).encode()
+        if self.how == "no cursor":
+            del body["meta"]["next_cursor"]
+        else:
+            body["meta"]["next_cursor"] = "next"
+        return json.dumps(body).encode()
+
+
+@pytest.mark.parametrize("how", ["no cursor", "the same page again"])
+def test_a_walk_that_cannot_be_followed_is_set_aside_and_started_afresh(seed_lake: Path, how: str) -> None:
+    assert ingest.ingest(_job(seed_lake, Bad(how))) == 0
+    assert all(r["not_settled"] for r in _authors(seed_lake))
+    again = Pages()
+    assert ingest.ingest(_job(seed_lake, again)) == 0
+    assert any("cursor=%2A" in u or "cursor=*" in u for u in again.urls)
+    assert not any(r["not_settled"] for r in _authors(seed_lake))
+
+
+def test_a_walk_with_fewer_works_than_counted_is_not_settled_and_tried_again_on_each_run(
+    seed_lake: Path,
+) -> None:
+    class Short(Fake):
+        def authors(self, url: str) -> bytes:
+            return answer([], count=3)
+
+    first = _run(seed_lake, Short(Pages().works))
+    assert first.not_settled == first.authors_asked == first.authors_due > 0 and first.stopped is None
+    assert {r["not_settled"] for r in _authors(seed_lake)} == {"OpenAlex gave fewer works than it counted"}
+    for _later in (2, 3, 4):
+        again = Short(Pages().works)
+        assert _run(seed_lake, again).authors_due == first.authors_due
+        # Tried again alone, so one that fails takes no other with it.
+        assert again.urls and all(len(openalex.walk_of(u)[1]) == 1 for u in again.urls)
+
+
+def _another_record(lake: Path) -> None:
+    """One more record, with a new DOI, in the first seed store."""
+    seed = harvest.seed_stores(REGISTRY, WORKS)[0]
+    path = next((lake / "private" / seed).glob("*.jsonl"))
+    row = json.loads(path.read_text().splitlines()[0])
+    path.write_text(path.read_text() + json.dumps({**row, "doi": "10.9999/new", "record_id": "new"}) + "\n")
+
+
+def test_authors_not_yet_tried_are_asked_before_those_not_settled(seed_lake: Path) -> None:
+    class Short(Fake):
+        def authors(self, url: str) -> bytes:
+            return answer([], count=3)
+
+    _run(seed_lake, Short(Pages().works))
+    tried = {r["asked_id"] for r in _authors(seed_lake)}
+    # Another abstract arrives, by an author never tried.
+    _another_record(seed_lake)
+    get = Pages()
+    _run(seed_lake, get)
+    walks = [openalex.walk_of(u) for u in get.urls if "cursor=*" in u or "cursor=%2A" in u]
+    assert f"author:{walks[0][1][0]}@{walks[0][0]}" not in tried
+
+
+@pytest.mark.parametrize("status", [400, 404])
+def test_a_refused_page_sets_that_walk_aside_and_the_run_goes_on(seed_lake: Path, status: int) -> None:
+    class Refused(Fake):
+        def authors(self, url: str) -> bytes:
+            raise fetch.FetchRefused("http_error", "refused", status=status)
+
+    got = _run(seed_lake, Refused(Pages().works))
+    assert got.stopped is None and got.not_settled == got.authors_due > 0
+    assert {r["raw_sha256"] for r in _authors(seed_lake)} == {None}
+    assert all(str(status) in r["not_settled"] for r in _authors(seed_lake))
+
+
+def test_an_author_whose_walk_returns_nothing_is_not_settled(seed_lake: Path) -> None:
+    """Not even the abstract came back, so "none found" would be a guess."""
+
+    class Nothing(Fake):
+        def authors(self, url: str) -> bytes:
+            return answer([])
+
+    got = _run(seed_lake, Nothing(Pages().works))
+    assert got.not_settled == got.authors_due > 0
+    assert all("not even the abstract" in r["not_settled"] for r in _authors(seed_lake))
+
+
+def test_openalex_refusing_during_a_walk_keeps_its_pages(seed_lake: Path) -> None:
+    class UsedUp(Pages):
+        def __call__(self, url: str) -> RawFetch:
+            if "cursor=next" in url:
+                raise _used_up()
+            return super().__call__(url)
+
+    assert ingest.ingest(_job(seed_lake, UsedUp())) == 0
+    assert not _authors(seed_lake)
+    again = Pages()
+    assert ingest.ingest(_job(seed_lake, again)) == 0
+    assert _authors(seed_lake) and not any("cursor=%2A" in u or "cursor=*" in u for u in again.urls[:1])
+
+
+def test_works_that_name_no_searched_author_are_asked_for_one_author_at_a_time(seed_lake: Path) -> None:
+    """A list cut at 100, or a merged id: the work can't be given to one of several authors."""
+
+    class Unnamed(Fake):
+        def authors(self, url: str) -> bytes:
+            ids = parse_qs(urlsplit(url).query)["filter"][0].split(",")[0].partition(":")[2].split("|")
+            return answer([work(int(a[1:]) * 10, title="A later paper") for a in ids])
+
+    get = Unnamed(Pages().works)
+    got = _run(seed_lake, get)
+    assert got.authors_asked == got.authors_due == len(_authors(seed_lake)) > 1
+    assert all(r["works_found"] == "1" for r in _authors(seed_lake))
+
+
+def test_a_saved_walk_outlives_a_run_that_stops_before_it(
+    seed_lake: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    whole, unbroken, records = _unbroken(seed_lake, tmp_path_factory)
+    first = Pages(stop_at=0, stop=_used_up())
+    assert ingest.ingest(_job(seed_lake, first)) == 0
+    # A new record is due and OpenAlex refuses it: the run stops before it gets to the walk.
+    _another_record(seed_lake)
+
+    class Refusing(Pages):
+        def __call__(self, url: str) -> RawFetch:
+            if not url.endswith("/rate-limit"):
+                raise _used_up()
+            return super().__call__(url)
+
+    stopped = Refusing()
+    assert ingest.ingest(_job(seed_lake, stopped)) == 0 and not stopped.urls
+    third = Pages()
+    assert ingest.ingest(_job(seed_lake, third)) == 0
+    saved = next(u for u in first.urls if "cursor=" in u)
+    assert saved not in third.urls
+
+
+@pytest.mark.parametrize(
+    ("printed", "key"),
+    [
+        ("Jane Doe", "doe j"),
+        ("Doe, Jane", "doe j"),
+        ("Jane Doe, MD, MPH", "doe j"),
+        ("Jane Doe MD", "doe j"),
+        ("Doe JA", "doe j"),
+        ("J.A. Doe", "doe j"),
+        ("John Smith Jr.", "smith j"),
+        ("Smith, John, III", "smith j"),
+        ("Maria de la Cruz", "cruz m"),
+        ("de la Cruz, Maria", "cruz m"),
+        ("Zoë Müller", "muller z"),
+        ("Li Wu", "wu l"),
+        ("Madonna", None),
+        ("J. D", None),
+        ("Doe,", None),
+        ("", None),
+    ],
+)
+def test_the_name_key_is_the_same_however_a_name_is_printed(printed: str, key: str | None) -> None:
+    printed_as = openalex_match.PRINTED.replace("one.raw_author_name", "?")
+    query = f"select {openalex_match.NAME_KEY} from (select {printed_as} as printed)"
+    assert duckdb.execute(query, [printed]).fetchall() == [(key,)]
+
+
+def test_without_settings_the_rule_has_no_row_and_with_them_one(tmp_path: Path) -> None:
+    empty = duckdb.sql(openalex_match.sql(tmp_path)).fetchall()
+    assert empty == [] and openalex_match.load(tmp_path) is None
+    (tmp_path / "control_plane").mkdir()
+    (tmp_path / openalex_match.CONFIG_PATH).write_text(
+        "days_before: 180\ndays_after: 1095\nmin_title_overlap: 0.5\nmin_shared_authors: 0.25\n"
+    )
+    assert duckdb.sql(openalex_match.sql(tmp_path)).fetchall() == [(180, 1095, 0.5, 0.25)]
+
+
+@pytest.mark.parametrize(
+    "bad", ["min_title_overlap: 2", "min_title_overlap: .nan", "min_shared_authors: 0", "extra: 1"]
+)
+def test_settings_that_make_no_sense_are_refused(tmp_path: Path, bad: str) -> None:
+    given = "days_before: 1\ndays_after: 1\nmin_title_overlap: 0.5\nmin_shared_authors: 0.5\n"
+    name = bad.split(":")[0]
+    lines = [line for line in given.splitlines() if not line.startswith(f"{name}:")]
+    (tmp_path / "control_plane").mkdir()
+    (tmp_path / openalex_match.CONFIG_PATH).write_text("\n".join([*lines, bad]) + "\n")
+    with pytest.raises(ValueError, match=name):
+        openalex_match.load(tmp_path)
+
+
+def test_a_build_pinned_without_the_settings_refuses_ones_added_since(tmp_path: Path) -> None:
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="pin the build again"):
+        dbt_raw.control_plane_sql(tmp_path, openalex_match.TABLE, {openalex_match.TABLE: "0" * 64})
+    assert dbt_raw.control_plane_sql(tmp_path, openalex_match.TABLE, {openalex_match.TABLE: None})
+
+
+def test_a_restore_brings_only_the_saved_answers_a_checkpoint_names(tmp_path: Path) -> None:
+    """Every answer ever saved stays in the private state; a run downloads only those it may replay."""
+    hub = FakeHub()
+    stores = harvest.stores(REGISTRY, WORKS)
+    held = ingest.storage(hub, tmp_path, WORKS, stores, _job(tmp_path, Fake()).cfg)
+    units = {"source": "openalex_works", "units": {"u": {"sha256": "a" * 64}}}
+    hub.repos[held.state] = {
+        "crawl_state/units/openalex_works/x.json": json.dumps(units).encode(),
+        f"private/openalex_works/raw/{'a' * 64}": b"named",
+        f"private/openalex_works/raw/{'b' * 64}": b"not named",
+    }
+    held.restore()
+    assert [p.name for p in (tmp_path / "private" / "openalex_works" / "raw").iterdir()] == ["a" * 64]

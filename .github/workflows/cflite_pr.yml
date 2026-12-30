@@ -66,6 +66,7 @@ on:
       - "src/health_data_registry/landing.py"
       - "src/health_data_registry/mart_contract.py"
       - "src/health_data_registry/naming.py"
+      - "src/health_data_registry/openalex_match.py"
       - "src/health_data_registry/period_status.py"
       - "src/health_data_registry/private.py"
       - "src/health_data_registry/private_fill.py"
