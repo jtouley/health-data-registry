@@ -82,8 +82,8 @@ text, so a session installs only their markdown, with nothing that grants tools 
 ## The repo's own skills
 
 Six skills are versioned in the repo, under `.claude/skills/`: our own add-source, fix-round, land-pr and site-design,
-and odcs-data-contracts and odcs-context ([docs/dev/outside-skills.md](#the-odcs-skills)). The other outside skills
-are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table below: their
+and odcs-data-contracts and odcs-context ([below](#the-odcs-skills)). The other outside skills
+are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table above: their
 markdown files only, with their `allowed-tools` lines removed. They are never committed; `.gitignore` ignores
 everything under `.claude/skills/` except those six as a guard (the `.claude/skills/*` form is needed so the
 exceptions can re-include their directories).
