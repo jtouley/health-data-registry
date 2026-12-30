@@ -179,3 +179,25 @@ def test_the_failure_issue_names_the_sources_left_out(tmp_path: Path, left_out: 
     subprocess.run(["/bin/bash", "-eo", "pipefail", "step.sh"], cwd=tmp_path, env=env, check=True)
     said = (tmp_path / "said").read_text()
     assert (named in said) if named else ("Never published" not in said)
+
+
+def test_every_export_and_both_build_jobs_are_told_what_was_left_out() -> None:
+    exports = [s["run"] for s in JOBS["publish"]["steps"] if "export-public" in s.get("run", "")]
+    assert len(exports) == 2 and all('--left-out "$HDR_LEFT_OUT"' in run for run in exports)
+    for job in ("transform", "publish"):
+        assert JOBS[job]["env"]["HDR_LEFT_OUT"] == "${{ needs.last-good.outputs.left_out }}", job
+        assert "last-good" in JOBS[job]["needs"], job
+
+
+@pytest.mark.parametrize(("left_out", "code"), [('["two"]', 0), ("[]", 1), ("", 1), ("two", 1)])
+def test_the_snapshot_check_never_passes_on_a_list_it_cant_read(
+    tmp_path: Path, left_out: str, code: int
+) -> None:
+    held = step("publish", "Every public source has a snapshot")
+    assert held["shell"] == "bash"  # GitHub then runs it with pipefail
+    (tmp_path / "lake" / "datasets" / "one").mkdir(parents=True)
+    (tmp_path / "lake" / "datasets" / "one" / "LATEST").write_text("x")
+    (tmp_path / "step.sh").write_text(held["run"])
+    env = {"PATH": os.environ["PATH"], "SOURCES": '["one","two"]', "HDR_LEFT_OUT": left_out}
+    ran = subprocess.run(["/bin/bash", "-eo", "pipefail", "step.sh"], cwd=tmp_path, env=env, check=False)
+    assert (ran.returncode != 0) == bool(code)

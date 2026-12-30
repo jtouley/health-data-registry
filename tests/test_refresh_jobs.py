@@ -147,7 +147,7 @@ class Run:
         left_out = dict(line.split("=", 1) for line in (found / "outputs").read_text().splitlines())[
             "left_out"
         ]
-        listed["LEFT_OUT"] = left_out
+        listed["HDR_LEFT_OUT"] = left_out
         self.job("raw", common)
 
         def passed(ws: Path) -> None:

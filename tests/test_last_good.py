@@ -83,10 +83,11 @@ def test_a_published_pull_stands_in_for_a_source_this_run_didnt_pull(
     assert [p.name for p in (tmp_path / "kept" / "raw").iterdir()] == ["one"]  # two was pulled by this run
 
 
-def published(tmp_path: Path, **hosted: bool) -> FakeDatasets:
-    """An open data hub whose newest release lists these sources, with data (True) or without; an older one has
-    none of them."""
-    for tag, listed in (("release-2026-12-08", {}), ("release-2026-12-15", hosted)):
+def published(tmp_path: Path, *older: str, **hosted: bool) -> FakeDatasets:
+    """An open data hub whose newest release lists the `hosted` sources, with data (True) or without; an older one
+    holds data for the `older` sources."""
+    before = dict.fromkeys(older, True)
+    for tag, listed in (("release-2026-12-08", before), ("release-2026-12-15", hosted)):
         folder = tmp_path / "data" / "tags" / tag
         folder.mkdir(parents=True)
         sources = {name: {"hosted": held} for name, held in listed.items()}
@@ -113,6 +114,24 @@ def test_a_released_source_whose_good_copy_is_gone_stops_the_run(
         lg, capsys, bucket, tmp_path / "kept", "one", "two", hub=published(tmp_path, one=True, two=True)
     )
     assert code == 1 and "no last good pull to fall back on: two." in err
+    assert not (tmp_path / "left_out.json").exists()
+
+
+def test_a_source_only_an_older_release_held_stops_the_run(
+    bucket: FakeBuckets, lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    hub = published(tmp_path, "two", one=True, two=False)
+    code, _, err = find(lg, capsys, bucket, tmp_path / "kept", "one", "two", hub=hub)
+    assert code == 1 and "no last good pull to fall back on: two." in err
+
+
+def test_one_release_manifest_that_cant_be_read_stops_the_run(
+    bucket: FakeBuckets, lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    hub = published(tmp_path, one=True)
+    (tmp_path / "data" / "tags" / "release-2026-12-08" / "manifest.json").write_text("{")
+    code, _, err = find(lg, capsys, bucket, tmp_path / "kept", "one", "two", hub=hub)
+    assert code == 1 and "::error::" in err
     assert not (tmp_path / "left_out.json").exists()
 
 

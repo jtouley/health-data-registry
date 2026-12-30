@@ -10,10 +10,10 @@ a run that asked for one source, then still gives a whole release, each source a
 as it was pulled. Only the publish job writes good/, after a release from main passed the gate and was uploaded, so
 data from code nobody reviewed, or from a pull the gate held, never stands in.
 
-A source with no such pull that the newest published release holds no data for has never been published: it is left
-out of this release, named in --left-out, and the others are published without it. It exits 1, and nothing is
-published, when a source that release does hold has no pull to fall back on (its good/ folder is gone or unreadable),
-when no source has a pull at all, and when the bucket or the release can't be read.
+A source with no such pull that no published release ever held data for has never been published: it is left out of
+this release, named in --left-out, and the others are published without it. It exits 1, and nothing is published,
+when a source some release did hold has no pull to fall back on (its good/ folder is gone or unreadable), when no
+source has a pull at all, and when the bucket or any release can't be read.
 
 stale: prints each source whose kept pull this checkout can't publish, such as one made under an earlier contract.
 The workflow rebuilds or pulls those again.
@@ -60,22 +60,23 @@ def find(bucket: Any, run_id: str, sources: list[str], lake: Path) -> tuple[list
 
 
 def released(hub: Any) -> set[str]:
-    """The sources the newest published release holds data for. Anything that stops it being read raises."""
+    """The sources any published release ever held data for. Anything that stops one being read raises."""
     from health_data_registry import naming
-    from health_data_registry.hub import newest_release
+    from health_data_registry.hub import RELEASE_TAG
 
     owner = naming.owner(env=naming.PUBLIC_OWNER_ENV) or naming.DEFAULT_OWNER
     repo = naming.public_dataset(owner)
-    tag = newest_release([t.name for t in hub.list_repo_refs(repo, repo_type="dataset").tags])
-    if tag is None:
-        return set()
-    path = hub.hf_hub_download(repo, "manifest.json", repo_type="dataset", revision=tag)
-    sources = json.loads(Path(path).read_text(encoding="utf-8"))["sources"]
-    return {source for source, entry in sources.items() if entry["hosted"]}
+    held: set[str] = set()
+    for tag in [t.name for t in hub.list_repo_refs(repo, repo_type="dataset").tags]:
+        if RELEASE_TAG.fullmatch(tag):
+            path = hub.hf_hub_download(repo, "manifest.json", repo_type="dataset", revision=tag)
+            sources = json.loads(Path(path).read_text(encoding="utf-8"))["sources"]
+            held |= {source for source, entry in sources.items() if entry["hosted"]}
+    return held
 
 
 def never_published(sources: list[str], missing: list[str], hub: Any) -> list[str]:
-    """The missing sources this release may leave out: all of them, when none is in the published release and some
+    """The missing sources this release may leave out: all of them, when no release ever held one and some
     other source has a pull. Otherwise raises ValueError, saying why nothing is published."""
     if not missing:
         return []
@@ -83,7 +84,7 @@ def never_published(sources: list[str], missing: list[str], hub: Any) -> list[st
         raise ValueError("No source has a pull, new or published before, so nothing is published.")
     if lost := sorted(released(hub) & set(missing)):
         raise ValueError(
-            f"In the published release, but with no last good pull to fall back on: {', '.join(lost)}. "
+            f"In a published release, but with no last good pull to fall back on: {', '.join(lost)}. "
             "Nothing is published."
         )
     return missing

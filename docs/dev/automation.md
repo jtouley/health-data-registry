@@ -109,11 +109,15 @@ ends green with a notice and does nothing. Each starts working on its next run a
    flags as person-level (hard rule 4) is left out of this release with a warning; nothing is deleted and the run
    goes on ([ADR 0029](../adr/0029-ingestion-gets-the-data-in.md)).
    The kept pull goes through the same build, tests and gate as a new one, and its
-   own retrieval date shows in every answer. A source with no published pull that the newest published release holds
-   no data for has never been published: it is left out of this release, which lists it without data, and the others
-   are published. It is named in a warning and in the failure issue, and is added at the next refresh that downloads
-   it. The run stops, and nothing is published, when a source the release does hold has no pull to fall back on,
-   when no source has a pull at all, or when the bucket or the release can't be read.
+   own retrieval date shows in every answer. A source with no published pull that no published release ever held
+   data for has never been published: it is left out of this release, which lists it without data, and the others
+   are published. The run's log always names it in a warning; the failure issue names it too only when a job of the
+   run failed. It is added at the next refresh that downloads it. The run stops, and nothing is published, when a
+   source some release did hold has no pull to fall back on, when no source has a pull at all, or when the bucket or
+   a release can't be read. The list goes to the build as `HDR_LEFT_OUT` and is pinned with the dbt vars: only for
+   those sources does a value rule over an empty model warn instead of holding, the gate records their failed checks
+   as warnings, and it holds a build whose list differs from the publish job's or names a source the lake has a load
+   of.
 4. **verify** (main only) checks through the GitHub API, with `verify-main-ci.yml`, that the
    run's commit is on main and that CI passed on it, so the publish never runs code CI didn't pass. If CI on
    main hasn't finished for that commit yet, it fails, the publish is skipped and the failure issue opens: re-run

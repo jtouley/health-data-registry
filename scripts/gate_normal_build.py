@@ -16,6 +16,9 @@ hold those snapshots, the lake is exported as a release, and the MCP server answ
 sources and from the lake for private-tier and live ones, none of whose data is in the release. Last, every tool the
 server lists is called on that lake.
 
+One stored source with an error-severity value rule, none of the samples, is taken out of the copy and named in
+HDR_LEFT_OUT, as the refresh leaves out a new source it has no pull of.
+
 Everything it writes is under transform/target/gate-normal/ (ignored). Exit 1, with the gate's reason and the end of
 dbt's output, when the gate would hold the build.
 
@@ -24,6 +27,7 @@ Run from the repo root as a module (`python -m scripts.gate_normal_build`), so t
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -32,7 +36,9 @@ from pathlib import Path
 
 from health_data_registry import build_manifest, release_gate
 from health_data_registry.publish import export_public
+from health_data_registry.quality import rules_for
 from health_data_registry.registry import load_registry
+from health_data_registry.transform_gen import stored
 from tests import ingest_smoke_helpers as smoke
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,11 +62,21 @@ def main() -> int:
         )
         return 1
     served = {sample.source: smoke.take_in(registry, sample, lake) for sample in smoke.SAMPLES}
+    absent = next(
+        ds.id
+        for ds in stored(registry)
+        if ds.entry.hosting == "public"
+        and ds.id not in served
+        and any(r.severity == "error" and r.metric == "invalidValues" for r in rules_for(ds.contract))
+    )
+    shutil.rmtree(lake / "datasets" / absent)
+    shutil.rmtree(lake / "raw_records" / absent)
     pin = target / build_manifest.PIN_FILE
     env = {
         **os.environ,
         "HDR_LAKE": str(lake),
         "HDR_CHECKS_QUALIFY": "1",  # as refresh.yml's transform job: a failed data check is reported as a warning
+        "HDR_LEFT_OUT": json.dumps([absent]),
         "HDR_BUILD_PIN": str(pin),
         "HDR_TRANSFORM_DB": str(db),
         "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",

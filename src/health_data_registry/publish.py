@@ -72,6 +72,7 @@ from health_data_registry.build_manifest import (
     BuildManifestError,
     build_dir,
     latest_build,
+    left_out_ids,
     read_manifest,
     snapshot_problems,
 )
@@ -1477,6 +1478,18 @@ def write_checklist(registry: Registry, out: Path) -> Path:
 Uploader = Callable[[Path, str, dict[str, Any]], str | None]
 
 
+def _absent(registry: Registry, lake: Path, left_out: Sequence[str] | None) -> frozenset[str]:
+    """The sources export_public is to list without data. Refused: anything but public source ids, and a source the
+    lake does hold a snapshot of."""
+    try:
+        named = left_out_ids(registry, [] if left_out is None else left_out)
+    except BuildManifestError as e:
+        raise PublishCheckFailed(str(e)) from e
+    if loaded := [s for s in named if latest_snapshot(lake, s) is not None]:
+        raise PublishCheckFailed(f"left out, but the lake holds a snapshot of: {', '.join(loaded)}")
+    return frozenset(named)
+
+
 def export_public(
     registry: Registry,
     lake: Path,
@@ -1488,14 +1501,15 @@ def export_public(
     api: Any = None,
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: str | None = None,
-    left_out: Iterable[str] = (),
+    left_out: Sequence[str] | None = None,
 ) -> Release:
     """Stage, check and (for hf://) upload one release. Raises PublishCheckFailed before any upload.
 
     A hub upload carries the build manifest of a build that passed the gate and read exactly the snapshots it
     publishes (`build`, else builds/LATEST); a local export carries one only when `build` is given. `left_out`
-    names sources never published that there is no pull of: with no snapshot they are listed without data, where
-    any other hosted source without one stops a release that carries a build (build_for).
+    names public sources never published that there is no pull of: they are listed without data, where any other
+    hosted source without a snapshot stops a release that carries a build (build_for). One the lake does hold a
+    snapshot of is refused.
 
     For the Hub, the published release tags are read first: an identical release is not published again, and a
     changed release for a run date that already has one is a correction under a new tag (never a moved tag).
@@ -1505,7 +1519,7 @@ def export_public(
         raise PublishCheckFailed(f"run date {run_date!r} is not YYYY-MM-DD")
     to_hub = dest.startswith(HF_PREFIX)
     repo = hf_repo_id(dest) if to_hub else None
-    absent = frozenset(s for s in left_out if latest_snapshot(lake, s) is None)
+    absent = _absent(registry, lake, left_out)
     build_path = build_for(
         registry, lake, build, required=to_hub, absent=absent
     )  # before any call to the Hub

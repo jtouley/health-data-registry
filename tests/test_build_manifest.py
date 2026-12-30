@@ -525,6 +525,14 @@ def test_a_release_before_build_manifests_downloads_no_build_json(tmp_path: Path
 
 def test_only_a_source_named_as_left_out_may_be_missing_from_a_release_with_a_build(tmp_path: Path) -> None:
     reg, lake = _hub_registry(tmp_path)
+    build = pass_toy_build(reg, lake)
+    for bad, why in (
+        ("toy_cases", "JSON list"),
+        (["nobody"], "JSON list"),
+        (["toy_cases"], "holds a snapshot"),
+    ):
+        with pytest.raises(PublishCheckFailed, match=why):
+            export_public(reg, lake, str(tmp_path / "no"), run_date="2026-11-25", build=build, left_out=bad)  # type: ignore[arg-type]
     shutil.rmtree(lake / "datasets" / "toy_cases")
     build = pass_toy_build(reg, lake)
     with pytest.raises(PublishCheckFailed, match="toy_cases: there is no snapshot in the lake"):
@@ -532,6 +540,26 @@ def test_only_a_source_named_as_left_out_may_be_missing_from_a_release_with_a_bu
     export_public(reg, lake, str(tmp_path / "o2"), run_date="2026-11-25", build=build, left_out=["toy_cases"])
     listed = json.loads((tmp_path / "o2" / "manifest.json").read_text())["sources"]["toy_cases"]
     assert listed["hosted"] is False and listed["not_published"]
+
+
+def test_the_pin_records_the_left_out_list_and_refuses_one_the_lake_has_a_load_of(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reg, lake = _hub_registry(tmp_path)
+    plain = pin_toy_build(reg, lake)
+    monkeypatch.setenv(bm.LEFT_OUT_ENV, '["toy_cases"]')
+    with pytest.raises(bm.BuildManifestError, match="leaves out toy_cases, which the lake holds a load of"):
+        pin_toy_build(reg, lake)
+    shutil.rmtree(lake / "datasets" / "toy_cases")
+    named = pin_toy_build(reg, lake)
+    assert named["vars"][bm.LEFT_OUT_ENV] == ["toy_cases"] and bm.LEFT_OUT_ENV not in plain["vars"]
+    # The gate compares its own pin with the build's: a list the publish job doesn't hold is a difference.
+    monkeypatch.setenv(bm.LEFT_OUT_ENV, "[]")
+    assert f"vars.{bm.LEFT_OUT_ENV}" in bm.differences(named, pin_toy_build(reg, lake))
+    for bad in ("toy_cases", '"toy_cases"', '["nobody"]'):
+        monkeypatch.setenv(bm.LEFT_OUT_ENV, bad)
+        with pytest.raises(bm.BuildManifestError, match="JSON list"):
+            pin_toy_build(reg, lake)
 
 
 def test_a_release_never_names_a_build_that_did_not_read_it(tmp_path: Path) -> None:

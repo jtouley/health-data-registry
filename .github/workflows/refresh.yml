@@ -10,8 +10,9 @@
 #   last-good  for each public source with no new pull (its fetch failed, or the run asked for other sources), its
 #            last published pull from the bucket (scripts/last_good.py), dated as it was pulled; one made under an
 #            earlier contract is rebuilt from its own raw bytes, else pulled again. A source never yet published that
-#            has no pull is left out of this release and named; one the published release holds, with no pull to
-#            fall back on, stops the run, and so does having no pull of any source
+#            has no pull is left out of this release and named; one any release ever held, with no pull to
+#            fall back on, stops the run, and so does having no pull of any source. The list goes to the build and
+#            the publish as HDR_LEFT_OUT, which the pin records
 #   raw      the raw publisher bytes, fetch logs and parsed raw records with their load metadata go to the private
 #            dataset <owner>/health-data-registry-ops-raw-archive, never to the public release
 #   transform  pins the build (`pin-build`: each source's LATEST load with its sha256, the owner-decision export,
@@ -356,6 +357,7 @@ jobs:
       # A failed data check qualifies the release instead of skipping what follows it (macros/qualify.sql). It is
       # pinned with the build's inputs, so the gate's own pin must see the same value (the publish job's env).
       HDR_CHECKS_QUALIFY: "1"
+      HDR_LEFT_OUT: ${{ needs.last-good.outputs.left_out }} # pinned too; the gate's own pin must see the same list
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -466,6 +468,7 @@ jobs:
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
       HDR_CHECKS_QUALIFY: "1" # as the transform job: the gate's pin must equal the build's
+      HDR_LEFT_OUT: ${{ needs.last-good.outputs.left_out }} # as the transform job
     outputs:
       tag: ${{ steps.served.outputs.tag }} # the release published by this run, if one was
       failed_checks: ${{ steps.failed.outputs.names }} # data checks that failed: they qualify, and get an issue
@@ -505,11 +508,11 @@ jobs:
       - name: Fix the run date
         run: echo "RUN_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
       - name: Every public source has a snapshot
+        shell: bash # pipefail: a left-out list jq can't read fails the step
         env:
           SOURCES: ${{ needs.plan.outputs.public }}
-          LEFT_OUT: ${{ needs.last-good.outputs.left_out }}
         run: |
-          missing=$(jq -r --argjson left "$LEFT_OUT" '. - $left | .[]' <<<"$SOURCES" | while read -r id; do
+          missing=$(jq -r --argjson left "$HDR_LEFT_OUT" '. - $left | .[]' <<<"$SOURCES" | while read -r id; do
             [ -s "lake/datasets/$id/LATEST" ] || echo "$id"
           done)
           if [ -n "$missing" ]; then
@@ -524,7 +527,9 @@ jobs:
       # The pre-publish checks include the data: every snapshot has rows, and each data file has exactly the
       # rows its snapshot's manifest records. Any problem stops the run before anything is uploaded.
       - name: Stage the release locally (pre-publish and row-count checks, no upload)
-        run: uv run --no-sync health-data-registry export-public --to build/release-preview --run-date "$RUN_DATE"
+        run: |
+          uv run --no-sync health-data-registry export-public --to build/release-preview --run-date "$RUN_DATE" \
+            --left-out "$HDR_LEFT_OUT"
       # Counts only, by file and source, never the text: it stops nothing, because an agency's or a system's name can
       # match an abstract (docs/dev/automation.md). The copies go to a throwaway folder outside the lake, so no later
       # step can see or upload them, and export-public's own check is as before.
@@ -610,7 +615,6 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_PUBLISH_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_HF_OWNER: ${{ vars.HDR_HF_OWNER }}
-          LEFT_OUT: ${{ needs.last-good.outputs.left_out }}
         run: |
           hub_repo=$(uv run --no-sync python -m health_data_registry.naming public)
           if [ -z "$HF_TOKEN" ]; then
@@ -618,7 +622,7 @@ jobs:
             exit 1
           fi
           uv run --no-sync health-data-registry export-public --to "hf://datasets/$hub_repo" \
-            --run-date "$RUN_DATE" --left-out "$LEFT_OUT" --tag-file "$RUNNER_TEMP/release-tag"
+            --run-date "$RUN_DATE" --left-out "$HDR_LEFT_OUT" --tag-file "$RUNNER_TEMP/release-tag"
       - name: Record the uploaded release as served
         id: served
         run: |
@@ -637,9 +641,8 @@ jobs:
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
           SOURCES: ${{ needs.plan.outputs.public }}
-          LEFT_OUT: ${{ needs.last-good.outputs.left_out }}
         run: |
-          held=$(jq -c --argjson left "$LEFT_OUT" '. - $left' <<<"$SOURCES")
+          held=$(jq -c --argjson left "$HDR_LEFT_OUT" '. - $left' <<<"$SOURCES")
           uv run --no-sync python -m health_data_registry.handoff keep-good --lake "$HDR_LAKE" --sources "$held"
       # Runs after a hold too, so the hold is kept in the log; only when the state was restored first.
       - name: Keep the release gate's state (private ops dataset)
