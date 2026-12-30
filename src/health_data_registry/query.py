@@ -1969,8 +1969,11 @@ def _look_up_live(engine: Engine, group: Sequence[Dataset]) -> None:
                 engine._learned(d.id, None if m is None else kept_live.summary(d, m))
     except Exception:  # noqa: BLE001 - a listing never fails for a copy it can't look at
         _ops_log.error("the saved copies couldn't be listed")
-        for d in group:
-            engine._not_learned(d.id)
+        for d in group:  # an earlier download is better than saying nothing
+            if (old := kept_live.cached(engine.lake, d)) is None:
+                engine._not_learned(d.id)
+            else:
+                engine._learned(d.id, kept_live.summary(d, old))
     finally:
         engine._looking.difference_update(d.id for d in group)
 

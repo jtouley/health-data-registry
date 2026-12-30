@@ -156,12 +156,14 @@ def unread_jobs(registry: Registry, lake: Path, names: Sequence[str]) -> list[st
 
 
 def _unread(lake: Path, ds: Dataset) -> bool:
+    from huggingface_hub.errors import HfHubHTTPError
+
     from health_data_registry.private_fill import parts
 
     try:
         got = private.read_summary(lake, ds)
-    except Exception:  # noqa: BLE001 - not created yet or not reached: the job itself says which
-        return True
+    except (HfHubHTTPError, OSError, ValueError, private.PrivateRefused):
+        return True  # not created yet or not reached: the job itself says which
     if got is None:
         return True
     if ds.entry.history is not None:  # dated reads, not one partition per declared part

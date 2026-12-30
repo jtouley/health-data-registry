@@ -415,7 +415,7 @@ def newest_manifests(lake: Path, datasets: Sequence[Dataset]) -> dict[str, dict[
     """For a listing of many sources: each live source's copy to answer from, as its index (or, with no index, one of
     its last few manifests) describes it, and no rows. The same copy an answer would read: from this machine, from the
     answer's own download while that is current, else from the private dataset in one download. None: the dataset
-    holds no readable copy. A source that couldn't be looked at is left out."""
+    holds no readable copy. A source that couldn't be looked at is left out; raises when the dataset can't be."""
     found: dict[str, dict[str, Any] | None] = {}
     rest = []
     for ds in datasets:
@@ -423,23 +423,17 @@ def newest_manifests(lake: Path, datasets: Sequence[Dataset]) -> dict[str, dict[
         if (held := _newest(private.kept_area(lake, ds.id), ds)) is not None:
             found[ds.id] = held.manifest
         elif fresh:
-            found[ds.id] = _cached(lake, ds)
+            found[ds.id] = cached(lake, ds)
         else:
             rest.append(ds)
     repo = repo_name()
     token = os.environ.get(private.HF_TOKEN_ENV, "").strip()
-    if not rest or repo is None or not token:
-        return found
-    try:
+    if rest and repo is not None and token:
         found.update(_look_in_dataset(repo, token, rest))
-    except Exception:  # noqa: BLE001 - no copy to be had
-        _log.warning("the saved copies couldn't be listed")
-        # An earlier download is better than saying nothing.
-        found.update({ds.id: old for ds in rest if (old := _cached(lake, ds)) is not None})
     return found
 
 
-def _cached(lake: Path, ds: Dataset) -> dict[str, Any] | None:
+def cached(lake: Path, ds: Dataset) -> dict[str, Any] | None:
     """The newest readable copy's manifest in the answer's own download of the private dataset."""
     held = _newest(private.hub_cache(lake, ds.id) / ds.id / private.KEPT_DIR, ds)
     return None if held is None else held.manifest

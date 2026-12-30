@@ -57,7 +57,7 @@ jobs:
     name: Start the daily read when no run is waiting
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 360 # GitHub's own maximum for a job
     permissions:
       actions: write # start a workflow run; this job reads and writes nothing else
     steps:

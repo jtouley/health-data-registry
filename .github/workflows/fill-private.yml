@@ -164,7 +164,7 @@ jobs:
       needs.plan.outputs.sources != '[]' && github.ref == 'refs/heads/main'
       && (inputs.release || github.event.schedule == '43 7 * * *')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 360 # GitHub's own maximum for a job
     environment: crawl # reads the private datasets' manifests
     outputs:
       sources: ${{ steps.unread.outputs.sources }}
