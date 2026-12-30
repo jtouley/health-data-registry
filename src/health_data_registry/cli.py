@@ -461,7 +461,7 @@ def keep_mart(a: Any) -> int:
     from huggingface_hub import HfApi
 
     from health_data_registry import build_manifest as bm
-    from health_data_registry import openalex_marts, private
+    from health_data_registry import openalex_marts, private, private_settings
 
     token = os.environ.get(private.HF_TOKEN_ENV, "").strip()
     if not token:
@@ -471,9 +471,13 @@ def keep_mart(a: Any) -> int:
         registry = load_registry()
         code = _code_state(registry, os.environ.get("GITHUB_SHA"))
         ds = registry.get(a.dataset)
-        said = openalex_marts.keep(registry, lake_root(), ds, HfApi(token=token), code=code)
-    except (RegistryError, bm.BuildManifestError, openalex_marts.MartRefused) as e:
+        with private_settings.quiet_logs():  # this log is public, and a hub warning quotes an address
+            said = openalex_marts.keep(registry, lake_root(), ds, HfApi(token=token), code=code)
+    except (bm.BuildManifestError, openalex_marts.MartRefused) as e:
         print(f"::error::The mart wasn't saved: {e}.", file=sys.stderr)
+        return 1
+    except Exception as e:  # anything else could name a private address: only its type and line are said
+        print(f"::error::The mart wasn't saved: {private_settings.where(e)}.", file=sys.stderr)
         return 1
     print("\n".join(said))
     return 0

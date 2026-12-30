@@ -67,7 +67,7 @@ jobs:
       # stays in use.
       - name: Build and keep the follow-on table
         env:
-          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HDR_PRIVATE_HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         shell: bash
         run: |
           set +x

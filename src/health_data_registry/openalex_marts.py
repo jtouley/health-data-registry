@@ -26,8 +26,14 @@ import duckdb
 from health_data_registry import build_manifest, openalex_harvest, openalex_sample, private
 from health_data_registry.registry import Dataset, Registry
 
-PIN: Final = Path("target/openalex-pin.json")
-DATABASE: Final = Path("target/openalex.duckdb")
+PIN: Final = "openalex-pin.json"
+DATABASE: Final = "openalex.duckdb"
+# All that dbt and its packages are given of this job's environment: what they need to run and to fetch packages,
+# never a key or a token.
+_DBT_ENV: Final = (
+    "PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "VIRTUAL_ENV", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+    "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "HDR_REGISTRY", "HDR_CONTROL_PLANE",
+)  # fmt: skip
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
 
 
@@ -48,12 +54,10 @@ def _must(run: Run, command: Sequence[str], cwd: Path, env: Mapping[str, str], w
         raise MartRefused(f"{what} failed")
 
 
-def _failed(transform: Path) -> str:
+def _failed(target: Path) -> str:
     """The models and tests that didn't pass, by name; never a message, which can quote a value."""
     try:
-        results = json.loads((transform / "target" / "run_results.json").read_text(encoding="utf-8"))[
-            "results"
-        ]
+        results = json.loads((target / "run_results.json").read_text(encoding="utf-8"))["results"]
     except (OSError, ValueError, KeyError):
         return "it didn't say which"
     bad = [str(r["unique_id"]) for r in results if r.get("status") in ("error", "fail", "runtime error")]
@@ -84,6 +88,7 @@ def build(
     code: Mapping[str, Any],
     run: Run = subprocess.run,
     now: datetime | None = None,
+    target: Path | None = None,
 ) -> list[str]:
     """Build the source's mart from its stores in ``lake`` and keep it, unless the newest copy already holds these
     rows. Returns what to say: counts only."""
@@ -94,34 +99,32 @@ def build(
     transform = root / "transform"
     stores = openalex_harvest.stores(registry, ds)
     lake = lake.resolve()
-    env = {**os.environ, "DBT_SEND_ANONYMOUS_USAGE_STATS": "false"}
-    # dbt reads the lake and nothing else: no key or token of this job's reaches it or its packages.
-    for secret in ("OPENALEX_API_KEY", private.HF_TOKEN_ENV):
-        env.pop(secret, None)
+    target = (target or transform / "target").resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    env = {name: os.environ[name] for name in _DBT_ENV if name in os.environ}
+    env["DBT_SEND_ANONYMOUS_USAGE_STATS"] = "false"
     _packages(root, transform, run, env)
     pinned = build_manifest.pin(
         registry, lake, code=code, private_tier=True, only=[store.id for store in stores]
     )
-    build_id = build_manifest.write_pin(transform / PIN, pinned)
+    build_id = build_manifest.write_pin(target / PIN, pinned)
     env |= {
         "HDR_LAKE": str(lake),
-        "HDR_BUILD_PIN": str(transform / PIN),
+        "HDR_BUILD_PIN": str(target / PIN),
         "DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID": build_id,
-        "HDR_TRANSFORM_DB": str(transform / DATABASE),
+        "HDR_TRANSFORM_DB": str(target / DATABASE),
     }
-    (transform / DATABASE).unlink(missing_ok=True)
+    (target / DATABASE).unlink(missing_ok=True)
     command = [
         "dbt", "build", "--profiles-dir", ".", "--project-dir", ".", "--select", f"+{mart}",
-        "--indirect-selection", "cautious",  # no test of a model this build doesn't make
+        "--target-path", str(target), "--indirect-selection", "cautious",  # no test of a model this build doesn't make
     ]  # fmt: skip
     done = run(
         [*command, "--vars", "{private_tier: true}"], cwd=transform, env=env, capture_output=True, text=True
     )
     if done.returncode:
-        raise MartRefused(
-            f"dbt build of {mart} failed ({_failed(transform)}); the last saved copy stays in use"
-        )
-    columns, rows = _read(transform / DATABASE, mart)
+        raise MartRefused(f"dbt build of {mart} failed ({_failed(target)}); the last saved copy stays in use")
+    columns, rows = _read(target / DATABASE, mart)
     if not rows:
         raise MartRefused(f"{mart} has no row, so it isn't saved over the last copy")
     now = now or datetime.now(UTC)
@@ -155,7 +158,7 @@ def _save(
     manifest = {
         "dataset": ds.id,
         "content_sha256": digest,
-        "retrieved_at": max(str(r.get("checked_at") or "") for r in rows),
+        "retrieved_at": max(str(r.get("retrieved_at") or "") for r in rows),
         "built_at": now.isoformat(timespec="seconds"),
         "build_id": build_id,
         "contract_version": ds.contract.version,
