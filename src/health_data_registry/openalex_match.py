@@ -111,8 +111,9 @@ PRINTED: Final = (
     rf"'(\s*,\s*({_DEGREE}|{_SUFFIX}))+\s*$', '', 'i'), '\s+{_SUFFIX}$', '', 'i'), "
     r"'^(\S+\s+.*\S)\s+(MD|M\.D\.|PhD|Ph\.D\.|MPH|MBBS|PharmD|DrPH)$', '\1')"
 )
-# The last word of the family name, a space, and the first initial. Takes the column ``printed``.
-NAME_KEY: Final = r"""case
+# The last word of the family name, a space, and the first initial. Takes the column ``printed``. A name it can't be
+# read from (one word, a family name of one letter, no initial) has no key, rather than a wrong one.
+_KEYED: Final = r"""case
       when contains(printed, ',') then
         regexp_extract(strip_accents(lower(trim(split_part(printed, ',', 1)))), '([^ ]+)$', 1)
         || ' ' || left(strip_accents(lower(trim(split_part(printed, ',', 2)))), 1)
@@ -122,6 +123,10 @@ NAME_KEY: Final = r"""case
       else
         regexp_extract(strip_accents(lower(printed)), '([^ ]+)$', 1) || ' ' || left(strip_accents(lower(printed)), 1)
     end"""
+NAME_KEY: Final = (
+    rf"case when regexp_full_match(printed, '.*\S[\s,]+\S.*') then "
+    rf"nullif(case when regexp_full_match({_KEYED}, '[^ 0-9.]{{2,}} \p{{L}}') then {_KEYED} end, '') end"
+)
 
 
 _CANDIDATES: Final = r"""with works as (

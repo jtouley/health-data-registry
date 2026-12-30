@@ -317,39 +317,6 @@ class HostState:
         mine = self._asked() / f"{self.job}.json"
         atomic_write(mine, json.dumps({"files": int(_read_json(mine).get("files", 0)) + 1}) + "\n")
 
-    def spending(self, usd: float) -> None:
-        """Count what a paid request will cost, before it is sent, in this job's record of what it asked for."""
-        mine = self._asked() / f"{self.job}.json"
-        doc = _read_json(mine)
-        doc.setdefault("spent", []).append([datetime.now(UTC).isoformat(), usd])
-        atomic_write(mine, json.dumps(doc) + "\n")
-
-    def returning(self, usd: float) -> None:
-        """Give back what this job counted ahead and didn't spend, from its latest entry."""
-        for mine in sorted(
-            (self.lake / "hosts" / self.host / "asked").glob(f"*/{self.job}.json"), reverse=True
-        ):
-            doc = _read_json(mine)
-            if doc.get("spent"):
-                doc["spent"][-1][1] = max(float(doc["spent"][-1][1]) - usd, 0.0)
-                atomic_write(mine, json.dumps(doc) + "\n")
-                return
-
-    def spent_usd(self) -> float:
-        """What every job has spent at this host in the last 24 hours. A record that can't be read refuses: nothing
-        is spent without knowing the total."""
-        since = (datetime.now(UTC) - timedelta(hours=24)).isoformat()
-        total = 0.0
-        for path in (self.lake / "hosts" / self.host / "asked").glob("*/*.json"):
-            try:
-                doc = json.loads(path.read_text(encoding="utf-8"))
-                total += sum(float(usd) for at, usd in doc.get("spent", []) if at >= since)
-            except (ValueError, TypeError, AttributeError) as e:
-                raise IngestRefused(
-                    f"the record of what was spent ({path.name}) can't be read, so nothing is asked"
-                ) from e
-        return total
-
     def _listing_path(self, url: str) -> Path:
         key = hashlib.sha256(redact_url(url).encode()).hexdigest()[:24]
         return self.lake / "hosts" / self.host / "listings" / self.run / f"{key}.json"
@@ -670,6 +637,7 @@ class Job:
     get: Any = None  # tests pass a fake; else the polite getter
     host: HostState | None = None  # what the jobs reading this source's host share (set by ingest)
     requests_sent: int = 0  # by every attempt so far; the limit holds for the whole job
+    telemetry: Any = None  # a lookup's counts, over every attempt (openalex_harvest.Telemetry)
     # A dashboard run's page keeper, and the getter for its notes tab (None: the publisher is asked nothing more).
     pages: tuple[Any, Any] | None = None
     unread_years: set[int] = field(
@@ -725,7 +693,7 @@ def _by_year(
 
 def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry import eutils_harvest
-    from health_data_registry.adapters.eutils import EutilsBusy, EutilsLayoutError
+    from health_data_registry.adapters.eutils import EutilsLayoutError
     from health_data_registry.fetch import FetchRefused
 
     get = crawl.wrap(
@@ -733,6 +701,9 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     )
     try:
         asked = eutils_harvest.years(job.ds, job.years)
+        if job.years is None:  # then the years stored under an earlier term or record shape, newest first
+            older = reversed(eutils_harvest.outdated_years(job.lake, job.ds))
+            asked = [*reversed(asked), *(y for y in older if y not in asked)]
     except eutils_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
     refused = (eutils_harvest.HarvestRefused, EutilsLayoutError, FetchRefused)
@@ -740,33 +711,55 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
         first = eutils_harvest.config(job.ds).first_year
         return Run(True, [f"{job.ds.id}: nothing to read for {job.years}; this source starts in {first}"])
 
-    def keeping(ask: Callable[[], Any]) -> Any:
-        """A saved answer that can't be read would be replayed, and fail every later run the same way, so all are
-        forgotten. A busy answer is already dropped and a failed request saved nothing: the rest are kept."""
-        try:
-            return ask()
-        except EutilsBusy:
-            raise
-        except EutilsLayoutError:
-            crawl.forget()
-            raise
+    since = crawl.began if job.years == ALL else None
 
     def read(year: int | None) -> Any:
-        return keeping(
-            lambda: eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
-        )
+        return eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get, since=since)
 
+    def sweep() -> list[str]:  # the weekly run reads recent years: fetch notices elsewhere too
+        if job.years is not None:
+            return []
+        return eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+
+    return _each_year(job, crawl, asked, read, sweep, refused)
+
+
+# This many years failing one after another is the service, not a year.
+_YEARS_DOWN: Final = 3
+# Refusals that are about us or the whole host: nothing more is asked in this run.
+_STOP_CODES: Final = ("blocked", "host_stopped", "rate_limited")
+
+
+def _each_year(
+    job: Job,
+    crawl: checkpoint.Crawl,
+    asked: Sequence[int],
+    read: Callable[[int], Any],
+    sweep: Callable[[], list[str]],
+    refused: tuple[type[Exception], ...],
+) -> Run:
+    """Every year asked, one that fails reported and the rest still read, then the notice sweep."""
+    said: list[str] = []
+    failed: list[str] = []
+    in_a_row = 0
+    for year in asked:
+        try:
+            said += read(year).lines()
+            in_a_row = 0
+        except refused as e:
+            why = str(getattr(e, "message", e))
+            failed.append(f"{year} ({why})")
+            said.append(f"::warning::{job.ds.id} {year}: {why}")
+            in_a_row += 1
+            if crawl.blocked or getattr(e, "code", None) in _STOP_CODES or in_a_row == _YEARS_DOWN:
+                return Run(False, said, failed=f"stopped after {failed[-1]}")
     try:
-        run = _by_year(asked, read, refused)
-        if (
-            run.done and job.years is None
-        ):  # the weekly run reads recent years: fetch retractions elsewhere too
-            run.said += keeping(
-                lambda: eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
-            )
+        said += sweep()
     except refused as e:
-        run = Run(False, [], failed=getattr(e, "message", str(e)))
-    return run
+        failed.append(f"the notice sweep ({getattr(e, 'message', e)})")
+    if not failed:
+        return Run(True, said)
+    return Run(False, said, failed=f"not read: {'; '.join(failed)}")
 
 
 def _harvest(job: Job, crawl: checkpoint.Crawl) -> Run:
@@ -877,8 +870,8 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry.adapters.openalex import OpenAlexLayoutError
     from health_data_registry.fetch import FetchRefused
 
+    job.telemetry = job.telemetry or openalex_harvest.Telemetry()
     polite = job.get if job.get is not None else openalex_harvest.getter(job.registry, job.lake, job.ds)
-    host = job.host if job.host is not None else HostState.of(job.lake, job.ds)
     try:
         summary = openalex_harvest.harvest(
             job.registry,
@@ -888,15 +881,14 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
             send=polite,
             wrap=crawl.wrap,
             saved=[unit["url"] for unit in crawl.units.values()],
-            ledger=host,
             flush_every=job.cfg.flush_every_units,
-            send_home=host.save,
+            telemetry=job.telemetry,
         )
     except openalex_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
     except (OpenAlexLayoutError, FetchRefused) as e:
         return Run(False, [], failed=_without_addresses(getattr(e, "message", str(e))))
-    except (checkpoint.TimeUp, CrawlStopped, IngestRefused):
+    except (checkpoint.TimeUp, CrawlStopped):
         raise
     except Exception as e:
         # A traceback could name what was asked, so only the kind of error is said.
@@ -938,16 +930,11 @@ def crawl_of(
     )
 
 
-def _check_lookup(job: Job, api: Any) -> None:
-    """A lookup needs its key, and storage: what was spent is counted where every run reads it. Checked before
-    anything is asked."""
+def _check_lookup(job: Job) -> None:
+    """A lookup needs its key. Checked before anything is asked."""
     key = capabilities(job.ds.entry).bearer
     if kind_of(job.ds) != "lookup" or key is None or job.get is not None:
         return
-    if api is None:
-        raise IngestRefused(
-            f"{job.ds.id} spends from a daily limit kept in storage, so --no-store is refused"
-        )
     if not os.environ.get(key[1], "").strip():
         raise IngestRefused(f"no {key[1]}, so nothing was asked")
 
@@ -961,15 +948,11 @@ def _reads(job: Job) -> list[str]:
     return openalex_harvest.seed_stores(job.registry, job.ds)
 
 
-def _flusher(kind: str, host: HostState, held: Storage | None) -> Callable[[], None]:
+def _flusher(held: Storage | None) -> Callable[[], None]:
     """What sends a run's work home as it goes."""
 
     def flush() -> None:
         if held is not None:
-            # A lookup's spend record is in the host state: sent with each flush, so a runner that is lost forgets no
-            # more than what it spent since the last one.
-            if kind == "lookup":
-                host.save()
             held.save()
 
     return flush
@@ -1014,18 +997,19 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
         raise IngestRefused(f"{job.ds.id} is filled by the run of {stores[0].id}")
     private.require_private(job.ds)
     held = None if api is None else storage(api, job.lake, job.ds, stores, job.cfg)
-    _check_lookup(job, api)
+    _check_lookup(job)
     if held is not None:
         held.reads = _reads(job)
         held.restore()
     if (ended := _ended_before_asking(job, held, host)) is not None:
         return ended
 
-    crawl = crawl_of(job, stores, _flusher(kind, host, held))
+    crawl = crawl_of(job, stores, _flusher(held))
     try:
         with _minding(host, job.ds):
             run = _attempts(job, READERS[kind], crawl, sleep)
     finally:
+        _say_telemetry(job)
         _keep_both(host, held)
         _pages(job, held, host)
     if crawl.blocked:
@@ -1033,6 +1017,12 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     if run.done or run.paused:
         return 0
     return _unfinished(job, crawl, run)
+
+
+def _say_telemetry(job: Job) -> None:
+    """A lookup run's counts, however it ended."""
+    if job.telemetry is not None:
+        _say(job.telemetry.lines(job.lake, job.ds.id))
 
 
 def _keep_both(host: HostState, held: Storage | None) -> None:

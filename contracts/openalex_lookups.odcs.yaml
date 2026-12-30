@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: openalex_lookups
 name: OpenAlex lookups
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: research_landscape
 description:
@@ -120,6 +120,23 @@ schema:
       value: attribute
     relationships:
     - to: openalex_works.odcs.yaml#/schema/openalex_works/properties/work_id
+  - name: not_settled
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Why it can't be said what there is to find for this id, so no row here means "none found"; empty
+      where the answer is complete and every work in it is accounted for.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: tries
+    physicalType: INTEGER
+    logicalType: integer
+    required: false
+    description: For first authors' later works, the runs in a row that couldn't settle it; 0 once settled.
+    customProperties:
+    - property: role
+      value: attribute
   - name: source_url
     physicalType: VARCHAR
     logicalType: string
@@ -131,8 +148,9 @@ schema:
   - name: raw_sha256
     physicalType: VARCHAR
     logicalType: string
-    required: true
-    description: SHA-256 of that response as received; the bytes are kept in the source's private area.
+    required: false
+    description: SHA-256 of that response as received; the bytes are kept in the source's private area. Empty where
+      OpenAlex refused the request, so there is no answer to keep.
     customProperties:
     - property: role
       value: attribute

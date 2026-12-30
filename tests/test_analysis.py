@@ -330,8 +330,9 @@ def test_age_adjust_says_a_part_year_is_part_of_a_year(
 
 def test_age_adjust_refuses_plainly(tmp_path: Path, env: tuple[Registry, Engine]) -> None:
     reg, eng = env
-    assert "suppressed or missing" in str(analysis.age_adjust(reg, eng, condition="salmonellosis",
-                                                             location="Michigan", year=2022))  # fmt: skip
+    suppressed = str(analysis.age_adjust(reg, eng, condition="salmonellosis", location="Michigan", year=2022))
+    assert "suppressed or missing" in suppressed
+    assert "get_rate(condition='salmonellosis', year=2022, locations=['Michigan'])" in suppressed  # #1302
     assert "don't match the 2000 US standard population's" in str(
         analysis.age_adjust(reg, eng, condition="salmonellosis", location="Ohio", year=2023)
     )

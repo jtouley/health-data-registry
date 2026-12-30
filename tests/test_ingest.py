@@ -733,17 +733,18 @@ def test_the_polite_getter_of_a_harvest_is_held_to_its_sources_hosts_and_pace_an
     catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ds = ingest.dataset(catalogue, "idweek")
-    get = doi_harvest.getter(catalogue, tmp_path, ds)
-    assert get.policy is not None
-    assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, doi_harvest.CRAWL_DELAY_BUDGET_S)
-    assert {host: get.pace_for(host) for host in doi.MIN_INTERVAL_S} == dict(doi.MIN_INTERVAL_S)
     reach: list[Any] = []
 
     def answer(url: str, **kw: Any) -> FetchResult:
         reach.append(kw["allowed_hosts"])
         return FetchResult(url, url, 200, b"{}", None, "0" * 64, datetime(2026, 1, 1, tzinfo=UTC))
 
+    # Before the getter is made: it keeps the fetch it finds then.
     monkeypatch.setattr(fetch_module, "fetch", answer)
+    get = doi_harvest.getter(catalogue, tmp_path, ds)
+    assert get.policy is not None
+    assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, doi_harvest.CRAWL_DELAY_BUDGET_S)
+    assert {host: get.pace_for(host) for host in doi.MIN_INTERVAL_S} == dict(doi.MIN_INTERVAL_S)
     monkeypatch.setattr(get.policy, "sleep", lambda _s: None)
     get(f"https://{doi.OPENALEX_HOST}/works")  # no catalogued source's own address
     assert reach and set(reach) == {ds.entry.source.hosts}

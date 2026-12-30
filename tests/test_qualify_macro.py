@@ -4,11 +4,13 @@ holds."""
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 from dbt.cli.main import dbtRunner
 
 from health_data_registry import build_manifest as bm
@@ -38,6 +40,16 @@ def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qualify: str) -> rg.Bui
     monkeypatch.setenv("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
     dbtRunner().invoke(["build", "--project-dir", str(at), "--profiles-dir", str(at)])
     return rg.read_build(at / "target")
+
+
+def project(tmp_path: Path) -> Path:
+    """An empty project at tmp_path/project with the repository's macros."""
+    at = tmp_path / "project"
+    shutil.copytree(ROOT / "transform" / "macros", at / "macros")
+    (at / "models").mkdir()
+    (at / "dbt_project.yml").write_text(PROJECT)
+    (at / "profiles.yml").write_text(PROFILES)
+    return at
 
 
 def build(
@@ -82,6 +94,91 @@ def test_a_check_of_our_own_sql_is_never_downgraded(
     assert not got.servable  # held by the check itself, not only by what it skipped
 
 
+def nothing_to_judge(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    severity: str,
+    qualify: str,
+    *,
+    value_rule: bool = True,
+    parent: str = "select cast(null as integer) as cases",
+    left_out: str = "",
+) -> rg.Build:
+    """A build whose checked column has no values, with a model behind the checked one, run by dbt with
+    odcs_check.sql: a value rule's test (nothing_to_judge), or with `value_rule` off a metric's."""
+    at = project(tmp_path)
+    (at / "models" / "parent.sql").write_text(parent)
+    (at / "models" / "child.sql").write_text("select * from {{ ref('parent') }}")
+    arguments = {"measure_sql": "SELECT max(cases) FROM {object}", "condition": "measured <= 5"}
+    test = {
+        "name": "codes_known",
+        "arguments": {**arguments, **({"nothing_to_judge": True} if value_rule else {})},
+        "config": {"severity": severity, "meta": {"contract": "contracts/toy_cases.odcs.yaml"}},
+    }
+    doc = {"version": 2, "models": [{"name": "parent", "data_tests": [{"odcs_check": test}]}]}
+    (at / "models" / "parent.yml").write_text(yaml.safe_dump(doc))
+    monkeypatch.setenv(bm.LEFT_OUT_ENV, left_out)
+    pinned = {"vars": {bm.LEFT_OUT_ENV: json.loads(left_out)}} if left_out else None
+    built = run(tmp_path, monkeypatch, qualify)
+    # The gate reads the left-out list from the pin; only that part of it is used here.
+    return built if pinned is None else rg.read_build(at / "target", inputs=pinned)
+
+
+@pytest.mark.parametrize("qualify", ["1", ""])
+def test_a_warn_rule_with_nothing_to_judge_is_a_warning_that_skips_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qualify: str
+) -> None:
+    got = nothing_to_judge(tmp_path, monkeypatch, "warn", qualify)
+    assert [w["test"] for w in got.warnings] == ["codes_known"]
+    assert got.skipped == [] and got.data_failures == [] and got.not_evaluated == [] and got.servable
+
+
+@pytest.mark.parametrize("severity", ["warn", "error"])
+def test_a_metric_that_returns_no_number_still_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, severity: str
+) -> None:
+    got = nothing_to_judge(tmp_path, monkeypatch, severity, "1", value_rule=False)
+    assert [s["node"] for s in got.skipped] == ["child"] and not got.servable
+
+
+EMPTIED = "select * from (select 1 as cases) as staging where false"  # our own SQL, over a row
+
+
+@pytest.mark.parametrize("severity", ["warn", "error"])
+def test_a_left_out_sources_empty_model_warns_and_skips_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, severity: str
+) -> None:
+    got = nothing_to_judge(tmp_path, monkeypatch, severity, "1", parent=EMPTIED, left_out='["toy_cases"]')
+    assert [w["test"] for w in got.warnings] == ["codes_known"]
+    assert got.skipped == [] and got.data_failures == [] and got.not_evaluated == []
+
+
+NO_VALUES = "select cast(null as integer) as cases"
+
+
+@pytest.mark.parametrize(
+    ("parent", "qualify", "left_out"),
+    [(NO_VALUES, "1", ""), (NO_VALUES, "", ""), (EMPTIED, "1", ""), (EMPTIED, "1", '["another_source"]')],
+)
+def test_an_error_rule_with_nothing_to_judge_still_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parent: str, qualify: str, left_out: str
+) -> None:
+    """A valueless column, or a model our own SQL emptied, of a source that wasn't left out."""
+    got = nothing_to_judge(tmp_path, monkeypatch, "error", qualify, parent=parent, left_out=left_out)
+    assert [t["test"] for t in got.not_evaluated] == ["codes_known"]
+    assert [s["node"] for s in got.skipped] == ["child"] and not got.servable
+
+
+def test_a_left_out_sources_failed_check_is_not_listed_as_a_data_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    got = nothing_to_judge(
+        tmp_path, monkeypatch, "error", "1", value_rule=False, parent="select 9 as cases",
+        left_out='["toy_cases"]',
+    )  # fmt: skip
+    assert [w["test"] for w in got.warnings] == ["codes_known"] and got.data_failures == []
+
+
 def test_the_gate_and_the_macro_name_the_same_checks() -> None:
     macro = (ROOT / "transform" / "macros" / "qualify.sql").read_text(encoding="utf-8")
     assert f"'{rg.STRUCTURAL.pattern}'" in macro
@@ -105,11 +202,7 @@ def test_the_generated_staging_model_builds_over_a_required_value_it_cant_read(
     with the cell empty and fails a test, never the model (dbt's unit tests don't enforce constraints, so only a
     build shows it)."""
     ds = load_registry(write_registry(tmp_path / "reg")).get("toy_cases")
-    at = tmp_path / "project"
-    shutil.copytree(ROOT / "transform" / "macros", at / "macros")
-    (at / "models").mkdir()
-    (at / "dbt_project.yml").write_text(PROJECT)
-    (at / "profiles.yml").write_text(PROFILES)
+    at = project(tmp_path)
     (at / "models" / "stg_toy_cases.sql").write_text(tg.staging_sql(ds))
     (at / "models" / "stg_toy_cases.yml").write_text(tg.staging_yml(ds))
     (at / "models" / "raw.yml").write_text(

@@ -3,7 +3,7 @@
 #
 # The job runs `health-data-registry ingest` (ingest.py), which restores the two private stores it fills, its crawl
 # state and, read only, the stores it looks up; asks for what is due; and sends the results back as it goes. It
-# stops at the daily spend limit its catalog entry declares and goes on next run.
+# sets no spending limit: when OpenAlex's allowance for the day is used up it stops there and goes on next run.
 #
 # Main only. The job runs in the `crawl` environment (deployment branches: main), and both secrets are set on one
 # step. OPENALEX_API_KEY is sent only as an Authorization header to api.openalex.org.
@@ -17,7 +17,7 @@ on:
 
 permissions: {}
 
-# One run at a time: two would each count only what the other had already sent home.
+# One run at a time: two would ask for the same ids.
 concurrency:
   group: crawl-openalex
   cancel-in-progress: false

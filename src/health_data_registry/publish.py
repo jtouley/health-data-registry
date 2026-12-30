@@ -54,7 +54,7 @@ import os
 import re
 import shutil
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -72,6 +72,7 @@ from health_data_registry.build_manifest import (
     BuildManifestError,
     build_dir,
     latest_build,
+    left_out_ids,
     read_manifest,
     snapshot_problems,
 )
@@ -265,7 +266,7 @@ CLAUDE_FILE_LIMIT_NOTE = (
 def not_hosted_reason(ds: Dataset, *, skipped: bool = False) -> str:
     """Why a listed source has no data files in the open release, in plain words."""
     if skipped:
-        return "this release has no checked copy of it to publish; it is published again once it has one"
+        return "this release has no checked copy of it to publish; it is published once it has one"
     if not ds.entry.licence.redistribution:
         return f"{ds.entry.publisher}'s terms don't allow us to share a copy"
     return "it stays private until a maintainer's reviewed catalog change makes it public"
@@ -515,7 +516,9 @@ def _build_problems(release: Mapping[str, Any], out: Path) -> list[str]:
     return problems
 
 
-def build_for(registry: Registry, lake: Path, build: str | None, *, required: bool) -> Path | None:
+def build_for(
+    registry: Registry, lake: Path, build: str | None, *, required: bool, absent: frozenset[str] = frozenset()
+) -> Path | None:
     """The build manifest a release carries: `build` (a build id), else for a hub upload (`required`) builds/LATEST,
     the last build that passed the gate; a hub upload without one is refused. Refused unless it passed and read
     exactly the snapshots the release publishes. Returns its path, or None for a local export not given one."""
@@ -539,7 +542,8 @@ def build_for(registry: Registry, lake: Path, build: str | None, *, required: bo
         raise PublishCheckFailed(
             f"build {manifest['build_id']} did not pass the release gate ({manifest['verdict']['reason']})"
         )
-    snaps = {ds_id: m for ds_id, (_, m) in lake_snapshots(registry, lake).items()}
+    held = [ds.id for ds in registry if ds.id not in absent]
+    snaps = {ds_id: m for ds_id, (_, m) in lake_snapshots(registry, lake, only=held).items()}
     problems = snapshot_problems(manifest, snaps)
     if problems:
         raise PublishCheckFailed(
@@ -879,14 +883,18 @@ def unpublishable(registry: Registry, ds: Dataset, lake: Path) -> str | None:
 
 
 def release_snapshots(
-    registry: Registry, lake: Path, golive_by_id: Mapping[str, golive.GoLive]
+    registry: Registry,
+    lake: Path,
+    golive_by_id: Mapping[str, golive.GoLive],
+    absent: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, tuple[Path, Manifest]], dict[str, str]]:
     """The snapshots a release publishes, and why each source without one has none. One list for the release id and
     the files, so the id the plan compares with the published tags is the id the release carries."""
-    snaps = lake_snapshots(registry, lake, only=[k for k, v in golive_by_id.items() if v.ready])
+    held = {k for k, v in golive_by_id.items() if v.ready and k not in absent}
+    snaps = lake_snapshots(registry, lake, only=held)
     skipped: dict[str, str] = {}
-    for k, v in golive_by_id.items():
-        if v.ready:
+    for k in golive_by_id:
+        if k in held:
             continue
         if why := unpublishable(registry, registry.get(k), lake):
             skipped[k] = why
@@ -956,6 +964,7 @@ def stage(
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: Path | None = None,
     last: Mapping[str, Any] | None = None,
+    absent: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Write the release into `out` (cards, licence texts, data files, manifests). Returns the release manifest.
 
@@ -965,7 +974,7 @@ def stage(
     """
     ports = load_ports(registry.root)
     golive_by_id = golive_plan(registry)
-    snaps, skipped = release_snapshots(registry, lake, golive_by_id)
+    snaps, skipped = release_snapshots(registry, lake, golive_by_id, absent)
     rid = release_id(run_date, [m.snapshot_id for _, m in snaps.values()])
     plan = plan or ReleasePlan(tag=release_tag(run_date))
     prepare_staging(out)
@@ -1115,7 +1124,15 @@ def _contract_text_problems(ds: Dataset, sm: Mapping[str, Any]) -> list[str]:
     return []
 
 
-def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
+def _may_be_listed(sm: Mapping[str, Any], stamp: Mapping[str, Any], *, left_out: bool) -> bool:
+    """Whether a `hosting: public` source may be listed without its data: one that hasn't passed the go-live
+    checks and has no usable copy this week (unpublishable), or one left out as never published. It says why."""
+    return bool(sm.get("not_published")) and (left_out or stamp.get("ready") is not True)
+
+
+def check_release(
+    registry: Registry, lake: Path, out: Path, absent: frozenset[str] = frozenset()
+) -> list[str]:
     """The pre-publish checks. Each problem is one plain sentence; any problem stops the export."""
     release = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     hub = read_front_matter((out / "README.md").read_text(encoding="utf-8"))
@@ -1156,8 +1173,7 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
         # Whether it passed the go-live checks doesn't decide this (ADR 0024): every `hosting: public` source is
         # hosted, its stamp saying what it still needs.
         if not sm["hosted"]:
-            # Only a source that hasn't passed, with no usable copy this week, may be listed (unpublishable).
-            if stamp.get("ready") is True or not sm.get("not_published"):
+            if not _may_be_listed(sm, stamp, left_out=ds.id in absent):
                 problems.append(
                     f"{ds.id}: it is `hosting: public` but the release lists it without its data files"
                 )
@@ -1278,7 +1294,7 @@ def _strings(value: Any) -> Iterator[str]:
             yield from _strings(v)
 
 
-def _private_strings(row: Mapping[str, Any], column: str, stored: str | None) -> Iterator[str]:
+def _private_strings(row: Mapping[str, Any], column: str, stored: Sequence[str]) -> Iterator[str]:
     """A stored row's private text: its text column, as stored and as a reader sees it (a store may keep the
     publisher's markup, and a public copy may not), and where the store keeps the text's parts instead, each string in
     them."""
@@ -1286,7 +1302,7 @@ def _private_strings(row: Mapping[str, Any], column: str, stored: str | None) ->
         yield text
         if "<" in text or "&" in text:
             yield plain(text) or ""
-    if stored and (parts := row.get(stored)):
+    for parts in filter(None, (row.get(c) for c in stored)):
         for text in _strings(json.loads(parts)):
             # As a reader sees it, which is how it would appear in a public file: no markup, escapes read.
             yield html.unescape(re.sub(r"<[^>]*>", "", text))
@@ -1462,6 +1478,18 @@ def write_checklist(registry: Registry, out: Path) -> Path:
 Uploader = Callable[[Path, str, dict[str, Any]], str | None]
 
 
+def _absent(registry: Registry, lake: Path, left_out: Sequence[str] | None) -> frozenset[str]:
+    """The sources export_public is to list without data. Refused: anything but public source ids, and a source the
+    lake does hold a snapshot of."""
+    try:
+        named = left_out_ids(registry, [] if left_out is None else left_out)
+    except BuildManifestError as e:
+        raise PublishCheckFailed(str(e)) from e
+    if loaded := [s for s in named if latest_snapshot(lake, s) is not None]:
+        raise PublishCheckFailed(f"left out, but the lake holds a snapshot of: {', '.join(loaded)}")
+    return frozenset(named)
+
+
 def export_public(
     registry: Registry,
     lake: Path,
@@ -1473,11 +1501,15 @@ def export_public(
     api: Any = None,
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: str | None = None,
+    left_out: Sequence[str] | None = None,
 ) -> Release:
     """Stage, check and (for hf://) upload one release. Raises PublishCheckFailed before any upload.
 
     A hub upload carries the build manifest of a build that passed the gate and read exactly the snapshots it
-    publishes (`build`, else builds/LATEST); a local export carries one only when `build` is given.
+    publishes (`build`, else builds/LATEST); a local export carries one only when `build` is given. `left_out`
+    names public sources never published that there is no pull of: they are listed without data, where any other
+    hosted source without a snapshot stops a release that carries a build (build_for). One the lake does hold a
+    snapshot of is refused.
 
     For the Hub, the published release tags are read first: an identical release is not published again, and a
     changed release for a run date that already has one is a correction under a new tag (never a moved tag).
@@ -1487,7 +1519,10 @@ def export_public(
         raise PublishCheckFailed(f"run date {run_date!r} is not YYYY-MM-DD")
     to_hub = dest.startswith(HF_PREFIX)
     repo = hf_repo_id(dest) if to_hub else None
-    build_path = build_for(registry, lake, build, required=to_hub)  # before any call to the Hub
+    absent = _absent(registry, lake, left_out)
+    build_path = build_for(
+        registry, lake, build, required=to_hub, absent=absent
+    )  # before any call to the Hub
     plan = last = None
     if repo is not None:
         if api is None:
@@ -1498,7 +1533,7 @@ def export_public(
             from huggingface_hub import HfApi
 
             api = HfApi(token=os.environ.get("HF_TOKEN"))
-        held, _ = release_snapshots(registry, lake, golive_plan(registry))
+        held, _ = release_snapshots(registry, lake, golive_plan(registry), absent)
         rid = release_id(run_date, [m.snapshot_id for _, m in held.values()])
         published, changelog = published_releases(api, repo)
         plan = plan_release(run_date, rid, published, changelog)
@@ -1514,8 +1549,9 @@ def export_public(
         quality=quality,
         build=build_path,
         last=last,
+        absent=absent,
     )
-    problems = check_release(registry, lake, out)
+    problems = check_release(registry, lake, out, absent)
     if problems:
         raise PublishCheckFailed("pre-publish checks failed:\n  - " + "\n  - ".join(problems))
     write_checklist(registry, out)

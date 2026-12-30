@@ -44,7 +44,7 @@ people as (
     work_id,
     position,
     author_key,
-    case
+    case when regexp_full_match(printed, '.*\S[\s,]+\S.*') then nullif(case when regexp_full_match(case
       when contains(printed, ',') then
         regexp_extract(strip_accents(lower(trim(split_part(printed, ',', 1)))), '([^ ]+)$', 1)
         || ' ' || left(strip_accents(lower(trim(split_part(printed, ',', 2)))), 1)
@@ -53,7 +53,16 @@ people as (
         || ' ' || left(regexp_extract(strip_accents(lower(printed)), '([^ ]+)$', 1), 1)
       else
         regexp_extract(strip_accents(lower(printed)), '([^ ]+)$', 1) || ' ' || left(strip_accents(lower(printed)), 1)
-    end as name_key
+    end, '[^ 0-9.]{2,} \p{L}') then case
+      when contains(printed, ',') then
+        regexp_extract(strip_accents(lower(trim(split_part(printed, ',', 1)))), '([^ ]+)$', 1)
+        || ' ' || left(strip_accents(lower(trim(split_part(printed, ',', 2)))), 1)
+      when regexp_full_match(printed, '.*\S\s+[A-Z]{1,2}') then
+        regexp_extract(strip_accents(lower(printed)), '([^ ]+)\s+[a-z]{1,2}$', 1)
+        || ' ' || left(regexp_extract(strip_accents(lower(printed)), '([^ ]+)$', 1), 1)
+      else
+        regexp_extract(strip_accents(lower(printed)), '([^ ]+)$', 1) || ' ' || left(strip_accents(lower(printed)), 1)
+    end end, '') end as name_key
   from named
 ),
 looked as (

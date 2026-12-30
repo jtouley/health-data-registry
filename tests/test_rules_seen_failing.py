@@ -243,8 +243,15 @@ def test_the_unmapped_labels_queue_lists_only_unlisted_labels_once_per_source() 
         cond = reg.get(ds_id).entry.conditions
         column = reg.get(ds_id).semantic.dimension(str(cond.dimension)).column
         unlisted = f"not on {ds_id}'s list"
+        # int_<id> adds <column>_label where the column declares renames; neither value here is renamed.
+        label = (
+            f", v.c AS {tg._q(f'{column}_label')}"
+            if reg.get(ds_id).contract.column(column).renamed_labels
+            else ""
+        )
         con.execute(
-            f'CREATE TABLE "int_{ds_id}" AS SELECT * FROM (VALUES (?), (?), (NULL)) AS v({tg._q(column)})',
+            f'CREATE TABLE "int_{ds_id}" AS SELECT v.c AS {tg._q(column)}{label} '
+            "FROM (VALUES (?), (?), (NULL)) AS v(c)",
             [cond.labels[0], unlisted],
         )
         want.add((ds_id, unlisted, 1))

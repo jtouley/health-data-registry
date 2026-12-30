@@ -2440,6 +2440,12 @@ def _standard_for(
     return None
 
 
+def _crude_rate_call(condition: str, year: int, location: str, source_id: str | None) -> str:
+    """The get_rate call for the same figures, from the source named where one was."""
+    named = f", source_id={source_id!r}" if source_id else ""
+    return f"get_rate(condition={condition!r}, year={year}, locations=[{location!r}]{named})"
+
+
 def _age_adjust_counts(
     registry: Registry,
     engine: Engine,
@@ -2557,9 +2563,11 @@ def _age_adjust_counts(
     if any(counts[g] is None for g in groups) or any(not pops[g] for g in groups):
         return message(
             "At least one age group's count is suppressed or missing (or has no population), and treating it as "
-            "zero would understate the rate, so no age-adjusted rate is shown. Use get_rate for the crude rate.",
+            "zero would understate the rate, so no age-adjusted rate is shown.",
             fmt,
             refused="suppressed_age_group",
+            next_step=f"Run {_crude_rate_call(condition, year, location, source_id)} for the crude rate, and say in "
+            "your write-up that it is not age-adjusted.",
         )
     try:
         d = [_count(counts[g], "an age group's count") for g in groups]

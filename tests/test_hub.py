@@ -1259,7 +1259,7 @@ def test_aligned_with_gbd_declines_when_no_source_could_be_read(
         assert step.startswith(
             "Follow the step in each source's note above, or read the publisher's own page"
         )
-        assert tools.NOTHING_READ_NOTE in out["notes"] or "suggested_gbd_call" in out
+        assert tools.NOTHING_READ_NOTE in out["notes"] or "gbd_context" in out
         assert out["columns"]  # the table's shape is still shown
         assert not any(
             "beside these observed rows" in n for n in out["notes"]

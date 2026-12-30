@@ -1847,6 +1847,9 @@ class EutilsConfig(Strict):
     # ESearch returns at most the first 9,999 PubMed ids of a search (read 25 Dec 2026), so a larger year is split.
     ids_per_search: int = cap(9999, ceiling=9999)
     records_per_fetch: int = cap(200, ceiling=200)
+    # Words in an answer that say PubMed couldn't answer just now: the job waits and sends the request again, and
+    # doesn't split the batch as it does for any other bad answer.
+    busy_phrases: Annotated[list[Annotated[str, Field(min_length=1)]], LATER] = Field(default_factory=list)
 
     @field_validator("term")
     @classmethod
@@ -1883,7 +1886,7 @@ class OpenAlexSeed(Strict):
 
 class OpenAlexConfig(Strict):
     """OpenAlex works (ADR 0032): the works behind records other catalogued stores hold, asked for by DOI or PMID
-    in filter requests, within a daily spend limit. The source that declares ``seeds`` fills its own store and the
+    in filter requests. The source that declares ``seeds`` fills its own store and the
     store ``lookups`` names (what was asked, when, and what came back); that store's entry says ``store_of``."""
 
     seeds: list[OpenAlexSeed] = Field(default_factory=list)
@@ -1891,17 +1894,12 @@ class OpenAlexConfig(Strict):
     store_of: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
     select: list[OpenAlexField] = Field(default_factory=list)  # OpenAlex's ``select``
     ids_per_request: int = cap(50, ceiling=100)  # OpenAlex takes at most 100 values in one filter
-    # US dollars in any 24 hours, below OpenAlex's free $1 a day (help.openalex.org/access/pricing, 26 Dec 2026).
-    daily_budget_usd: float = Field(default=0.5, gt=0, lt=1, allow_inf_nan=False)
-    # Nothing is asked once the account has less than this left of its free day, whoever spent it.
-    # The one guard between the job and prepaid credit, so it has a floor.
-    account_reserve_usd: float = Field(default=0.25, ge=0.05, lt=1, allow_inf_nan=False)
-    # One filter request; never below OpenAlex's stated price, or failed requests would count as almost free.
-    request_cost_usd: float = Field(default=0.0001, ge=0.0001, lt=0.01, allow_inf_nan=False)
     recheck_days: int = Field(default=90, ge=1, le=3650)  # a record is asked for again after this
     # How many years after an abstract's own year its first author's works are asked for.
     follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
     authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
+    # How many runs try a walk that can't be read whole before it waits for recheck_days.
+    walk_tries: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
 
     @model_validator(mode="after")
     def _fills_or_is_filled(self) -> OpenAlexConfig:

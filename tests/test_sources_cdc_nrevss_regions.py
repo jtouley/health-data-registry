@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.nrevss_helpers import check_rule_fails, series_values
+from tests.nrevss_helpers import check_rule_fails, enteric_record, series_values
 
 COVID = "cdc_nrevss_covid_regions"
 ENTERIC = "cdc_nrevss_enteric_positivity"
@@ -39,22 +39,10 @@ COVID_RECORDS = [
 ]
 
 
-def _enteric(pathogen: str, level: str, pct: str) -> dict[str, str]:
-    return {
-        "surveillance_year": "2023-24",
-        "pathogen": pathogen,
-        "mmwrweek_end": "2024-01-06T00:00:00.000",
-        "level": level,
-        "tests": "100",
-        "percent_positive_3wma": pct,
-        "posted": "2024-01-19T00:00:00.000",
-    }
-
-
 ENTERIC_RECORDS = [
-    _enteric("Norovirus", "National", "12.5"),
-    _enteric("Norovirus", "MID", "14.1"),
-    _enteric("Enteric_Adenovirus", "National", "2.0"),
+    enteric_record("Norovirus", "National", "12.5"),
+    enteric_record("Norovirus", "MID", "14.1"),
+    enteric_record("Enteric_Adenovirus", "National", "2.0"),
 ]
 
 
