@@ -63,7 +63,7 @@ def _staged(dataset_id: str) -> duckdb.DuckDBPyConnection:
     """One connection per source holding `base`: the fixture's records typed by the contract, as stg_<id> does."""
     contract = _dataset(dataset_id).contract
     fields = sorted({c.source_field for c in contract.columns})
-    con = duckdb.connect()
+    con = duckdb.connect(config={"threads": 1, "async_threads": 1})  # cached: no idle threads per source
     con.execute("CREATE TABLE src (" + ", ".join(f"{tg._q(f)} VARCHAR" for f in fields) + ")")
     for r in _records(dataset_id):
         con.execute(
