@@ -679,6 +679,7 @@ class ScreenError(RuntimeError):
 
 
 REFUSED_KEY: Final = "the screen refused the key"
+OUT_OF_CREDIT: Final = "the screen's account is out of credit"
 
 
 def run_minutes_reached(config: Config) -> str:
@@ -686,8 +687,8 @@ def run_minutes_reached(config: Config) -> str:
 
 
 class ScreenStopped(RuntimeError):
-    """The screen can't be asked any more this run (refused the key, or asked for a wait longer than the run
-    allows); the datasets not yet asked wait for the next run."""
+    """The screen can't be asked any more this run (refused the key, out of credit, or asked for a wait longer
+    than the run allows); the datasets not yet asked wait for the next run."""
 
 
 def screen_input(c: Candidate, config: Config, *, description_chars: int | None = None) -> str:
@@ -809,6 +810,8 @@ def _busy_wait(e: fetch.FetchRefused, attempt: int, max_retries: int, max_wait_s
     """How long to wait before asking the screen again; anything but a busy reply within the limits raises."""
     if e.status in (401, 403):
         raise ScreenStopped(f"{REFUSED_KEY} (status {e.status})") from None
+    if e.status == 402:  # prepaid credit used up: every further request would get the same answer
+        raise ScreenStopped(f"{OUT_OF_CREDIT} (status {e.status})") from None
     if e.status not in fetch.RETRY_AFTER_STATUSES:
         raise ScreenError(f"the screen answered {e.code}" + (f" {e.status}" if e.status else "")) from None
     if attempt >= max_retries:

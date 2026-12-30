@@ -294,3 +294,29 @@ def test_a_known_file_is_found_under_a_cache_stamp_or_an_alias(tmp_path: Path) -
     known = ["https://old.example.gov/files/toy.pdf", f"{HOST}/files/toy.pdf?documentID=3"]
     changed = settings.model_copy(update={"sites": [site], "known_links": known})
     assert lf.score(tmp_path, tmp_path, changed, "key", [], post=_screen([]))["known found"] == 1
+
+
+def test_an_account_out_of_credit_stops_at_once_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    previous, out = tmp_path / "previous", tmp_path / "out"
+    previous.mkdir()
+    _index(previous, [_link(f"{HOST}/{n}") for n in range(12)])  # four requests' worth
+    inventory = (previous / lf.INVENTORY).read_bytes()
+    posts: list[str] = []
+
+    def broke(url: str, **kw: Any) -> Any:
+        posts.append(url)
+        raise fetch.FetchRefused("http_error", "payment required", status=402)
+
+    monkeypatch.setattr(fetch, "fetch", broke)
+    monkeypatch.setattr(lf, "load_registry", lambda root: [])
+    monkeypatch.setenv(discovery.KEY_ENV, "k")
+    assert lf.score_command(ROOT, FIXTURES, previous, out) == 1
+    said = capsys.readouterr()
+    assert len(posts) == 1 and "waiting: 12" in said.out
+    assert "out of credit" in said.err and "check the screen's key" not in said.err
+    # Only the scores are written: the merged inventory stays as it was, for the next run to go on from.
+    assert (previous / lf.INVENTORY).read_bytes() == inventory and not (out / lf.INVENTORY).exists()
+    rows = discovery.read_csv(out / lf.SCORED_CSV)
+    assert all("out of credit" in r["screen_note"] for r in rows) and len(rows) == 12

@@ -594,7 +594,9 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    host, the page itself or an image, or navigation (on more than a set share of the pages read). The rest go to
    the automated screen ADR 0025 names, several links a request, with their text, heading, page title and address
    only. An answer is asked again only when the model or the questions change. The score is a suggestion for a
-   reviewer (hard rule 9).
+   reviewer (hard rule 9). An account out of credit (status 402) stops the screen at the first such answer and fails
+   the job; every link not scored waits for the next run. The merged inventory is already saved by then, so the
+   crawl goes on from it whatever the score job does.
 3. **Trial pull** (`link_trial.py`, the `trial` job, in `publisher-reads`). The best new links at or above the
    cut-off, up to the cap, are each fetched once ever, with the scan's browser fetcher, robots.txt policy and pace,
    on government hosts only and up to the size cap. A refusal stops the host and is recorded for every job that
@@ -661,7 +663,8 @@ nothing is loaded.
   waits come out of the same `screen.max_run_minutes` as the screen; `run.json`'s `listing_wait_seconds` and a log
   line say how long they took. With neither key, a busy page fails the listing at once.
 - **Failures:** a portal whose listing fails keeps its rows from the last run, and the others go on. A run with no
-  key, a screen that stopped early or a listing cut short shows a warning and a summary line. A refused key or a
+  key, a screen that stopped early (an account out of credit stops it at the first such answer) or a listing cut
+  short shows a warning and a summary line. A refused key or a
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
   attention" (or comments on the open one).
 

@@ -691,6 +691,7 @@ def _counts(rows: Iterable[Mapping[str, Any]], asked: Asked) -> dict[str, int]:
         "waiting": len(wanted) - scored,
         "tokens": asked.tokens,
         "key refused": int((asked.stopped or "").startswith(discovery.REFUSED_KEY)),
+        "out of credit": int((asked.stopped or "").startswith(discovery.OUT_OF_CREDIT)),
     }
 
 
@@ -757,7 +758,8 @@ def _required(folder: Path) -> Settings:
 
 
 def score_command(root: Path, settings: Path, previous: Path, out: Path) -> int:
-    """``link-score``: counts only are printed. 1 when the settings can't be used or the key was refused."""
+    """``link-score``: counts only are printed. 1 when the settings can't be used, the key was refused or the
+    screen's account is out of credit."""
     with private_settings.quiet_logs():
         try:
             counts = score(
@@ -771,7 +773,15 @@ def score_command(root: Path, settings: Path, previous: Path, out: Path) -> int:
             print(f"::error::the scoring stopped on {private_settings.where(e)}.", file=sys.stderr)
             return 1
     refused = counts.pop("key refused")
+    broke = counts.pop("out of credit")
     print("; ".join(f"{k}: {v}" for k, v in counts.items()))
+    if broke:
+        print(
+            f"::error::{discovery.OUT_OF_CREDIT}: nothing more was sent, and every link not scored waits for the "
+            "next run.",
+            file=sys.stderr,
+        )
+        return 1
     if refused:
         print(f"::error::{discovery.REFUSED_KEY}.", file=sys.stderr)
         return 1
