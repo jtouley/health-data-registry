@@ -77,11 +77,16 @@ footer ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding: 0; list-sty
   border-bottom: 1px solid var(--line); }
 .top p { margin: .75rem 0; font-weight: 600; font-size: .95rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: center; margin-left: auto; }
-.top .button { padding: .5rem .75rem; }
+.top .button { display: inline-flex; align-items: center; padding: .5rem .75rem; }
+/* Padding on a link in a line of text makes it easier to tap and moves nothing. */
+.top p a { padding: .3rem 0; }
+.top a[aria-current] { color: var(--ink); text-decoration-thickness: 3px; text-underline-offset: .3em; }
 .top { column-gap: .5rem; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 h4 { font-size: 1.1rem; line-height: 1.35; margin: 0 0 .5rem; }
-.version { color: var(--muted); font-size: .95rem; margin: 1.5rem 0 0; }
+.version { font-size: 1.2rem; margin: 2.75rem 0 0; }
+h2 + .version { margin-top: 0; }
+.news-page { max-width: 46rem; }
 .news p { margin: .5rem 0; }
 .latest { color: var(--muted); font-size: .95rem; }
 .news p:last-child { margin-bottom: 0; }
@@ -117,15 +122,14 @@ h4 { font-size: 1.1rem; line-height: 1.35; margin: 0 0 .5rem; }
   .column { display: inline; color: var(--muted); }
 }
 @media (min-width: 62rem) {
-  body:not(:has(.guide, .news-page)) { max-width: 71rem; }
+  body { max-width: 71rem; }
   p, dd, dt, details { max-width: 46rem; }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 3rem; }
   body:not(:has(.guide)) :is(#ask, #starters) ul { columns: 2; column-gap: 3rem; }
   /* Space below each item only, so both columns start at the same height. */
   :is(#ask, #starters) li { break-inside: avoid; margin: 0 0 .7rem; }
 }
-@media (min-width: 52rem) {
-  body:has(.guide) { max-width: 68rem; }
+@media (min-width: 62rem) {
   .guide { display: grid; grid-template-columns: 17rem minmax(0, 46rem); gap: 3rem; align-items: start; }
   .contents { display: none; }
   .side { display: block; position: sticky; top: 1rem; margin-top: 1.5rem; max-height: calc(100vh - 2rem);

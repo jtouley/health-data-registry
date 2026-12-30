@@ -317,7 +317,7 @@ def _install_block(block: str) -> str:
 
 
 def _head(site: Site, title: str, page: str) -> str:
-    """The head of a page and the bar at its top: the name, and the button."""
+    """The head of a page and the bar at its top: the name, the two page links and the button."""
     description = html.escape(" ".join(site.c["description"].split()))
     url = site.base + ("" if page == "index.html" else page)
     return "\n".join(
@@ -349,8 +349,10 @@ def _head(site: Site, title: str, page: str) -> str:
             '<header class="top">',
             '<p><a href="index.html">health-data-registry</a></p>',
             '<div class="actions">',
-            '<p><a href="new.html">What\'s new</a></p>',
-            '<p><a href="guide.html">User guide</a></p>',
+            *[
+                f'<p><a href="{href}"{' aria-current="page"' if href == page else ""}>{name}</a></p>'
+                for href, name in (("new.html", "What's new"), ("guide.html", "User guide"))
+            ],
             _button(site),
             "</div>",
             "</header>",
@@ -366,10 +368,10 @@ def _footer(site: Site) -> str:
     return "\n".join(["<footer>", text, "<ul>", links, "</ul>", "</footer>", "</body>", "</html>", ""])
 
 
-def _latest(card: dict[str, Any]) -> str:
-    """The start page's one line on the newest card, linked to it."""
-    month = card["month"].split()[0]
-    return _p(f"New in {month}: [{card['title']}](new.html#{_news_anchor(card)})", "latest")
+def _latest(cards: list[dict[str, Any]]) -> str:
+    """The start page's one line on the newest card, linked to the top of "What's new"."""
+    newest, more = cards[0], ", and more" if len(cards) > 1 else ""
+    return _p(f"New in {newest['month']}: [{newest['title']}{more}](new.html)", "latest")
 
 
 def start_page(site: Site) -> str:
@@ -418,7 +420,7 @@ def start_page(site: Site) -> str:
             _p(c["who_for"]),
             _button(site),
             _p(c["under_button"]),
-            _latest(c["news"][0]),
+            _latest(c["news"]),
             '<nav aria-label="Topics on this page">',
             "<p>Topics on this page</p>",
             f"<ul>\n{toc}\n</ul>",
@@ -527,7 +529,7 @@ def guide_page(site: Site) -> str:
             _use_cases(site),
             _more(site),
             # The address the cards used to have.
-            '<p id="new">What\'s new has <a href="new.html">its own page</a>.</p>',
+            _section("new", "What's new", [_p("[See what's new](new.html)")]),
             "</main>",
             "</div>",
             _footer(site),
@@ -537,6 +539,12 @@ def guide_page(site: Site) -> str:
 
 def news_page(site: Site) -> str:
     """Every card, newest first as site.yaml lists them, by month and version."""
+    anchors = Counter(_news_anchor(n) for n in site.c["news"])
+    repeated = [n["title"] for n in site.c["news"] if anchors[_news_anchor(n)] > 1]
+    if repeated:
+        raise ValueError(
+            f"{CONTENT} has more than one news card titled like {repeated[0]!r}. Give each card its own title."
+        )
     return "\n".join(
         [
             _head(site, "What's new: health-data-registry", "new.html"),

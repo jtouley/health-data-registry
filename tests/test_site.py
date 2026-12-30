@@ -1,10 +1,12 @@
-"""The start page and user guide (site/, webpages.py, #1245): current, self-contained, linked, plain words."""
+"""The start page, user guide and "What's new" (site/, webpages.py, #1245): current, self-contained, linked, plain."""
 
 from __future__ import annotations
 
 import re
 from html.parser import HTMLParser
 from pathlib import Path
+
+import pytest
 
 from health_data_registry import distribution, helpers, webpages
 from scripts import check_site_links
@@ -120,7 +122,9 @@ def test_the_guide_opens_on_get_started_and_keeps_the_old_address_of_what_is_new
     guide = PAGES[webpages.GUIDE_PAGE]
     order = [guide.index(f'<section id="{anchor}"') for anchor in ("get-started", "more")]
     assert order == sorted(order)
-    assert '<p id="new">What\'s new has <a href="new.html">its own page</a>.</p>' in guide
+    assert (
+        '<h2 id="new-title">What&#x27;s new</h2>\n<p><a href="new.html">See what&#x27;s new</a></p>' in guide
+    )
     assert 'class="news"' not in guide
 
 
@@ -130,12 +134,11 @@ def test_what_is_new_has_every_card_and_the_start_page_names_the_newest() -> Non
     titles = [page.index(f"<h4>{webpages.inline(n['title'])}</h4>") for n in news]
     assert titles == sorted(titles)
     for month in {n["month"] for n in news}:
-        assert page.count(f">{month}</h2>") == 1 and page.count(month) == 1, month
+        assert page.count(f">{month}</h2>") == 1, month
     for version in {n["version"] for n in news}:
         assert f">Version {version}</h3>" in page
-    anchor = webpages._slug(news[0]["title"])
-    assert f'id="{anchor}"' in page
-    assert f'<a href="new.html#{anchor}">{webpages.inline(news[0]["title"])}</a>' in start
+    newest = webpages.inline(news[0]["title"])
+    assert f'New in {news[0]["month"]}: <a href="new.html">{newest}, and more</a>' in start
     assert 'class="news"' not in start
 
 
@@ -149,6 +152,15 @@ def test_every_page_links_what_is_new_and_the_guide_from_its_header() -> None:
     for rel, text in PAGES.items():
         header = text.split("<header")[1].split("</header>")[0]
         assert 'href="new.html"' in header and 'href="guide.html"' in header, rel
+        here = [a["href"] for tag, a in _Seen(header).tags if tag == "a" and a.get("aria-current") == "page"]
+        assert here == ([] if rel == webpages.START_PAGE else [Path(rel).name]), rel
+
+
+def test_two_news_cards_with_one_title_fail_in_plain_words() -> None:
+    site = webpages.Site(ROOT)
+    site.c["news"] = [*site.c["news"], dict(site.c["news"][0])]
+    with pytest.raises(ValueError, match="Give each card its own title"):
+        webpages.news_page(site)
 
 
 def test_the_citation_on_the_start_page_is_built_from_citation_cff() -> None:
