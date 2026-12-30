@@ -19991,7 +19991,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/openalex_lookups.odcs.yaml
       load: snapshot
       load_key: []
@@ -19999,6 +19999,14 @@ sources:
       plugin: hdr_raw
       source_fields:
       - asked_id
+      - cited_by_count
+      - later_basis
+      - later_checked_at
+      - later_cited_by
+      - later_date
+      - later_status
+      - later_title
+      - later_url
       - not_settled
       - raw_sha256
       - retrieved_at
@@ -20017,6 +20025,36 @@ sources:
       description: 'Publisher field asked_id, as text; read into asked_id (What was asked: doi:<doi> (lower case,
         no address) or pmid:<digits> for a record; author:<author id>@<year> for the later works of the first author
         of an abstract of that year.)'
+    - name: cited_by_count
+      data_type: varchar
+      description: 'Publisher field cited_by_count, as text; read into cited_by_count (For a record: citing works
+        OpenAlex counted, the most of its works; empty where none was found.)'
+    - name: later_basis
+      data_type: varchar
+      description: Publisher field later_basis, as text; read into later_basis (Why the rule took it for the later
+        paper, in plain words; a match by rule, never confirmed.)
+    - name: later_checked_at
+      data_type: varchar
+      description: Publisher field later_checked_at, as text; read into later_checked_at (When the first author's
+        later works were asked of OpenAlex.)
+    - name: later_cited_by
+      data_type: varchar
+      description: Publisher field later_cited_by, as text; read into later_cited_by (Citing works OpenAlex counted
+        for it.)
+    - name: later_date
+      data_type: varchar
+      description: Publisher field later_date, as text; read into later_date (Its publication date.)
+    - name: later_status
+      data_type: varchar
+      description: 'Publisher field later_status, as text; read into later_status (For an abstract: found, a likely
+        follow-on paper; none, none found with every walk settled; empty where neither can be said.)'
+    - name: later_title
+      data_type: varchar
+      description: Publisher field later_title, as text; read into later_title (The likely follow-on paper's title
+        as OpenAlex holds it.)
+    - name: later_url
+      data_type: varchar
+      description: Publisher field later_url, as text; read into later_url (Its DOI address, else its OpenAlex address.)
     - name: not_settled
       data_type: varchar
       description: Publisher field not_settled, as text; read into not_settled (Why it can't be said what there

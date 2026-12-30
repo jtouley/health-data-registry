@@ -9235,7 +9235,90 @@ def find_prior_work(
         notes.insert(0, none_matched)
     listed = {str(r[0]) for r in rows}
     listed |= {linked[0].id for i in listed if (linked := _text_store(registry, registry.get(i)))}
-    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)), shown=listed)
+    cols, rows, said, lookup = _openalex_shown(registry, engine, cols, rows)
+    listed |= lookup
+    return Result(cols, rows, [*unloaded, *notes, *said], extra=record(bool(rows)), shown=listed)
+
+
+# What find_prior_work shows from the OpenAlex lookups: (column, the lookup row's column).
+_OPENALEX_SHOWN: Final = (
+    ("cited_by_openalex", "cited_by_count"),
+    ("later_paper", "later_title"),
+    ("later_paper_link", "later_url"),
+    ("later_paper_date", "later_date"),
+    ("later_paper_cited_by", "later_cited_by"),
+    ("later_paper_match", "later_basis"),
+)
+
+
+def _openalex_shown(
+    registry: Registry, engine: Engine, cols: list[str], rows: list[list[Any]]
+) -> tuple[list[str], list[list[Any]], list[str], set[str]]:
+    """The listed records with what the OpenAlex lookups hold for their DOI or PMID (ADR 0032): the citation count
+    and the likely follow-on paper. Unchanged when nothing is held or the store can't be read: an empty cell here
+    never means that nothing was published."""
+    keys = [_openalex_keys(dict(zip(cols, row, strict=True))) for row in rows]
+    store, held = _openalex_held(registry, engine, [k for found in keys for k in found])
+    if not held:
+        return cols, rows, [], set()
+    out, read_dates = [], []
+    for row, mine in zip(rows, keys, strict=True):
+        got = next((held[k] for k in mine if k in held), None)
+        if got is None:
+            out.append([*row, *[""] * len(_OPENALEX_SHOWN), ""])
+            continue
+        *values, status, checked, looked = got
+        values = ["" if v is None else v for v in values]
+        if status == "none":
+            values[1] = f"No later paper found in OpenAlex as of {str(checked)[:10]}"
+        read_dates.append(str(looked)[:10])
+        out.append([*row, *values, str(checked or looked)[:10]])
+    note = (
+        "cited_by_openalex is the number of works OpenAlex counted as citing the record when it was read "
+        f"({min(read_dates)} at the earliest; openalex_checked gives each row's date); other indexes count "
+        "differently. later_paper is shown only where our matching rule found a likely follow-on paper or, with every "
+        "search for it complete, none in OpenAlex: a match is not confirmed, so read the paper before citing it, and "
+        "an empty cell says nothing about whether the work was published. Records with no DOI or PMID weren't looked "
+        "up."
+    )
+    names = [name for name, _column in _OPENALEX_SHOWN]
+    return [*cols, *names, "openalex_checked"], out, [note], {store}
+
+
+def _openalex_keys(row: Mapping[str, Any]) -> list[str]:
+    """The ids a listed record was looked up by."""
+    from health_data_registry.adapters import openalex
+
+    doi, pmid = openalex.askable("doi", row["doi"]), openalex.askable("pmid", row["pmid"])
+    return [k for k in (doi and f"doi:{doi}", pmid and f"pmid:{pmid}") if k]
+
+
+def _openalex_held(
+    registry: Registry, engine: Engine, asked: Sequence[str]
+) -> tuple[str, dict[str, list[Any]]]:
+    """The OpenAlex lookups store (the one another source fills) and what it holds for the ids asked; nothing when
+    there is no such store or it can't be read."""
+    store = next((ds.id for ds in registry if ds.entry.source.kind == "openalex"
+                  and getattr(ds.entry.source.config(), "store_of", None)), "")  # fmt: skip
+    if not store or not asked:
+        return store, {}
+    wanted = [
+        *(column for _name, column in _OPENALEX_SHOWN),
+        "later_status",
+        "later_checked_at",
+        "retrieved_at",
+    ]
+    sql = _sql(
+        "SELECT asked_id,", ", ".join(_q(c) for c in wanted),
+        "FROM", _q(store), "WHERE asked_id IN (", ", ".join("?" * len(asked)), ")",
+    )  # fmt: skip
+    try:
+        _, found = engine.select(store, sql, list(asked))
+    except DeadlineExceeded:
+        raise
+    except Exception:  # not connected, empty or unreadable: the answer stands without it
+        return store, {}
+    return store, {str(r[0]): list(r[1:]) for r in found}
 
 
 def _record_url_col(ds: Dataset) -> str:

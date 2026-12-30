@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_openalex_lookups
 name: Fact - OpenAlex lookups (private tier)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: research_landscape
 description:
@@ -99,6 +99,70 @@ schema:
     logicalType: integer
     required: false
     description: For first authors' later works, the runs in a row that couldn't settle it; 0 once settled.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: cited_by_count
+    physicalType: INTEGER
+    logicalType: integer
+    required: false
+    description: 'For a record: citing works OpenAlex counted, the most of its works; empty where none was found.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: later_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'For an abstract: found, a likely follow-on paper; none, none found with every walk settled; empty where neither can be said.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: later_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The likely follow-on paper''s title as OpenAlex holds it.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: later_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Its DOI address, else its OpenAlex address.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: later_date
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Its publication date.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: later_cited_by
+    physicalType: INTEGER
+    logicalType: integer
+    required: false
+    description: 'Citing works OpenAlex counted for it.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: later_basis
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Why the rule took it for the later paper, in plain words; a match by rule, never confirmed.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: later_checked_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'When the first author''s later works were asked of OpenAlex.'
     customProperties:
     - property: role
       value: attribute
