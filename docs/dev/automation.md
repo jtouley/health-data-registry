@@ -434,7 +434,7 @@ cancelled: the fill after a deploy and the three weekly jobs open their issue fo
 checks' issue counts it as one, and the weekly crawl report lists a dropped job of a `whole_only` workflow.
 
 **A refusal stops everyone.** The jobs share one private ops dataset, `host-state`: the time of the last request to
-each host, its refusals and what was asked of it that day. Each refusal is a file of its own and is never changed,
+each host and its refusals. Each refusal is a file of its own and is never changed,
 so an older copy can't undo a newer one. A 401, 403 or block page ends the run's reads of that host with no retry,
 and for `fetching.refused_wait_hours` no ingest job asks it anything. A 429 (too many requests) is waited out once,
 as the reply asks; if it comes again, the host is left for the rest of the run and until the next day (UTC). This
@@ -444,23 +444,25 @@ neither passed nor failed. The stored copies stay as they are. The other jobs th
 refresh, discovery, the hosted server) don't read the record. A refused fill carries the `Publisher refused`
 annotation, so the hourly retry leaves it alone.
 
-**List first, then small batches** (the source's `fetching` block in the catalog). The listing page is read once a
-run and every file link it holds is saved with its link text and the date first listed. A saved file whose address
-names its edition (`version_params`) isn't asked for again; one without is asked for conditionally, at most once in
-`recheck_days`. The fill asks a host for at most `files_per_run` files a day, at least `file_gap_s` apart and never
-under 10 s; the rest wait for the next day, in the catalog's order, and the job says it read only part. So the
-schedule runs on the 17th and the six days after it: a source read whole asks nothing on those days, and a host left
+**List first, then only what isn't held** (the source's `fetching` block in the catalog). The listing page is read
+once a run and every file link it holds is saved with its link text and the date first listed. A saved file whose
+address names its edition (`version_params`) isn't asked for again; one without is asked for conditionally, at most
+once in `recheck_days`. A run reads every file it needs, at least `file_gap_s` apart and never under 10 s (the
+maintainer's decision of 30 Dec 2026: no limit on files per day). Each file is saved on the runner as it arrives and
+reaches private storage every 50 responses or 10 minutes (`control_plane/ingestion.yaml`), or when the run ends. So a
+run that stops is carried on by the next, and a lost runner asks again only for what came after the last save. A
+refusal stops the run at once. The schedule runs on the 17th and the six days after it, to carry on after a run that
+stopped or failed: a source read whole asks nothing on those days, and a host left
 alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th,
 where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`).
 
 A source whose dated reads are of linked report files (`linked` with `history`) is filled here too, not by the
-dashboard job: its files are asked for in the same small batches, and a read is stored only once every file is held.
-A question never fetches them.
+dashboard job: its files are asked for in the same way, and a read is stored only once every file is held. A question
+never fetches them.
 
-**What waits for a release.** The fill runs the served release's code, so the listing and batch rules, and a fill
-recording a refusal, start with the first release that has them; until then the days after the 17th read nothing.
-The workflows' shared group, the drift check's skip and the other jobs reading the record run main's code, so they
-apply at once.
+**What waits for a release.** The fill runs the served release's code and catalog, so a change to how it reads starts
+with the first release that has it. The workflows' shared group, the drift check's skip and the other jobs reading
+the record run main's code, so they apply at once.
 
 ### Sitemap snapshots (`sitemaps.yml`)
 

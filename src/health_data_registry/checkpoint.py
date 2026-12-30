@@ -32,10 +32,6 @@ from health_data_registry.store import RawFetch
 Getter = Callable[..., RawFetch]
 
 
-class BatchFull(Exception):
-    """The run has asked for as many files as it may (source.fetching.files_per_run); the next run carries on."""
-
-
 class TimeUp(Exception):
     """The run's time is spent. Not an error of any one request, so nothing that reads pages catches it."""
 

@@ -370,7 +370,7 @@ DAILY_CRONS = [["13", "9", str(day), "*", "*"] for day in range(17, 24)]
     ("later", "ok", "said"),
     [
         ({}, True, ""),  # the later days found nothing to do, or were skipped
-        ({"Fill_one": "success: Partial read|the day's files are used up"}, True, ""),
+        ({"Fill_one": "success: Partial read|the host is left alone"}, True, ""),
         ({"Fill_one": "cancelled"}, True, "dropped before finishing"),
     ],
 )
@@ -393,10 +393,10 @@ def test_a_fill_that_only_read_part_is_not_a_pull(
     slo: ModuleType, catalog: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(slo, "crons", lambda name: DAILY_CRONS)
-    part = "success: Partial read|the day's files are used up"
+    part = "success: Partial read|the host is left alone"
     hub = Hub(fill=[run(1, day=17, hour=10, Fill_one=part)], check=[])
     (got,) = slo.measure(hub, FILLS, catalog, AT)
-    assert not got.ok and got.reason == "the day's files are used up"
+    assert not got.ok and got.reason == "the host is left alone"
 
 
 def test_the_config_is_valid_and_names_jobs_that_exist(

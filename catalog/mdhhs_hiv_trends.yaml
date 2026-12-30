@@ -44,9 +44,8 @@ source:
   government_host: true
   browser: true
   min_interval_s: 10
-  # Small batches, and the whole host is left alone for a week after a refusal (ingest.py).
+  # 10 s between requests, and the whole host is left alone for a week after a refusal (ingest.py).
   fetching:
-    files_per_run: 20
     file_gap_s: 10
     refused_wait_hours: 168
     recheck_days: 6
