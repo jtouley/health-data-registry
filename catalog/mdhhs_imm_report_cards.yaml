@@ -41,7 +41,6 @@ source:
   browser: true
   min_interval_s: 10
   fetching:
-    files_per_run: 20
     file_gap_s: 10
     refused_wait_hours: 168
     recheck_days: 6
@@ -153,7 +152,7 @@ source:
         - when:
             report_file: Report Card All Data
             sheet_row: '[2-9]|[1-9][0-9]+'
-            row_label: ([A-Z].*)
+            row_label: ((?:[A-MO-Z]|N[^o]).*)  # a county's name, never a row that starts "No"
           from: row_label
           then: \1
         - when:
@@ -728,7 +727,7 @@ source:
             report_file: State Level Report Card
             sheet_name: State Page 1
             sheet_column: .*
-            sheet_row: 2[89]|3[0245]
+            sheet_row: 2[89]|3[0-245]
           then: teens 13 through 17 years
         - when:
             report_file: State Level Report Card

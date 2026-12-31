@@ -31,7 +31,7 @@ they are [versioned in the repo](outside-skills.md#the-odcs-skills).
 The README's images (`assets/readme/*.svg`, light and dark) come from one token set: edit and run
 `python3 -I tools/readme_svg/gen.py`, never the SVGs by hand.
 
-The start page and user guide (`site/*.html`) and the README's "What you can ask" and coverage blocks come from
+The start page, user guide and "What's new" page (`site/*.html`) and the README's "What you can ask" and coverage blocks come from
 [docs/site.yaml](../site.yaml): edit it and run `make docs`, never the pages. `site/style.css` and the pictures are
 edited by hand. `pages.yml` checks and deploys them.
 
@@ -498,12 +498,16 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
 
 ## CI
 
-`.github/workflows/ci.yml` runs everything on every run: a pull request, a push to `main`, nightly and by hand.
+`.github/workflows/ci.yml` runs everything on every run: a pull request, a push to `main`, nightly and by hand. The one
+exception is a pull request that changes only docs, which skips the dbt build and the tests.
 Main has no merge queue, so a pull request's own run is the only one before the merge (the gate audit, the
 maintainer's decision of 20 Dec 2026, which removed the narrowed pull-request runs that relied on a queue). Every
 run has Checks with the kit, the dbt build, and every test on Python 3.13 with the coverage floor. Mutation tests
 are not part of it: they are an optional manual run ([Manual mutation tests](#manual-mutation-tests)).
 
+- **Docs only** (seconds): whether a pull request changes nothing but Markdown at the top of the repo or in `docs/`,
+  `runbook/` or `.github/`. The rule is in [jtouley/shared-ci](https://github.com/jtouley/shared-ci), shared by several repos and
+  followed live. If it gives no answer, everything runs.
 - **Changes** (seconds): the merge base a pull request's checks compare with. A pull request whose merge base with
   its base branch can't be found fails here; any other event has none, on purpose.
 - **Checks**: contract versions bumped (`make contract-versions`), then in parallel every pre-commit hook (ruff,

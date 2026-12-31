@@ -315,13 +315,13 @@ DISPATCH: list[tuple[str, str, tuple[Any, ...], dict[str, Any]]] = [
         "export-public --to d",
         "cli.export_public",
         (REGISTRY, "d"),
-        {"lake": LAKE, "run_date": None, "tag_file": None, "build": None},
+        {"lake": LAKE, "run_date": None, "tag_file": None, "build": None, "left_out": []},
     ),
     (
-        "export-public --to d --run-date r --tag-file t --build b",
+        'export-public --to d --run-date r --tag-file t --build b --left-out ["s"]',
         "cli.export_public",
         (REGISTRY, "d"),
-        {"lake": LAKE, "run_date": "r", "tag_file": Path("t"), "build": "b"},
+        {"lake": LAKE, "run_date": "r", "tag_file": Path("t"), "build": "b", "left_out": ["s"]},
     ),
     ("discover --out o", "cli.discover", (REGISTRY, Path("o"), None, None), {}),
     ("discover --out o --previous p --settings s", "cli.discover", (REGISTRY, Path("o"), Path("p"), Path("s")), {}),
@@ -503,7 +503,7 @@ def test_the_offline_commands_are_given_what_was_typed(monkeypatch: pytest.Monke
         cli.main(["dashboard-scan", "--settings", "s", "--sitemaps", "m", "--out", "o", "--previous", "p"])
         == 3
     )
-    assert scan[0][0][1:] == (Path("s"), Path("m"), Path("o"), Path("p"))
+    assert scan[0][0][1:] == (Path("s"), Path("m"), Path("o"), Path("p"), False)
 
 
 @pytest.mark.parametrize(("typed", "bound"), [("", ("127.0.0.1", 7860)), ("--host h --port 9", ("h", 9))])

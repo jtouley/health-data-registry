@@ -271,6 +271,8 @@ def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
         "hivglasgow_abstracts",
         "idweek_abstracts",
         "ipasc_abstracts",
+        "openalex_lookups",
+        "openalex_works",
         "pubmed_case_reports",
         "shea_abstracts",
         "stihiv_abstracts",

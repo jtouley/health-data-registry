@@ -365,8 +365,9 @@ The crosswalk from each source's conditions to GBD names, as recorded in [`catal
 | C. difficile infection (HAICViz) | Diarrheal diseases | Clostridium difficile |
 | Tuberculosis incidence (WHO) | Tuberculosis | |
 
-`get_aligned_with_gbd` returns these names with each row, and the exact IHME GBD connector call to run next:
-`get_multi_location_trend` for a cause, or `get_etiology` when the condition maps to a pathogen.
+`get_aligned_with_gbd` returns these names with each row. A row carries an IHME GBD connector call only where GBD's
+figure could be its counterpart; other lookups are listed once as background. The call is `get_multi_location_trend`
+for a cause, or `get_etiology` when the condition maps to a pathogen.
 
 ## Where these rules come from
 

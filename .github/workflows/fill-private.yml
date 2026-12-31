@@ -9,8 +9,8 @@
 # only from main.
 #
 # One reader per host: the jobs run one at a time (max-parallel), in the concurrency group the other jobs that read
-# government sites share (publisher-reads), and share one private record of each host's pace, refusals and this run's
-# files (ingest.py, HostState). A first load that needs more files than one run may ask for goes on the next day.
+# government sites share (publisher-reads), and share one private record of each host's pace and refusals
+# (ingest.py, HostState). A run reads every file it needs; one that stops is carried on by the next.
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails with a
 # note in its summary.
@@ -30,8 +30,8 @@ on:
   schedule:
     # The 17th of each month, 09:13 UTC (04:13 Eastern, 01:13 Pacific): outside the hours clinicians use the hosted
     # server, so its occasional live reads of MDHHS rarely overlap the fill. MDHHS updates its tables yearly; off
-    # the hour, away from the other crawls. The 18th to the 23rd carry on what the 17th left: a source read whole
-    # asks nothing (the catalog's fetching.recheck_days). The pace and the batch are the catalog's, never set here.
+    # the hour, away from the other crawls. The 18th to the 23rd carry on after a run that stopped or failed: a source
+    # read whole asks nothing (the catalog's fetching.recheck_days). The pace is the catalog's, never set here.
     - cron: "13 9 17 * *"
     - cron: "13 9 18 * *"
     - cron: "13 9 19 * *"
@@ -120,8 +120,8 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
-      # A release from before the reads went in batches would read everything again on each later day, so those
-      # days wait for one that does.
+      # A release with no `host-state` command keeps no record of what it holds, so it would read everything again on
+      # each later day: those days wait for one that does.
       - name: Say whether this day has anything to carry on with
         id: carry
         env:
@@ -129,7 +129,7 @@ jobs:
         run: |
           if [ -n "$LATER" ] && ! uv run --no-sync health-data-registry host-state --help > /dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::The served release doesn't read in batches yet, so nothing is read today."
+            echo "::notice::The served release doesn't keep what it holds yet, so nothing is read today."
           fi
       # The release's list, without any source main has since removed.
       - name: List the sources to fill
@@ -148,7 +148,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     container:
-      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      image: mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2
       options: --shm-size=1g
     concurrency:
       group: publisher-reads

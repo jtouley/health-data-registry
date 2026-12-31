@@ -12,6 +12,8 @@ Facts a report prints once (its title year, the area it says it covers) are read
 extensions from the document's text, as printed, and added to each of its rows; what they mean is staging's and the
 contract's business.
 
+``table.cells: titled`` reads tables found by their captions on declared pages (pdf_titled.py).
+
 ``layout: wide`` gives one record per table row, keyed by each printed column header; ``layout: long`` gives one
 record per printed cell (its group, label, ``column_header`` and ``cell_text``), for tables whose column headers
 change from report to report, so a period header is parsed in staging, one row to one row. Either way the core's
@@ -73,6 +75,7 @@ from health_data_registry.adapters.pdf_tables import (
     parse_tables,
     read_pdf,
 )
+from health_data_registry.adapters.pdf_titled import Outcome, TitledRow, TitledSpec, parse_titled
 from health_data_registry.adapters.reconcile import FAILED_CHECKS, Row, as_text, failed_cells
 from health_data_registry.isolation import (
     DEFAULT_REPLY_MB,
@@ -90,14 +93,18 @@ from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import (
     LINE_FIELDS,
     LONG_FIELDS,
+    TITLED_FIELDS,
     ExtensionUse,
     PdfLines,
     PdfTableConfig,
+    PdfTitled,
+    PdfTitledTable,
     compile_pattern,
     match_whole,
 )
 
 LIVE_SECONDS_PER_DOCUMENT = 20.0  # a paced request plus parsing: what one report costs a live read
+_TITLED_PARSE_S = 90.0  # a long report's declared pages, some set as thousands of drawn glyph outlines
 _YEAR_IN_NAME = re.compile(r"(?<!\d)((?:19|20)\d\d)(?!\d)")
 
 
@@ -274,11 +281,87 @@ def _read_lines(
     return Document(records=out, table=GuardTable(url or "report", fields, wide))
 
 
+def _report_of(cfg: PdfTableConfig, url: str) -> str:
+    """The declared item page a report's address sits under."""
+    path = urlsplit(url).path
+    found = [p for p in cfg.item_pages if path.startswith(urlsplit(p).path.rstrip("/") + "/")]
+    if len(found) != 1:
+        raise LayoutError(f"the report {url} is under no one declared item page")
+    return found[0]
+
+
+def _titled_spec(declared: PdfTitled, t: PdfTitledTable) -> TitledSpec:
+    return TitledSpec(
+        pages=tuple(t.pages),
+        table=t.table,
+        title=t.title,
+        blocks=tuple(
+            tuple(Outcome(o.name, o.estimate, o.interval, o.estimate_header) for o in block)
+            for block in t.blocks
+        ),
+        rows=t.rows,
+        headings=compile_pattern(declared.headings),
+        furniture=compile_pattern(declared.furniture) if declared.furniture else None,
+        label_below=compile_pattern(declared.label_below) if declared.label_below else None,
+    )
+
+
+def _titled_rows(t: PdfTitledTable, row: TitledRow, before: int) -> Iterator[tuple[str | None, ...]]:
+    """One printed row as TITLED_FIELDS, a record for each outcome; ``before``: the records already read."""
+    for k, o in enumerate(t.blocks[row.block]):
+        count, estimate, interval = row.cells[3 * k : 3 * k + 3]
+        # a table not headed as declared: its columns are numbered, never named
+        name = o.name if row.misheaded is None else f"not placed, outcome columns {k + 1}"
+        unplaced = [*row.unplaced, *([row.misheaded] if row.misheaded else [])]
+        yield (
+            t.table, t.title, row.section, row.label, name, count, estimate, interval, o.estimate, o.interval,
+            str(row.page), str(before + k + 1), "; ".join(unplaced) or None, row.headed[k],
+        )  # fmt: skip
+
+
+def _read_titled(
+    cfg: PdfTableConfig, declared: PdfTitled, content: bytes, uses: Sequence[ExtensionUse], url: str
+) -> Document:
+    """A report whose declared tables are found by their captions: a record per printed row and outcome."""
+    report = _report_of(cfg, url)
+    tables = [t for t in declared.tables if t.report == report]
+    wanted = frozenset({1, *(p for t in tables for p in t.pages)})  # page 1: what the report says of itself
+    geometry = read_pdf(
+        content,
+        max_bytes=cfg.max_pdf_bytes,
+        max_pages=cfg.max_pdf_pages,
+        max_parse_s=_TITLED_PARSE_S,
+        skip_white_text=report in cfg.table.skip_white_text,
+        only_pages=wanted,
+    )
+    facts = _facts(uses, geometry, url)
+    _no_clash(facts, TITLED_FIELDS)
+    out: list[dict[str, str | None]] = []
+    for t in tables:
+        for row in parse_titled(geometry, _titled_spec(declared, t)):
+            for said in _titled_rows(t, row, len(out)):
+                out.append({**dict(zip(TITLED_FIELDS, said, strict=True)), **facts})
+    fields = [*TITLED_FIELDS, *facts]
+    return Document(records=out, table=GuardTable(url or "report", fields, out))
+
+
+def _declared_layout(
+    cfg: PdfTableConfig, content: bytes, uses: Sequence[ExtensionUse], url: str
+) -> Document | None:
+    """A report read by what the catalog declares of its own layout (cells: titled or lines); None for a table
+    found from its borders or grid."""
+    if cfg.table.titled is not None:
+        return _read_titled(cfg, cfg.table.titled, content, uses, url)
+    if cfg.table.lines is not None:
+        return _read_lines(cfg, cfg.table.lines, content, uses, url)
+    return None
+
+
 def read_document(
     cfg: PdfTableConfig, content: bytes, *, uses: Sequence[ExtensionUse] = (), url: str = ""
 ) -> Document:
-    if cfg.table.lines is not None:
-        return _read_lines(cfg, cfg.table.lines, content, uses, url)
+    if (other := _declared_layout(cfg, content, uses, url)) is not None:
+        return other
     spec = spec_of(cfg)
     ruled = cfg.table.cells == "ruled"
     geometry = read_pdf(content, max_bytes=cfg.max_pdf_bytes, max_pages=cfg.max_pdf_pages, ruled=ruled)
