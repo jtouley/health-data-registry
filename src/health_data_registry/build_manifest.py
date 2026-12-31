@@ -148,7 +148,7 @@ def control_plane_files(root: Path) -> dict[str, Any]:
     """Each control-plane export dbt reads, by the sha256 its manifest names (checked against the file), and the
     go-live checks' config (golive.CONFIG_PATH), by its file's sha256, since it decides how a release stamps each
     source (hard rule 17); null when there is none."""
-    from health_data_registry import golive
+    from health_data_registry import golive, openalex_match
     from health_data_registry.decisions import EXPORT_ID, export_dir, read_export
 
     found = read_export(export_dir(root))
@@ -158,6 +158,9 @@ def control_plane_files(root: Path) -> dict[str, Any]:
         EXPORT_ID: str(found[1]["sha256"]) if found else None,
         golive.EXPORT_ID: str(runs[1]["sha256"]) if runs else None,
         golive.CONFIG_KEY: sha256_file(config) if config.is_file() else None,
+        openalex_match.TABLE: sha256_file(match)
+        if (match := root / openalex_match.CONFIG_PATH).is_file()
+        else None,
     }
 
 
@@ -183,7 +186,7 @@ def is_synthetic_fixture(m: Any) -> bool:
     )
 
 
-def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
+def private_inputs(registry: Any, lake: Path, only: Sequence[str] | None = None) -> dict[str, Any]:
     """Each private-tier source's local private store, resolved once: the complete partitions dbt will read, each
     with its sha256 and row count, and the store version they make. The entry has a raw source's keys with no load
     (snapshot_id null, records null), so nothing that reads a pin's snapshots takes it for a lake snapshot."""
@@ -192,6 +195,8 @@ def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
 
     out: dict[str, Any] = {}
     for ds in private_tier(registry):
+        if only is not None and ds.id not in only:
+            continue
         try:
             found = private.complete_partitions(lake, ds.id, kind=str(ds.entry.private_store))
             selection = private.selection_digest(ds.entry)  # which of those rows are served
@@ -348,6 +353,34 @@ def checks_qualify() -> bool:
     return bool(value)
 
 
+# The public sources never published that the weekly refresh has no pull of (scripts/last_good.py), as a JSON list.
+# It changes what a build may pass (transform/macros/odcs_check.sql, release_gate), so it is pinned with the dbt
+# vars, and the gate's own pin must name the same list. An environment variable, as the gate refuses --vars.
+LEFT_OUT_ENV = "HDR_LEFT_OUT"
+
+
+def left_out_ids(registry: Any, value: Any) -> list[str]:
+    """`value` as a left-out list: refused unless it is a list of catalogued public source ids."""
+    public = {ds.id for ds in registry if ds.entry.hosting == "public"}
+    if not (isinstance(value, list) and all(isinstance(s, str) and s in public for s in value)):
+        raise BuildManifestError(f"the left-out list must be a JSON list of public source ids, not {value!r}")
+    return sorted(set(value))
+
+
+def left_out(registry: Any, inputs: Mapping[str, Any]) -> list[str]:
+    """HDR_LEFT_OUT, checked: none of the sources it names may have a load among `inputs`."""
+    try:
+        value = json.loads(os.environ.get(LEFT_OUT_ENV) or "[]")
+    except ValueError as e:
+        raise BuildManifestError(f"{LEFT_OUT_ENV} is not a JSON list") from e
+    named = left_out_ids(registry, value)
+    if held := [s for s in named if (inputs.get(s) or {}).get("snapshot_id")]:
+        raise BuildManifestError(
+            f"{LEFT_OUT_ENV} leaves out {', '.join(held)}, which the lake holds a load of"
+        )
+    return named
+
+
 def code_state(root: Path, *, git: Callable[..., bytes], commit: str | None = None) -> dict[str, Any]:
     """The code a build ran: the git commit, uv.lock's hash, and a hash of any uncommitted change.
 
@@ -401,26 +434,43 @@ def pin(
     engine_versions: Mapping[str, Any] | None = None,
     live_only_fixtures: bool = False,
     private_tier: bool = False,
+    only: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """The build's pinned part. `code` is code_state's record of the checkout; `engine_versions` replaces what this
     machine reports (tests; the gate passes its own, with the pin's Python version); `live_only_fixtures` and
-    `private_tier` as for resolve_inputs."""
+    `private_tier` as for resolve_inputs.
+
+    `only` pins the named private-tier sources' stores and no other input, for a build that selects just the models
+    over them; the gate never passes such a build, since it re-derives the pin of everything."""
     import yaml
 
     root = registry.root
     try:
+        if only is None:
+            inputs = resolve_inputs(
+                registry, lake, live_only_fixtures=live_only_fixtures, private_tier=private_tier
+            )
+            absent = left_out(registry, inputs)
+        else:
+            inputs, absent = private_inputs(registry, lake, only), []
+            if missing := sorted(set(only) - set(inputs)):
+                raise BuildManifestError(
+                    f"{', '.join(missing)}: not a private-tier source, so it can't be pinned alone"
+                )
         return {
             "manifest_version": MANIFEST_VERSION,
-            "inputs": resolve_inputs(
-                registry, lake, live_only_fixtures=live_only_fixtures, private_tier=private_tier
-            ),
+            "inputs": inputs,
             "control_plane": control_plane_files(root),
             "contracts": contract_files(registry, private_tier=private_tier),
             "semantic": semantic_files(registry, private_tier=private_tier),
             "transform": transform_files(root),
             "code": dict(code),
             "engines": dict(engine_versions) if engine_versions is not None else engines(),
-            "vars": {**dbt_vars(root), **({QUALIFY_ENV: True} if checks_qualify() else {})},
+            "vars": {
+                **dbt_vars(root),
+                **({QUALIFY_ENV: True} if checks_qualify() else {}),
+                **({LEFT_OUT_ENV: absent} if absent else {}),
+            },
         }
     except BuildManifestError:
         raise

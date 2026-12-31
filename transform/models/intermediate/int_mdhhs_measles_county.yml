@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_mdhhs_measles_county
-  description: One row per Michigan county and stored read date.
+  description: One row per Michigan county, year and stored read date.
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_id: mdhhs_measles_county
-    contract_version: 0.6.1
+    contract_version: 0.7.0
   data_tests:
   - odcs_check:
       name: mdhhs_measles_county_has_rows
@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: mdhhs_measles_county_every_county_once
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT read_date FROM {object} GROUP BY read_date HAVING COUNT(*) <>
-          83)
+        measure_sql: SELECT COUNT(*) FROM (SELECT read_date, year FROM {object} GROUP BY read_date, year HAVING
+          COUNT(*) <> 83)
         condition: measured = 0
       config:
         severity: error
@@ -39,13 +39,13 @@ models:
           dimension: coverage
           rule: every_county_once
           contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: One row for each of Michigan's 83 counties, zero-case counties included, on every read date (83
-            rows on 2026-11-24).
+          checks: One row for each of Michigan's 83 counties, zero-case counties included, for every year and read
+            date.
   - odcs_check:
       name: mdhhs_measles_county_one_row_per_county
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT county, read_date FROM {object} GROUP BY county, read_date HAVING
-          COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT county, year, read_date FROM {object} GROUP BY county, year, read_date
+          HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -53,7 +53,7 @@ models:
           dimension: uniqueness
           rule: one_row_per_county
           contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: 'Grain: each county appears once on each read date.'
+          checks: 'Grain: each county appears once for each year and read date.'
   - odcs_check:
       name: mdhhs_measles_county_some_counts_present
       arguments:
@@ -65,8 +65,7 @@ models:
           dimension: completeness
           rule: some_counts_present
           contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: 'Fill rate: an all-empty count column would pass every value check, so at least one county must
-            carry a reported count.'
+          checks: 'Fill rate: at least one county carries a count.'
   - odcs_check:
       name: mdhhs_measles_county_empty_count_only_where_flagged
       arguments:
@@ -78,9 +77,7 @@ models:
           dimension: consistency
           rule: empty_count_only_where_flagged
           contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: 'A county''s reported count is empty only where the dashboard shows a suppression marker for it
-            (every county, zero included, carries one). Not asserted for outbreak_cases: whether a county with no
-            outbreak shows 0 or nothing was not recorded.'
+          checks: A county's count is empty only where the dashboard shows a suppression marker for it.
   - odcs_check:
       name: mdhhs_measles_county_outbreak_within_total
       arguments:
@@ -92,8 +89,7 @@ models:
           dimension: consistency
           rule: outbreak_within_total
           contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: Outbreak-associated cases are a subset of the county's reported cases, as this contract states
-            (24 of 37 statewide on 2026-11-24).
+          checks: Outbreak cases are part of total cases, as MDHHS defines them.
   - odcs_check:
       name: mdhhs_measles_county_enum_case_indicator
       arguments:
@@ -110,20 +106,6 @@ models:
           checks: 'A value of case_indicator is not one the contract lists for it: a new value to review, never
             read as one of the listed ones.'
   - odcs_check:
-      name: mdhhs_measles_county_fill_rate_case_indicator
-      arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("case_indicator" IS NULL
-          OR trim(CAST("case_indicator" AS VARCHAR)) = '')) / count(*) END FROM {object}
-        condition: measured < 1.0
-      config:
-        severity: warn
-        meta:
-          dimension: completeness
-          rule: fill_rate_case_indicator
-          contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: 'No row has a value for the map''s colour key for the county: whether it has outbreak-associated
-            cases, other reported cases, or none.'
-  - odcs_check:
       name: mdhhs_measles_county_fill_rate_total_cases
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("total_cases" IS NULL OR
@@ -135,7 +117,8 @@ models:
           dimension: completeness
           rule: fill_rate_total_cases
           contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: No row has a value for measles cases MDHHS reports in the county, outbreak-associated or not.
+          checks: No row has a value for all confirmed measles cases, outbreak cases included, as MDHHS defines
+            Total Cases; on reads of the earlier dashboard, the total it reported.
   - odcs_check:
       name: mdhhs_measles_county_fill_rate_outbreak_cases
       arguments:
@@ -148,12 +131,12 @@ models:
           dimension: completeness
           rule: fill_rate_outbreak_cases
           contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: No row has a value for of the county's reported measles cases, those MDHHS counts as part of an
-            outbreak; a subset of total_cases.
+          checks: No row has a value for of the county's cases, those identified as part of an outbreak (three or
+            more linked cases); a subset of total_cases.
   columns:
   - name: view
     data_type: varchar
-    description: The dashboard view the row was read from (CaseMap); for provenance.
+    description: The dashboard tab the row was read from; for provenance.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -163,7 +146,7 @@ models:
       missing_codes: []
   - name: worksheet
     data_type: varchar
-    description: The dashboard worksheet the row was read from (Case By Cty Map); for provenance.
+    description: The dashboard worksheet the row was read from; for provenance.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -171,9 +154,20 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: year
+    data_type: bigint
+    description: The year picked in the dashboard's 'Select Year' filter when the row was read.
+    meta:
+      logical_type: integer
+      physical_type: BIGINT
+      source_field: Year (str)
+      unit: null
+      codes: []
+      missing_codes: []
   - name: county
     data_type: varchar
-    description: The Michigan county MDHHS assigns the cases to, by its plain name (e.g. Washtenaw, St. Joseph).
+    description: The Michigan county, by its plain name (e.g. Washtenaw, St. Joseph). On reads with a year it is
+      the county of residence (MDHHS counts cases "among county residents"); the earlier dashboard did not say.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -183,8 +177,7 @@ models:
       missing_codes: []
   - name: case_indicator
     data_type: varchar
-    description: 'The map''s colour key for the county: whether it has outbreak-associated cases, other reported
-      cases, or none.'
+    description: The earlier dashboard map's colour key for the county. Only on reads of the earlier dashboard.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -194,45 +187,44 @@ models:
       missing_codes: []
   - name: total_cases
     data_type: bigint
-    description: Measles cases MDHHS reports in the county, outbreak-associated or not.
+    description: All confirmed measles cases, outbreak cases included, as MDHHS defines Total Cases; on reads of
+      the earlier dashboard, the total it reported.
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: SUM(c_Total Cases Reported) (alias)
+      source_field: county_total_cases
       unit: cases
       codes: []
       missing_codes: []
   - name: outbreak_cases
     data_type: bigint
-    description: Of the county's reported measles cases, those MDHHS counts as part of an outbreak; a subset of
-      total_cases.
+    description: Of the county's cases, those identified as part of an outbreak (three or more linked cases); a
+      subset of total_cases.
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: SUM(c_Outbreak Cases) (alias)
+      source_field: county_outbreak_cases
       unit: cases
       codes: []
       missing_codes: []
   - name: total_cases_flag
     data_type: varchar
-    description: A suppression marker on the county's reported cases, exactly as the dashboard would show it (such
-      as '<6'). The Case Map showed none on 2026-11-24, so no marker is quoted; this column is read so that a count
-      the dashboard starts to suppress comes back empty with its marker, never as a number.
+    description: A suppression marker on total_cases, exactly as the dashboard would show it (such as '<6'); read
+      so that a count the dashboard starts to suppress comes back empty with its marker, never as a number.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: SUM(c_Total Cases Reported) flag
+      source_field: county_total_flag
       unit: null
       codes: []
       missing_codes: []
   - name: outbreak_cases_flag
     data_type: varchar
-    description: A suppression marker on the county's outbreak-associated cases, exactly as shown; none was shown
-      on 2026-11-24 (see total_cases_flag).
+    description: A suppression marker on outbreak_cases, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: SUM(c_Outbreak Cases) flag
+      source_field: county_outbreak_flag
       unit: null
       codes: []
       missing_codes: []
@@ -250,9 +242,8 @@ models:
       missing_codes: []
   - name: revised_after
     data_type: date
-    description: 'For a county whose totals differ from the read before: the date of that earlier read. The change
-      is between two read dates, not cases by date of onset. Empty when the totals are the same or there is no earlier
-      read.'
+    description: 'For a row that differs from the read before: the date of that earlier read. The change is between
+      two read dates, not cases by date of illness.'
     meta:
       logical_type: date
       physical_type: DATE

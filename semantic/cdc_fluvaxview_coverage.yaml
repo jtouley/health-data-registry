@@ -118,7 +118,8 @@ breakdowns:
   - by: race_ethnicity
     dimension: group
     filters: {group_type: "Race and Ethnicity"}
-    label: "{condition}: coverage by the end of the season (through May), {value}, ages not stated by CDC"
+    label: "{condition}: coverage by the end of the season (through May), {value}, ages 6 months and older on CDC's
+      dashboard"
     source: "the contract's dimension_type column (value Race and Ethnicity) and dimension column (CDC's race and ethnicity groups, e.g. 'Hispanic', 'Black, Non-Hispanic'); these rows name no age group"
 data_findings:
   # In the copy of 25 Dec 2026 both are on rows for the age labels "Greater 65" and "Greater than 18 Years flu", which

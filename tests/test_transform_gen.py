@@ -22,6 +22,7 @@ from health_data_registry.live import load_live
 from health_data_registry.query import newest_release_sql
 from health_data_registry.registry import (
     DUCKDB_TYPES,
+    PrintedUnder,
     Registry,
     RegistryError,
     UnknownDataset,
@@ -481,13 +482,13 @@ def test_stage_reports_unlisted_codes_and_keeps_them(tmp_path: Path) -> None:
         ("Q",),
     ]
     assert report.notes() == [
-        "The publisher's cases_flag column holds the codes 'Q', 'X', which the reviewed contract doesn't list, so "
-        "what they mean is not known here."
+        "The publisher's file shows 'Q', 'X' in its cases_flag column for some rows; see the "
+        "publisher's own codebook for what they mean."
     ]
     one = StagingReport(row_count=1, unlisted_codes={"cases_flag": ("Q",)})
     assert one.notes() == [
-        "The publisher's cases_flag column holds the code 'Q', which the reviewed contract doesn't list, so what "
-        "it means is not known here."
+        "The publisher's file shows 'Q' in its cases_flag column for some rows; see the "
+        "publisher's own codebook for what it means."
     ]
     assert one.as_dict() == {"layout_version": "1", "row_count": 1, "unlisted_codes": {"cases_flag": ["Q"]}}
     comments = dict(
@@ -721,9 +722,9 @@ def test_a_full_load_missing_a_declared_field_is_served_and_says_so(tmp_path: Pa
 def test_a_control_plane_export_is_a_source_only_while_a_model_reads_it(tmp_path: Path) -> None:
     """dbt-duckdb loads a plugin source only for a node that reads it: an export nothing reads would advertise a pin
     check and plugin checks that never run in a build (#398's data review)."""
-    assert tg.control_plane_read(REPO) == {"owner_decisions"}
+    assert tg.control_plane_read(REPO) == {"openalex_match", "owner_decisions"}
     doc = yaml.safe_load(tg.control_plane_sources(REPO))
-    assert [t["name"] for t in doc["sources"][0]["tables"]] == ["owner_decisions"]
+    assert [t["name"] for t in doc["sources"][0]["tables"]] == ["openalex_match", "owner_decisions"]
     model = tmp_path / "transform" / "models" / "reference" / "x.sql"
     model.parent.mkdir(parents=True)
     model.write_text("select * from {{ source( \"control_plane\" , 'readiness_runs' ) }}\n")
@@ -971,7 +972,7 @@ def test_printed_under_reads_the_nearest_heading_row_before_each_row(tmp_path: P
     )
     reg = load_registry(write_registry(tmp_path, contract=contract))
     col = reg.get("toy_cases").contract.column("reporting_area")
-    assert col.printed_under == ("condition", "year", ("condition",))
+    assert col.printed_under == PrintedUnder("condition", "year", ("condition",))
     sql = tg.intermediate_sql(reg.get("toy_cases"))
     assert (
         'last_value(nullif(regexp_replace(upper(trim(regexp_replace(CAST("condition" AS VARCHAR)'
@@ -1020,6 +1021,30 @@ def test_printed_under_is_refused_when_it_would_read_no_heading(tmp_path: Path, 
         ValueError, match="heading is another text .VARCHAR. column, and its orderBy column isn't in within"
     ):
         tg.intermediate_sql(reg.get("toy_cases"))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "[]",
+        "{condition: X}",
+        "[{}]",
+        "[{year: 2023}]",
+        "[{condition: X}, {condition: X}]",
+        "[{condition: true}]",
+        "[{condition: 12}]",
+    ],
+)
+def test_printed_unders_out_of_order_is_refused_unless_it_lists_tables_of_within(
+    tmp_path: Path, value: str
+) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: {heading: condition, "
+        "orderBy: year, within: [condition], outOfOrder: " + value + "}}]",
+    )
+    with pytest.raises(RegistryError, match="outOfOrder"):
+        load_registry(write_registry(tmp_path, contract=contract))
 
 
 def test_printed_under_belongs_on_a_text_dimension(tmp_path: Path) -> None:
@@ -1158,8 +1183,8 @@ def test_a_running_total_metric_gets_a_period_model_from_the_semantic_model() ->
     assert 'order by "week", i) as _ord' in sql and 'arg_max("m3", "week")' not in sql
     # The flag is read from the row the number is from, or the last row where no week has a number.
     assert (
-        'case when count("m3") > 0 then arg_max("m3_flag_meaning", _ord) filter (where "m3" is not null)'
-        ' else arg_max("m3_flag_meaning", _ord) end'
+        'case when count("m3") > 0 then arg_max_null("m3_flag_meaning", _ord) filter (where "m3" is not null)'
+        ' else arg_max_null("m3_flag_meaning", _ord) end'
     ) in sql
     # Two rows of one group at one week are counted before the group is read, and that count is what is tested.
     rows_per = next(c for c in model["columns"] if c["name"] == "rows_per_mmwr_week")

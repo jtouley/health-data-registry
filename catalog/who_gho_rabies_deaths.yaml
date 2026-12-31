@@ -1,0 +1,61 @@
+id: who_gho_rabies_deaths
+title: Reported number of human rabies deaths
+summary: Human rabies deaths that countries reported. Listed, not hosted (WHO's dataset terms).
+agency: WHO
+publisher: World Health Organization, Global Health Observatory
+level: international
+country: null
+research_areas:
+- infectious_disease
+id_areas:
+- neglected_tropical
+years:
+  start: 2010
+  end: null
+geography:
+- country
+- nation
+shape: surveillance_series
+grain: One row is one country in one year, with the reported number of human deaths from rabies in the year.
+refresh: annual
+licence:
+  id: WHO-dataset-terms
+  name: WHO's Terms and Conditions for datasets
+  redistribution: false
+  terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+citation: 'World Health Organization. Global Health Observatory: Reported number of human rabies deaths, indicator
+  NTD_RAB2. https://ghoapi.azureedge.net/api/NTD_RAB2 (accessed <retrieved_at>).'
+apa:
+  author: World Health Organization
+source:
+  type: odata
+  host: ghoapi.azureedge.net
+  dataset: NTD_RAB2
+  landing_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/reported-number-of-human-rabies-deaths
+  api_url: https://ghoapi.azureedge.net/api/NTD_RAB2
+codebook_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/reported-number-of-human-rabies-deaths
+caveats:
+- As reported, not an estimate of all rabies deaths; some countries count laboratory-confirmed deaths only, others
+  clinically diagnosed ones too.
+- Some rows carry no number (1,296 of 2,919 on 2026-12-25); each is kept and marked as not published. It is not
+  a zero. WHO prints 'No data' for these.
+- WHO's table has no region or global row (checked 2026-12-25).
+- WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
+  read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
+  and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
+- GHO WHO regions differ from GBD regions.
+gbd:
+  location_column: spatial_dim
+  causes:
+  - condition: NTD_RAB2
+    cause: Rabies
+    pathogen: null
+conditions:
+  dimension: null
+  source: WHO's own name for its one measure here, exactly as published in the Global Health Observatory indicator
+    list (read 2026-12-25).
+  labels:
+  - Reported number of human rabies deaths
+contract: contracts/who_gho_rabies_deaths.odcs.yaml
+semantic_model: semantic/who_gho_rabies_deaths.yaml
+status: draft

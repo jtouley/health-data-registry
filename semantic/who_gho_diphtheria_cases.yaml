@@ -1,0 +1,43 @@
+dataset: who_gho_diphtheria_cases
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: diphtheria_reported_cases
+  column: numeric_value
+  kind: count
+  unit: reported cases per year
+  description: The number of confirmed diphtheria cases that national authorities reported for the year.
+metrics:
+- name: diphtheria_reported_cases
+  description: Diphtheria, cases reported to WHO.
+  measure: diphtheria_reported_cases
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+series:
+- condition: WHS3_41
+  label: Diphtheria, cases reported to WHO
+  metric: diphtheria_reported_cases
+  measure: cases
+  location_dimension: place
+  time_dimension: year
+  case_definition: Confirmed diphtheria cases, including those confirmed clinically, epidemiologically, or by laboratory
+    investigation.

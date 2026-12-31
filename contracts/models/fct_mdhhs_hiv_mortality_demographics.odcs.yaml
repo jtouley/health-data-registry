@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_mdhhs_hiv_mortality_demographics
 name: Fact - Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -105,7 +105,7 @@ schema:
     logicalType: number
     required: false
     description: The rate the chart plots for the group. The page says mortality rates are age-adjusted to the
-      U.S. 2000 standard population; per how many people is not stated.
+      U.S. 2000 standard population; the Mortality by Demographics tab labels the rate per 1,000 persons with HIV.
     customProperties:
     - property: role
       value: measure

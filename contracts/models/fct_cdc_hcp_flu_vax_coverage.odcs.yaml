@@ -1,0 +1,187 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_hcp_flu_vax_coverage
+name: Fact - Health care personnel influenza vaccination coverage
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "One row per published estimate of cdc_hcp_flu_vax_coverage, every row kept and qualified: the percent as CDC published it, CDC's text where it published none, the interval text and the sample size."
+  usage: "Read one published estimate. Never add or average percents. Built by transform/models/marts/fct_cdc_hcp_flu_vax_coverage.sql from int_cdc_hcp_flu_vax_coverage; the source contract (contracts/cdc_hcp_flu_vax_coverage.odcs.yaml) holds every fact about the numbers."
+  limitations: "The same limits as the source contract."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_hcp_flu_vax_coverage.odcs.yaml", description: "The source dataset's contract"}
+schema:
+  - name: fct_cdc_hcp_flu_vax_coverage
+    physicalName: fct_cdc_hcp_flu_vax_coverage
+    physicalType: table
+    logicalType: object
+    description: "One row per published estimate of cdc_hcp_flu_vax_coverage: every row of the latest load, none removed, none added. Grain: vaccine x place kind x place x season x personnel group."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020)."
+        value:
+          place: {column: place, keyedBy: name, level: place_kind}
+          condition: {column: vaccine, keyedBy: label}
+          time: {column: season, grain: "an influenza season"}
+      - {property: source, value: cdc_hcp_flu_vax_coverage}
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: estimate_table}
+    properties:
+      - name: vaccine
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The vaccine, as CDC names it."
+        customProperties:
+          - {property: role, value: dimension}
+      - name: place_kind
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The kind of place, as CDC labels it (geography_type in the source)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography_type}
+      - name: place
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The place as CDC names it (geography in the source); places contain one another and are never added."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography}
+      - name: season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The influenza season as CDC writes it (year_season in the source)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year_season}
+      - name: personnel_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "The personnel group (dimension in the source); All Health Care Personnel contains the others."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: dimension}
+      - name: estimate_percent
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "CDC's estimated percent vaccinated, as published; empty where CDC wrote text in place of the number, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: coverage_estimate}
+          - {property: unit, value: "%"}
+      - name: estimate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's text where it published no number, as written; empty beside a published estimate."
+        enum:
+        - value: NR
+          label: Not reported
+          description: 'CDC''s column description: ''NR'' indicates the estimate was not reported'
+        customProperties:
+          - {property: role, value: attribute}
+      - name: estimate_flag_meaning
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "What CDC's text means, from the source contract; empty where there is none or it isn't listed."
+        customProperties:
+          - {property: role, value: attribute}
+      - name: value_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether estimate_percent is published, and why not where it isn't. It qualifies the row and removes nothing."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "From the source contract's columns: the meanings are CDC's column descriptions."
+            value:
+              cases:
+                - {when: {column: coverage_estimate, below: 100.05}, then: "published"}
+                - {when: {column: coverage_estimate, filled: true}, then: "published: above 100"}
+                - {when: {column: estimate_flag, equals: NR}, then: "not published: CDC wrote NR (not reported)"}
+                - {when: {column: estimate_flag, blank: true}, then: "not published: the publisher's cell is empty"}
+              otherwise: "not published: CDC wrote text its dataset notes do not list (see estimate_flag)"
+      - name: interval_as_published
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's 95% confidence interval as written (ci_95 in the source); empty where CDC gives none."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: ci_95}
+          - {property: unit, value: "%"}
+          - {property: mayBeEmpty, value: true}
+      - name: sample_size
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The sample size behind the estimate (population_sample_size in the source)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: population_sample_size}
+          - {property: unit, value: "personnel"}
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "False on every row: the source contract declares no total row."
+        customProperties:
+          - {property: role, value: attribute}
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from (hard rule 8)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: _snapshot_id}
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order (hard rule 8)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: _raw_sha256}
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+        description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as
+          the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s
+          label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places
+          queues it. Also empty, and not queued, where the contract says the label is only part of a place or
+          a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: placeKey
+          value: conformed
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated by CDC; see contracts/cdc_hcp_flu_vax_coverage.odcs.yaml."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_hcp_flu_vax_coverage.odcs.yaml applies here: this fact only re-keys and qualifies the published estimates."

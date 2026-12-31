@@ -55,6 +55,7 @@ caveats:
 - A marked figure is stored empty, with its mark shown.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- The statewide trend names no place; it is read as Michigan.
 gbd:
   location_column: null
   causes:

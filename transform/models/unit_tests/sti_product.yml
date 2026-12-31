@@ -4,8 +4,9 @@
 #    a trailing space are not kept. Each kept row passes through unchanged: a count CDC flagged '-' stays empty
 #    with its flag and status, never a zero; a total row stays marked as one; the snapshot stays on the row. Every
 #    row names its source.
-# 2. sti_us_annual keeps every row of fct_cdc_sti_annual, its provisional mark, total-row mark, rates and stage rows
-#    included, and names its source. Every expected row names the same columns: dbt compares the rows with a set
+# 2. sti_us_annual, sti_us_rates_by_sex and sti_us_syphilis_stage_cases each keep only the rows of their own
+#    spreadsheets, so no port mixes grains, with the provisional mark and total-row mark, and name their source. Every
+#    expected row names the same columns: dbt compares the rows with a set
 #    operation, so a row with a column the others lack fails to bind.
 version: 2
 unit_tests:
@@ -27,7 +28,7 @@ unit_tests:
     - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Syphilis, Congenital", is_total_row: false, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
     - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: Gonorrhea, is_total_row: true, week_cases: 1900, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
     - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: Chancroid, is_total_row: false, week_cases: 0, week_cases_flag: null, week_cases_status: published, snapshot_id: s2}
-- name: sti_us_annual_keeps_every_row_and_its_provisional_mark
+- name: sti_us_annual_keeps_only_the_cases_by_year_rows
   model: sti_us_annual
   given:
   - input: ref('fct_cdc_sti_annual')
@@ -40,5 +41,27 @@ unit_tests:
     rows:
     - {source_id: cdc_sti_annual, data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, sex: null, syphilis_stage: null, cases: 1000, rate: null, is_total_row: false, snapshot_id: s1}
     - {source_id: cdc_sti_annual, data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Total syphilis, year: "2024*", year_status: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)", sex: null, syphilis_stage: null, cases: 200, rate: null, is_total_row: false, snapshot_id: s1}
+- name: sti_us_rates_by_sex_keeps_only_the_rate_rows
+  model: sti_us_rates_by_sex
+  given:
+  - input: ref('fct_cdc_sti_annual')
+    rows:
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, cases: 1000, is_total_row: false, snapshot_id: s1}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Total syphilis, year: "2024*", year_status: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)", place_key: USA, cases: 200, is_total_row: false, snapshot_id: s1}
+    - {data_file: "Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, sex: Total, rate: 30.5, is_total_row: true, snapshot_id: s1}
+    - {data_file: "Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx", year: "2023", year_status: as published, place_key: USA, sex: Female, syphilis_stage: Primary and secondary, cases: 40, is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
     - {source_id: cdc_sti_annual, data_file: "Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, sex: Total, syphilis_stage: null, cases: null, rate: 30.5, is_total_row: true, snapshot_id: s1}
+- name: sti_us_syphilis_stage_cases_keeps_only_the_stage_rows
+  model: sti_us_syphilis_stage_cases
+  given:
+  - input: ref('fct_cdc_sti_annual')
+    rows:
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, cases: 1000, is_total_row: false, snapshot_id: s1}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Total syphilis, year: "2024*", year_status: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)", place_key: USA, cases: 200, is_total_row: false, snapshot_id: s1}
+    - {data_file: "Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, sex: Total, rate: 30.5, is_total_row: true, snapshot_id: s1}
+    - {data_file: "Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx", year: "2023", year_status: as published, place_key: USA, sex: Female, syphilis_stage: Primary and secondary, cases: 40, is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
     - {source_id: cdc_sti_annual, data_file: "Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx", sti: null, year: "2023", year_status: as published, sex: Female, syphilis_stage: Primary and secondary, cases: 40, rate: null, is_total_row: false, snapshot_id: s1}

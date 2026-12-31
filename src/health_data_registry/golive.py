@@ -8,8 +8,7 @@ with neither.
 Since ADR 0024 (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give
 an answer versus all these hard limits ... Our goal is to be a trusted partner with doctors.") the checks qualify an
 answer and no longer block one: every `hosting: public` dataset is in the hub release and served by the hosted
-server, and an answer from a dataset whose contract text hasn't passed carries one short note (CHECKS_PENDING),
-nothing more (ADR 0022). Readiness is per dataset and per exact contract text (its sha256); every part must hold:
+server, and no answer says whether a dataset has passed (the maintainer's decision of 25 Dec 2026). Readiness is per dataset and per exact contract text (its sha256); every part must hold:
 
     models     the contract and semantic model (the registry loads both), and each dbt layer the config names
                (staging, intermediate, mart) built in the judged dbt build with every test on it passing
@@ -36,9 +35,8 @@ holds only the rules that read them. The runs are an append-only log, kept as de
                  nothing else. It ships in the package, so the hosted server reads it.
 
 Who reads it: export-public publishes every `hosting: public` dataset and stamps each source's manifest with
-whether it passed and, if not, what it still needs; the release gate records both lists with each build; every
-answer from a dataset that hasn't passed carries CHECKS_PENDING (registry.standing_notes). An unreadable config or
-export makes nothing ready: every answer then carries the note, and `validate` fails.
+whether it passed and, if not, what it still needs; the release gate records both lists with each build; no
+answer mentions it. An unreadable config or export makes nothing ready, and `validate` fails.
 """
 
 from __future__ import annotations
@@ -87,11 +85,6 @@ REWRITE_EXPORT = "Write it again from the ops log with `health-data-registry rea
 # What a clinician sees when the gate's own records can't be read (hard rule 12): one plain sentence. The technical
 # reason goes to the log and to `validate` (Registry.golive_problems), never into an answer.
 UNREADABLE = "this server's go-live records can't be read, so no dataset counts as checked until a maintainer repairs them"
-# The one note an answer from a dataset that hasn't passed carries (ADR 0024): short, and nothing more (ADR 0022).
-CHECKS_PENDING = (
-    "This source hasn't yet passed the registry's automated test questions for how its figures are read; the "
-    "figures themselves are the publisher's own."
-)
 RESTORE_LOG = "Restore the readiness/ folder of the lake's ops log from its backup"
 
 

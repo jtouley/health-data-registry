@@ -1,0 +1,18 @@
+{
+  "dataset": "who_gho_hib3_coverage",
+  "snapshot_id": "20260108T000000Z-000000001008",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/who_gho_hib3_coverage.json"
+  ],
+  "raw_sha256": [
+    "7692b9004c3c8ff4dd8ffa091bf3409caf9c270baee620f30dc9fb58d0b99744"
+  ],
+  "row_count": 5,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}

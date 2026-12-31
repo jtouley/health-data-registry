@@ -33,7 +33,7 @@ plus untracked files when run locally):
    transform/ also run dbt.
 4. Documentation (README and the other root *.md files, docs/, changelog.d/, LICENSE, NOTICE, CITATION.cff):
    only the docs checks, which always run in the Checks job (pre-commit, docs drift from `make docs`, the kit),
-   plus tests/test_workflows.py when docs/helpers.md changes. No dbt, no other test.
+   plus tests/test_workflows.py when docs/helpers.md changes and tests/test_distribution.py when CITATION.cff does. No dbt, no other test.
 
 ci.yml no longer narrows any run with this map: main has no merge queue, so every CI run runs everything (the gate
 audit, 20 Dec 2026). routing.yml reads the map's routing answer (--base --root) to skip its check on a pull
@@ -132,7 +132,8 @@ DOC_FILES = frozenset(
 )
 DOC_TOPS = ("docs/", "changelog.d/")
 # The docs file a test checks (docs/helpers.md is generated from helpers.py; the test fails on drift).
-DOC_TESTS = {"docs/helpers.md": "tests/test_workflows.py"}
+# CITATION.cff is also read by the site's pages and must carry the released version (tests/test_distribution.py).
+DOC_TESTS = {"docs/helpers.md": "tests/test_workflows.py", "CITATION.cff": "tests/test_distribution.py"}
 
 
 @dataclass

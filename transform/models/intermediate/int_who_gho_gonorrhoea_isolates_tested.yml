@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_gonorrhoea_isolates_tested.odcs.yaml
     contract_id: who_gho_gonorrhoea_isolates_tested
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   data_tests:
   - odcs_check:
       name: who_gho_gonorrhoea_isolates_tested_has_rows

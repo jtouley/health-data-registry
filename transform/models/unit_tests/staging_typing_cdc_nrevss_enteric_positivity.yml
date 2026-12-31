@@ -1,0 +1,17 @@
+# Hand-written dbt unit test of the generated stg_cdc_nrevss_enteric_positivity typing: calendar_date text reads as
+# its Saturday, counts and percents as numbers, and an empty cell stays empty rather than zero.
+version: 2
+unit_tests:
+- name: stg_cdc_nrevss_enteric_positivity_reads_the_week_and_keeps_empty_cells_empty
+  model: stg_cdc_nrevss_enteric_positivity
+  given:
+  - input: source('raw', 'cdc_nrevss_enteric_positivity')
+    format: sql
+    rows: |
+      select 'Enteric_Adenovirus' as "pathogen", 'MID' as "level", '2024-01-06T00:00:00.000' as "mmwrweek_end", '2023-24' as "surveillance_year", '1226' as "tests", '2.77' as "percent_positive_3wma", '2024-01-19T00:00:00.000' as "posted", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Norovirus', 'National', '2024-01-13T00:00:00.000', '2023-24', '', ' ', '2024-01-19T00:00:00.000', 's1', 'h1'
+  expect:
+    rows:
+    - {pathogen: Enteric_Adenovirus, level: MID, week_end: 2024-01-06, surveillance_year: 2023-24, tests: 1226, percent_positive_3wma: 2.77, posted: '2024-01-19 00:00:00'}
+    - {pathogen: Norovirus, level: National, week_end: 2024-01-13, surveillance_year: 2023-24, tests: null, percent_positive_3wma: null, posted: '2024-01-19 00:00:00'}

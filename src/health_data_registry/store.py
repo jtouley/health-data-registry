@@ -95,6 +95,17 @@ class RawFetch:
     request_index: int | None = None  # which declared body (0-based, in declared order)
     # A large file left on disk (lake/raw/<sha256>) for a type that parses it in chunks; ``content`` is then empty.
     path: Path | None = field(default=None, compare=False)
+    # The publisher's validators, for asking again only if the file changed (ingest.py); never in a manifest.
+    etag: str | None = field(default=None, compare=False)
+    last_modified: str | None = field(default=None, compare=False)
+
+
+# How a load that holds pages of an earlier try was read, when its version couldn't be checked after them: kept in
+# the manifest and given by get_provenance, never said beside an answer (query.py).
+UNCONFIRMED_NOTE = (
+    "Part of this load was read on an earlier try of the same job, and the publisher's last-change time couldn't be "
+    "read after it."
+)
 
 
 @dataclass(frozen=True)
@@ -257,6 +268,11 @@ def read_fetch_log(lake: Path, source: str) -> list[dict[str, Any]]:
     for p in sorted((lake / "fetch_log" / f"source={source}").glob("run_date=*.jsonl")):
         rows += [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
     return rows
+
+
+# The folders a load writes its pages into while it is read (crawl._refresh): inside the lake, so large files land on
+# the lake's disk, removed when the load ends, and never counted among the lake's files.
+PAGES_SCRATCH = ".pages-"
 
 
 def default_lake() -> Path:
@@ -599,7 +615,10 @@ def _rejected_note(unread: int) -> list[str]:
 
 def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None) -> list[str]:
     """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
-    or a field the publisher didn't send then."""
+    or a field the publisher didn't send then. Fields are compared only between copies read the same way: when our own
+    way of reading the source changed, a field new to the copy isn't new from the publisher."""
+    from health_data_registry.adapters import method_digest
+
     before = latest_snapshot(lake, ds.id)
     if before is None or present is None:
         return []
@@ -607,7 +626,8 @@ def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] |
     notes = []
     if note := row_drop_note(ds, report.row_count, old.row_count):
         notes.append(note)
-    fields = old.silver.get("fields")
+    same_way = old.method.get("digest") == method_digest(ds.entry)
+    fields = old.silver.get("fields") if same_way else None
     if fields and (new := sorted(present - set(fields))):
         notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
     return notes

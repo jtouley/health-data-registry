@@ -31,6 +31,8 @@ unit_tests:
           - {dim_dataset_coverage_sk: c, dataset_id: toy, place_key: US-36/nyc, valid_from: 2023, valid_to: null, coverage_kind: full, part: whole, counties: null, denominator: census_place, dataset_first_year: 2023, dataset_last_year: 2023, reported_levels: "nation state county city"}
           # A state-level source: no county row, though its declaration holds every county.
           - {dim_dataset_coverage_sk: d, dataset_id: states_only, place_key: USA, valid_from: 2023, valid_to: null, coverage_kind: full, part: whole, counties: null, denominator: not_stated, dataset_first_year: 2023, dataset_last_year: 2023, reported_levels: "nation state"}
+      - input: ref('int_observed_places')
+        rows: []
     expect:
       rows:
         - {dataset_id: toy, place_key: USA, year: 2023, coverage_status: covered, dim_dataset_coverage_sk: a}
@@ -57,6 +59,8 @@ unit_tests:
           # A catchment in Michigan whose counties the publisher doesn't list, 2020 and again from 2022.
           - {dim_dataset_coverage_sk: e, dataset_id: net, place_key: US-26, valid_from: 2020, valid_to: 2020, coverage_kind: catchment, part: counties, counties: null, denominator: catchment_population, dataset_first_year: 2020, dataset_last_year: 2022, reported_levels: "state county"}
           - {dim_dataset_coverage_sk: f, dataset_id: net, place_key: US-26, valid_from: 2022, valid_to: null, coverage_kind: catchment, part: counties, counties: null, denominator: catchment_population, dataset_first_year: 2020, dataset_last_year: 2022, reported_levels: "state county"}
+      - input: ref('int_observed_places')
+        rows: []
     expect:
       rows:
         - {dataset_id: net, place_key: US-26, year: 2020, coverage_status: partial_catchment, denominator: catchment_population, dim_dataset_coverage_sk: e}
@@ -79,12 +83,32 @@ unit_tests:
           # denominator, never the other one's.
           - {dim_dataset_coverage_sk: g, dataset_id: grew, place_key: US-26, valid_from: 2020, valid_to: 2020, coverage_kind: catchment, part: counties, counties: null, denominator: catchment_population, dataset_first_year: 2020, dataset_last_year: 2022, reported_levels: "state"}
           - {dim_dataset_coverage_sk: h, dataset_id: grew, place_key: US-26, valid_from: 2022, valid_to: null, coverage_kind: full, part: whole, counties: null, denominator: census_place, dataset_first_year: 2020, dataset_last_year: 2022, reported_levels: "state"}
+      - input: ref('int_observed_places')
+        rows: []
     expect:
       rows:
         - {dataset_id: grew, place_key: US-26, year: 2020, coverage_status: partial_catchment, denominator: catchment_population, dim_dataset_coverage_sk: g}
         # The gap year: no version decides it; the latest version's denominator stands as context only.
         - {dataset_id: grew, place_key: US-26, year: 2021, coverage_status: not_covered, denominator: census_place, dim_dataset_coverage_sk: null}
         - {dataset_id: grew, place_key: US-26, year: 2022, coverage_status: covered, denominator: census_place, dim_dataset_coverage_sk: h}
+
+  - name: fct_dataset_place_year_coverage_runs_a_published_source_to_the_newest_observed_year
+    model: fct_dataset_place_year_coverage
+    given:
+      - input: ref('dim_place')
+        rows:
+          - {place_key: USA, place_level: nation, parent_key: null}
+      - input: ref('dim_dataset_coverage')
+        rows:
+          # Still published (no last year): it runs to 2028, the newest year in int_observed_places.
+          - {dim_dataset_coverage_sk: i, dataset_id: open, place_key: USA, valid_from: 2027, valid_to: null, coverage_kind: full, part: whole, counties: null, denominator: census_place, dataset_first_year: 2027, dataset_last_year: null, reported_levels: "nation"}
+      - input: ref('int_observed_places')
+        rows:
+          - {dataset_id: other, place_key: USA, year: 2028, row_count: 1}
+    expect:
+      rows:
+        - {dataset_id: open, place_key: USA, year: 2027, coverage_status: covered}
+        - {dataset_id: open, place_key: USA, year: 2028, coverage_status: covered}
 
   - name: dim_dataset_coverage_keeps_every_version_and_marks_the_latest_current
     model: dim_dataset_coverage

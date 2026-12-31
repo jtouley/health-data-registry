@@ -36,7 +36,7 @@ BUILTIN_FORMATS = {
     38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)", 45: "mm:ss",
     46: "[h]:mm:ss", 47: "mmss.0", 48: "##0.0E+0", 49: "@",
 }  # fmt: skip
-_CELL_REF = re.compile(r"^([A-Z]{1,3})(\d{1,7})$")
+_CELL_REF = re.compile(r"^([A-Z]{1,3})([1-9]\d{0,6})$")  # rows count from 1
 MAX_COLUMNS = 2_000  # a published table is far narrower; a wider sheet is refused rather than expanded
 # The grid is built dense (rows x columns), so its size is capped, not only its corner: two cells at A1 and
 # BXX1000000 pass both caps above yet would make two billion cells.
@@ -102,6 +102,22 @@ def _sheet_part(zf: SafeZip, sheet: str) -> str:
     if not zf.has(path):
         raise XlsxRefused(f"the workbook's sheet {sheet!r} points at a missing part")
     return path
+
+
+def visible_sheets(content: bytes, caps: Caps) -> list[str]:
+    """The names of the workbook's visible sheets, in its own order."""
+    wb = _xml(SafeZip(content, caps, what="the workbook", container=True), "xl/workbook.xml")
+    return [
+        str(s.get("name")) for s in wb.iter(f"{NS}sheet") if s.get("state") not in ("hidden", "veryHidden")
+    ]
+
+
+def only_sheet(content: bytes, caps: Caps) -> str:
+    """The name of the workbook's one visible sheet; none, or several, is refused rather than one being picked."""
+    names = visible_sheets(content, caps)
+    if len(names) != 1:
+        raise XlsxRefused(f"the workbook has {len(names)} visible sheets ({', '.join(names)}), not one")
+    return names[0]
 
 
 def _int(text: object, what: str) -> int:

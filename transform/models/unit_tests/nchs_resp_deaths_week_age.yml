@@ -1,0 +1,34 @@
+# Hand-written dbt unit tests of nchs_resp_deaths_week_age: staging reads NCHS's month/day/year dates and the column
+# 'group', leaves a suppressed count empty (never 0) and keeps a published 0; the fact keeps every row, says why a
+# count is empty, and never keys New York (without New York City) or an HHS region as one place.
+version: 2
+unit_tests:
+- name: stg_nchs_resp_deaths_week_age_keeps_a_suppressed_count_empty
+  model: stg_nchs_resp_deaths_week_age
+  given:
+  - input: source('raw', 'nchs_resp_deaths_week_age')
+    format: sql
+    rows: |
+      select '11/02/2023' as "data_as_of", '12/25/2022' as "start_week", '12/31/2022' as "end_week", '2022' as "mmwryear", '52' as "mmwrweek", '2022-12-31T00:00:00.000' as "week_ending_date", 'By Week' as "group", 'Week-ending' as "indicator", 'Michigan' as "jurisdiction", '0-17 years' as "age_group", '0' as "covid_19_deaths", '30' as "total_deaths", '0' as "pneumonia_deaths", null as "influenza_deaths", '0' as "pneumonia_or_influenza", '0' as "pneumonia_influenza_or_covid", 'One or more data cells have counts between 1-9 and have been suppressed in accordance with NCHS confidentiality standards.' as "footnote", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {start_date: "2022-12-25", end_date: "2022-12-31", data_as_of: "2023-11-02", period_group: By Week, mmwr_week: 52, covid_19_deaths: 0, total_deaths: 30, influenza_deaths: null}
+- name: fct_nchs_resp_deaths_week_age_keeps_every_row_and_keys_only_whole_places
+  model: fct_nchs_resp_deaths_week_age
+  given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-26}, {place_key: US-36/nyc}, {place_key: USA}]
+  - input: ref('int_nchs_resp_deaths_week_age')
+    rows:
+    - {jurisdiction: Michigan, age_group: 0-17 years, week_ending_date: "2022-12-31", covid_19_deaths: 0, influenza_deaths: null, total_deaths: 30, footnote: suppressed, is_total_row: false, jurisdiction_partial_note: null}
+    - {jurisdiction: New York, age_group: All Ages, week_ending_date: "2022-12-31", covid_19_deaths: 40, influenza_deaths: null, total_deaths: 2000, footnote: null, is_total_row: true, jurisdiction_partial_note: "New York State excluding New York City, which NCHS reports as its own jurisdiction; not the whole state"}
+    - {jurisdiction: New York City, age_group: All Ages, week_ending_date: "2022-12-31", covid_19_deaths: 40, influenza_deaths: 20, total_deaths: 2000, footnote: null, is_total_row: true, jurisdiction_partial_note: null}
+    - {jurisdiction: HHS Region 5, age_group: All Ages, week_ending_date: "2022-12-31", covid_19_deaths: 200, influenza_deaths: 100, total_deaths: 10000, footnote: null, is_total_row: true, jurisdiction_partial_note: null}
+    - {jurisdiction: United States, age_group: All Ages, week_ending_date: "2022-12-31", covid_19_deaths: 1200, influenza_deaths: 600, total_deaths: 60000, footnote: null, is_total_row: true, jurisdiction_partial_note: null}
+  expect:
+    rows:
+    - {place_key: US-26, jurisdiction: Michigan, covid_19_deaths: 0, covid_19_deaths_status: published, influenza_deaths: null, influenza_deaths_status: "suppressed by NCHS (a count from 1 to 9), never a zero", all_cause_deaths: 30, is_total_row: false}
+    - {place_key: null, jurisdiction: New York, covid_19_deaths: 40, covid_19_deaths_status: published, influenza_deaths: null, influenza_deaths_status: "not published: empty with no suppression note", all_cause_deaths: 2000, is_total_row: true}
+    - {place_key: US-36/nyc, jurisdiction: New York City, covid_19_deaths: 40, covid_19_deaths_status: published, influenza_deaths: 20, influenza_deaths_status: published, all_cause_deaths: 2000, is_total_row: true}
+    - {place_key: null, jurisdiction: HHS Region 5, covid_19_deaths: 200, covid_19_deaths_status: published, influenza_deaths: 100, influenza_deaths_status: published, all_cause_deaths: 10000, is_total_row: true}
+    - {place_key: USA, jurisdiction: United States, covid_19_deaths: 1200, covid_19_deaths_status: published, influenza_deaths: 600, influenza_deaths_status: published, all_cause_deaths: 60000, is_total_row: true}

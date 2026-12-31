@@ -122,10 +122,7 @@ def test_a_season_answer_quotes_how_far_the_seasons_run(tmp_path: Path) -> None:
     out = tools.get_series(
         engine.registry, engine, condition="FluSurv-NET", locations=["Michigan"], source_id="cdc_respnet"
     )
-    assert (
-        "Not yet confirmed with the publisher: CDC gives October 1 to April 30 as the typical flu season"
-        in str(out)
-    )
+    assert "Surveillance months differ by network and season" in str(out)
 
 
 def test_women_are_answered_for_all_sites_only_and_the_answer_says_so(tmp_path: Path) -> None:

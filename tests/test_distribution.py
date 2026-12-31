@@ -198,7 +198,7 @@ def test_relative_links_become_repository_links() -> None:
     )
 
 
-def test_dataset_card_says_draft_and_lists_causes() -> None:
+def test_dataset_card_states_no_review_status_and_lists_causes() -> None:
     entry = {
         "id": "toy", "title": "Toy", "publisher": "P", "years": {"start": 2020, "end": None},
         "geography": ["state"], "refresh": "weekly", "grain": "One row.", "citation": "Cite me.",
@@ -207,16 +207,12 @@ def test_dataset_card_says_draft_and_lists_causes() -> None:
         "caveats": ["Careful."], "gbd": {"causes": [{"condition": "C", "cause": "Syphilis", "pathogen": "T. p"}]},
     }  # fmt: skip
     card = distribution.dataset_card(entry)
-    assert "2020 to the latest published year" in card and "Draft:" in card and "- Careful." in card
+    assert "2020 to the latest published year" in card and "Status:" not in card and "- Careful." in card
     assert "- C: Syphilis (pathogen: T. p)" in card
     reviewed = distribution.dataset_card(
         {**entry, "status": "reviewed", "gbd": None, "years": {"start": 1, "end": 2}}
     )
-    assert (
-        "Reviewed by a maintainer." in reviewed
-        and "Matching GBD causes" not in reviewed
-        and "1 to 2" in reviewed
-    )
+    assert "Status:" not in reviewed and "Matching GBD causes" not in reviewed and "1 to 2" in reviewed
 
 
 def test_no_forbidden_names_in_generated_text(kit: dict[str, bytes]) -> None:
@@ -339,6 +335,12 @@ def test_the_package_reports_the_version_it_is_released_as() -> None:
     package that names another build (#984, #987). `__version__` comes from the installed package's metadata, so
     pyproject.toml is the one place a release sets it."""
     import health_data_registry
+
+    cited = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    assert distribution.citation_file(ROOT) == cited, (
+        "CITATION.cff has another version or date: run make docs"
+    )
+    assert f"version: {distribution.settings(ROOT).version}\n" in cited
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert health_data_registry.__version__ == project["version"], (

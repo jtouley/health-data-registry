@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_art_coverage
 name: Estimated antiretroviral therapy coverage among people living with HIV (%)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -314,7 +314,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's range around the value (from the uncertainty in the number of people living
+      with HIV; no level given).
     customProperties:
     - property: role
       value: measure
@@ -326,7 +327,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's range around the value (from the uncertainty in the number of people living
+      with HIV; no level given).
     customProperties:
     - property: role
       value: measure
@@ -389,12 +391,18 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
-  - What level is the Low-High range (95%)? Not stated in the GHO response or the indicator metadata read; until
-    confirmed, answers name it as WHO's range.
+  - What confidence level is the Low-High range? WHO's indicator page says what it is based on, not its level (read
+    2026-12-26).
   - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
     read live and no copy is kept, so a figure quoted today may not be reproducible later.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-antiretroviral-therapy-coverage-among-people-living-with-hiv-(-)
+    quotes:
+    - The ranges around the levels of people living with HIV who received ART are based on the uncertainty bounds
+      around the estimates of people living with HIV.
+    supports: What the range is based on. The page gives no level and doesn't say whether earlier years are revised.
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-antiretroviral-therapy-coverage-among-people-living-with-hiv-(-)
     quotes:

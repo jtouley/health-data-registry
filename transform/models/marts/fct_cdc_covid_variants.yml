@@ -327,8 +327,8 @@ models:
       same period. It marks the release get_series and the other series tools read, and removes no row: every release''s
       figure stays in the table. A variant with no row in the newest release (a lineage under CDC''s 1% listing
       threshold is counted in its parent or in Other) has only false rows for that period. Whether CDC means a past
-      period to be read from its newest release or from the first release that published it is an open question
-      in the source contract (cdc_covid_variants); the earlier releases'' rows give each period as first published.'
+      period to be read from its newest release or from the first release that published it isn''t established in
+      the source contract (cdc_covid_variants); the earlier releases'' rows give each period as first published.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN

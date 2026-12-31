@@ -51,8 +51,8 @@ models:
         name: dim_cdc_svi_county_county_fips_not_null
   - name: place_key
     data_type: varchar
-    description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US- and the five-digit county
-      FIPS. The key a county''s infectious-disease rate joins on.'
+    description: 'The conformed place key, in dim_place''s key grammar: US- and the five-digit county FIPS. The
+      key a county''s infectious-disease rate joins on.'
     meta:
       logical_type: string
       physical_type: VARCHAR

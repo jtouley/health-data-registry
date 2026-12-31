@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 from health_data_registry import tools
 from health_data_registry.adapters import socrata, who_gho
 from health_data_registry.query import Engine, QueryRefused, compile_metric
-from health_data_registry.registry import DRAFT_NOTE, Registry, RegistryError, load_registry, parse_contract
+from health_data_registry.registry import Registry, RegistryError, load_registry, parse_contract
 from health_data_registry.staging import typed_select as select_list
 from health_data_registry.store import latest_snapshot
 from tests.conftest import CATALOG, CONTRACT, SEMANTIC, raw_fetch, write_registry
@@ -103,7 +103,7 @@ def test_counts_sum_and_exclude_total_rows(lake: Path, registry: Registry) -> No
     assert out["rows"] == [[710, 0]]  # Michigan 310 + Ohio 400; the US RESIDENTS total row (9000) is excluded
     assert "total rows excluded" in out["method"]
     assert out["source"]["retrieved_at"].startswith("2026-11-24")
-    assert DRAFT_NOTE in out["caveats"]
+    assert not any("reviewed" in c.lower() for c in out["caveats"])
 
 
 def test_group_by_and_period(lake: Path, registry: Registry) -> None:
@@ -205,7 +205,7 @@ def test_describe_dataset(registry: Registry, lake: Path) -> None:
     d = tools.describe_dataset(registry, "toy_cases", eng, fmt="json")
     assert d["total_rows"] == "reporting_area = 'US RESIDENTS'"
     assert "rate: rate (never added up)" in d["counts_and_rates"]
-    assert d["open_questions"]
+    assert d["about_the_figures"] == []  # a question without a physician's wording is never shown
     text = tools.describe_dataset(registry, "toy_cases", eng)
     assert "Legionellosis (cases, case status confirmed and probable" in text
     assert "Use search_datasets" in tools.describe_dataset(registry, "nope")
@@ -274,19 +274,21 @@ def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
         "Michigan", "26", "Michigan", 2022
     ]  # fmt: skip
     assert [row["gbd_cause"], row["gbd_pathogen"]] == ["Lower respiratory infections", "Legionella spp"]
-    # GBD's pathogen lookup has no incidence measure: no call, and no other measure put in its place (#902).
-    assert row["suggested_gbd_call"] == "" and "get_etiology(" not in str(out)
+    # GBD's pathogen lookup has no incidence measure: no call on the row; its deaths are offered as background.
+    assert row["suggested_gbd_call"] == ""
+    assert all("measure='deaths'" in s for s in out["gbd_context"])
     assert (
         row["gbd_relationship"] == "context_only"
         and row["gbd_reasons"] == "scope_undeclared;measure_unsupported"
     )
     syph = tools.get_aligned_with_gbd(registry, eng, condition="syphilis", locations=["Michigan"], fmt="json")
-    assert syph["rows"][0][-1].startswith("get_multi_location_trend(cause_name='Syphilis'")
+    assert syph["rows"][0][-1] == ""
+    assert "get_multi_location_trend(cause_name='Syphilis'" in syph["gbd_context"][0]
     assert any("never calls GBD" in n for n in out["notes"])
     # The same dataset notes get_series carries: method, caveats, draft contract.
     assert any(n.startswith("toy_cases: Sum of cases") for n in out["notes"])
     assert "toy_cases: Counts for the latest year are provisional." in out["notes"]
-    assert f"toy_cases: {DRAFT_NOTE}" in out["notes"]
+    assert not any("Not yet reviewed" in n for n in out["notes"])
 
 
 def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> None:
@@ -297,7 +299,7 @@ def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> N
     assert len(prov["rows"][0][3]) == 64
     assert "CSTE 2005" in prov["notes"][0]
     cav = tools.list_caveats(registry, condition="syphilis", fmt="json")
-    assert ["toy_cases", "not yet confirmed", "Is 'N' a true zero or not notifiable?"] in cav["rows"]
+    assert not any("true zero" in r[2] for r in cav["rows"])
     not_built = tools.find_prior_work(registry, eng, condition="C. auris")
     assert tools.declined(not_built) == "index_not_built" and "refused:" not in not_built
     assert "Use search_datasets" in tools.get_provenance(registry, eng, source_id="nope")

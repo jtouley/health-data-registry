@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_amr_mrsa
 name: Proportion of bloodstream infection due to methicillin-resistant Staphylococcus aureus (MRSA) (%)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -321,6 +321,10 @@ customProperties:
   - How many patients stand behind each percentage, and which sites? Not in this indicator.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+    supports: Read for patient numbers behind the percentages. The page defines the denominator and the GHO list
+      has no companion count; WHO's GLASS dashboard and report were not read.
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
     quotes:

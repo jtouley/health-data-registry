@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_adult_vax_coverage
 name: "Vaccination Coverage among Adults (18+ Years)"
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
   purpose: "Vaccination coverage among US adults from the Behavioral Risk Factor Surveillance System (BRFSS) for pneumococcal, tetanus (Td or Tdap, and Tdap) and zoster (shingles) vaccines, nationally, by HHS region, state, local area and county, by age group and race and Hispanic origin (dataset description, https://data.cdc.gov/api/views/aetd-68ew.json)."
   usage: "Read one vaccine, place, age group, group and survey year as published, with its interval as text. Never add percents across vaccines, doses, places, groups or years; a state and its local areas sit side by side."
-  limitations: "Self-reported survey estimates; no definition of each vaccine's coverage in the metadata; county names repeat across states; interval packed as text; symbols in place of some estimates."
+  limitations: "Self-reported survey estimates; county figures are modelled; county names repeat across states; interval packed as text; symbols in place of some estimates."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/aetd-68ew", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/aetd-68ew.json", description: "Socrata metadata: dataset description and column descriptions, read 2026-11-25"}
@@ -33,7 +33,8 @@ schema:
         - id: vaccination-is-not-disease
           constraint: "Do not use these to answer how common pneumococcal disease, tetanus or shingles is. They are the percent of adults who report the vaccine."
         - id: symbols-are-not-zero
-          constraint: "Do not read '*' or 'NR' as 0 or as low coverage. The estimate has no number, and what 'NR' means is not defined."
+          constraint: "Do not read '*' or 'NR' as 0 or as low coverage. The estimate has no number; 'NR' means not
+            reported."
         - id: county-names-repeat
           constraint: "Do not pick a county by name alone. Names repeat across states, so use fips."
         - id: places-not-added
@@ -205,7 +206,8 @@ schema:
               is: "The percent of adults in the place, age group and group who reported in CDC's telephone survey (the Behavioral Risk Factor Surveillance System) that they had the vaccine (and, for tetanus, the dose shown), as CDC published it for the survey year."
               isNot: "Not a count or rate of pneumococcal disease, tetanus or shingles: it is vaccination, as adults reported it in a survey, and it is never added across vaccines, doses, places, groups or years."
             description: "From this column's description (column 'Estimate (%)', BRFSS), the contract's limitations (self-reported survey estimates) and the geography basis (a telephone survey). Shown with every answer that reads it (the maintainer's decision of 9 Dec 2026)."
-          - {property: missingCodes, value: ["*", "NR"], description: "Column description, https://data.cdc.gov/api/views/aetd-68ew.json: 'Non-numeric data are present in this column, such as \"*\". These symbols indicate if data were not collected,' (the description stops there). NR (2,766 rows on 2026-11-25) is also published but not defined (open question 'Estimate codes'). Neither is a number, so each is stored as no value, never as zero, and the published text is kept in estimate_as_published. A symbol not listed here refuses the load rather than being guessed at (#188)."}
+          - {property: missingCodes, value: ["*", "NR"], description: "Column description, https://data.cdc.gov/api/views/aetd-68ew.json: 'Non-numeric data are present in this column, such as \"*\". These symbols indicate if data were not collected,' (the description stops there). NR
+            (2,766 rows on 2026-11-25) means not reported (AdultVaxView Data Notes) (open question 'Estimate codes'). Neither is a number, so each is stored as no value, never as zero, and the published text is kept in estimate_as_published. A symbol not listed here refuses the load rather than being guessed at (#188)."}
         quality:
           - id: coverage_is_a_percent
             dimension: conformity
@@ -218,7 +220,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The estimate exactly as CDC published it, number or symbol: '*' (CDC's description: data not collected, its text cut short) and 'NR' (published, not defined). Kept so a symbol is never lost when coverage_estimate is empty. Required: a row with no estimate at all refuses the load (none on 2026-11-25, checked by the live test); an empty text ('') is kept as sent."
+        description: "The estimate exactly as CDC published it, number or symbol: '*' (CDC's description: data not collected, its text cut short) and 'NR'
+          (not reported, AdultVaxView Data Notes). Kept so a symbol is never lost when coverage_estimate is empty. Required: a row with no estimate at all refuses the load (none on 2026-11-25, checked by the live test); an empty text ('') is kept as sent."
         examples: ["65.6", "NR", "*"]
         customProperties:
           - {property: role, value: attribute}
@@ -256,22 +259,35 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "CDC may revise earlier years, so each refresh stores the complete table as a dated, append-only load; older loads are never overwritten."
-  - {property: geographyBasis, value: "respondent residence in a telephone survey (BRFSS); not stated beyond that, and how county estimates are made is an open question"}
+  - {property: geographyBasis, value: "respondent residence in a telephone survey (BRFSS); county estimates are
+    modelled by small area estimation"}
   - {property: unreliableRule, value: {kind: none, description: "None stated in the metadata. Some estimates are published as a symbol ('*' or 'NR') instead of a number; each is kept as published and read as no value, never as zero."}}
   - property: openQuestions
     value:
       - "Dose: pneumococcal and zoster rows carry an empty text ('') in dose, which the series match exactly. If CDC ever leaves the field out instead, those rows would read as NULL and the series would miss them. The warn rule dose_is_never_left_out reports it on every load and live read, and the live test checks the whole table; the fact (fct_cdc_adult_vax_coverage) keeps dose nullable like this contract, so such a row is reported, not a failed build."
-      - "Estimate codes: '*' is defined only by a column description that stops mid-sentence ('These symbols indicate if data were not collected,'); NR (2,766 rows on 2026-11-25) is not defined. What do they mean (not reported, too few respondents)? Until answered each is stored as no value, with the symbol kept in estimate_as_published; a new symbol refuses the load (#188)."
+      - "Estimate codes: '*' is defined only by a column description that stops mid-sentence ('These symbols indicate if data were not collected,'); NR
+        (2,766 rows on 2026-11-25) means not reported (AdultVaxView Data Notes). What does '*' mean? Until answered each is stored as no value, with the symbol kept in estimate_as_published; a new symbol refuses the load (#188)."
       - "Dimensions: CDC describes dimension_type as the sociodemographic category ('Age' or 'Race/ethnicity') and dimension as the group, but dimension_type holds age groups and dimension holds 'Overall' or a race and Hispanic origin group. Kept as published; the series read dimension 'Overall' within one age group."
       - "Interval: ci_95 packs the lower and upper bounds into one text ('59.5 to 71.7'). It is kept as text and returned with query_sql; showing it as lower and upper bounds waits for a declared staging extension (#172)."
-      - "Counties: county rows (46,899 on 2026-11-25, survey years 2018 to 2022) name the county without its state ('Champaign' is in Illinois and Ohio) and have no sample size. The series read only national, regional and state or local-area rows; county figures are read with query_sql by fips. How CDC models county estimates (small-area estimation or direct survey) is not stated."
+      - "Counties: county rows (46,899 on 2026-11-25, survey years 2018 to 2022) name the county without its state ('Champaign' is in Illinois and Ohio) and have no sample size. The series read only national, regional and state or local-area rows; county figures are read with query_sql by fips. CDC
+        models county estimates by small area estimation (multilevel logistic regression and post-stratification)."
       - "Local areas: 'IL-City of Chicago', 'NY-City of New York' and others sit beside their state; never added to it."
       - "Grain: vaccine x dose x fips x survey year x dimension_type x dimension was unique over the whole table on 2026-11-25 (67,596 rows) and is declared as the key."
-      - "Survey methods: BRFSS questions, weighting and the definition of each vaccine's coverage (for example the period a tetanus shot must fall in) are not in the metadata; the AdultVaxView page is cited but was not read."
+      - "Definitions are in the AdultVaxView Data Notes (pneumococcal ever; tetanus in the past 10 years, asked as
+        since 2005 during 2013-2017; zoster ever, age 50 and over). Should they be declared per survey year?"
       - "Licence: CDC's general public-domain statement (see licenceSource and evidence) covers most, not all, of what its websites hold and does not name this dataset. Left for a maintainer: whether it covers this one, since these estimates come from the Behavioral Risk Factor Surveillance System, a survey that state health departments help run, when the page says works of state and local governments may be protected by copyright."
       - "GBD mapping: none. A vaccination coverage percent is not a GBD measure; a maintainer decides whether to key pneumococcal to Lower respiratory infections (Streptococcus pneumoniae), tetanus to Tetanus, and zoster to Varicella and herpes zoster."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/adultvaxview/about/general-population.html
+        quotes:
+        - NR = Not reported.
+        - asking respondents if they have received a tetanus shot in the past 10 years.
+        - small area estimation methodology using multilevel logistic regression and post-stratification was used
+          to produce county-level estimates.
+        supports: Vaccine definitions, the NR abbreviation and modelled county estimates (Data Notes). The symbol
+          * is not defined.
       - retrieved_at: "2026-12-25"
         url: https://www.cdc.gov/other/agencymaterials.html
         document: "CDC, Use of Agency Materials (page marked Last Reviewed October 28, 2026)"

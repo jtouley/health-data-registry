@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
     contract_id: cdc_hiv_prevalence_characteristics
-    contract_version: 0.2.2
+    contract_version: 0.2.4
   data_tests:
   - odcs_check:
       name: cdc_hiv_prevalence_characteristics_has_rows
@@ -57,8 +57,7 @@ models:
           contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
           checks: 'The ''Totalk'' row is printed once, as the table''s last row, after the regions (read 2026-12-12).
             It carries the Region of residencej heading only because it is printed under it: a ''Totalk'' row anywhere
-            else means the layout changed, and a section read could take the national total for one of its groups
-            (#796).'
+            else means the layout changed, and a section read could take the national total for one of its groups.'
   - odcs_check:
       name: cdc_hiv_prevalence_characteristics_one_total_and_three_subtotals_each_year
       arguments:
@@ -74,8 +73,8 @@ models:
           contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
           checks: Each year has exactly one 'Totalk' row and exactly three '     Subtotal' rows (males and females
             aged 13 and older, children under 13), as the sheet prints them (read 2026-12-12). A missing or relabelled
-            total would otherwise load as an ordinary group under the Region heading (#796) and pass every other
-            rule; a partial load (--max-rows) cuts the Total and fails here, as it should.
+            total would otherwise load as an ordinary group under the Region heading and pass every other rule;
+            a partial load (--max-rows) cuts the Total and fails here, as it should.
   - odcs_check:
       name: cdc_hiv_prevalence_characteristics_regions_add_up_to_the_total
       arguments:

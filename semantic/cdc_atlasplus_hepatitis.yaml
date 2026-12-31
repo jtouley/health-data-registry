@@ -1,0 +1,136 @@
+dataset: cdc_atlasplus_hepatitis
+version: 0.1.0
+dimensions:
+- name: indicator
+  column: indicator
+  type: categorical
+  non_additive: true
+  non_additive_reason: each indicator is a different disease
+  description: Each indicator is a different disease.
+- name: place
+  column: geography
+  type: categorical
+  non_additive: true
+  non_additive_reason: the United States sits beside the states
+  description: The United States, a state, DC or a territory, as AtlasPlus's codebook names it.
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year, 2000 to 2023.
+- name: age
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: '''All age groups'' and ''Ages 13 years and older'' sit beside the groups, the groups overlap
+    (0-14, 13-24, 15-24, 55+, 65+ beside 5- and 10-year groups), and CDC says strata need not add up to the total'
+  description: CDC's age group.
+- name: race
+  column: race_ethnicity
+  type: categorical
+  non_additive: true
+  non_additive_reason: '''All races/ethnicities'' sits beside the groups, and CDC says strata need not add up to the
+    total (missing race)'
+  description: 'CDC''s race/ethnicity group: All races/ethnicities, Hispanic/Latino (any race), a race group (each non-Hispanic)
+    or Unknown.'
+- name: sex
+  column: sex
+  type: categorical
+  non_additive: true
+  non_additive_reason: '''Both sexes'' sits beside Male and Female, and CDC says strata need not add up to the total
+    (missing sex)'
+  description: 'CDC''s sex: Both sexes, Male or Female.'
+- name: transmission
+  column: transmission_category
+  type: categorical
+  non_additive: true
+  non_additive_reason: the all-categories rows sit beside their parts
+  description: '''All transmission categories'' on every hepatitis row.'
+measures:
+- name: cases
+  column: cases
+  kind: count
+  unit: cases
+  description: CDC's count of reported confirmed acute cases of one hepatitis virus for one place, year and group.
+- name: rate
+  column: rate
+  kind: rate
+  row_flag: suppression
+  unit: per 100,000 population
+  description: CDC's rate of reported acute viral hepatitis cases per 100,000 population for one virus, place, year and
+    group.
+metrics:
+- name: all_cases
+  description: Any one indicator's cases in one place, year and group, as published; never added.
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+- name: all_rate
+  description: Any one indicator's rate in one place, year and group, as published; never added.
+  measure: rate
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for these rates.
+series: []
+breakdowns:
+- by: sex
+  dimension: sex
+  label: '{label}, sex: {value}'
+  source: the contract's sex column, CDC's own groups
+- by: age_group
+  dimension: age
+  label: '{label}, ages {value}'
+  source: the contract's age_group column, CDC's own groups
+- by: race_ethnicity
+  dimension: race
+  label: '{label}, race/ethnicity: {value} (CDC''s group)'
+  source: the contract's race column, CDC's own groups
+generic_series:
+- metric: all_cases
+  measure: cases
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: All transmission categories
+  location_dimension: place
+  time_dimension: year
+  label_template: '{label} cases (CDC AtlasPlus)'
+  asked_with:
+  - AtlasPlus
+  - historical
+  - history
+  - race
+  - ethnicity
+  - sex
+  - age
+- metric: all_rate
+  measure: rate
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: All transmission categories
+  location_dimension: place
+  time_dimension: year
+  label_template: '{label} rate per 100,000 population (CDC''s own rate) (CDC AtlasPlus)'
+  asked_with:
+  - AtlasPlus
+  - historical
+  - history
+  - race
+  - ethnicity
+  - sex
+  - age
+condition_synonyms:
+- synonym: viral hepatitis
+  labels:
+  - Hepatitis  A
+  - Acute Viral Hepatitis B
+  - Acute Viral Hepatitis C
+  kind: other_name
+  source: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+  quote: counts of confirmed acute cases of viral hepatitis A, B, and C
+  note: CDC's notes name the three together as viral hepatitis A, B and C.

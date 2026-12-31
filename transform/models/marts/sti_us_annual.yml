@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: sti_us_annual
-  description: 'One row per spreadsheet, infection, year, sex and stage: every row of fct_cdc_sti_annual, none removed,
-    changed or added.'
+  description: 'One row per infection and year: the rows of fct_cdc_sti_annual read from CDC''s cases-by-year spreadsheet,
+    none changed or added. The sex, syphilis_stage and rate columns are empty on every row.'
   config:
     materialized: table
     contract:
@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/sti_us_annual.odcs.yaml
     contract_id: sti_us_annual
-    contract_version: 0.3.1
+    contract_version: 0.4.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -32,6 +32,7 @@ models:
       name: sti_us_annual_rows_match_fct_cdc_sti_annual
       arguments:
         compare_model: ref('fct_cdc_sti_annual')
+        compare_row_condition: '"data_file" in (''Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx'')'
   - one_row_per_key:
       name: sti_us_annual_candidate_key_holds
       arguments:
@@ -41,6 +42,14 @@ models:
         - year
         - sex
         - syphilis_stage
+      config:
+        severity: warn
+  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+      name: sti_us_annual_no_respelt_data_file_left_out
+      arguments:
+        compare_model: ref('fct_cdc_sti_annual')
+        compare_row_condition: lower(trim(regexp_replace("data_file", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('public spreadsheets/sti - cases by year (us 2015-2024).xlsx')
       config:
         severity: warn
   columns:
@@ -62,8 +71,8 @@ models:
         name: sti_us_annual_source_id_not_null
   - name: data_file
     data_type: varchar
-    description: 'The spreadsheet in CDC''s zip the row was read from (added by the adapter): cases by infection,
-      rates by sex for one infection, or syphilis cases by stage for one sex.'
+    description: 'Added by the adapter: the spreadsheet in CDC''s zip the row was read from. Always the cases-by-year
+      spreadsheet in this port.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -74,6 +83,20 @@ models:
     data_tests:
     - not_null:
         name: sti_us_annual_data_file_not_null
+    - accepted_values:
+        name: sti_us_annual_data_file_declared
+        arguments:
+          values:
+          - '''Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx'''
+          quote: false
+    - dbt_expectations.expect_column_distinct_values_to_contain_set:
+        name: sti_us_annual_data_file_each_declared_present
+        arguments:
+          value_set:
+          - '''Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx'''
+          quote_values: false
+        config:
+          severity: warn
   - name: sti
     data_type: varchar
     description: 'The infection, as CDC names it: Chlamydia, Gonorrhea, Total syphilis (all stages and congenital
@@ -86,6 +109,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: sti_us_annual_sti_filled
+        config:
+          severity: warn
   - name: year
     data_type: varchar
     description: The year as CDC wrote it, kept as text; '2024*' carries CDC's provisional mark.
@@ -144,6 +172,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: sti_us_annual_sex_filled
+        config:
+          severity: warn
   - name: syphilis_stage
     data_type: varchar
     description: 'Stage files only: Primary and secondary, Early non-primary non-secondary, or Unknown duration
@@ -155,6 +188,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: sti_us_annual_syphilis_stage_filled
+        config:
+          severity: warn
   - name: cases
     data_type: bigint
     description: 'Reported cases in the United States (50 states and DC) in the year, as published: of the infection
@@ -166,6 +204,11 @@ models:
       unit: cases
       codes: []
       missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: sti_us_annual_cases_filled
+        config:
+          severity: warn
   - name: rate
     data_type: double
     description: 'Rate files only: CDC''s rate of reported cases per 100,000 population for the infection, sex and
@@ -177,6 +220,11 @@ models:
       unit: per 100,000 population
       codes: []
       missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: sti_us_annual_rate_filled
+        config:
+          severity: warn
   - name: is_total_row
     data_type: boolean
     description: 'True on the rate files'' Total rows (the source contract''s totalRows: sex = ''Total''), CDC''s

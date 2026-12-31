@@ -320,3 +320,18 @@ def test_private_swap_in_restores_old_on_interrupted_swap_and_purge_deletes_sibl
     assert done
     assert not hub.with_name(f".{hub.name}.old").exists()
     assert not hub.with_name(f".{hub.name}.new").exists()
+
+
+def test_xlsx_refuses_a_row_zero_reference() -> None:
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    cells = '<c r="A0"><v>7</v></c><c r="A1"><v>8</v></c>'
+    book = _minimal_xlsx(
+        f'<worksheet {ns}><sheetData><row r="1">{cells}</row></sheetData></worksheet>', f"<sst {ns}/>"
+    )
+    with pytest.raises(xlsx.XlsxRefused, match="plain reference"):
+        xlsx.read_sheet(
+            book,
+            "Sheet1",
+            Caps(max_uncompressed_bytes=1_000_000, max_ratio=100, max_members=100),
+            max_rows=10,
+        )

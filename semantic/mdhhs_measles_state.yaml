@@ -1,0 +1,91 @@
+dataset: mdhhs_measles_state
+version: 0.1.0
+dimensions:
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: true
+  non_additive_reason: each year's figure is its own count; adding years mixes them
+  description: The year picked on the dashboard.
+- name: figure
+  column: worksheet
+  type: categorical
+  non_additive: true
+  non_additive_reason: cases, hospitalizations, deaths and outbreak cases are different counts
+  description: Which statewide figure the row is.
+measures:
+- name: figure_count
+  column: figure_count
+  kind: count
+  unit: people
+  description: The statewide count for one figure and year.
+metrics:
+- name: confirmed_measles_cases
+  description: Confirmed measles cases in Michigan in 2025 or 2026.
+  measure: figure_count
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Case count'
+  uncertainty: none
+  uncertainty_reason: A count, with no interval.
+- name: measles_hospitalizations
+  description: People with measles hospitalized in Michigan in 2025 or 2026.
+  measure: figure_count
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Hospitalized count'
+  uncertainty: none
+  uncertainty_reason: A count, with no interval.
+- name: measles_deaths
+  description: Measles deaths in Michigan in 2025 or 2026.
+  measure: figure_count
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Death count'
+  uncertainty: none
+  uncertainty_reason: A count, with no interval.
+- name: outbreak_measles_cases
+  description: Measles cases part of an outbreak in Michigan in 2025 or 2026; part of confirmed cases.
+  measure: figure_count
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'County table'
+  uncertainty: none
+  uncertainty_reason: A count, with no interval.
+series:
+- condition: measles
+  label: Annual confirmed measles cases in Michigan (MDHHS)
+  metric: confirmed_measles_cases
+  measure: cases
+  place_coverage: Michigan statewide (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: year
+- condition: measles
+  label: Annual measles hospitalizations in Michigan (MDHHS)
+  metric: measles_hospitalizations
+  measure: hospitalized
+  place_coverage: Michigan statewide (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: year
+- condition: measles
+  label: Annual measles deaths in Michigan (MDHHS)
+  metric: measles_deaths
+  measure: deaths
+  place_coverage: Michigan statewide (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: year
+- condition: measles
+  label: Of those, annual measles cases part of an outbreak in Michigan
+  metric: outbreak_measles_cases
+  measure: cases
+  place_coverage: Michigan statewide (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: year
+  asked_with:
+  - outbreak
+  - outbreaks

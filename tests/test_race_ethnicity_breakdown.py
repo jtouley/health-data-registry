@@ -135,14 +135,16 @@ def test_all_races_is_no_subgroup_for_race_only(reg: Registry, eng: Engine) -> N
 
 
 def test_two_breakdowns_on_one_column_are_never_read_as_both_together(reg: Registry, eng: Engine) -> None:
-    # Before: the age row (all sexes) came back labelled "Female, ages 20-29". NCHS does publish "Female: 20-29
-    # years" (its Sex and age group rows), which no breakdown reads yet, so the note speaks of get_series, never
-    # of what NCHS has.
-    for extra in ({"age_group": "20-29"}, {"race_ethnicity": "Hispanic"}):
-        out = tools.get_series(reg, eng, condition="HSV-1", sex="Female", fmt="json", **extra)
-        assert isinstance(out, dict) and [r["value"] for r in _rows(out)] == [48.1], out
-        said = next(n for n in out["notes"] if n.startswith("What is held"))
-        assert "get_series can't read" in said and "together yet" in said and "never" not in said
+    # Before: the age row (all sexes) came back labelled "Female, ages 20-29". Sex and age together are read from
+    # NCHS's own "Female: 20-29 years" row (#807); sex and race have no grouping read, so the note speaks of
+    # get_series, never of what NCHS has.
+    out = tools.get_series(reg, eng, condition="HSV-1", sex="Female", age_group="20-29", fmt="json")
+    assert [r["value"] for r in _rows(out)] == [42.0]
+    assert _rows(out)[0]["condition"].endswith(", Female: 20-29 years")
+    out = tools.get_series(reg, eng, condition="HSV-1", sex="Female", race_ethnicity="Hispanic", fmt="json")
+    assert isinstance(out, dict) and [r["value"] for r in _rows(out)] == [48.1], out
+    said = next(n for n in out["notes"] if n.startswith("What is held"))
+    assert "get_series can't read" in said and "together yet" in said and "never" not in said
 
 
 def test_a_source_with_no_race_breakdown_says_so_with_a_next_step(reg: Registry, eng: Engine) -> None:

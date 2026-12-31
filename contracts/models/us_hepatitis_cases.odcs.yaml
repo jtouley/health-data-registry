@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: us_hepatitis_cases
 name: Data product view - reported viral hepatitis cases from CDC HepTracker
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -18,10 +18,11 @@ description:
     chronic and perinatal counts into one hepatitis B or C total, and never add these counts to NNDSS's weekly ones (hepatitis_nndss_weekly).
     A code is never a zero. Built by transform/models/marts/us_hepatitis_cases.sql, generated from this contract's view of
     fct_cdc_heptracker.
-  limitations: 'The same limits as the source contract: reported cases, not all infections; case definitions,
-    denominators and code thresholds are open questions there. Reported cases are not how many people carry hepatitis
-    B or C. Deaths are not in this port (us_hepatitis_deaths has them), and CDC sent no HHS region rows for cases
-    (4 December 2026).'
+  limitations: "The same limits as the source contract: reported cases, not all infections; figures are confirmed cases
+    only, case definitions changed during 2011 to 2023 (hepatitis C in 2020), and death rates overall, by sex
+    and by race and ethnicity are age-adjusted to the 2000 US standard population. Reported cases are not how
+    many people carry hepatitis B or C. Deaths are not in this port (us_hepatitis_deaths has them), and CDC
+    sent no HHS region rows for cases (4 December 2026)."
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_heptracker.odcs.yaml
@@ -129,8 +130,8 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 2
-    description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report or
-      of death is an open question in the source contract.
+    description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). For cases it is the MMWR year (CDC's
+      HepTracker page).
     customProperties:
     - property: role
       value: dimension
@@ -238,9 +239,10 @@ schema:
     logicalType: number
     required: false
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave no rate
-      (risk groups, sex-and-age groups, perinatal infection), never a zero. Whether it is crude or age-adjusted, and from
-      which population estimates, is an open question in the source contract: never compare it with an age-standardised
-      rate until that is confirmed. In this port it is always cases per 100,000, never deaths.'
+      (risk groups, sex-and-age groups, perinatal infection), never a zero. Death rates overall, by sex and by race and
+      ethnicity are age-adjusted to the 2000 US standard population: never set them beside crude rates. Case rates use Census
+      population estimates (bridged-race to 2020, single-race from 2021) and leave out states where the condition was not
+      reportable or data were unavailable. In this port it is always cases per 100,000, never deaths.'
     customProperties:
     - property: role
       value: measure

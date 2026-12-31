@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_national
 name: "Healthcare Associated Infections - National (CMS Care Compare): national standardized infection ratios"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -200,15 +200,37 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete file as a dated, append-only load: CMS replaces the file each quarter with the next 12-month period, so each load keeps its own period, and successive loads are the only history this source has."
-  - {property: geographyBasis, value: "the United States as CMS publishes it; which hospitals and territories the national SIR pools is not stated"}
-  - {property: unreliableRule, value: {kind: none, description: "None stated for the national rows."}}
+  - {property: geographyBasis, value: "the United States as CMS publishes it, from all patients in acute care
+    hospitals, Medicare or not; which territories and federal hospitals the national SIR pools is not stated"}
+  - {property: unreliableRule, value: {kind: none, description: "CMS: 'If the number of predicted infections is
+    less than 1, the SIR and confidence interval cannot be calculated.' It states no other rule for the national
+    rows."}}
   - property: openQuestions
     value:
       - "Licence: the dataset's metadata names no licence. CMS's API FAQ on data.cms.gov says works of the U.S. Government are public domain and 'some datasets may have license agreements restricting the use of the data'. public-domain-us-federal assumed; maintainer to confirm."
       - "Baseline: which NHSN baseline (2015 or 2022) the predicted infections for this period use is not stated in the file or the data dictionary. SIRs on different baselines are not comparable, so a trend across releases needs this answered."
       - "Every national Score is 1 (all six measures, read 2026-12-11). Is it the observed national SIR for the period, or the 1.0 benchmark the hospitals and states are compared with? Until CMS says, it is never presented as a measured national result."
-      - "Which hospitals and territories the national figure pools is not stated."
+      - "Which territories and federal hospitals the national figure pools is not stated."
       - "The data dictionary types Score as Num(8) and Footnote as Char(1) for this table. Read as a number (with 'Not Available' blank, as in CMS's other HAI files) and the footnote as text."
       - "NHSN's surveillance definitions (what counts as a CLABSI, a laboratory-identified C. difficile event, and so on) are not in the file; the data dictionary describes the measures in a paragraph."
       - "The publisher's own release date (metadata 'modified' and 'released') is not stored, so load_within_refresh times our latest load."
       - "Proposed GBD keys (catalog gbd.causes): C. difficile SIR to 'Diarrheal diseases' with pathogen 'Clostridium difficile', MRSA bacteremia SIR to 'Other infectious diseases' with pathogen 'Staphylococcus aureus', as cdc_haicviz_cdi and cdc_nhsn_ar_hai do. CLABSI, CAUTI and SSI are infection sites with no one GBD cause and are left unkeyed. Maintainer to confirm."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      supports: Read for the NHSN baseline and whether the national value of 1 is an observed result or the benchmark,
+        with the dataset metadata, CMS's page on these measures and CDC's rebaseline pages; it doesn't say which
+        applies.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf
+      quotes:
+      - The 95% confidence interval is a statistical range of values in which we have a high degree of confidence
+      supports: The confidence interval around an SIR is a 95% interval.
+    - retrieved_at: '2026-12-26'
+      url: https://data.cms.gov/provider-data/topics/hospitals/complications-deaths
+      quotes:
+      - 'The HAI measures apply to all patients treated in acute care hospitals, including adult, pediatric, neonatal,
+        Medicare, and non-Medicare patients, unless otherwise noted below:'
+      - If the number of predicted infections is less than 1, the SIR and confidence interval cannot be calculated.
+      supports: Who the HAI measures count, and when no SIR is worked out.

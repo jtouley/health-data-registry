@@ -45,11 +45,11 @@ every allocation, and a worker the server gave up on could keep running after th
   is a timeout, whatever the kill shows; a child that died of SIGKILL or SIGABRT the server didn't send ran out
   of memory; any other death (a crash) is reported as the engine stopping.
 - **A whole reply.** The child sends one message over a one-way pipe: JSON with tagged dates, decimals and the
-  like (never pickle, so a child can't make the server run code), with every row the query returned. There is no
-  cap on its size (the maintainer's decision of 12 Dec 2026: an answer is never cut or refused for its size). The
-  child builds the whole reply inside its own memory limit, so no honest reply is larger than that limit
-  (HDR_QUERY_MEMORY_MB). The server reads at most that much (recv_bytes' maxlength), so a broken child can't make
-  the server itself run out of memory; a reply over it is an engine fault, never a cut answer.
+  like (never pickle, so a child can't make the server run code), with every row the query returned. An answer is
+  never cut. The server holds several times a reply's size once it is decoded and paged (4 to 12 times, measured),
+  so a reply over HDR_QUERY_REPLY_MB (default 256 MiB, millions of short rows) is not sent: the child answers
+  instead with a plain refusal that says how to narrow the question. The server reads at most that much
+  (recv_bytes' maxlength), so a broken child can't make the server run out of memory either.
 - **Poisoned until reaped.** A child that doesn't exit after SIGKILL (stuck in the kernel) is kept on a list, and
   while any is alive the engine is poisoned: `poisoned()` is true, new queries are refused, and hosted.py says so in
   the BUSY refusal and on /healthz.
@@ -81,7 +81,7 @@ import sys
 import threading
 import uuid
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -97,6 +97,7 @@ log = logging.getLogger(__name__)
 MIB = 1024 * 1024
 DEFAULT_MEMORY_MB = 4096  # address space: DuckDB's 2 GB memory_limit, its baseline (~1-1.5 GiB) and headroom
 MIN_MEMORY_MB = 1024  # under this DuckDB can't even start reliably
+DEFAULT_REPLY_MB = 256  # one reply's JSON; the server needs several times that to decode and page it
 # The child's OS memory limits: RLIMIT_DATA takes the same bound as RLIMIT_AS (HDR_QUERY_MEMORY_MB), never more.
 MEMORY_LIMITS = ("RLIMIT_AS", "RLIMIT_DATA")
 PROC_STATUS = "/proc/self/status"  # Linux only; where it doesn't exist the probe reports nothing
@@ -123,6 +124,11 @@ POISONED = (
 TOO_MUCH_MEMORY = (
     "This question needed more memory than one question may use, so it was stopped and no numbers are shown. "
     "Ask again for fewer columns, fewer groups or a shorter span of years, and avoid padding or repeating text."
+)
+REPLY_TOO_LARGE = (
+    "This answer is too large for the hosted server to put together in one question, so no numbers are shown. "
+    "Narrow it: ask for fewer places, years or conditions; in a query_sql query, name only the columns you need "
+    "or add a LIMIT."
 )
 TOO_SLOW = (
     "This question took longer than one question may run, so it was stopped and no numbers are shown. Narrow it: "
@@ -249,6 +255,7 @@ class Job:
     guarded: GuardedQuery | None = None
     timeout_s: float = DEFAULT_JOB_TIMEOUT_S
     memory_limit: str = "2GB"  # DuckDB's own limit inside the child (sql_guard.harden)
+    reply_bytes: int | None = None  # the largest reply to send; Isolation.run sets it
 
 
 def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> Any:
@@ -514,6 +521,8 @@ def child_main(job: Job, conn: Connection, memory_bytes: int | None) -> None:
     try:
         reply = execute(job)
         payload = encode(reply, enforced, probe_child())
+        if job.reply_bytes is not None and len(payload) > job.reply_bytes:
+            payload = encode(("refused", "reply_too_large", REPLY_TOO_LARGE), enforced, probe_child())
     except MemoryError:
         payload = encode(("refused", "too_much_memory", TOO_MUCH_MEMORY), enforced)
     conn.send_bytes(payload)
@@ -559,6 +568,7 @@ class Isolation:
     memory_mb: int = field(
         default_factory=lambda: _env_mb("HDR_QUERY_MEMORY_MB", DEFAULT_MEMORY_MB, MIN_MEMORY_MB)
     )
+    reply_mb: int = field(default_factory=lambda: _env_mb("HDR_QUERY_REPLY_MB", DEFAULT_REPLY_MB, 1))
     method: str = field(default_factory=start_method)
     kill_wait_s: float = KILL_WAIT_S
     # What the child process runs: a query, or a live read's PDF report (adapters/pdf_table.py).
@@ -630,6 +640,7 @@ class Isolation:
         )
         if wait <= 0:
             raise IsolationRefused("too_slow", TOO_SLOW)
+        job = replace(job, reply_bytes=self.reply_mb * MIB)
         reader, writer, proc = self._start(job)
         target = Target(proc)
         killed = threading.Event()
@@ -648,7 +659,7 @@ class Isolation:
         killer.daemon = True
         killer.start()
         try:
-            data = self._read(reader, wait, killed, self.memory_mb * MIB)
+            data = self._read(reader, wait, killed, self.reply_mb * MIB)
         finally:
             with state:
                 done = True
@@ -708,17 +719,15 @@ class Isolation:
             if not reader.poll(wait):
                 killed.set()  # out of time: a timeout, whatever the cleanup kill makes the exit code
                 return None
-            # The whole reply. No honest reply is larger than the child's own memory limit, so reading at most that
-            # much never cuts an answer; it only keeps a broken child from exhausting the server's memory.
+            # The whole reply. The child never sends one over this limit (it refuses instead), so reading at most
+            # that much never cuts an answer; it only keeps a broken child from exhausting the server's memory.
             data: bytes = reader.recv_bytes(max_bytes)
         except EOFError:
             return None  # the child exited (or was killed) without replying: _why says which
         except OSError as e:
             if killed.is_set() or "end of file" in str(e):
                 return None  # killed or died part-way through its reply: _why says which
-            raise IsolationRefused(
-                "engine_failed", UNREADABLE
-            ) from None  # over the child's own limit, or a fault
+            raise IsolationRefused("engine_failed", UNREADABLE) from None  # over the reply limit, or a fault
         return data
 
     def _reap(self, proc: Any, target: Any = None) -> tuple[int | None, bool]:

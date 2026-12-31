@@ -30,7 +30,7 @@ from health_data_registry import (
     tools,
 )
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry, geography_levels_said, load_registry
 from health_data_registry.store import lake_root
 
 READ_ONLY = types.ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -96,6 +96,7 @@ never says whether GBD or local data is right.
 ━━━ TOOL ROUTING ━━━
 Intent → tool. Each tool's own description carries its arguments and caveats.
   which sources could answer a question in plain words: suggest_datasets(question=...)
+  help planning a study: suggest_datasets(question=...) may put a plan ahead of its table; run its calls in order
   find sources on a topic, place level or years: search_datasets(topic=..., geography=..., year_start=...)
   what one source holds, its condition labels and allowed filter values: describe_dataset(source_id) \
 (read condition_labels and dimension_values before filtering)
@@ -121,8 +122,6 @@ find_unloaded_data(topic=...)
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
   last resort, only when no tool above fits: query_sql(sql=<one read-only SELECT>)
-  An answer whose notes say a source hasn't yet passed the registry's automated test questions is still an \
-answer: give the figures, and pass that one note on as it is.
 
 ━━━ WORDS THAT CHANGE THE NUMBER ━━━
   "so far this year", "year to date": a running total read at ONE week (the latest). Don't add weeks or running \
@@ -137,8 +136,9 @@ can't mean.
 source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
 → Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-listed under "Outside this registry" (outside_registry in JSON), in the "IHME GBD connector call" column (suggested_gbd_call in JSON) or under "IHME \
-GBD connector call to run next"; name only a GBD cause a response names, never one of your own.
+in the "IHME GBD connector call" column (suggested_gbd_call in JSON), under "Outside this registry" \
+(outside_registry in JSON), or as background under "GBD lookups" (gbd_context in JSON), which you run when GBD was \
+asked for, saying how its figure differs; name only a GBD cause a response names, never one of your own.
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
 or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
 then ask for it by that name. Rows of a chosen series are never hidden.
@@ -283,10 +283,14 @@ class _Server(MCPServer):
     a raw error or by silently dropping an argument: each becomes a plain-words decline (hard rule 12), run through
     the same guard as every tool body (`safe`, required), so the hosted server counts it."""
 
-    def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
+    def __init__(
+        self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out],
+        decline: Callable[[str, Callable[[], Out], Fmt], Out] | None = None, **kw: Any,
+    ) -> None:  # fmt: skip
         # No subscriptions/listen: nothing here ever publishes, and an open listen stream would hold up a stop.
         super().__init__(*args, subscriptions=False, **kw)
         self.safe = safe
+        self.decline = decline
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
         with deadline.arriving():  # before the hop to a worker thread, which may have to wait for one
@@ -324,8 +328,12 @@ class _Server(MCPServer):
         def answer() -> Out:
             return tools.message(text, fmt, refused=refused, next_step=step, did_you_mean=did_you_mean or [])
 
-        # The guard blocks (it waits for the engine), so it runs off the event loop, as every tool body does.
-        out = await anyio.to_thread.run_sync(self.safe, name, answer, fmt)
+        if self.decline is not None:
+            # It waits for nothing, so it runs here: every worker thread may be waiting for the engine.
+            out = self.decline(name, answer, fmt)
+        else:
+            # `safe` may block, so it runs off the event loop, as every tool body does.
+            out = await anyio.to_thread.run_sync(self.safe, name, answer, fmt)
         body = out if isinstance(out, str) else json.dumps(out)
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=body)],
@@ -350,7 +358,10 @@ def build_server(
     def safe(tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
         return guard(tool, fn, fmt) if guard is not None else _safe(fn, fmt)
 
-    mcp = _Server("health-data-registry", version=__version__, instructions=INSTRUCTIONS, safe=safe)
+    mcp = _Server(
+        "health-data-registry", version=__version__, instructions=INSTRUCTIONS, safe=safe,
+        decline=getattr(guard, "decline", None),
+    )  # fmt: skip
 
     def paged_tool(fn: Callable[..., Out]) -> Callable[..., Out]:
         """A tool that returns rows: its description says how long answers come in pages."""
@@ -367,16 +378,11 @@ def build_server(
         name = fn.__name__
         return mcp.tool(title=TITLES[name], annotations=_annotations(name))(fn)
 
-    @tool
     def list_sources(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: one short row per source with its agency, years, places, how often it updates, when it was
-        last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence
-        named once in the notes. geography_level:
-        nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
-        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place),
-        hospital (one hospital building, not the place its patients live in)."""
+        last fetched, and each licence named once in the notes."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(
@@ -384,6 +390,10 @@ def build_server(
             ),
             fmt,
         )
+
+    # Every level the catalog uses, from the one declared vocabulary (#196).
+    list_sources.__doc__ = f"{list_sources.__doc__} geography_level: {geography_levels_said()}."
+    tool(list_sources)
 
     @tool
     def search_datasets(
@@ -418,7 +428,8 @@ def build_server(
 
     @tool
     def suggest_datasets(question: str, fmt: Fmt = "csv") -> Out:
-        """For a research question in plain words: which sources can answer it, which can't and why."""
+        """For a research question in plain words: which sources can answer it, which can't and why. For help planning
+        a study it may also put the calls to run, in order, ahead of the table."""
         return safe(
             "suggest_datasets", lambda: tools.suggest_datasets(reg, question, engine=eng, fmt=fmt), fmt
         )
@@ -442,7 +453,8 @@ def build_server(
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
         measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and
         race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it
-        publishes them. Counts are added up; rates are shown as published, never added.
+        publishes them. Naming the grouping in condition instead ("tuberculosis by race") lists each group's figure
+        side by side, where the publisher splits it. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""
@@ -467,7 +479,8 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's
-        figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. This
+        figure could be its counterpart, plus the exact IHME GBD connector calls: on a row only where GBD's figure
+        could be its counterpart, else listed after the table as background, saying why. This
         server never calls GBD and never judges the two against each other."""
         return safe(
             "get_aligned_with_gbd",
@@ -744,8 +757,8 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
-        and facts not yet confirmed with the publisher."""
+        """What the data can't tell you: geography traps, suppression, provisional years and what the publisher
+        doesn't say about its figures."""
         return safe(
             "list_caveats",
             lambda: tools.list_caveats(
@@ -770,8 +783,8 @@ def build_server(
         """Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID, CROI
         and pediatric, STI and HIV meetings), found by topic, data set used, place or years, or counted, each with
         its link and where its record came from. record_type says which each one is. The case reports held are those about infections of the
-        heart, heart valves, large vessels and their devices (and reports with a heart-assist device and any
-        infection); no match there doesn't mean none was published.
+        heart, large vessels and their devices, any infection with a heart-assist device, and infections with a
+        transplant, pregnancy, travel or immunosuppression; no match there doesn't mean none was published.
 
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
@@ -794,12 +807,12 @@ def build_server(
 
     @tool
     def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
-        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the
-        maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, a
+        list of Michigan sources, and dashboards found on government health pages that aren't
         loaded. For each: what it is and who publishes it, how current it is (as the publisher says), whether it
         may be the same data as a source already loaded, whether it may hold one row per person (then it is listed
-        by name and columns only, and never loaded), and an automated screen's rating, which is a suggestion not
-        yet reviewed by a person. topic narrows the list (e.g. "influenza hospitalizations"). None of these can
+        by name and columns only, and never loaded), and an automated screen's rating, which is only a
+        suggestion. topic narrows the list (e.g. "influenza hospitalizations"). None of these can
         answer a question here yet: use it to find data worth adding, or to send a researcher to the publisher's
         page. Finding a dashboard never loads it."""
         return safe(
@@ -844,8 +857,7 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Which output fits this project now: conference abstract or poster, research letter or brief report,
-        full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's
-        review, and every answer says so.)
+        full original manuscript, or viewpoint or perspective.
 
         Answers with the format, the probability that each ranks first
         under the stated priorities, how settled that is, whether to act or discuss it with a mentor, what would

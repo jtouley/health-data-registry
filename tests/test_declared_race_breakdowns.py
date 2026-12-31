@@ -147,12 +147,15 @@ def _flu(group_type: str, group: str, est: str) -> dict[str, Any]:
 FLU = [_flu("Age", ">=18 Years", "42.0"), _flu("Race and Ethnicity", "Asian, Non-Hispanic", "22.5")]
 
 
-def test_flu_race_rows_say_their_ages_are_not_stated(tmp_path: Path) -> None:
+def test_flu_race_rows_say_the_ages_cdcs_dashboard_names(tmp_path: Path) -> None:
     out = _ask(tmp_path, "cdc_fluvaxview_coverage", FLU, condition="Influenza vaccination",
                race_ethnicity="Asian, NH")  # fmt: skip
     got = _rows(out)
     assert [r["value"] for r in got] == [22.5]
-    assert "Asian, Non-Hispanic" in got[0]["condition"] and "ages not stated by CDC" in got[0]["condition"]
+    assert (
+        "Asian, Non-Hispanic" in got[0]["condition"]
+        and "ages 6 months and older on CDC's dashboard" in got[0]["condition"]
+    )
 
 
 def test_flu_race_and_age_together_are_never_read_from_one_column(tmp_path: Path) -> None:

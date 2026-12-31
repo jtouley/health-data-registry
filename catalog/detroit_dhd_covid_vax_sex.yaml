@@ -49,6 +49,7 @@ caveats:
 - A share the chart shows as '< 0.1' is kept as that marker, never as zero.
 - A row with no sex label is kept; whether it is a total is not stated.
 - The Detroit Health Department states no terms for reuse.
+- "The tab defines its coverage figures for Detroit residents (a dose from any provider; Initiation is 1 or more doses); it does not say what the split by sex is a percent of. Updated 2024-2025 means up to date by the CDC recommendations for that season, as the tab's notes say. It says MDHHS stopped updating its booster and primary series completion data, so the Updated status was added (04/29/2024)."
 gbd:
   location_column: null
   causes:

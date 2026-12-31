@@ -18,7 +18,7 @@ import pytest
 
 from health_data_registry.adapters import method_digest
 from health_data_registry.query import Engine, QueryRefused, compile_metric, envelope
-from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
+from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, sha256_file, write_ndjson
 from tests.conftest import CATALOG, raw_fetch, write_registry
 
@@ -256,7 +256,6 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
             "raw_sha256": list(m.raw_sha256),
             "snapshot_id": m.snapshot_id,
             "contract_version": "0.2.0",
-            "review_status": "draft",
             "partial_snapshot": True,
             "licence": "public-domain-us-federal",
             "terms_url": "https://www.cdc.gov/other/agencymaterials.html",
@@ -270,19 +269,14 @@ def test_envelope_and_source_are_exact(est: tuple[Registry, Engine, Path]) -> No
         },
         "caveats": [
             "This snapshot is a partial sample, not the full dataset.",
-            DRAFT_NOTE,
             "Counts for the latest year are provisional.",
         ],
         "uncertainty": "Uncertainty bounds are shown only where the publisher gives them.",
     }
-    # The review state comes from the maintainer's recorded decision (the registry), never from the snapshot.
-    reviewed = Manifest(**{**m.__dict__, "catalog_status": "reviewed"})
-    assert DRAFT_NOTE in " ".join(envelope(ds, reviewed, ["a"], [[1]], sql="S", params=[],
-                                                              method="M")["caveats"])  # fmt: skip
     decided = dataclasses.replace(ds, entry=ds.entry.model_copy(update={"status": "reviewed"}))
     small = envelope(decided, m, ["a"], [[1]], sql="S", params=[], method="M")
     assert small["caveats"] == ["Counts for the latest year are provisional."]
-    assert small["source"]["review_status"] == "reviewed"
+    assert "review_status" not in small["source"]
     assert small["source"]["source_urls"] == ["https://data.cdc.gov/resource/e.json"]
 
 

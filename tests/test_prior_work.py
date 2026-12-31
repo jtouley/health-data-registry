@@ -90,6 +90,7 @@ def test_every_abstract_comes_with_its_text_and_citation(reg: Registry, eng: Eng
     for col in ("authors", "title", "conference", "year", "abstract_licence", "link", "metadata_from"):
         assert col in o["columns"]
     assert any("Cite any abstract or paper you use" in n and "preliminary" in n for n in o["notes"])
+    assert any("became a paper" in n and "OpenAlex" in n and "first author" in n for n in o["notes"])
     short = _json(tools.find_prior_work(reg, eng, conference="IDWeek", with_text=False, fmt="json"))
     assert "abstract_text" not in short["columns"] and "Open text." not in str(short)
     assert "authors" in short["columns"]

@@ -20,7 +20,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from health_data_registry import analysis, cli, geo, golive, hub, paging, tools
+from health_data_registry import analysis, cli, geo, paging, tools
 from health_data_registry.hosted import CallGuard, HostedConfig, Metrics
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
@@ -201,7 +201,7 @@ def test_provenance_is_on_every_page(
     line = (
         f"# Provenance for toy_cases: (audit record, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0; "
         f"retrieved_at {m.retrieved_at[:19]}; raw file sha256 {m.raw_sha256[0]}; snapshot {m.snapshot_id}; contract "
-        f"version 0.1.0 (contract_status: {m.catalog_status}); licence: public-domain-us-federal "
+        f"version 0.1.0; licence: public-domain-us-federal "
         "(https://www.cdc.gov/other/agencymaterials.html)"
     )
     assert line == "# " + tools.provenance_note(registry.get("toy_cases"), m)
@@ -618,7 +618,7 @@ def test_provenance_lines_name_every_part(registry: Registry, eng: Engine) -> No
     assert line == (
         f"Provenance for toy_cases: (audit record, never quote it in a reply) https://data.cdc.gov/d/toy0-toy0; "
         f"retrieved_at {m.retrieved_at[:19]}; raw file sha256 s1, s2 and 1 more (get_provenance lists every file); "
-        f"snapshot {m.snapshot_id}; contract version 0.1.0 (contract_status: {m.catalog_status}); hub release "
+        f"snapshot {m.snapshot_id}; contract version 0.1.0; hub release "
         "release-2026-11-24 (r1); licence: public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)"
     )
     other = registry.get("toy_listed") if "toy_listed" in registry.datasets else ds
@@ -1145,30 +1145,3 @@ def test_a_later_page_of_list_caveats_over_a_changed_catalog_is_refused(
     )
     assert changed["refused"] == "page_rows_changed" and "rows" not in changed
     assert "start from page 1" in changed["next_step"] + changed["message"]
-
-
-def test_list_caveats_says_the_hub_releases_own_check_from_what_is_already_read(
-    tmp_path: Path, releases: tuple[Registry, dict[str, Path]], fake_hf: set[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:  # fmt: skip
-    """#871: a source that passed the checks, served from a release built with another contract text."""
-    ds = releases[0].get("toy_cases")
-    ready = dataclasses.replace(ds, golive=golive.GoLive(True))
-    reg = dataclasses.replace(releases[0], datasets={**releases[0].datasets, "toy_cases": ready})
-    e = hub_engine(reg, tmp_path, f"release-{RUN}", hosted=True)
-    note = f"toy_cases: {golive.CHECKS_PENDING}"
-    many = many_caveats(reg)
-    monkeypatch.setenv("HDR_PAGE_CHARS", "8000")
-
-    def notes(**kw: Any) -> Any:
-        return tools.list_caveats(many, e, fmt="json", **kw)["notes"]
-
-    first = tools.list_caveats(many, e, fmt="json")
-    assert note not in first["notes"] and e.hub._release is None  # listing caveats reads no release
-    release = e.hub.release()
-    assert note not in notes()  # built with the text that passed
-    release["sources"]["toy_cases"]["contract"]["sha256"] = "0" * 64
-    monkeypatch.setattr(hub, "contract_compatible", lambda *a: True)  # as by a decision in force
-    assert note in notes()
-    # Known only now, between two pages: page 2 is still served, and says it.
-    assert note in notes(page=2, pin=first["page"]["pin"])

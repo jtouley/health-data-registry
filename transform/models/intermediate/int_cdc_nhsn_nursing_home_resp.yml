@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
     contract_id: cdc_nhsn_nursing_home_resp
-    contract_version: 0.3.1
+    contract_version: 0.3.2
   data_tests:
   - odcs_check:
       name: cdc_nhsn_nursing_home_resp_has_rows
@@ -116,7 +116,7 @@ models:
           rule: fill_rate_pct_totresuptodate
           contract: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
           checks: No row has a value for percentage of residents up to date with COVID-19 vaccines during the week
-            (column description).
+            (column description), among residents who stayed at least one day (24 hours) that week (NHSN protocol).
   - odcs_check:
       name: cdc_nhsn_nursing_home_resp_fill_rate_numresc19postest
       arguments:
@@ -393,7 +393,8 @@ models:
       missing_codes: []
   - name: pct_totresuptodate
     data_type: double
-    description: Percentage of residents up to date with COVID-19 vaccines during the week (column description).
+    description: Percentage of residents up to date with COVID-19 vaccines during the week (column description),
+      among residents who stayed at least one day (24 hours) that week (NHSN protocol).
     meta:
       logical_type: number
       physical_type: DOUBLE

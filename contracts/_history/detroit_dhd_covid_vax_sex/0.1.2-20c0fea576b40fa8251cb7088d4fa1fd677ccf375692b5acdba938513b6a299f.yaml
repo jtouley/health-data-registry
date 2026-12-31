@@ -1,0 +1,246 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_covid_vax_sex
+name: COVID-19 vaccination by sex
+version: 0.1.2
+status: draft
+domain: infectious_disease
+description:
+  purpose: Initiation and completion by sex.
+  usage: Read one sex. Keep '< 0.1' as the marker. Read live; never stored.
+  limitations: The unlabelled sex row is unexplained.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+    description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "COVID-19 vaccination initiation and completion by sex in Detroit, from the city's COVID-19 dashboard."
+servers:
+- id: detroit_tableau
+  server: codtableau.detroitmi.gov
+  type: api
+  location: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  description: Tableau Server guest view (CitywideStats), read in a browser; the data come from the view's
+    bootstrapSession answer (adapters/tableau.py).
+schema:
+- name: detroit_dhd_covid_vax_sex
+  physicalName: detroit_dhd_covid_vax_sex
+  physicalType: table
+  logicalType: object
+  description: One row per chart and sex label.
+  dataGranularityDescription: worksheet x sex
+  context:
+    instructions: "Read one sex label on one chart."
+    constraints:
+      - id: marker-is-not-a-number
+        constraint: "Do not count a figure shown as '< 0.1' as zero, or give a number for it. The dashboard hides it."
+      - id: unlabelled-row
+        constraint: "Do not give the row with no sex label as a total without saying that whether it is one is not stated."
+      - id: share-base
+        constraint: "Do not call a figure the percent of women or of men who are vaccinated. The dashboard does not say what it is a percent of."
+      - id: no-year
+        constraint: "Do not say which year or date the figure is for. The dashboard shows its as-of date without a year."
+    verifiedStatements:
+      - question: "What does the Detroit dashboard show for COVID-19 vaccination initiation by sex?"
+      - question: "What does the Detroit dashboard show for COVID-19 vaccination completion by sex?"
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26163/detroit
+          level: city
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: The unlabelled sex row is not declared a total.
+  - property: tableShape
+    value: frequency_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: COVID-19 vaccination.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Sex as labelled: Female, Male, Unknown, O, or empty.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Sex1 (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: initiation_share
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The initiation-by-sex figure the chart shows, which can be a share.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: AGG(Initiation less than 0) (alias)
+    - property: unit
+      value: percent (0 to 100), as the dashboard shows it
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: initiation_share_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The marker shown in place of a small share, exactly as shown ('< 0.1').
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Initiation less than 0) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: initiation_share
+    - property: flagCodes
+      value:
+        < 0.1: the dashboard shows '< 0.1' in place of the figure; the figure is suppressed and left empty
+      description: "Known codes, list may not be complete."
+  - name: completion_share
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The completion-by-sex figure the chart shows.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: AGG(Completion less than 0) (alias)
+    - property: unit
+      value: percent (0 to 100), as the dashboard shows it
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: completion_share_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The marker shown in place of a small share, exactly as shown ('< 0.1').
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Completion less than 0) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: completion_share
+    - property: flagCodes
+      value:
+        < 0.1: the dashboard shows '< 0.1' in place of the figure; the figure is suppressed and left empty
+      description: "Known codes, list may not be complete."
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per chart and sex label, including the unlabelled row.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, sex FROM {object} GROUP BY worksheet, sex HAVING COUNT(*)
+      > 1)
+    mustBe: 0
+  - id: some_initiation_share_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty initiation_share column would pass every value check, so at least
+      one row must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Initiation by Sex (2)' AND initiation_share IS
+      NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_initiation_share_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A initiation_share is empty only where the dashboard shows a suppression marker, or where
+      this chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Initiation by Sex (2)' AND initiation_share IS
+      NULL AND initiation_share_flag IS NULL
+    mustBe: 0
+  - id: empty_completion_share_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A completion_share is empty only where the dashboard shows a suppression marker, or where
+      this chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Completion by Sex (2)' AND completion_share IS
+      NULL AND completion_share_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (initiation_share IS NOT NULL AND initiation_share_flag IS
+      NOT NULL) OR (completion_share IS NOT NULL AND completion_share_flag IS NOT NULL)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: no-terms-stated
+- property: redistribution
+  value: false
+- property: citation
+  value: City of Detroit Health Department. COVID-19 vaccination by sex. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated as a numeric rule: a share the chart shows as ''< 0.1'' is kept as that marker
+      on the flag column and left empty, never as zero.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T01:29:26Z'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
+    read: Initiation sex labels Female, Male, Unknown and one empty. Completion adds O. The marker '< 0.1'
+      appears on some rows.
+- property: openQuestions
+  value:
+  - What does the empty sex row count?
+  - "Base: what is each figure a percent of? The dashboard does not say. Read on 2026-12-25, Female and Male were 53.2
+    and 46.8 on Initiation by Sex, and 56.8 and 43.1 on Completion by Sex, about 100 together, as they would be if each were a sex's share of the people
+    vaccinated and not coverage within that sex."
+  - The as-of date has no year.

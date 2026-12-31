@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_arbonet_lac.odcs.yaml
     contract_id: cdc_arbonet_lac
-    contract_version: 0.2.1
+    contract_version: 0.2.2
   data_tests:
   - odcs_check:
       name: cdc_arbonet_lac_has_rows
@@ -73,8 +73,7 @@ models:
           rule: neuroinvasive_row_has_an_all_cases_row
           contract: contracts/cdc_arbonet_lac.odcs.yaml
           checks: 'A state with a neuroinvasive row for a year or period also has an all-cases row: observed on
-            every row on 2026-12-11, but it rests on CDC printing no zero rows, which CDC doesn''t state (see openQuestions),
-            so a warning.'
+            every row on 2026-12-11, but it rests on CDC printing no zero rows, which CDC doesn''t state, so a warning.'
   - odcs_check:
       name: cdc_arbonet_lac_cumulative_rows_equal_their_years
       arguments:
@@ -191,8 +190,8 @@ models:
   - name: year
     data_type: varchar
     description: 'The year as CDC writes it, kept as text, probably the year of illness onset (the page''s charts
-      are by onset; not stated for this file, see openQuestions): ''2003'' to ''2025'', or ''2003-2025'' on CDC''s
-      cumulative rows for the whole period (totalRows).'
+      are by onset; not stated for this file): ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows
+      for the whole period (totalRows).'
     meta:
       logical_type: string
       physical_type: VARCHAR

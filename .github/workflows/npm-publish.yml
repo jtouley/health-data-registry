@@ -5,7 +5,8 @@
 #   test   the launcher's node tests; tag, npm/package.json, pyproject.toml, packaging/ versions all match
 #   npm    waits until release.yml has put health-data-registry==X.Y.Z on PyPI (the launcher pins it), then
 #          publishes npm/ by npm trusted publishing (OIDC, no stored token) with provenance, in the `npm` environment
-#   mcpb   packs packaging/mcpb with the launcher and attaches health-data-registry-X.Y.Z.mcpb to the GitHub release
+#   pack   packs packaging/mcpb with the launcher into health-data-registry-X.Y.Z.mcpb, with read access only
+#   mcpb   attaches that file to the GitHub release
 #
 # A pushed tag starts it. A release made by hand (release.yml's Run workflow) creates its tag with GITHUB_TOKEN, which
 # starts no workflow, so release.yml dispatches this one on the new tag. Either way verify runs first; a dispatch on a
@@ -19,7 +20,7 @@ on:
     tags: ["v*.*.*"]
   workflow_dispatch:
 
-permissions: read-all
+permissions: {}
 
 concurrency:
   group: npm-publish-${{ github.ref }}
@@ -67,9 +68,13 @@ jobs:
           py_v=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n1)
           srv_v=$(node -p 'require("./packaging/server.json").version')
           mcpb_v=$(node -p 'require("./packaging/mcpb/manifest.json").version')
-          for v in "$npm_v" "$py_v" "$srv_v" "$mcpb_v"; do
+          pkg_v=$(node -p 'require("./packaging/server.json").packages.map((p) => p.version || "missing").join(" ")')
+          plugin_v=$(node -p 'require("./plugin/.claude-plugin/plugin.json").version')
+          # pkg_v is unquoted on purpose: one word per package.
+          for v in "$npm_v" "$py_v" "$srv_v" "$mcpb_v" $pkg_v "$plugin_v"; do
             if [ "$v" != "$want" ]; then
-              echo "::error::Tag $TAG: versions are npm=$npm_v pyproject=$py_v server.json=$srv_v mcpb=$mcpb_v"
+              echo "::error::Tag $TAG: versions are npm=$npm_v pyproject=$py_v server.json=$srv_v (packages $pkg_v)" \
+                "mcpb=$mcpb_v plugin=$plugin_v"
               exit 1
             fi
           done
@@ -141,13 +146,14 @@ jobs:
         working-directory: npm
         run: npm publish --provenance --access public
 
-  mcpb:
-    name: Claude Desktop extension
+  # npx runs a third-party package, so the job that runs it can write nothing; the next one attaches the file.
+  pack:
+    name: Pack the Claude Desktop extension
     needs: npm
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # attach the .mcpb to the GitHub release created by release.yml
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -174,6 +180,18 @@ jobs:
           path: "*.mcpb"
           if-no-files-found: error
           retention-days: 7
+
+  mcpb:
+    name: Claude Desktop extension
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # attach the .mcpb to the GitHub release created by release.yml
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
 
       - name: Attach to the GitHub release
         env:

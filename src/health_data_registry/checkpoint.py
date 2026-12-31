@@ -19,14 +19,14 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-from health_data_registry.access import atomic_write, redact_url
+from health_data_registry.access import NotModified, atomic_write, redact_url
 from health_data_registry.store import RawFetch
 
 Getter = Callable[..., RawFetch]
@@ -72,6 +72,9 @@ class Crawl:
                 held["units"],
                 held.get("errors", {}) if held["config"] == self.config else {},
             )
+        # When this crawl first started, however many runs it has taken: what it stored since then is its own.
+        began = None if held.get("complete", True) else held.get("began")
+        self.began: str = began or datetime.now(UTC).isoformat(timespec="seconds")
         self.started = self._flushed = self.clock()
         self._unflushed = 0
 
@@ -80,6 +83,7 @@ class Crawl:
             "source": self.source,
             "scope": self.scope,
             "config": self.config,
+            "began": self.began,
             "complete": complete,
             "units": {} if complete else self.units,
             "errors": {} if complete else self.errors,
@@ -94,6 +98,18 @@ class Crawl:
         replaying it would fail every later run the same way. The saved bytes stay."""
         self.units = {}
         self._write()
+
+    def keep_only(self, urls: Sequence[str]) -> None:
+        """Forget every saved unit but those of ``urls``: what the others held is stored, and these are a walk of
+        pages not yet read to its end, so they are still to be read. The saved bytes stay."""
+        keys = {_unit(url, (), {}) for url in urls}
+        self.units = {key: unit for key, unit in self.units.items() if key in keys}
+        self._write()
+
+    def drop(self, url: str) -> None:
+        """Forget one saved unit, so it is asked afresh; its bytes stay."""
+        if self.units.pop(_unit(url, (), {}), None) is not None:
+            self._write()
 
     def unanswered(self, url: str, why: str, *args: Any, **kwargs: Any) -> None:
         """A saved answer that said the publisher couldn't answer just now: the unit is asked again, and is a
@@ -148,6 +164,10 @@ class Saving:
         if self.replay:
             self.crawl.unanswered(url, why, *args, **kwargs)
 
+    def drop(self, url: str) -> None:
+        if self.replay:
+            self.crawl.drop(url)
+
     def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
         return self.replay and self.crawl.saved(url, *args, **kwargs) is not None
 
@@ -163,9 +183,11 @@ class Saving:
         crawl._unflushed += 1
         try:
             got = send()
+        except NotModified:  # the saved copy still stands: not an error
+            raise
         except Exception as e:
             crawl.errors[key] = f"{redact_url(url)}: {getattr(e, 'message', e)}"
-            crawl.blocked = crawl.blocked or getattr(e, "code", None) == "blocked"
+            crawl.blocked = crawl.blocked or getattr(e, "code", None) in ("blocked", "host_stopped")
             crawl._write()
             raise
         if self.replay:

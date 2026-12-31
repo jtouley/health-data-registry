@@ -1,0 +1,74 @@
+id: cdc_iis_covid_doses
+title: "COVID-19 Vaccination Coverage (1+ Doses) from State Immunization Registries (IIS), by Season, Month, Age Group and Jurisdiction"
+summary: "Monthly cumulative count and share of people with at least one COVID-19 vaccine dose this season, from jurisdictions' immunization registries (IIS), by age group and jurisdiction, 2023-24 onward."
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (NCIRD)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory, vaccine_preventable]
+years: {start: 2023, end: null}
+# States, DC, territories, and the localities that report apart from their state (dataset description and footnotes,
+# https://data.cdc.gov/api/views/3bmy-cyyd.json, read 2026-12-25). No national rows.
+geography: [state, city]
+shape: estimate_table
+grain: "One row is one vaccination season, month, jurisdiction and age group: the number of people with 1+ COVID-19 dose from July 1 through that month, the Census population used as denominator, and their ratio."
+refresh: monthly
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. Monthly cumulative number and percent of persons who received 1+ COVID-19 vaccination doses, by season, age group, and jurisdiction, United States [Data set]. Retrieved <retrieved_at>, from https://data.cdc.gov/d/3bmy-cyyd"
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: 3bmy-cyyd
+  landing_url: https://data.cdc.gov/d/3bmy-cyyd
+  api_url: https://data.cdc.gov/resource/3bmy-cyyd.json
+  socrata: {select: all}
+  # month_start: the first day of the month a row counts through. A season runs from July 1 (dataset description),
+  # so JUL-DEC fall in the season's first year and JAN-JUN in its second. current_season and month are kept as sent.
+  extensions:
+    - name: label_columns
+      hook: staging
+      args:
+        columns:
+          month_start:
+          - {when: {current_season: '([0-9]{4})-[0-9]{2}', month: JUL}, from: current_season, then: '\1-07-01'}
+          - {when: {current_season: '([0-9]{4})-[0-9]{2}', month: AUG}, from: current_season, then: '\1-08-01'}
+          - {when: {current_season: '([0-9]{4})-[0-9]{2}', month: SEP}, from: current_season, then: '\1-09-01'}
+          - {when: {current_season: '([0-9]{4})-[0-9]{2}', month: OCT}, from: current_season, then: '\1-10-01'}
+          - {when: {current_season: '([0-9]{4})-[0-9]{2}', month: NOV}, from: current_season, then: '\1-11-01'}
+          - {when: {current_season: '([0-9]{4})-[0-9]{2}', month: DEC}, from: current_season, then: '\1-12-01'}
+          - {when: {current_season: '[0-9]{4}-([0-9]{2})', month: JAN}, from: current_season, then: '20\1-01-01'}
+          - {when: {current_season: '[0-9]{4}-([0-9]{2})', month: FEB}, from: current_season, then: '20\1-02-01'}
+          - {when: {current_season: '[0-9]{4}-([0-9]{2})', month: MAR}, from: current_season, then: '20\1-03-01'}
+          - {when: {current_season: '[0-9]{4}-([0-9]{2})', month: APR}, from: current_season, then: '20\1-04-01'}
+          - {when: {current_season: '[0-9]{4}-([0-9]{2})', month: MAY}, from: current_season, then: '20\1-05-01'}
+          - {when: {current_season: '[0-9]{4}-([0-9]{2})', month: JUN}, from: current_season, then: '20\1-06-01'}
+codebook_url: https://data.cdc.gov/api/views/3bmy-cyyd.json
+caveats:
+  - "Vaccination coverage, not COVID-19 disease: people with 1 or more COVID-19 doses, as recorded in jurisdictions' immunization information systems (IIS). CDC says IIS estimates may underestimate coverage where data are incomplete, and that they differ from the NIS survey estimates (dataset footnotes, read 2026-12-25)."
+  - "The column CDC calls 'Estimate' (percent coverage) is sent as a share from 0 to 1: it equals numerator divided by population on every row that has one (read 2026-12-25). 0.17 means 17%."
+  - "Cumulative from July 1 through the month shown, so months are never added. CDC says a month's doses and coverage may change over time for some jurisdictions (dataset footnotes, read 2026-12-25)."
+  - "Age groups overlap: '18+ years' holds 18-49, 50-64 and 65+; '6 months to 17 years' holds the five child groups. In some rows the parts don't add to the whole (read 2026-12-25)."
+  - "There is no national figure: CDC presents none because not all jurisdictions report (dataset description). New York City and Philadelphia report apart from their states, and the New York and Pennsylvania rows leave them out; CDC says Chicago's data are reported with Illinois (dataset footnotes). Ask for those two rows by CDC's own labels, 'New York (excluding New York City)' and 'Pennsylvania (excluding Philadelphia County)': the state's name alone doesn't find them."
+  - "An empty figure means CDC shows no data, never zero; CDC says some jurisdictions' data were not available by the retrieval timelines (dataset footnotes). Chicago, Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have no figure in any month (read 2026-12-25)."
+  - "Many places have no figure in the latest seasons: of 63, 9 had none in 2023-24 and in 2024-25, but 35 in 2025-26 (Michigan, Texas, Illinois, New Jersey, Ohio, Washington and New York City among them) and 48 so far in 2026-27 (read 2026-12-25)."
+gbd:
+  # No GBD keys: a vaccination coverage share is not a GBD measure.
+  location_column: jurisdiction
+  causes: []
+  no_cause: "vaccination coverage is a share of people vaccinated, not a GBD measure"
+conditions:
+  dimension: null
+  source: "CDC's words for what every row counts: 'Number of people receiving 1+ COVID-19 dose' (description of the numerator column, https://data.cdc.gov/api/views/3bmy-cyyd.json, read 2026-12-25); the table has no vaccine column."
+  labels:
+    - "1+ COVID-19 dose"
+contract: contracts/cdc_iis_covid_doses.odcs.yaml
+semantic_model: semantic/cdc_iis_covid_doses.yaml
+status: draft
+hosting: public

@@ -41,7 +41,8 @@ REMOTE_DIR: Final = "control_plane"
 DISCOVERY: Final = "discovery.yaml"
 DASHBOARD_SCAN: Final = "dashboard_scan.yaml"
 DOCUMENT_WATCH: Final = "document_watch.yaml"
-FILES: Final = (DISCOVERY, DASHBOARD_SCAN, DOCUMENT_WATCH)
+LINK_FINDER: Final = "link_finder.yaml"
+FILES: Final = (DISCOVERY, DASHBOARD_SCAN, DOCUMENT_WATCH, LINK_FINDER)
 RECORD: Final = "settings_record.json"
 TTL_S: Final = 3600.0
 RETRY_S: Final = 60.0  # after a read that failed, when the dataset is asked again
@@ -254,6 +255,7 @@ def main(argv: Sequence[str] | None = None, *, downloader: Any = None) -> int:
     f = sub.add_parser("fetch", help="copy settings files from the private dataset (HF_TOKEN) to a folder")
     f.add_argument("--to", type=Path, required=True)
     f.add_argument("names", nargs="+", choices=FILES)
+    f.add_argument("--optional", action="append", default=[], choices=FILES, help="copied only if there")
     a = p.parse_args(argv)
     token = os.environ.get(JOB_ENV, "").strip()
     try:
@@ -266,8 +268,9 @@ def main(argv: Sequence[str] | None = None, *, downloader: Any = None) -> int:
     except (SettingsUnavailable, naming.BadName) as e:
         print(f"::error::{e}", file=sys.stderr)
         return 1
-    write_folder([got[n] for n in a.names], a.to)
-    for n in a.names:
+    names = [*a.names, *(n for n in a.optional if n in got)]
+    write_folder([got[n] for n in names], a.to)
+    for n in names:
         print(f"{n}: sha256 {got[n].sha256}, dataset commit {got[n].revision}")
     return 0
 

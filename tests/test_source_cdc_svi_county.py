@@ -90,11 +90,12 @@ def test_beside_a_disease_of_unknown_fit_the_covariate_is_unknown_too() -> None:
     assert rows[DS]["can_answer"] == "unknown"
     why = rows[DS]["why"]
     assert why.startswith(
-        "may fit beside mdhhs_measles_county; mdhhs_measles_county is itself marked unknown"
+        "may fit beside mdhhs_measles_county and mdhhs_measles_county_status; mdhhs_measles_county is itself marked "
+        "unknown"
     )
     # The partner's reason and the covariate's own identical one are said once; the years that differ are named.
     assert why.count("doesn't declare which places it covers yet") == 1
-    assert "it covers 2022 only and mdhhs_measles_county covers 2026-present" in why
+    assert "it covers 2022 only and mdhhs_measles_county covers 2025-present" in why
 
 
 # Rows as suggest_datasets builds them: [source_id, can_answer, why, supports, (unknowns, -condition hits)].

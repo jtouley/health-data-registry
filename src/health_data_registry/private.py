@@ -36,6 +36,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import warnings
@@ -46,6 +47,7 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from health_data_registry import __version__, deadline, history, naming, research_tags
+from health_data_registry.access import atomic_write
 from health_data_registry.fetch import require_installed
 from health_data_registry.history import METADATA, Read
 from health_data_registry.registry import CatalogEntry, Dataset, Registry, load_registry
@@ -53,6 +55,7 @@ from health_data_registry.store import RawFetch, sha256_file
 
 PRIVATE_DIR = "private"
 HUB_CACHE_DIR = "_hub"
+BUILT_DIR = ".built"  # under private/; not a source id, so no source's store
 HF_OWNER_ENV = naming.OWNER_ENV
 HF_TOKEN_ENV = "HDR_PRIVATE_HF_TOKEN"  # noqa: S105 - the name of an environment variable, not a secret
 HUB_TTL_S = 3600.0
@@ -93,6 +96,7 @@ class PrivateRows:
     skipped: list[tuple[str, str]] = field(default_factory=list)
     # For a source with `history`: what the answer says about the dates of the reads served (history.notes).
     history_notes: list[str] = field(default_factory=list)
+    unread_files: tuple[str, ...] = ()  # link texts of the files the newest dated read couldn't read
     overdue: str | None = None  # history.overdue, for get_provenance only
     selection: str | None = None  # selection_digest, for a source served by infection tag
 
@@ -122,6 +126,11 @@ def _check_id(source_id: str) -> str:
             "bad_source_id", f"{source_id!r} is not a source id (snake_case letters and digits)"
         )
     return source_id
+
+
+def built_folder(lake: Path, source_id: str) -> Path:
+    """Where the server writes a store's built table (built_files.py): a copy of its rows, purged with them."""
+    return private_root(lake) / BUILT_DIR / _check_id(source_id)
 
 
 def area(lake: Path, source_id: str) -> Path:
@@ -242,6 +251,19 @@ def stored_rows(lake: Path, ds: Dataset, partition: str) -> dict[tuple[str, ...]
     return {_key(r, keys): r for r in _read_partition(area(lake, ds.id) / f"{partition}.jsonl")}
 
 
+def write_text(lake: Path, ds: Dataset, relative: Path, text: str) -> Path:
+    """Write a file of the source's own private area that isn't a partition of rows, owner-only."""
+    require_private(ds)
+    _private_dir(private_root(lake))
+    folder = _private_dir(area(lake, ds.id))
+    for part in relative.parts[:-1]:
+        folder = _private_dir(folder / part)
+    path = folder / relative.name
+    atomic_write(path, text)
+    path.chmod(0o600)
+    return path
+
+
 def keeps_raw(ds: Dataset) -> bool:
     """Whether a source's raw answers may be stored. A dashboard's (tableau) aren't: only rows as the dashboard
     shows them, and each answer's sha256, are kept (hard rule 4)."""
@@ -358,6 +380,7 @@ def _save_records(
             "complete": True,
             "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "contract_version": ds.contract.version,
+            "contract_sha256": ds.contract_sha256,
             "harvester_version": __version__,
             "store": "records",
             "pages": [
@@ -378,7 +401,13 @@ def _partitions(folder: Path) -> Iterator[tuple[str, bytes, str, dict[str, Any] 
 
 
 def _records(body: bytes) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in body.decode("utf-8").split("\n") if line.strip()]
+    rows = [json.loads(line) for line in body.decode("utf-8").split("\n") if line.strip()]
+    # One request's address is on every row read from it (up to 1,900 characters for 200 ids): held once.
+    shared: dict[str, str] = {}
+    for row in rows:
+        if isinstance(url := row.get("request_url"), str):
+            row["request_url"] = shared.setdefault(url, url)
+    return rows
 
 
 def history_reads(
@@ -408,7 +437,10 @@ def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str
         return "its rows don't match the manifest that names its pages"
     held = set(manifest.get("fields") or [])
     key = ds.entry.history.key if ds.entry.history else []
-    if not set(key) <= held <= _publisher_fields(ds):
+    # A key field the catalog says was added later is on no earlier read: such a read keeps its rows, with that
+    # field empty.
+    added = set(ds.entry.history.added_fields) if ds.entry.history else set()
+    if not set(key) - added <= held <= _publisher_fields(ds):
         return (
             "stored for an earlier definition of this source's fields, which can't be read as the current one"
         )
@@ -416,18 +448,37 @@ def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str
 
 
 def _publisher_fields(ds: Dataset) -> set[str]:
-    """The publisher fields a source's records hold: its raw fields, without the metadata history.py adds."""
+    """The publisher fields a source's records hold: its raw fields and, for an xlsx table, each cell's number format,
+    without the metadata history.py adds."""
     from health_data_registry.staging import raw_fields
+    from health_data_registry.transform_gen import number_format_fields
 
-    return set(raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))) - METADATA
+    fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
+    return set([*fields, *number_format_fields(ds)]) - METADATA
+
+
+def _still_read(ds: Dataset, records: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The stored records of worksheets the catalog entry still reads. A redesigned dashboard's earlier worksheets
+    are gone, so a new read lacking them is whole, not partial."""
+    tableau = ds.entry.source.tableau
+    if tableau is None:
+        return list(records)
+    read = {(v.view, w) for v in tableau.views for w in v.worksheets}
+    return [r for r in records if (r.get("view"), r.get("worksheet")) in read]
 
 
 def write_history(
-    lake: Path, ds: Dataset, records: Iterable[Mapping[str, Any]], fetches: list[RawFetch]
+    lake: Path,
+    ds: Dataset,
+    records: Iterable[Mapping[str, Any]],
+    fetches: list[RawFetch],
+    *,
+    unread: Sequence[str] = (),
 ) -> int:
     """Store one dated read of a source with `history`. A read that found what the newest stored read holds adds no
     copy: its date is noted in that read's manifest. Otherwise a new partition is written beside the earlier ones,
     which are never rewritten. No raw answer is stored (keeps_raw). Returns the records written (0 when unchanged).
+    A linked file the read couldn't read (`unread`, "<link text>: why") is noted on the read, so answers name it.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -455,13 +506,14 @@ def write_history(
     reads, manifests, _ = history_reads(folder, ds)
     if reads:
         newest = max(range(len(reads)), key=lambda i: str(manifests[i]["partition"]))
-        if history.body(reads[newest].records) == history.body(kept):
+        if history.unchanged(reads[newest].records, kept):
             partition = str(manifests[newest]["partition"])
             manifest = read_manifest(folder, partition) or {}
             manifest["checked"] = sorted({*(manifest.get("checked") or []), today})
+            manifest["unread"] = list(unread)
             _write_manifest(folder, partition, manifest)
             return 0
-        if lacks := history.partly_empty(ds.entry.history, reads[newest].records, kept):
+        if lacks := history.partly_empty(ds.entry.history, _still_read(ds, reads[newest].records), kept):
             raise PrivateRefused(
                 "partial_read",
                 f"{ds.id}: {lacks}, so nothing was stored and the earlier reads stay as they were",
@@ -470,7 +522,17 @@ def write_history(
     target = folder / f"{partition}.jsonl"
     if target.exists():
         raise PrivateRefused("read_exists", f"{ds.id}: the read {partition} is already stored")
-    _save_records(folder, ds, partition, kept, fetches, read_date=today, checked=[], fields=sorted(allowed))
+    _save_records(
+        folder,
+        ds,
+        partition,
+        kept,
+        fetches,
+        read_date=today,
+        checked=[],
+        fields=sorted(allowed),
+        unread=list(unread),
+    )
     return len(kept)
 
 
@@ -479,6 +541,8 @@ def write_mart(
 ) -> bool:
     """Save a mart built from a source's stored reads under its private area (marts/, which no read of the store
     opens), with a manifest naming those reads. Left as it is when nothing but the build time would change."""
+    if not _PARTITION.fullmatch(name):
+        raise PrivateRefused("bad_partition", f"{name!r} is not a valid mart name")
     folder = _private_dir(_private_dir(area(lake, dataset_id)) / "marts")
     rows, record = folder / f"{name}.jsonl", folder / f"{name}{MANIFEST_SUFFIX}"
     if record.is_file() and rows.is_file():
@@ -530,6 +594,21 @@ def _write_manifest(folder: Path, partition: str, manifest: Mapping[str, Any]) -
     tmp.replace(_manifest_path(folder, partition))
 
 
+def _keys_elsewhere(folder: Path, target: Path, keys: tuple[str, ...]) -> dict[tuple[str, ...], str]:
+    """The partition of each key stored outside ``target``. Reading them all is the slow part of a write."""
+    return {
+        _key(r, keys): p.name.removesuffix(".jsonl")
+        for p in sorted(folder.glob("*.jsonl"))
+        if p != target
+        for r in _read_partition(p)
+    }
+
+
+def _carried(before: Mapping[str, Any] | None, **said: str | None) -> dict[str, Any]:
+    """A manifest's marks of how it was read: as said now, else as the one before recorded them."""
+    return {k: v for k, given in said.items() if (v := given or (before or {}).get(k))}
+
+
 def write_rows(
     lake: Path,
     ds: Dataset,
@@ -539,6 +618,9 @@ def write_rows(
     complete: bool = False,
     replace: bool = False,
     moving: bool = False,
+    search: str | None = None,
+    shape: str | None = None,
+    keyed_partitions: bool = False,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
@@ -548,7 +630,11 @@ def write_rows(
     rows are projected onto the current contract's columns. A key already stored in another partition of the
     source is refused (the primary key is unique across the source). A manifest beside the partition
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
-    contract and harvester versions: its sha256 is the partition's version.
+    contract and harvester versions: its sha256 is the partition's version. ``search`` names what the source's
+    search selected when the partition was last read through (search_digest), whether or not every record came
+    back; None keeps the one already recorded. ``shape`` does the same for the record elements kept
+    (read_under_older). ``keyed_partitions``: the caller's partition is a function of the key, so no other partition
+    can hold it and they aren't read.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -563,16 +649,12 @@ def write_rows(
     _private_dir(private_root(lake))
     folder = _private_dir(area(lake, ds.id))
     target = folder / f"{partition}.jsonl"
-    current: dict[tuple[str, ...], dict[str, Any]] = {}
-    if not replace:
-        current = {_key(r, keys): _project(ds, r) for r in _read_partition(target)}
+    held = {_key(r, keys): _project(ds, r) for r in _read_partition(target)}
+    current: dict[tuple[str, ...], dict[str, Any]] = {} if replace else dict(held)
     new = [_clean(ds, row) for row in rows]
-    elsewhere = {
-        _key(r, keys): p.name.removesuffix(".jsonl")
-        for p in sorted(folder.glob("*.jsonl"))
-        if p != target
-        for r in _read_partition(p)
-    }
+    # The other partitions are read only for a key new to this one: reading them all is the slow part.
+    added = not keyed_partitions and any(_key(r, keys) not in held for r in new)
+    elsewhere = _keys_elsewhere(folder, target, keys) if added else {}
     clash = sorted({k for r in new if (k := _key(r, keys)) in elsewhere})
     if clash and not moving:  # moving: the caller takes the key out of its old partition after this write
         raise PrivateRefused(
@@ -595,6 +677,7 @@ def write_rows(
         "harvester_version": __version__,
         "store": "rows",
     }
+    manifest |= _carried(before, search=search, shape=shape)
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
     tmp.chmod(0o600)
@@ -604,6 +687,28 @@ def write_rows(
     tmp.replace(target)
     mtmp.replace(_manifest_path(folder, partition))
     return len(current)
+
+
+def search_digest(ds: Dataset) -> str | None:
+    """What a source read by search term selects now, as a digest of the term; None for any other source. A
+    partition whose manifest records another, or none, was read before the term changed: it is not whole."""
+    term = getattr(ds.entry.source.config(), "term", None)
+    return None if term is None else hashlib.sha256(" ".join(term.split()).encode()).hexdigest()[:16]
+
+
+# The elements of a record the E-utilities harvest keeps (adapters/eutils.py, _record). Raise it when one is added: a
+# year stored under an earlier shape counts as read in part, and the next run reads it again.
+RECORD_SHAPE: Final = "2"
+
+
+def read_under_older(ds: Dataset, manifest: Mapping[str, Any]) -> bool:
+    """Whether a partition of a source read by search term was read before its term changed, or before the harvest
+    kept the record elements it keeps now: such a year is not read in full. The shape is apart from the term's digest,
+    so an older server reading a newer store still knows its term."""
+    now = search_digest(ds)
+    if now is None:
+        return False
+    return manifest.get("search") != now or manifest.get("shape") != RECORD_SHAPE
 
 
 # ------------------------------------------------------------------------------------------------ read
@@ -647,7 +752,8 @@ def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
     """The partitions of one source's local private store that a dbt build reads: only those whose manifest says
     they were read in full and that hold `kind` (what the catalog declares the store holds, #768), each with the
     sha256 of its bytes. Raises PrivateStoreChanged when a complete partition's bytes don't match the sha256 its
-    manifest records. Reads the local area only, never the hub."""
+    manifest records. Reads the local area only, never the hub.
+    """
     if kind not in _KIND_WORDS:
         # Only a dbt build or a pin reaches this, never a question: a raw source or catalog entry gone wrong.
         raise ValueError(
@@ -685,6 +791,7 @@ def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
 
 
 # Why a partition is left out of a read (_records_kept, _rows_kept), in plain words for the answer's notes.
+SAVED_EARLIER: Final = "it was saved before the registry changed how it reads these tables"
 Keep = Callable[
     [str, "dict[str, Any] | None", str], "str | None"
 ]  # (partition, manifest, sha256 of the bytes)
@@ -820,9 +927,11 @@ def held_rows(lake: Path, ds: Dataset) -> list[dict[str, Any]]:
 
 def _records_kept(ds: Dataset) -> Keep:
     """For a store of records (write_records): keep a partition only when its manifest is there, describes these
-    exact bytes (its pages are the answer's provenance, hard rule 8), was written under the current contract version
-    (hard rule 15: a raw-layer change is a re-pull), and names a partition the catalog declares. Anything else is
+    exact bytes (its pages are the answer's provenance, hard rule 8), was written under a contract text the installed
+    one reads (hub.stored_contract_compatible: the same version, or every change since is metadata, ADR 0026; a
+    raw-layer change is a re-pull, hard rule 15), and names a partition the catalog declares. Anything else is
     not held, so its place is read live or named as missing, never answered from a copy that may not be what it says."""
+    from health_data_registry.hub import stored_contract_compatible
     from health_data_registry.private_fill import parts
 
     declared = {p.name for p in parts(ds)}
@@ -836,11 +945,27 @@ def _records_kept(ds: Dataset) -> Keep:
             return other
         if manifest.get("sha256") != digest:
             return "its rows don't match the manifest that names its pages"
-        if manifest.get("contract_version") != ds.contract.version:
-            return "stored for an earlier definition of this source's fields, so it is read again before it is used"
+        sha = manifest.get("contract_sha256")
+        if not stored_contract_compatible(
+            ds, str(manifest.get("contract_version")), sha if isinstance(sha, str) else None
+        ):
+            return SAVED_EARLIER
         return None
 
     return keep
+
+
+def unread_partitions(lake: Path, ds: Dataset) -> list[str]:
+    """The declared partitions of a store of records that the server would not answer from as this machine holds it:
+    not stored, or left out by the same rule an answer reads by (_records_kept)."""
+    from health_data_registry.private_fill import parts
+
+    if ds.entry.history is not None:  # dated reads, not one partition per declared part
+        reads, _, _ = history_reads(area(lake, ds.id), ds)
+        return [] if reads else [p.name for p in parts(ds)]
+    _, manifests, _ = _read_folder(area(lake, ds.id), _records_kept(ds))
+    read = {str(m.get("partition")) for m in manifests}
+    return [p.name for p in parts(ds) if p.name not in read]
 
 
 def require_private_repo(repo_id: str, api: Any) -> str | None:
@@ -909,29 +1034,39 @@ def _replace_dir(fresh: Path, cache: Path) -> None:
         _remove_dir_logged(old)
 
 
+# Held only for local work (renames, and reading a cache's files), never across a download, so a wait for it is short.
+_swap_lock = threading.Lock()
+_downloading: set[Path] = set()  # fresh folders a download in this process is still writing
+
+
 def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader) -> str | None:
     """Download a private hub dataset into a fresh folder beside `cache` and swap it in whole, so a file removed
     upstream is gone here too. Every folder from `owner_only_from` down to `cache`, and every file downloaded, is
-    readable by its owner only. Returns the revision read. Callers that may run at the same time hold their own
-    lock: the fresh folder's name is fixed."""
+    readable by its owner only. Returns the revision read. Each download has a fresh folder of its own, so two at
+    once never share one and neither waits for the other."""
     for folder in reversed([cache.parent, *cache.parent.parents]):
         if folder == owner_only_from or owner_only_from in folder.parents:
             _private_dir(folder)
     old = cache.with_name(f".{cache.name}.old")
-    if not cache.exists() and old.exists():
-        old.rename(cache)
-    fresh = cache.with_name(f".{cache.name}.new")
-    if fresh.exists():
-        shutil.rmtree(fresh)
-    _private_dir(fresh)
+    with _swap_lock:
+        if not cache.exists() and old.exists():
+            old.rename(cache)
+        for left in cache.parent.glob(f".{cache.name}.new*"):  # a download that was stopped part-way
+            if left not in _downloading:
+                shutil.rmtree(left)
+        fresh = Path(tempfile.mkdtemp(prefix=f".{cache.name}.new-", dir=cache.parent))
+        _downloading.add(fresh)
     try:
         revision = downloader(repo, token, fresh)
         for f in fresh.rglob("*"):
             f.chmod(0o700 if f.is_dir() else 0o600)
+        with _swap_lock:
+            _replace_dir(fresh, cache)
     except BaseException:
         shutil.rmtree(fresh, ignore_errors=True)
         raise
-    _replace_dir(fresh, cache)
+    finally:
+        _downloading.discard(fresh)
     return revision
 
 
@@ -986,9 +1121,40 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
         )
     reads, manifests, skipped = history_reads(folder, ds)
     served = history.serve(ds.entry.history, reads)
-    said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
+    linked = history.of_report_files(ds.entry)
+    said = history.notes(
+        ds.entry.history,
+        reads,
+        served,
+        publisher=ds.entry.publisher,
+        what="report files" if linked else "dashboard",
+    )
     late = history.overdue(ds.entry.history, reads, datetime.now(UTC).date())
-    return PrivateRows(served.rows, origin, manifests, revision, skipped, history_notes=said, overdue=late)
+    unread = _unread_files(manifests) if linked else ()
+    if unread:
+        said.append(
+            f"The latest read of {ds.entry.publisher}'s report files has no figures from these: "
+            f"{', '.join(unread)}. Figures shown here for them, if any, are from an earlier read; the current ones "
+            f"are on {ds.entry.source.landing_url}."
+        )
+    return PrivateRows(
+        served.rows,
+        origin,
+        manifests,
+        revision,
+        skipped,
+        history_notes=said,
+        unread_files=unread,
+        overdue=late,
+    )
+
+
+def _unread_files(manifests: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
+    """The link texts of the files the newest dated read couldn't read."""
+    if not manifests:
+        return ()
+    newest = max(manifests, key=lambda m: str(m["partition"]))
+    return tuple(str(u).split(": ")[0] for u in newest.get("unread") or ())
 
 
 def _usable(ds: Dataset, got: PrivateRows | None) -> PrivateRows | None:
@@ -1044,7 +1210,8 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
             )
             return None
         _hub_read_at[repo] = time.monotonic()
-    got = _usable(ds, _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None)
+    with _swap_lock:  # never read between a swap's two renames
+        got = _usable(ds, _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None)
     return None if got is None or _holds_nothing(ds, got) else got
 
 
@@ -1060,7 +1227,10 @@ def reached_and_empty(lake: Path, ds: Dataset) -> bool:
     """Whether the source's hub dataset was read and holds no partition: the store is reachable and nothing has been
     stored in it yet, which is not the same as a store that can't be reached."""
     repo = hf_repo(ds.id)
-    return repo is not None and repo in _hub_read_at and not any(hub_cache(lake, ds.id).glob("*.jsonl"))
+    if repo is None or repo not in _hub_read_at:
+        return False
+    with _swap_lock:
+        return not any(hub_cache(lake, ds.id).glob("*.jsonl"))
 
 
 # What the start-up check found for one private store's hub dataset (#812): a state, never a token or a reply.
@@ -1215,9 +1385,10 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
     hub = hub_cache(lake, source_id)
     for folder, what in (
         (area(lake, source_id), "local private area"),
+        (built_folder(lake, source_id), "server's built copy"),
         (hub, "hub cache"),
         (hub.with_name(f".{hub.name}.old"), "previous hub cache"),
-        (hub.with_name(f".{hub.name}.new"), "staging hub cache"),
+        *((left, "staging hub cache") for left in hub.parent.glob(f".{hub.name}.new*")),
     ):
         if folder.exists():
             shutil.rmtree(folder)

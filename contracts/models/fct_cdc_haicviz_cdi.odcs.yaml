@@ -2,13 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_haicviz_cdi
 name: Fact - HAICViz - CDI
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published cell of cdc_haicviz_cdi (Clostridioides difficile infection cases, rates and strain types from CDC's Emerging Infections Program), with every row kept and qualified: the figure as CDC published it, whether the cell was published, and whether it is CDC's overall Total row."
   usage: "Read one cell, or follow one topic, view, epidemiologic class and stratum over the years. Never add rates; never add a Total row to the strata beside it, and never add strata across views (each view counts the same cases again). Built by transform/models/marts/fct_cdc_haicviz_cdi.sql from int_cdc_haicviz_cdi; the source contract (contracts/cdc_haicviz_cdi.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
-  limitations: "The same limits as the source contract: EIP catchment areas combined, no state values, data through 2022; the strain-type unit, the rate denominators and the healthcare- and community-associated definitions are open questions there."
+  limitations: "The same limits as the source contract: EIP catchment areas combined, no state values, data through 2022;
+    the rate denominators are an open question there."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_haicviz_cdi.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
 schema:
@@ -52,7 +53,12 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "All cases, or the epidemiologic class split into healthcare-associated and community-associated cases, exactly as CDC labels it (grouping in the source; spelled 'Epi Class' or 'Epi class' by year). How CDC defines the two classes is an open question in the source contract."
+        description: "All cases, or the epidemiologic class split into healthcare-associated and community-associated
+          cases, exactly as CDC labels it (grouping in the source; spelled 'Epi Class' or 'Epi class' by
+          year). A case is community-associated if the positive stool specimen was collected from an
+          outpatient or within 3 days after admission in a person with no documented overnight stay in a
+          healthcare facility in the preceding 12 weeks; all other cases are healthcare-associated (CDC's CDI
+          profile)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: grouping}]
       - name: stratum
         physicalType: VARCHAR
@@ -64,8 +70,11 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The published figure for the row's topic and group, as CDC sent it, never rescaled: a count of CDI cases when topic is number of cases, cases per 100,000 catchment population when topic is case rates, and an unstated unit for strain type (open question in the source contract). Empty where CDC's cell is empty, never a zero."
-        customProperties: [{property: role, value: measure}, {property: unit, value: "see topic: cases, per 100,000 population, or not stated (strain type)"}]
+        description: "The published figure for the row's topic and group, as CDC sent it, never rescaled: a count of CDI
+          cases when topic is number of cases, cases per 100,000 catchment population when topic is case
+          rates, and a percentage of typed isolates for strain type (CDC's CDI profile). Empty where CDC's
+          cell is empty, never a zero."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "see topic: cases, per 100,000 population, or percent of typed isolates (strain type)"}]
       - name: value_status
         physicalType: VARCHAR
         logicalType: string

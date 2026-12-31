@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/hepatitis_nndss_weekly.odcs.yaml
     contract_id: hepatitis_nndss_weekly
-    contract_version: 0.4.0
+    contract_version: 0.4.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -136,8 +136,9 @@ models:
       or DC), part of a state (New York without New York City, the source contract''s partialPlaces), city (New
       York City), territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES),
       non-US residents, or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed
-      under no heading, or under a summary row rather than a census division, keeps its row and says so here. Compare
-      places of one level only.'
+      under no heading, or under a summary row rather than a census division, keeps its row and says so here. CDC
+      printed the tables of MMWR 2023 week 12 in alphabetical order, so there an area''s heading is the one it has
+      in every other week (the source contract''s printedUnder). Compare places of one level only.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -197,8 +198,9 @@ models:
         name: hepatitis_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
-      whether 2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about
+      10 months after it, so 2026 is provisional too.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -273,8 +275,9 @@ models:
     description: 'The hepatitis series exactly as CDC labels it in the NNDSS weekly tables, one of sixteen labels
       for hepatitis A, B and C (acute, chronic and perinatal; Confirmed, Probable, or no case status named). CDC
       spells some labels two ways across years (''Hepatitis B, acute'' and ''Hepatitis, B, acute''): each spelling
-      is its own series, never added to the other, since whether they overlap is not confirmed. Labels without a
-      case status do not say which statuses their count includes.'
+      is its own series, never added to the other, since whether they overlap isn''t established. Which statuses
+      a label without one counts is set by CDC''s publication criteria for the year (the Print Criteria of its Event
+      Code List), not printed in the name (hepatitis A counts confirmed cases).'
     meta:
       logical_type: string
       physical_type: VARCHAR

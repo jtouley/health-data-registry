@@ -3,7 +3,7 @@ kind: DataContract
 id: fct_detroit_dhd_epi_annual
 name: Fact - Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and syphilis (Detroit Health Department
   Epidemiology Dashboard)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -60,7 +60,7 @@ schema:
     logicalType: string
     required: true
     description: 'The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear,
-      HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (late syphilis), SyphilisCyear
+      HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (latent syphilis, including unknown duration or late, by the tab''s footnote), SyphilisCyear
       (congenital syphilis).'
     customProperties:
     - property: role
@@ -94,8 +94,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The case rate the chart plots for the place and year. The dashboard does not state its denominator in the
-      data (see openQuestions), so it is shown as published, never recomputed.
+    description: 'The case rate the chart plots for the place and year, per 100,000 population (congenital syphilis: per 100,000 live births), as published and never recomputed. The footnotes name the 2020 Census population for tuberculosis and American Community Survey 1-year estimates for chlamydia, hepatitis C and primary, secondary and latent syphilis; none for congenital syphilis.'
     customProperties:
     - property: role
       value: measure

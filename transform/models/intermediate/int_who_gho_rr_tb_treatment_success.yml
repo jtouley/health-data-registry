@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_rr_tb_treatment_success.odcs.yaml
     contract_id: who_gho_rr_tb_treatment_success
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: who_gho_rr_tb_treatment_success_has_rows

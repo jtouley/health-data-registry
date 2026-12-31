@@ -1,0 +1,17 @@
+# Hand-written dbt unit test of the generated stg_cdc_abcs_pneumococcal_serotypes typing: the year and count become integers as sent, and a
+# serotype label stays text ('3' is never read as a number). One file per source.
+version: 2
+unit_tests:
+- name: stg_cdc_abcs_pneumococcal_serotypes_reads_counts_as_integers_and_serotypes_as_text
+  model: stg_cdc_abcs_pneumococcal_serotypes
+  given:
+  - input: source('raw', 'cdc_abcs_pneumococcal_serotypes')
+    format: sql
+    rows: |
+      select 'Age <2' as "age_group_years", 'All_Sites' as "site", '1998' as "year", '14' as "ipd_serotype", '246' as "frequency_count", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Age 65+' as "age_group_years", 'MN' as "site", '2024' as "year", 'MISS' as "ipd_serotype", '1' as "frequency_count", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {age_group: Age <2, site: All_Sites, year: 1998, ipd_serotype: '14', frequency_count: 246, _snapshot_id: s1, _raw_sha256: h1}
+    - {age_group: Age 65+, site: MN, year: 2024, ipd_serotype: MISS, frequency_count: 1, _snapshot_id: s1, _raw_sha256: h1}

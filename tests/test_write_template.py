@@ -32,6 +32,9 @@ def test_drift_names_each_file(
     monkeypatch.setattr(wt, "root", tmp_path)
     monkeypatch.setattr(wt, "generated_files", lambda: {"docs/helpers.md": "new\n", "plugin/x.md": "x\n"})
     monkeypatch.setattr(wt.distribution, "plugin_files", lambda root: {})
+    monkeypatch.setattr(wt.webpages, "pages", lambda root: {})
+    monkeypatch.setattr(wt.distribution, "citation_file", lambda root: "")
+    (tmp_path / "CITATION.cff").write_text("", encoding="utf-8")
     monkeypatch.setattr(wt, "tool_lists", lambda: {"README.md": "same\n"})
     monkeypatch.setattr(wt, "stale_skill_dirs", lambda: [tmp_path / "skills" / "gone"])
     assert wt.docs_drift() == [

@@ -44,6 +44,7 @@ caveats:
   - "The '2003-2025' rows are CDC's cumulative counts for the whole period; they equal the sum of the yearly rows (checked for every state and type on 2026-12-11) and sit beside them, never added again."
   - "CDC: 'All data are finalized as of September 16, 2026.' Year is probably the year of illness onset (the page's charts are by onset; not stated for this file). The current season (2026) is preliminary and is not in this file."
   - "Counts only: CDC publishes no state incidence in this file. A rate per 100,000 here is computed from the Census population of the state of residence; with so few cases a year, read any rate with care."
+  - CDC's file and page don't say whether the counts are confirmed cases only or confirmed and probable cases together.
 gbd:
   location_column: state
   causes: []

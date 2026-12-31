@@ -1,0 +1,14 @@
+# Hand-written dbt unit tests of cdc_hai_progress_clabsi: codes: a '.' is read as no value, never as zero.
+# Synthetic values.
+version: 2
+unit_tests:
+- name: stg_cdc_hai_progress_clabsi_codes
+  model: stg_cdc_hai_progress_clabsi
+  given:
+  - input: source('raw', 'cdc_hai_progress_clabsi')
+    format: sql
+    rows: "select 'Michigan' as \"State\", '2024' as \"report_year\", '50' as \"No. of Infections | Observed\", '100' as \"No. of Infections | Predicted\", '0.5' as \"SIR\", '0.375' as \"95% CI for SIR | Lower\", '0.655' as \"95% CI for SIR | Upper\", 'https://example.invalid/synthetic' as \"document_url\", '4444444444444444444444444444444444444444444444444444444444444444' as \"document_sha256\", '2026-01-08T00:00:00+00:00' as \"document_retrieved_at\", 's1' as \"_snapshot_id\", 'h1' as \"_raw_sha256\" union all select 'Guam', '2024', '.', '.', '.', '.', '.', 'https://example.invalid/synthetic', '4444444444444444444444444444444444444444444444444444444444444444', '2026-01-08T00:00:00+00:00', 's1', 'h1'"
+  expect:
+    rows:
+    - {"state": "Michigan", "report_year": 2024, "observed_infections": 50, "sir": 0.5, "sir_lower": 0.375, "sir_upper": 0.655}
+    - {"state": "Guam", "report_year": 2024, "observed_infections": null, "sir": null, "sir_lower": null, "sir_upper": null}

@@ -1,0 +1,125 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_abcs_pneumococcal_serotypes
+name: Fact - ABCs pneumococcal cases by serotype
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of cdc_abcs_pneumococcal_serotypes: invasive pneumococcal disease case counts by year, age group, ABCs site and serotype, with whether each is a total row and what kind of serotype label it carries."
+  usage: "Add counts across serotypes and age groups at one site value; never add a total row (All_Sites) to the sites. Built by transform/models/marts/fct_cdc_abcs_pneumococcal_serotypes.sql from int_cdc_abcs_pneumococcal_serotypes."
+  limitations: "The same limits as the source contract: catchments, not states; counts, not rates; zero counts are not rows."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_abcs_pneumococcal_serotypes.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_abcs_pneumococcal_serotypes
+    physicalName: fct_cdc_abcs_pneumococcal_serotypes
+    physicalType: table
+    logicalType: object
+    description: "One row per year, age group, site and serotype: every row of int_cdc_abcs_pneumococcal_serotypes, none removed, added or summed."
+    customProperties:
+      - {property: layer, value: marts}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {none: "Sites are surveillance catchments, not places dim_place has a key for (#223); site and coverage_note qualify every row but join to nothing."}
+          condition: {none: "The whole table is about one disease; it has no condition column."}
+          time: {column: year, grain: year}
+      - {property: source, value: cdc_abcs_pneumococcal_serotypes}
+      - {property: candidateKey, value: [year, age_group, site, serotype], description: "One row per year, age group, site and serotype (the source contract's warning-level rule); not a confirmed key."}
+      - {property: totalRows, value: "is_total_row"}
+      - {property: tableShape, value: frequency_table}
+    properties:
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Surveillance calendar year."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: year}]
+      - name: age_group
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "CDC's age group."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: age_group}]
+      - name: site
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "ABCs site's two-letter state abbreviation, or All_Sites. A site is a surveillance catchment, not a whole state."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: site}]
+      - name: serotype
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Serotype as CDC writes it, or MISS or NT."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: ipd_serotype}]
+      - name: serotype_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the serotype label means: a serotype, no isolate or mixed serotypes (MISS), or non-typeable (NT)."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "CDC's dataset footnote on MISS and NT."
+            value:
+              cases:
+                - {when: {column: ipd_serotype, equals: "MISS"}, then: "no isolate available or mixed serotypes reported (MISS)"}
+                - {when: {column: ipd_serotype, equals: "NT"}, then: "non-typeable (NT)"}
+              otherwise: "serotype"
+      - name: cases
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Number of invasive pneumococcal disease cases."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: unit, value: "cases"}
+          - {property: sourceField, value: frequency_count}
+          - property: measureMeaning
+            value:
+              is: "Cases of invasive pneumococcal disease with this serotype label in one year, age group and ABCs site or all sites."
+              isNot: "Not a rate, not a state or national count. A combination with no case has no row."
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True on CDC's All_Sites rows, the sites combined; never add one to the site rows."
+        customProperties: [{property: role, value: attribute}]
+      - name: coverage_note
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Where the cases come from, on every row."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            description: "The source contract's geographyBasis."
+            value:
+              cases:
+                - {when: {column: site, equals: "All_Sites"}, then: "ABCs surveillance areas combined: catchments, not the United States"}
+              otherwise: "one ABCs surveillance catchment, not necessarily the whole state"
+      - name: period_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "How final the row is, in CDC's words."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: period_status}]
+      - name: snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot this row was read from."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _snapshot_id}]
+      - name: raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 of the raw files the row was parsed from."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "None stated by CDC (see the source contract)."}}
+  - property: openQuestions
+    value:
+      - "Every open question of contracts/cdc_abcs_pneumococcal_serotypes.odcs.yaml applies here: this fact only renames and qualifies the published rows."

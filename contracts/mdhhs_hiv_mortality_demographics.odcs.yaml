@@ -2,13 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_hiv_mortality_demographics
 name: Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
   purpose: Deaths and rates among persons with HIV in Michigan by sex.
   usage: 'Read one category and group. Never add categories: all-cause deaths include the others.'
-  limitations: The rate's denominator is not stated.
+  limitations: Rates are per 1,000 persons with HIV; rates on fewer than 10 deaths are suppressed and on fewer than
+    20 are unstable.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
@@ -36,8 +37,8 @@ schema:
         constraint: "Do not add the categories without saying that all-cause deaths already include the other two."
       - id: not-all-hiv-deaths
         constraint: "Do not call all-cause deaths HIV deaths. They are deaths among persons with HIV from every cause."
-      - id: rate-denominator-unstated
-        constraint: "Do not say the rate is per any number of people. The dashboard does not state it."
+      - id: rate-per-1000-pwh
+        constraint: "Do not give the rate per 100,000 or per resident. It is deaths per 1,000 persons with HIV."
       - id: not-a-population-rate
         constraint: "Do not set the rate beside a rate among all Michigan residents without saying it is a rate among persons with HIV."
     verifiedStatements:
@@ -147,7 +148,7 @@ schema:
     logicalType: number
     required: false
     description: The rate the chart plots for the group. The page says mortality rates are age-adjusted to the
-      U.S. 2000 standard population; per how many people is not stated.
+      U.S. 2000 standard population; the Mortality by Demographics tab labels the rate per 1,000 persons with HIV.
     customProperties:
     - property: role
       value: measure
@@ -197,9 +198,31 @@ customProperties:
 - property: unreliableRule
   value:
     kind: none
-    description: 'None stated: the preview charts hide no figure.'
+    description: 'MDHHS''s Mortality by Demographics tab: ''Rates calculated on the basis of <10 deaths are
+      suppressed due to unreliability.'' and ''Rates calculated on the basis of <20 deaths are considered unstable
+      and should beinterpreted with caution.'''
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/TechnicalNotes
+    supports: Read for how HIV-related and non-HIV-related deaths are defined and whether recent years are revised;
+      the topic list was read, its pages were not reached.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/MortalitybyYear
+    quotes:
+    - A proportion of deaths may be reported with an unknown cause of death in any given year and are not reflected
+      in the HIV-related deaths and Non-HIV-related deaths counts.
+    - Crude rates are presented prior to 2016 due to the fact prevalence counts broken down by age prior to 2016
+      were unreliable due to incomplete reporting of current address. As of 2016, rates are age-adjusted using
+      the U.S. 2000 Standard Population.
+    supports: Deaths of unknown cause, and crude rates before 2016.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/MortalitybyDemographics
+    quotes:
+    - Rate [per 1,000 PWH]
+    - Rates calculated on the basis of <10 deaths are suppressed due to unreliability.
+    - Rates calculated on the basis of <20 deaths are considered unstable and should beinterpreted with caution.
+    supports: Unit of the rate, and when a rate is suppressed or unstable.
   - retrieved_at: '2026-12-23T03:30:13Z'
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
     raw_sha256: 1450114226743bd76310f611532977ed30b10a57c31460a525ea26fce49750f1
@@ -208,7 +231,6 @@ customProperties:
       by sex, year 2024.
 - property: openQuestions
   value:
-  - Per how many persons is the rate?
   - How does MDHHS define an HIV-related and a non-HIV-related death? The dashboard points to technical notes
     that were not read.
   - Are recent years still being revised? The page read does not say.

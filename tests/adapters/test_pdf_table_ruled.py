@@ -277,9 +277,31 @@ def test_sections_group_rows_only_when_declared() -> None:
     assert [r.group for r in parse_ruled([_page(("Area", "A"), ("R1", "1"))], SPEC)] == [""]
 
 
+def test_a_declared_cell_with_a_remark_is_kept_as_printed_and_any_other_is_refused() -> None:
+    # The remarked cells are made up.
+    noted = Ruled(
+        (HEADER, (("New England",), ("901 (2)",), ("902 (3 suspect)",)), (("Maine",), ("2",), ("1",)))
+    )
+    spec = {**TABLE_SPEC, "noted_value": r"\d+ ?\(\d+( suspect)?\)"}
+    site = {item(1): landing(pdf(1)), pdf(1): render_ruled(noted)}
+    got = published(_read({"item_pages": [item(1)], "layout": "wide", "table": spec}, site)[1])
+    assert got[0]["Shiga toxin-producing"] == "901 (2)"
+    assert got[0]["Q fever, Total†"] == "902 (3 suspect)"
+    with pytest.raises(LayoutError, match="not a printed value"):
+        _read({"item_pages": [item(1)], "table": TABLE_SPEC}, site)
+
+
+def test_a_continuation_of_remarked_cells_without_its_header_is_refused_not_dropped() -> None:
+    spec = TableSpec(group_header=None, label_header="Disease", noted_value=compile_pattern(r"\d+ \(\d+\)"))
+    head = _page(("Disease", "2001"), ("Alpha", "1"))
+    with pytest.raises(PdfLayoutError, match="not its header"):
+        parse_ruled([head, _page(("Beta", "901 (2)"))], spec)
+
+
 @pytest.mark.parametrize(
     ("block", "match"),
     [
+        ({"table": {"noted_value": r"\d+"}}, "noted_value is for a ruled table"),
         ({"table": {"group_header": None}}, "group column"),
         ({"table": {"section_rows": "x"}}, "group column"),
         ({"table": {**TABLE_SPEC, "trailing_total": "Total"}}, "inside its grid"),

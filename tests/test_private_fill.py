@@ -346,7 +346,7 @@ def test_the_fill_checks_each_place_through_the_models_before_storing_it(
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        ({"contract_version": "0.0.1"}, "an earlier definition of this source"),
+        ({"contract_version": "0.0.1"}, "saved before the registry changed how it reads these tables"),
         ({"sha256": "0" * 64}, "don't match the manifest"),
         (
             {"store": "rows"},
@@ -364,7 +364,7 @@ def test_a_partition_not_as_its_manifest_says_is_not_held(
     mpath.write_text(json.dumps({**m, **change}), encoding="utf-8")
     eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
     got = eng.manifest(DS)
-    assert any("(c-82) was not used" in n and why in n for n in got.notes)
+    assert any("(Wayne County, Michigan) was not used" in n and why in n for n in got.notes)
     assert "Wayne County, Michigan" in missing_places(reg.get(DS), eng._private_parts[DS])
 
 
@@ -454,7 +454,10 @@ def test_a_store_of_records_records_its_kind_and_leaves_out_an_old_rows_partitio
     old = {k: v for k, v in m.items() if k not in ("store", "pages")}
     mpath.write_text(json.dumps(old), encoding="utf-8")
     got = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False).manifest(DS)
-    assert any("(c-82) was not used" in n and "stored as rows by contract column" in n for n in got.notes)
+    assert any(
+        "(Wayne County, Michigan) was not used" in n and "stored as rows by contract column" in n
+        for n in got.notes
+    )
 
 
 class Saved:

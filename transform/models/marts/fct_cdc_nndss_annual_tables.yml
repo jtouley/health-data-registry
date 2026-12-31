@@ -18,7 +18,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml
     contract_id: fct_cdc_nndss_annual_tables
-    contract_version: 0.5.0
+    contract_version: 0.5.1
     primary_key: &id001
     - place_label_key
     - condition_key
@@ -164,8 +164,8 @@ models:
           quote: false
   - name: table_year
     data_type: bigint
-    description: The year the annual table counts, as printed in its title. Whether it is the MMWR year, as in the
-      weekly tables, is an open question in the source contract.
+    description: The year the annual table counts, as printed in its title. A table footnote refers to cases reported
+      in MMWR year 2023; congenital syphilis is grouped by the infant's year of birth (the tables' notes).
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -229,7 +229,7 @@ models:
   - name: finalized_cases_not_reported
     data_type: boolean
     description: 'True where the code is the one the source contract declares as not reported (''—'', its noCasesCode):
-      the cell prints no count, and none is filled in (whether CDC''s own totals count ''—'' as 0 is an open question
+      the cell prints no count, and none is filled in (whether CDC''s own totals count ''—'' as 0 isn''t established
       in the source contract).'
     meta:
       logical_type: boolean

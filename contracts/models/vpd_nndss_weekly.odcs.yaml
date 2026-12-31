@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: vpd_nndss_weekly
 name: Data product view - vaccine-preventable diseases weekly cases from NNDSS
-version: 0.4.1
+version: 0.4.3
 status: draft
 domain: infectious_disease
 description:
@@ -22,13 +22,15 @@ description:
     flagged count as 0. Cases are counted people; vaccination coverage is a percent of a population, in
     this product''s vpd_kindergarten_coverage port, never combined with these counts. Built by transform/models/marts/vpd_nndss_weekly.sql, generated from this contract''s
     view of fct_cdc_nndss_weekly.'
-  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
-    in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open
-    questions there. States, New York City and territories only, and no ages beyond what a label names. Only the labels
-    the catalog lists (no diphtheria label is catalogued). Hepatitis A and B and influenza are in the Manual too, but their
-    rows are not in this port and are not in any product yet; HPV and rotavirus have no catalogued label. Smallpox is
-    catalogued but left out: it is not one of the Manual''s diseases. The view keeps CDC''s labels as they are: it does
-    not name the disease each label belongs to (a mapped column waits for the view pattern to allow one).'
+  limitations: "The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
+    in later weeks; no rates, ages, sexes or counties; case definitions are an open question there, and which
+    case statuses a label without one counts is set by CDC's publication criteria for the year (the Print
+    Criteria of its Event Code List), not printed in the name. States, New York City and territories only, and
+    no ages beyond what a label names. Only the labels the catalog lists (no diphtheria label is catalogued).
+    Hepatitis A and B and influenza are in the Manual too, but their rows are not in this port and are not in
+    any product yet; HPV and rotavirus have no catalogued label. Smallpox is catalogued but left out: it is
+    not one of the Manual's diseases. The view keeps CDC's labels as they are: it does not name the disease
+    each label belongs to (a mapped column waits for the view pattern to allow one)."
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
@@ -182,7 +184,9 @@ schema:
       (New York without New York City, the source contract''s partialPlaces), city (New York City), territory (a jurisdiction
       printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents, or all reported cases (TOTAL:
       US residents, territories and non-US residents). A row printed under no heading, or under a summary row rather than
-      a census division, keeps its row and says so here. Compare places of one level only.'
+      a census division, keeps its row and says so here. CDC printed the tables of MMWR 2023 week 12 in alphabetical order,
+      so there an area''s heading is the one it has in every other week (the source contract''s printedUnder). Compare places
+      of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -226,8 +230,9 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: true
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional; whether
-      2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional. CDC's
+      Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about 10 months after
+      it, so 2026 is provisional too.
     customProperties:
     - property: role
       value: dimension
@@ -285,8 +290,8 @@ schema:
       disease (all serogroups and by serogroup), mumps, pertussis, paralytic poliomyelitis, nonparalytic poliovirus infection,
       rubella, congenital rubella syndrome, tetanus, varicella disease and varicella morbidity. Each label is its own series,
       never added to another: a label for all ages or all serogroups holds the labels beside it, and confirmed and probable
-      are separate counts. Labels that name no case status do not say which statuses they include (read them as reported
-      cases, status unspecified).'
+      are separate counts. Which statuses a label that names none counts is set by CDC''s publication criteria for the year
+      (the Print Criteria of its Event Code List), not printed in the name.'
     customProperties:
     - property: role
       value: dimension

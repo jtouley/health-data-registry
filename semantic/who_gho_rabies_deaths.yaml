@@ -1,0 +1,45 @@
+dataset: who_gho_rabies_deaths
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3).
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: rabies_reported_deaths
+  column: numeric_value
+  kind: count
+  unit: reported deaths per year
+  description: The reported number of human deaths from rabies in the year.
+metrics:
+- name: rabies_reported_deaths
+  description: Human rabies deaths reported to WHO.
+  measure: rabies_reported_deaths
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+series:
+- condition: NTD_RAB2
+  label: Human rabies deaths reported to WHO
+  metric: rabies_reported_deaths
+  measure: deaths
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - deaths
+  - mortality
+  - died

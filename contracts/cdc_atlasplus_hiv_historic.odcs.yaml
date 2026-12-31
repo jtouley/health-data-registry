@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_hiv_historic
 name: "NCHHSTP AtlasPlus Historical Data Extract: national HIV indicators by gender identity, age, race/ethnicity and transmission category, 2014-2024 (no longer updated)"
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -384,10 +384,18 @@ customProperties:
     value:
       - "Discontinued: CDC removed these records from AtlasPlus after January 20, 2025 and says they are no longer updated; the catalog pins the file's sha256 (2026-12-12). Should the source be refreshed at all after its first load? Maintainer to decide."
       - "Licence: neither the file, its ReadMe nor the AtlasPlus page states a licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
-      - "Years: the file's summary gives 'HIV diagnoses ... 2014-2023', yet the file holds HIV diagnoses rows for 2024 too (the ReadMe's table lists 2024 for diagnoses). Kept as published; which is right is not stated."
+      - "Years: the file's summary gives 'HIV diagnoses ... 2014-2023'; the ReadMe's year table lists diagnoses for
+        2024 too, marked preliminary. Kept as published."
       - "'Data not available': the file folds what AtlasPlus called 'Data suppressed' and 'Data not available' into one text, and the row does not say which reason applies. Answers say so."
       - "Gender identity vs sex: CDC's footnote says the 'Sex' column holds 'either sex assigned at birth or gender identity'; every value in the file is a gender identity category (rule sex_is_a_gender_identity_category). AtlasPlus itself serves sex at birth (Both sexes, Male, Female), which is not in this file."
-      - "'Woman' and 'Man': the ReadMe defines transgender woman, transgender man and AGI but not Man and Woman, so whether a transgender woman is also counted under 'Woman' is not stated. Answers label each category as CDC writes it and never add or subtract them. Maintainer to confirm from NHSS's technical notes."
       - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
       - "HIV stigma: a median score with a 95% interval, not a rate or a percentage; no series reads it (no series measure fits a score). It is in the mart and query_sql."
       - "MMP indicators listed in the ReadMe but not in the file (good or better self-rated health, unmet needs for mental health services, unemployment, hunger or food insecurity) are not here; the file's own summary lists eleven indicators."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nchhstp/media/pdfs/2025/05/ReadMe_AtlasPlus_historical-data-extract_20250430.pdf
+      quotes:
+      - Persons were classified as transgender if sex assigned at birth and current gender
+      supports: Gender classification, years of data, cell suppression. Read for the licence, age adjustment and
+        which reason applies to a 'Data not available' row; it doesn't say.

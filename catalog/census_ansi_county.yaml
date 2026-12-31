@@ -39,6 +39,8 @@ caveats:
   - "A place-code list, used only to match place names and codes between sources. It is never a condition, a series, a rate or a denominator."
   - "These are 2020 Census codes. A later vintage can add, drop or rename a place."
   - "County names repeat across states. The five-digit FIPS (state FIPS plus county FIPS) is the key. This list is not a population denominator; rates still use census_county_pop."
+  - This list has Connecticut's eight former counties; current Census population estimates use nine planning regions,
+    which don't match them.
 gbd:
   location_column: null
   causes: []

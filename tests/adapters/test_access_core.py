@@ -349,8 +349,7 @@ def test_the_digest_covers_type_config_and_extensions() -> None:
 def test_the_digest_covers_the_older_types_settings_on_the_shared_block() -> None:
     a = entry("https_csv", None)
     b = entry("https_csv", None, encoding="latin-1")
-    c = entry("https_csv", None, reshape={"wide_to_long": {"keep": ["S"], "stubs": ["P"], "key_field": "Y"}})
-    assert len({method_digest(x) for x in (a, b, c)}) == 3
+    assert len({method_digest(x) for x in (a, b)}) == 2
 
 
 def test_a_corrupt_failure_streak_is_refused_in_plain_words(tmp_path: Path) -> None:

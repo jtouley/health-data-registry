@@ -195,3 +195,60 @@ def test_long_operator_chain_never_raises_raw_recursion_error() -> None:
         assert out.sql
     except sql_guard.SqlRefused:
         pass
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT replace('{'x' * 4000}', 'x', '{'y' * 200}') AS s FROM deaths",
+        f"WITH w AS (SELECT '{'x' * 4000}' AS v FROM deaths) SELECT replace(v, 'x', '{'y' * 200}') AS s FROM w",
+        f"SELECT ({', '.join(['state'] * 300)}) AS s FROM deaths",
+        f"SELECT strftime(current_date, '{'%B' * 60}') AS s FROM deaths",
+    ],
+)
+def test_text_written_in_the_query_counts_toward_its_size(sql: str) -> None:
+    assert refused(sql).code == "too_large"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT replace(state || ', ', ',', '{'y' * 200}') AS s FROM deaths",
+        f"SELECT {' || '.join(['state'] * 200)} || ' of ' || state AS s FROM deaths",
+        f"SELECT '{'x' * 4000}' AS note, state FROM deaths",
+        "SELECT strftime(current_date, '%A %d %B %Y') AS s FROM deaths",
+    ],
+)
+def test_short_text_and_ordinary_formats_still_run(sql: str) -> None:
+    assert guard_sql(sql, allowed_tables=TABLES).sql
+
+
+_LONG, _GROWN = "x" * 4000, "y" * 200
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT replace(CAST({{'{_LONG}': state}} AS VARCHAR), 'x', '{_GROWN}') AS s FROM deaths",
+        f"SELECT replace(CAST(struct_pack({_LONG} := state) AS VARCHAR), 'x', '{_GROWN}') AS s FROM deaths",
+        f"SELECT replace(CAST(t AS VARCHAR), 'x', '{_GROWN}') AS s FROM (SELECT state AS {_LONG} FROM deaths) AS t",
+        "WITH w AS (SELECT state AS k FROM deaths) SELECT w AS s FROM w",
+        f"SELECT '{_LONG}' AS a, replace(a, 'x', '{_GROWN}') AS s FROM deaths",
+        f"SELECT lpad('x', 1000, 'x') AS a, concat({', '.join(['a'] * 200)}) AS b, concat({', '.join(['b'] * 20)}) AS c "
+        "FROM deaths",
+    ],
+)
+def test_names_and_reused_aliases_count_toward_a_values_size(sql: str) -> None:
+    assert refused(sql).code == "too_large"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT state AS s, s || ' ' || s AS twice FROM deaths",
+        "SELECT {'state': state, 'year': year} AS k FROM deaths",
+        "SELECT n FROM (SELECT count(*) AS n FROM deaths) AS n",
+    ],
+)
+def test_ordinary_aliases_and_structs_still_run(sql: str) -> None:
+    assert guard_sql(sql, allowed_tables=TABLES).sql

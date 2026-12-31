@@ -1,0 +1,14 @@
+# Hand-written dbt unit tests of cdc_flu_vaccine_effectiveness: codes: 'n/a' is read as no value and a grouped number loses only its comma.
+# Synthetic values.
+version: 2
+unit_tests:
+- name: stg_cdc_flu_vaccine_effectiveness_codes
+  model: stg_cdc_flu_vaccine_effectiveness
+  given:
+  - input: source('raw', 'cdc_flu_vaccine_effectiveness')
+    format: sql
+    rows: "select '2018–19' as \"Influenza Season†\", 'Synthetic 2000' as \"Reference\", 'MI' as \"Study Site(s)\", '10,041' as \"No. of Patients‡\", '29' as \"Adjusted Overall VE (%)\", '21, 35' as \"95% CI¶\", 'https://example.invalid/synthetic' as \"document_url\", '4444444444444444444444444444444444444444444444444444444444444444' as \"document_sha256\", '2026-01-08T00:00:00+00:00' as \"document_retrieved_at\", 's1' as \"_snapshot_id\", 'h1' as \"_raw_sha256\" union all select '2020–21**', 'n/a', 'n/a', 'n/a', 'n/a', 'n/a', 'https://example.invalid/synthetic', '4444444444444444444444444444444444444444444444444444444444444444', '2026-01-08T00:00:00+00:00', 's1', 'h1'"
+  expect:
+    rows:
+    - {"season": "2018–19", "patients": 10041, "adjusted_ve": 29, "ci_95": "21, 35"}
+    - {"season": "2020–21**", "patients": null, "adjusted_ve": null, "ci_95": "n/a"}

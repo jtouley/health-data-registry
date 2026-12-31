@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_rr_tb_treatment_success
 name: 'Tuberculosis treatment success rate: RR-TB treatment (%)'
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -352,6 +352,10 @@ customProperties:
     for recent years?
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3432
+    supports: Read for the patient numbers and which definition recent years follow. This page and the Global
+      tuberculosis report 2026 don't say.
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3432
     quotes:

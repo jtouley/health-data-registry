@@ -1,0 +1,17 @@
+# Hand-written dbt unit test of the fact fct_cdc_abcs_pneumococcal_serotypes: every row is kept, All_Sites is marked a total, and MISS and NT are
+# told apart from serotypes.
+version: 2
+unit_tests:
+- name: fct_cdc_abcs_pneumococcal_serotypes_keeps_every_row_and_marks_totals_and_untyped_cases
+  model: fct_cdc_abcs_pneumococcal_serotypes
+  given:
+  - input: ref('int_cdc_abcs_pneumococcal_serotypes')
+    rows:
+    - {age_group: Age 65+, site: All_Sites, year: 2024, ipd_serotype: '3', frequency_count: 4, is_total_row: true, period_status: p, _snapshot_id: s1, _raw_sha256: h1}
+    - {age_group: Age 65+, site: MN, year: 2024, ipd_serotype: MISS, frequency_count: 2, is_total_row: false, period_status: p, _snapshot_id: s1, _raw_sha256: h1}
+    - {age_group: Age <2, site: TN, year: 2024, ipd_serotype: NT, frequency_count: 1, is_total_row: false, period_status: p, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {year: 2024, age_group: Age 65+, site: All_Sites, serotype: '3', serotype_status: serotype, cases: 4, is_total_row: true, coverage_note: 'ABCs surveillance areas combined: catchments, not the United States'}
+    - {year: 2024, age_group: Age 65+, site: MN, serotype: MISS, serotype_status: no isolate available or mixed serotypes reported (MISS), cases: 2, is_total_row: false, coverage_note: 'one ABCs surveillance catchment, not necessarily the whole state'}
+    - {year: 2024, age_group: Age <2, site: TN, serotype: NT, serotype_status: non-typeable (NT), cases: 1, is_total_row: false, coverage_note: 'one ABCs surveillance catchment, not necessarily the whole state'}

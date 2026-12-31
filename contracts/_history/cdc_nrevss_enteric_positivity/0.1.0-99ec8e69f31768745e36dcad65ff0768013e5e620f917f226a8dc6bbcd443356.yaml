@@ -1,0 +1,432 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nrevss_enteric_positivity
+name: Percent Positivity of Enteric Adenovirus, Norovirus and Rotavirus NAATs (NREVSS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: CDC's weekly number of NAATs for enteric adenovirus, norovirus and rotavirus and the percent positive as a
+    3-week centred moving average, for the United States and the four Census regions (dataset description).
+  usage: Read one virus, place and week, or follow one virus in one place over the weeks. Never add percents, viruses
+    or places.
+  limitations: A moving average, not a weekly percent; tests, not people; a voluntary sentinel laboratory network; recent
+    weeks less complete.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/d/yewv-3x24
+    description: Publisher dataset page
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/yewv-3x24.json
+    description: Socrata metadata (dataset description, footnotes, column descriptions), read 2026-12-25
+context:
+  instructions: Weekly NAAT percent positive for enteric adenovirus, norovirus and rotavirus from a voluntary laboratory
+    network, for the United States and the four Census regions. The percent is a 3-week centred moving average; the test
+    count is for the single week.
+  constraints:
+  - id: say-moving-average
+    constraint: Do not present a percent as one week's percent positive without saying it is a 3-week centred moving
+      average.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/yewv-3x24.json
+  - id: not-prevalence
+    constraint: Do not present a percent positive as prevalence or incidence.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/yewv-3x24.json
+  - id: tests-not-people
+    constraint: Do not read a test count as a number of patients. Results count tests performed.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/yewv-3x24.json
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource/yewv-3x24.json
+schema:
+- name: cdc_nrevss_enteric_positivity
+  physicalName: cdc_nrevss_enteric_positivity
+  physicalType: table
+  logicalType: object
+  description: 'Long table: one row per virus, place and week.'
+  dataGranularityDescription: pathogen x level (National or Census region) x MMWR week (its Saturday)
+  context:
+    instructions: Read one virus, place and week, and say the week and that the percent is a moving average.
+    constraints:
+    - id: no-positives
+      constraint: Do not multiply the percent by the test count to get positive tests without saying the two cover different
+        windows.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://data.cdc.gov/api/views/yewv-3x24.json
+    - id: percents-not-added
+      constraint: Do not add or average percents across weeks, viruses or places without saying that the result is not
+        a percent positive.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://data.cdc.gov/api/views/yewv-3x24.json
+    verifiedStatements:
+    - question: What percent of norovirus tests were positive nationally in the latest week?
+    - question: Is rotavirus positivity higher in the Midwest or the South in the latest week?
+    - question: When did norovirus positivity peak last season?
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/yewv-3x24.json
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'No total or combined row is added up: National is CDC''s own national figure beside the four regions,
+      never summed here; no metric adds anything.'
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place:
+        match: state_name
+        matchOnly: true
+        column: level
+        places:
+          National:
+            key: USA
+            level: nation
+    description: National is the nation; the four Census region codes are queued.
+  - property: idDimensions
+    value:
+      condition: pathogen
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_end
+      provisionalFlag: null
+    description: Condition is the virus in pathogen. A positive test is a laboratory result, not a case. Period is the
+      week, by its Saturday. No per-row provisional column, and the description states no provisional status; it says
+      recent weeks are less complete.
+  quality:
+  - id: rows_raw_to_staging
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: staging
+      compare: raw
+    dimension: consistency
+    severity: error
+    description: 'Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact
+      structural fact of the generated staging model).'
+  - id: rows_staging_to_intermediate
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: intermediate
+      compare: staging
+    dimension: consistency
+    severity: error
+    description: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each staging
+      row (an exact structural fact of the generated model).'
+  - id: load_within_refresh
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: load_within_sla
+      model: staging
+      sla: frequency
+    dimension: timeliness
+    severity: warn
+    description: The latest load is no older than the weekly cadence in slaProperties frequency. It times our copy, not
+      CDC's last update; a warning, never a hold.
+  - id: one_row_per_cell
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per virus, place and week (true of all 4,205 rows on 2026-12-25).'
+    query: SELECT COUNT(*) FROM (SELECT pathogen, level, week_end FROM {object} GROUP BY pathogen, level, week_end HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+  - id: every_place_published
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: 'Fill rate by place: National and each of the four Census regions has at least one week with a percent.'
+    query: SELECT COUNT(DISTINCT level) FROM {object} WHERE percent_positive_3wma IS NOT NULL AND level IN ('National',
+      'NE', 'MID', 'SOUTH', 'WEST')
+    mustBe: 5
+  - id: weekly_values_filled
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: Every row held a percent and a test count on 2026-12-25; CDC does not say what an empty one would mean,
+      so a row without one is reported.
+    query: SELECT COUNT(*) FROM {object} WHERE percent_positive_3wma IS NULL OR tests IS NULL
+    mustBe: 0
+  - id: surveillance_year_form
+    dimension: conformity
+    severity: warn
+    type: sql
+    description: 'Column description: a surveillance year names its two years (2022-23). Another form is reported.'
+    query: SELECT COUNT(*) FROM {object} WHERE surveillance_year IS NOT NULL AND NOT regexp_full_match(surveillance_year, '[0-9]{4}-[0-9]{2}')
+    mustBe: 0
+  - id: week_in_its_surveillance_year
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: 'Column description: a surveillance year runs from August to September and names its two years (2022-23).
+      A week before August of the first year or after September of the second is reported.'
+    query: SELECT COUNT(*) FROM {object} WHERE surveillance_year IS NOT NULL AND (week_end < make_date(TRY_CAST(left(surveillance_year,
+       4) AS INTEGER), 8, 1) OR week_end > make_date(TRY_CAST(left(surveillance_year,  4) AS INTEGER) + 1, 9, 30))
+    mustBe: 0
+  properties:
+  - name: pathogen
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'The virus tested for, as CDC writes it (column pathogen): Enteric_Adenovirus, Norovirus or Rotavirus.
+      Answers show Enteric_Adenovirus as Enteric adenovirus.'
+    examples:
+    - Enteric_Adenovirus
+    - Norovirus
+    - Rotavirus
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: pathogen
+    - property: renamedLabels
+      value:
+        Enteric_Adenovirus: Enteric adenovirus
+      description: The dataset description calls it enteric adenovirus; only the underscore is written as a space. The
+        raw value stays as CDC sent it.
+    quality:
+    - id: pathogen_codes
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - Enteric_Adenovirus
+        - Norovirus
+        - Rotavirus
+      mustBe: 0
+      description: The three viruses the dataset description names, every value published on 2026-12-25. A new virus
+        is reviewed before a question reads it.
+    - id: every_virus_published
+      dimension: completeness
+      severity: warn
+      type: sql
+      description: 'Fill rate by virus: each of the three viruses has at least one week with a percent.'
+      query: SELECT COUNT(DISTINCT pathogen) FROM {object} WHERE percent_positive_3wma IS NOT NULL AND pathogen IN ('Enteric_Adenovirus',
+        'Norovirus', 'Rotavirus')
+      mustBe: 3
+  - name: level
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: 'Geographic level: National, or one of the four Census regions (column level), written by CDC as NE,
+      MID, SOUTH and WEST; answers show them as Northeast, Midwest, South and West.'
+    examples:
+    - National
+    - MID
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: level
+    - property: renamedLabels
+      value:
+        NE: Northeast
+        MID: Midwest
+        SOUTH: South
+        WEST: West
+      description: The dataset description says data are reported across the four census regions, and CDC's four codes
+        are NE, MID, SOUTH and WEST. The Census Bureau's four regions are Northeast, Midwest, South and West, so MID
+        is the Midwest (see openQuestions). The raw value stays as CDC sent it.
+    quality:
+    - id: levels_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - National
+        - NE
+        - MID
+        - SOUTH
+        - WEST
+      mustBe: 0
+      description: National and the four region codes, every value published on 2026-12-25. Another value is a place
+        to review.
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: The Saturday that ends the reported week (column mmwrweek_end).
+    examples:
+    - '2026-12-12'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: mmwrweek_end
+    quality:
+    - id: week_end_is_a_saturday
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: 'Column description: the date of the last day (Saturday) of the reported week. Every value published
+        on 2026-12-25 was a Saturday; another weekday would break the join to the MMWR calendar.'
+      query: SELECT COUNT(*) FROM {object} WHERE dayofweek(week_end) <> 6
+      mustBe: 0
+  - name: surveillance_year
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: CDC's surveillance year, August to September, as written, such as 2022-23 (column surveillance_year).
+    examples:
+    - 2022-23
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: surveillance_year
+  - name: tests
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of tests performed for the virus in the week, for the nation or region (column tests). For this
+      one week, not the 3 weeks the percent covers.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: tests
+    - property: unit
+      value: tests
+    quality:
+    - id: tests_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A number of tests can't be negative (the column is a test volume).
+      query: SELECT COUNT(*) FROM {object} WHERE tests < 0
+      mustBe: 0
+    - id: some_test_counts_present
+      dimension: completeness
+      severity: error
+      type: sql
+      description: 'Presence check: at least one row holds tests. A renamed publisher field would load every value empty
+        and pass the range checks.'
+      query: SELECT COUNT(*) FROM {object} WHERE tests IS NOT NULL
+      mustBeGreaterThan: 0
+  - name: percent_positive_3wma
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Percent of NAATs positive, as a 3-week centred moving average: the average of the weekly percent positive
+      of this week and the weeks just before and after it (column percent_positive_3wma; dataset description). Not this
+      week''s own percent. Tests, not people.'
+    customProperties:
+    - property: measureMeaning
+      value:
+        is: "The percent of laboratory NAAT tests for one enteric virus that were positive, as CDC's 3-week centred moving average."
+        isNot: "Not a count or rate of illness in people, and not a respiratory adenovirus figure."
+    - property: role
+      value: measure
+    - property: sourceField
+      value: percent_positive_3wma
+    - property: unit
+      value: '%, 3-week centred moving average'
+    quality:
+    - id: percent_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      description: 'Dataset description: percent positive is (positive tests / total tests) x 100, so it lies from 0
+        to 100.'
+      query: SELECT COUNT(*) FROM {object} WHERE percent_positive_3wma < 0 OR percent_positive_3wma > 100
+      mustBe: 0
+    - id: some_percents_present
+      dimension: completeness
+      severity: error
+      type: sql
+      description: 'Presence check: at least one row holds percent_positive_3wma. A renamed publisher field would load
+        every value empty and pass the range checks.'
+      query: SELECT COUNT(*) FROM {object} WHERE percent_positive_3wma IS NOT NULL
+      mustBeGreaterThan: 0
+  - name: posted
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: 'The date CDC published this copy of the table (column posted: ''Date that this dataset was published'').
+      Every row of a copy carried the same date on 2026-12-25.'
+    examples:
+    - '2026-12-18T00:00:00.000'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: posted
+    quality:
+    - id: one_release_in_the_table
+      dimension: consistency
+      severity: warn
+      type: sql
+      description: The table held one release date on 2026-12-25 (CDC replaces it whole). More than one would mean releases
+        now accumulate and a series must choose among them.
+      query: SELECT COUNT(DISTINCT posted) FROM {object}
+      mustBeLessOrEqualTo: 1
+slaProperties:
+- property: frequency
+  value: 1
+  unit: w
+  driver: analytics
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: licenceSource
+  value: No licence field in the Socrata metadata (read 2026-12-25). A CDC work on data.cdc.gov, a US federal work under
+    17 USC 105. A maintainer confirms the wording (see openQuestions).
+- property: citation
+  value: Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System. Percent
+    positivity of select enteric viruses by nucleic acid amplification tests (NAATs). https://data.cdc.gov/d/yewv-3x24.
+    Accessed on <date>.
+- property: refresh
+  value: weekly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh stores the complete table as a dated, append-only load; CDC replaces the table with each
+    update, so the loads keep what earlier ones said.
+- property: geographyBasis
+  value: the United States and the four Census regions as CDC writes them; whether a laboratory's location or the patient's
+    residence places a test is not stated (the description says laboratories may receive specimens from several states)
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated in the dataset metadata: no percent is marked unreliable or suppressed for a small number
+      of tests.'
+- property: openQuestions
+  value:
+  - 'Region codes: CDC writes NE, MID, SOUTH and WEST for the four census regions; MID is read as the Midwest because
+    the other three codes are the Northeast, South and West. A maintainer confirms it.'
+  - 'The newest week has no following week: how does CDC compute its centred 3-week average, and does it change once
+    the next week arrives? Not stated.'
+  - Is each week's percent averaged unweighted across the three weekly percents (the description says 'moving average
+    of the percent positivity')? Not stated further.
+  - 'Licence: the Socrata metadata has no licence field; a maintainer confirms the wording.'
+  - No empty value was seen on 2026-12-25; the metadata does not say what an empty value would mean.
+  - Does the table always hold one release (posted)? One date on 2026-12-25; the rule one_release_in_the_table warns
+    if that changes.
+  - 'Proposed GBD keys (catalog gbd.causes): Diarrheal diseases with pathogens Norovirus, Rotavirus and Adenovirus. Not
+    checked against the GBD 2023 hierarchy with the IHME connector; a test percent is not a GBD measure. A maintainer
+    reviews them.'
+  - Census region rows name no dim_place place, so they are queued in flag_unmapped_places with an empty place_key.

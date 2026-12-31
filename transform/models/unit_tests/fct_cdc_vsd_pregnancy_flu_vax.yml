@@ -1,0 +1,17 @@
+# Hand-written dbt unit tests of cdc_vsd_pregnancy_flu_vax: status: a missing percentage says it was not published.
+# Synthetic values.
+version: 2
+unit_tests:
+- name: fct_cdc_vsd_pregnancy_flu_vax_status
+  model: fct_cdc_vsd_pregnancy_flu_vax
+  given:
+  - input: ref('int_cdc_vsd_pregnancy_flu_vax')
+    format: csv
+    rows: |
+      week_ending_date,race_and_ethnicity,percent,denominator,is_total_row,flu_season,_snapshot_id,_raw_sha256
+      2026-01-03,Overall,35,1000,true,2025-2026,s1,h1
+      2026-01-03,Black,,100,false,2025-2026,s1,h1
+  expect:
+    rows:
+    - {"race_and_ethnicity": "Overall", "is_total_row": true, "coverage_percent": 35.0, "coverage_percent_status": "published"}
+    - {"race_and_ethnicity": "Black", "is_total_row": false, "coverage_percent": null, "coverage_percent_status": "not published: the publisher's cell is empty"}

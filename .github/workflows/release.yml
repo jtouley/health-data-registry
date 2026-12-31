@@ -443,8 +443,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read # the shared alert script
       issues: write # open or comment on the failure issue
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/alert_issue.sh
+          sparse-checkout-cone-mode: false
       - name: Open or comment on the release-failure issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -457,11 +463,4 @@ jobs:
           A tag pushed before CI on main passed for its commit fails at verify: once CI is green, re-run the failed
           jobs of that run. Any other failure (the changelog section, the build, signing or the PyPI upload) is in
           the run log; fix it in a pull request, then release again. Close this issue once the release is out."
-          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-            --search "\"$TITLE\" in:title" --json number,title \
-            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Failed again on $GITHUB_REF_NAME: $RUN_URL"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --label "$LABELS"
-          fi
+          scripts/alert_issue.sh "$body" "Failed again on $GITHUB_REF_NAME: $RUN_URL"

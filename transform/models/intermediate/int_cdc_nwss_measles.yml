@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nwss_measles.odcs.yaml
     contract_id: cdc_nwss_measles
-    contract_version: 0.3.0
+    contract_version: 0.3.1
   data_tests:
   - odcs_check:
       name: cdc_nwss_measles_has_rows
@@ -424,7 +424,8 @@ models:
   - name: pcr_target_detect
     data_type: varchar
     description: 'Whether the target was detected in the sample: ''yes'' or ''no'', calculated after gene target
-      aggregation (column description).'
+      aggregation (column description). CDC''s data dictionary (v1.4) counts a State_Territory result at or above
+      the limit of detection, and a WastewaterSCAN or CDC_Verily result above zero.'
     meta:
       logical_type: string
       physical_type: VARCHAR

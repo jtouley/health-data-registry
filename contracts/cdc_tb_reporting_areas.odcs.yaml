@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_reporting_areas
 name: "Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024"
-version: 0.2.1
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html", description: "The publisher's table page: the table, its two footnotes and its notes on denominators (read 2026-12-02)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html", description: "CDC's technical notes for the report: the case definition, how cases are counted and tabulated, what the U.S. total covers, and how rates are calculated (read 2026-12-02)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/index.html", description: "The report's list of data tables"}
+context:
+  instructions: "Verified cases of tuberculosis (TB) disease and CDC's incidence rate per 100,000 for the United States and each reporting area, 2023 and 2024. Latent TB infection is not in these figures."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -26,6 +28,32 @@ schema:
     logicalType: object
     description: "One row per printed table row and year (after the structural wide-to-long pivot described under servers): 63 printed rows on 2026-12-02 (the United States, 50 states, the District of Columbia, New York City, eight territories and freely associated states, and two blank spacer rows), so 126 rows."
     dataGranularityDescription: "reporting area x year"
+    context:
+      instructions: "Read one reporting area's cases or rate in one year."
+      constraints:
+        - id: us-total-beside-areas
+          constraint: "Do not add the United States row to the areas listed with it without saying that it is already the total of the 50 states and DC."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"}
+        - id: territories-outside-us-total
+          constraint: "Do not say the United States figure includes Puerto Rico, the other territories or the freely associated states. CDC's footnote 1 leaves them out."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"}
+        - id: new-york-is-two-rows
+          constraint: "Do not give either New York row as the whole state. New York State is without New York City, which has its own row."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"}
+        - id: population-is-2024
+          constraint: "Do not use the printed population as the 2023 denominator. It is CDC's July 1, 2024 estimate."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"}
+        - id: change-is-between-years
+          constraint: "Do not read a percentage change as one year's figure. It compares 2023 with 2024 and is on both years' rows."
+        - id: rates-not-added
+          constraint: "Do not add rates without saying that the sum is not a rate."
+      verifiedStatements:
+        - question: "How many TB cases did Michigan report in 2024, and what was its rate?"
+        - question: "Was the TB rate higher in New York City than in the United States in 2024?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"}
     customProperties:
@@ -240,6 +268,9 @@ customProperties:
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load."
   - {property: geographyBasis, value: "U.S. reporting areas by the person's reported residence: the 50 states, DC (New York as New York State without New York City, and New York City), five U.S. territories and three freely associated states; the United States row is the 50 states and DC only"}
+  - property: areasOutsideUsTotal
+    value: [American Samoa, Federated States of Micronesia, Guam, Republic of the Marshall Islands, Northern Mariana Islands, Puerto Rico, Republic of Palau, U.S. Virgin Islands]
+    description: "The eight reporting areas CDC's table footnote 1 names as not in the U.S. totals: '...are not included in the U.S. totals and percentages' (read 2026-12-02; the full footnote is footnoteKey). The mart fct_cdc_tb_reporting_areas reads this list. The query of us_total_reconciles repeats it, and a test holds the two together."
   - {property: rateDenominator, value: "July 1 population estimates per 100,000: U.S. Census Bureau (Vintage 2024) for the states, DC and Puerto Rico; the International Data Base for the other territories; UN World Population Prospects 2024 for the freely associated states (the table's notes)"}
   - {property: unreliableRule, value: {kind: none, description: "None stated: the table and the technical notes give no small-number rule or suppression for these counts and rates."}}
   - property: openQuestions
@@ -251,3 +282,8 @@ customProperties:
       - "The 2023 rate's denominator is not printed in this table; the technical notes say 2020-2024 populations come from the Census Vintage 2024 estimates for states, DC and Puerto Rico, but the exact 2023 figures CDC used are not shown here."
       - "Percentage change cells: whether every 'Percentage change' cell is a plain number was not recorded when the page was read (2026-12-02); an area with no cases in 2023 has no defined change, and CDC may print a code there. The cast to a number refuses the whole load on any such text, so the load stops rather than guess; if it does, the printed code is added here as a missing code with CDC's meaning. The live check (tests/integration) now asserts every such cell is a plain number or empty."
       - "Cases by origin of birth (U.S.-born and non-U.S.-born) by reporting area are in a separate table on its own page (origin-of-birth-reporting-areas.html, 2024 only, counts and percentages, no rates). Reading it needs its own catalog entry and contract."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html
+      supports: Read for a small-number rule, confidence intervals and a licence; it doesn't say.

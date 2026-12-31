@@ -4,6 +4,8 @@
 # 1. int_cdc_nndss_weekly: each row's heading is the nearest heading row (location2) at or before it in sort_order,
 #    within one year, week and condition; a heading row is under itself; the heading is read as a key (upper case,
 #    dots removed), so 2025's 'U.S. Territories' reads as US TERRITORIES; a row with no heading before it has none.
+#    In a table the contract lists as outOfOrder (2023 week 12), an area takes the one heading it has in the other
+#    tables, and none where those disagree; a heading row stays under itself.
 # 2. fct_cdc_nndss_weekly and fct_cdc_nndss_annual: every kind of row gets its level, and a row printed under no
 #    heading, or under a summary row rather than a census division, keeps its row and says why, so no place is
 #    dropped or guessed (hard rules 1 and 2).
@@ -32,6 +34,39 @@ unit_tests:
     - {states: Guam, label: Malaria, states_printed_under: null}
     - {states: MICHIGAN, label: Legionellosis, states_printed_under: EAST NORTH CENTRAL}
     - {states: EAST NORTH CENTRAL, label: Legionellosis, states_printed_under: EAST NORTH CENTRAL}
+- name: int_cdc_nndss_weekly_reads_a_table_printed_out_of_order_under_the_usual_headings
+  model: int_cdc_nndss_weekly
+  given:
+  - input: ref('stg_cdc_nndss_weekly')
+    rows:
+    # 2023 week 12, in alphabetical order: by position Guam would have no heading and Washington US TERRITORIES.
+    - {states: GUAM, year: 2023, week: 12, label: Legionellosis, location1: GUAM, location2: null, sort_order: '20231200001'}
+    - {states: OHIO, year: 2023, week: 12, label: Legionellosis, location1: OHIO, location2: null, sort_order: '20231200002'}
+    - {states: PACIFIC, year: 2023, week: 12, label: Legionellosis, location1: null, location2: PACIFIC, sort_order: '20231200003'}
+    - {states: US TERRITORIES, year: 2023, week: 12, label: Legionellosis, location1: null, location2: US TERRITORIES, sort_order: '20231200004'}
+    - {states: WASHINGTON, year: 2023, week: 12, label: Legionellosis, location1: WASHINGTON, location2: null, sort_order: '20231200005'}
+    # Two tables in CDC's usual order. Ohio is given two headings, so its usual one isn't known.
+    - {states: PACIFIC, year: 2023, week: 13, label: Legionellosis, location1: null, location2: PACIFIC, sort_order: '20231300001'}
+    - {states: OHIO, year: 2023, week: 13, label: Legionellosis, location1: OHIO, location2: null, sort_order: '20231300002'}
+    - {states: WASHINGTON, year: 2023, week: 13, label: Legionellosis, location1: WASHINGTON, location2: null, sort_order: '20231300003'}
+    - {states: US TERRITORIES, year: 2023, week: 13, label: Legionellosis, location1: null, location2: US TERRITORIES, sort_order: '20231300004'}
+    - {states: GUAM, year: 2023, week: 13, label: Legionellosis, location1: GUAM, location2: null, sort_order: '20231300005'}
+    - {states: EAST NORTH CENTRAL, year: 2023, week: 14, label: Legionellosis, location1: null, location2: EAST NORTH CENTRAL, sort_order: '20231400001'}
+    - {states: OHIO, year: 2023, week: 14, label: Legionellosis, location1: OHIO, location2: null, sort_order: '20231400002'}
+  expect:
+    rows:
+    - {states: GUAM, week: 12, states_printed_under: US TERRITORIES}
+    - {states: OHIO, week: 12, states_printed_under: null}
+    - {states: PACIFIC, week: 12, states_printed_under: PACIFIC}
+    - {states: US TERRITORIES, week: 12, states_printed_under: US TERRITORIES}
+    - {states: WASHINGTON, week: 12, states_printed_under: PACIFIC}
+    - {states: PACIFIC, week: 13, states_printed_under: PACIFIC}
+    - {states: OHIO, week: 13, states_printed_under: PACIFIC}
+    - {states: WASHINGTON, week: 13, states_printed_under: PACIFIC}
+    - {states: US TERRITORIES, week: 13, states_printed_under: US TERRITORIES}
+    - {states: GUAM, week: 13, states_printed_under: US TERRITORIES}
+    - {states: EAST NORTH CENTRAL, week: 14, states_printed_under: EAST NORTH CENTRAL}
+    - {states: OHIO, week: 14, states_printed_under: EAST NORTH CENTRAL}
 - name: fct_cdc_nndss_weekly_gives_every_row_its_place_level
   model: fct_cdc_nndss_weekly
   given:

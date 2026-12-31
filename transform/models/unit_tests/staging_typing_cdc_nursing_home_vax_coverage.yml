@@ -1,0 +1,28 @@
+# Hand-written dbt unit test of the generated stg_cdc_nursing_home_vax_coverage typing (staging.typed_select): a
+# number stays as CDC sent it, above 100 and digit-grouped included; NA, NR and a full stop are no value, never
+# zero, and are kept in estimate_flag; an absent or empty resident count is no value. The input is SQL so the raw
+# source needn't be loaded first.
+version: 2
+unit_tests:
+- name: stg_cdc_nursing_home_vax_coverage_keeps_numbers_and_texts
+  model: stg_cdc_nursing_home_vax_coverage
+  given:
+  - input: source('raw', 'cdc_nursing_home_vax_coverage')
+    format: sql
+    rows: |
+      select 'Seasonal Influenza' as "vaccine", 'States' as "geography_type", 'Toy State' as "geography", '2019-20' as "year_season", 'Age' as "dimension_type", '55-64 Years' as "dimension", '68.5' as "coverage_estimate", '30000' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'States' as "geography_type", 'Toy State' as "geography", '2019-20' as "year_season", 'Age' as "dimension_type", '65-74 Years' as "dimension", '1,614.0' as "coverage_estimate", '79' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'States' as "geography_type", 'Toy State' as "geography", '2019-20' as "year_season", 'Age' as "dimension_type", '75-84 Years' as "dimension", 'NA' as "coverage_estimate", cast(null as varchar) as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'States' as "geography_type", 'Toy State' as "geography", '2019-20' as "year_season", 'Age' as "dimension_type", '25-44 Years' as "dimension", 'NR' as "coverage_estimate", '' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'States' as "geography_type", 'Toy State' as "geography", '2019-20' as "year_season", 'Age' as "dimension_type", '>=85 Years' as "dimension", '.' as "coverage_estimate", '0' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {dimension: "55-64 Years", coverage_estimate: 68.5, estimate_flag: null, population_sample_size: 30000}
+    - {dimension: "65-74 Years", coverage_estimate: 1614.0, estimate_flag: null, population_sample_size: 79}
+    - {dimension: "75-84 Years", coverage_estimate: null, estimate_flag: NA, population_sample_size: null}
+    - {dimension: "25-44 Years", coverage_estimate: null, estimate_flag: NR, population_sample_size: null}
+    - {dimension: ">=85 Years", coverage_estimate: null, estimate_flag: ".", population_sample_size: 0}

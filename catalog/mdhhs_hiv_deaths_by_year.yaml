@@ -46,10 +46,15 @@ caveats:
 - The death count here is all deaths among persons with HIV, the same on every category row; it is never
   the number of HIV-related deaths.
 - Figures are deaths among persons with HIV (PWH) in Michigan, not only deaths caused by HIV.
-- Read from the preview charts on the dashboard's front page; the detail tabs and technical notes are
-  not read.
+- Figures are read from the preview charts on the dashboard's front page, which open into detail tabs.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- The line value beside each category is deaths per 1,000 persons with HIV (not per resident), a crude rate before
+  2016 and an age-adjusted rate (2000 US standard population) from 2016, so don't trend across 2016 as if they were
+  alike.
+- The page doesn't define HIV-related and non-HIV-related deaths, or say whether recent years are still being revised.
+- Some deaths have an unknown cause and are in neither the HIV-related nor the non-HIV-related figure, so the
+  two can fall short of all-cause deaths.
 gbd:
   location_column: null
   causes:

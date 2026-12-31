@@ -1,5 +1,7 @@
 # Working in this repo
 
+@AGENTS.md
+
 health-data-registry (a working name; never put "GBD" in the project's name) is a read-only MCP server that answers
 clinician-researchers' plain questions about infectious disease with public, population-level data from CDC, WHO
 and other publishers. It works next to the IHME GBD and PubMed connectors and returns observed numbers keyed to GBD
@@ -24,7 +26,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
 | `make sprawl` | No new test-to-test imports, duplicate fixture names, dead code, dead fixtures or copy-paste, against `.sprawl-baseline.json` and `.jscpd-baseline.json`; hooks and CI run the same checks. Shared test setup goes in a `tests/*_helpers.py` module, not a `test_*.py`. After fixing a finding, `make sprawl-update` (only drops entries); adding debt or changing the checks' settings takes `make sprawl-accept-new`, said why in the PR |
 | `make mutate` | Optional: mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`, floor 70%); gates nothing |
-| `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md, docs/tools.md and this file from the server, and the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` |
+| `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md, docs/tools.md and this file from the server, the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL`, and the pages in `site/` with the README blocks they share from `docs/site.yaml` |
 | `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([docs/dev/distribution.md](docs/dev/distribution.md)) |
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
@@ -82,7 +84,7 @@ of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only 
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
 machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL and the required check. Every CI run
-runs everything; main has no merge queue.
+runs everything, except that a docs-only pull request skips the dbt build and the tests; main has no merge queue.
 
 ### Review round
 
@@ -162,9 +164,9 @@ These hold for every change:
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, ingest <source>, ingest-jobs <kind>,
-                  discover, export-public --to,
+                  discover, link-score, link-trial, link-check, link-groups, link-crawl, link-merge, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
-                  only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit,
+                  only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit, host-state,
                   and one command per data and analysis tool
                   (get-series, get-aligned-with-gbd, get-provenance, query-sql, get-rate, compare-rates, get-trend,
                   age-adjust, check-signal)
@@ -187,6 +189,8 @@ src/health_data_registry/
   format_choice.py  choose_output_format: a repeatable choice between output formats from format_rubric.yaml (status
                   draft): every rule sourced, unknowns named, never a prediction of publication
   ratchet.py      CI only, not used by the server: the Trusted gate's ratchet (docs/dev/README.md#the-trusted-gate)
+  webpages.py     the GitHub Pages start page and user guide (site/) and the README blocks they share, written by
+                  make docs from docs/site.yaml; no script, nothing loaded from outside
   helpers.py      the clinician workflows: MCP prompts, and the source of docs/helpers.md and the
                   template's Claude Code skills (template/.claude/skills/)
   distribution.py the plugin (plugin/), its marketplace, the Claude Projects kit, and the generated tool lists
@@ -232,7 +236,9 @@ src/health_data_registry/
                   pace that config can only slow, persisted pace and per-host locks, keys stripped from
                   provenance, live reads clamped to the deadline, the 8-week stop rule
   ingest.py       the one job behind every crawl and private fill (ADR 0029): job lists from the catalog,
-                  restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit)
+                  restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit).
+                  One reader per host: a private record of each host's pace and refusals that every such job reads,
+                  the listing page first, then only the files not already held (source.fetching in the catalog)
   listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
                   and checkpoint last, a snapshot only when the crawl matches the listing's own total
   source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
@@ -257,6 +263,10 @@ src/health_data_registry/
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory; the server stores nothing
+  page_pictures.py
+                  the picture of each Tableau tab a scheduled job reads, kept privately beside that source's copy and
+                  scanned (page text, then Tesseract): changed wording listed for a person, printed totals compared as
+                  a data check; nothing from it reaches a contract, a value or an answer (ADR 0013, 26 Dec 2026)
   kept_live.py    live sources' intermediate and mart tables, saved privately by keep-live.yml (never raw, never
                   public); the server answers from the newest mart, and reads the publisher only without one
   editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)
@@ -268,6 +278,14 @@ src/health_data_registry/
                   through each portal's own catalog API, marks what the catalog holds, asks an automated screen
                   about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
                   dataset
+  link_finder.py  links off the dashboard scan's pages, scored by rules then the discovery screen (#1293, ADR 0025's
+                  note); on only with the private link_finder.yaml
+  site_crawl.py   every page of each site those settings name, keeping the private link inventory, coverage per site
+                  and newly joined sites
+  crawl_jobs.py   the crawl's jobs after the scan (one per group of sites, then a merge of their parts)
+  link_trial.py   one fetch of each of the best new links, kept privately with its profile (link_profile.py: tables,
+                  periods, places, flags, the row guard) and, when population-level, a draft catalog entry, contract
+                  and semantic model (link_drafts.py)
   discovered.py   find_unloaded_data's read side (ADR 0025): the discovery run and the Michigan source index, read
                   from a local copy or the private ops dataset (private only), with the person-level mark, currency
                   and the screen's suggestion labelled as such
@@ -291,11 +309,14 @@ src/health_data_registry/
   eutils_harvest.py
                   PubMed records by search term into a private store, a publication year at a time (ADR 0031,
                   adapters/eutils.py): the `ingest` harvest job runs it, never a question
+  openalex_harvest.py
+                  the OpenAlex works behind records other private stores hold, asked by DOI or PMID
+                  (ADR 0032): the `ingest` lookup job runs it, never a question
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
-                  or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
+                  or a listing of item pages), pdf_table (wide or long; pdf_titled.py finds undrawn tables by their captions; reconcile.py checks printed totals as
                   metadata), tableau, doi, dashboard_export (flavour atlasplus: CDC AtlasPlus's declared POST, ADR 0023),
-                  eutils (NCBI E-utilities, ADR 0031);
+                  eutils (NCBI E-utilities, ADR 0031), openalex (ADR 0032);
                   adapters.pages runs every page through
                   the row guard; extensions/ holds the named, pure extensions a source opts in to by name
 catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators,
@@ -333,12 +354,12 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place), hospital (one hospital building, not the place its patients live in). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched, and each licence named once in the notes. geography_level: nation (the United States as a whole); region (a group of states, such as an HHS or Census region); state (a US state or territory); county (a US county); city (a city or other local area); country (a country or area, as WHO or a reporting-area table lists it); who_region (a WHO region); world (no one place: conference abstracts and published case reports); surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place); sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place); hospital (one hospital building, not the place its patients live in). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector calls: on a row only where GBD's figure could be its counterpart, else listed after the table as background, saying why. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
@@ -346,11 +367,11 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `compare_publications` | Did a year's figure change when the next year's table printed it again? For a running total printed twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags, the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short code for each pairing and the publisher's column names and row keys. year: the year whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024 tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to another week. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
-| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
+| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years and what the publisher doesn't say about its figures. |
 | `find_prior_work` | Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID, CROI and pediatric, STI and HIV meetings), found by topic, data set used, place or years, or counted, each with its link and where its record came from. record_type says which each one is. |
-| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
+| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, a list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
-| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
+| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
 
 <!-- tools:end -->
@@ -398,11 +419,13 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
      for leaving that code untouched. Comments and tests citing "hard rule 2" for a refusal mean the old rule.
 3. **Review.** Contracts and semantic models may be drafted by inference or a model, but merge only after a
    maintainer reviews them. A review is an owner decision, recorded per contract text with
-   `health-data-registry decide review` (decisions.py); until one is in force `list_caveats` reports the contract
-   as a draft, and a catalog entry that claims a review the decisions don't record is shown as a draft with a
-   caveat and fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
+   `health-data-registry decide review` (decisions.py); until one is in force the contract is held as a draft,
+   and a catalog entry that claims a review the decisions don't record fails `validate` and CI. Decisions are the maintainer's: agents never run `decide`, a change to
    `control_plane/owner_decisions/` lands in a PR that changes nothing else, and only the maintainer approves it.
-   For going live, hard rule 17's passing runs are the review: `decide review` is available but not required.
+   Going live needs neither the question tests nor `decide review`.
+   Amended 25 Dec 2026 (the maintainer's decision: "No you can't show doctors this or anything that would make them question out tool … Ai inherently carries this risk"): no answer, tool text or
+   document for doctors states a source's review or test status; only maintainer views (`validate`, `readiness`,
+   the control plane) do. `tests/test_no_self_doubt.py` checks it.
    A metadata-only contract change needs no owner compatibility decision (the maintainer's decision of 20 Dec 2026,
    relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr;
    [ADR 0026](docs/adr/0026-metadata-changes-need-no-decision.md)): a release built with the earlier text is read
@@ -498,9 +521,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     - Passing qualifies an answer; it doesn't gate one. Every licence-allowed (`hosting: public`) dataset is in the
       hub release, and the hosted server serves every source, restricted ones live or from their private store
       ([ADR 0027](docs/adr/0027-every-source-served-off-switch-per-source.md); rule 10 still keeps restricted
-      licences out of the release). `HDR_SOURCES_OFF` switches sources off by id. An answer from a
-      dataset whose contract text hasn't passed carries one short note that it hasn't yet passed them
-      (`golive.CHECKS_PENDING`), and nothing more (ADR 0022). The data checks that ran (quality.py, the release
+      licences out of the release). `HDR_SOURCES_OFF` switches sources off by id. Since 25 Dec
+      2026 (the maintainer's decision: "No you can't show doctors this or anything that would make them question out tool … Ai inherently carries this risk") no answer says whether a dataset has passed;
+      `readiness` and the release manifest do. The data checks that ran (quality.py, the release
       gate's dbt build) qualify answers as before.
     - They run in CI (the `eval` GitHub environment holds the keys), from main only, one matrix job per dataset.
       Fix items become labelled issues; the readiness export (`control_plane/readiness_runs/`) lands by a bot PR
@@ -525,17 +548,19 @@ deployment-pipeline-design is a builder criterion. The two ODCS skills are here 
 Rules for every skill:
 
 - Read a skill's files before first use, as third-party code. Use it as review criteria only: never run its
-  scripts, installers or agent workflows, and skip any skill that needs an API key or a network install.
+  scripts, installers or agent workflows, and skip any skill that needs an API key or a network install. One
+  exception, even to "criteria only" (the maintainer's decision of 29 Dec 2026): a script in the maintainer's own
+  private jtouley/playbook may be run the way its skill says, after you read the version you will run.
 - Builders apply the matching skills while writing, not only at review, because a finding caught while writing
   costs no review.
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
   `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
   the files it touches.
-- Four skills are versioned in the repo, under `.claude/skills/`: our own add-source and fix-round, and
+- Five skills are versioned in the repo, under `.claude/skills/`: our own add-source, fix-round and site-design, and
   odcs-data-contracts and odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
   are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table below: their
   markdown files only, with their `allowed-tools` lines removed. They are never committed; `.gitignore` ignores
-  everything under `.claude/skills/` except those four as a guard (the `.claude/skills/*` form is needed so the
+  everything under `.claude/skills/` except those five as a guard (the `.claude/skills/*` form is needed so the
   exceptions can re-include their directories).
 - Builders use odcs-data-contracts for every contract and odcs-context for every `context` block. A question only a
   person can answer becomes an open question in the contract (hard rules 1 and 9), and the work doesn't wait for it.
@@ -558,6 +583,7 @@ Rules for every skill:
 | Security | sharp-edges ([trailofbits/skills](https://github.com/trailofbits/skills)) | Every change to fetchers, the SQL sandbox, workflows, tokens or the hosted server. Rated 4.5 |
 | Hosting | cloud-run-basics, google-cloud-waf-security, cloud-run-alert-configuration ([google/skills](https://github.com/google/skills)) | Only if the server moves to the Cloud Run fallback: pinned image digests, one service account per job, job-failure alerts. Rated 4.5 |
 | Hosting | terraform-skill ([antonbabenko/terraform-skill](https://github.com/antonbabenko/terraform-skill)) | Only if infrastructure moves to Terraform: reviewed plan files, drift, blast radius. Rated 4 |
+| Start page and guide | site-design (this repo, [.claude/skills/site-design/](.claude/skills/site-design/SKILL.md)) | Every change to `site/`, `docs/site.yaml` or `webpages.py`: open every screenshot and judge the look by eye |
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
 | CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [Review round](#review-round)). Unrated (on trial) |
 | Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, odcs-data-contracts, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, up to three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, ODCS, data, CI and merge gating, docs), and a second only when the PR spans two or more areas ([Review round](#review-round)). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |

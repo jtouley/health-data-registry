@@ -40,6 +40,10 @@ caveats:
   - "Weekly, monthly, yearly and whole-span rows sit side by side in one table (the group column); a figure is read for one kind of period and never added across kinds."
   - "Percent of expected deaths is NCHS's own figure: deaths from all causes in the period compared with the average for the same period in 2017-2019. It is shown as published and never recomputed; NCHS uses it as a rough guide to how complete the provisional counts are."
   - "All ages and both sexes together: there are no age groups here, so no age-adjusted rate can be made from this source; for counts by age group and state, 2020 to September 2023, NCHS's discontinued 'Provisional COVID-19 Deaths by Sex and Age' table is the one to use."
+  - Pneumonia deaths (ICD-10 J12-J18) leave out deaths that also involve influenza (NCHS's technical notes, which
+    its current surveillance page links to).
+  - NCHS doesn't say how the 2017-2019 comparison behind percent of expected deaths is built for a part month or year,
+    or for 53-week years.
 gbd:
   # GBD 2023 causes (the IHME GBD connector's names, as cdc_nhsn_hrd and cdc_nrevss_positivity key them). Pneumonia
   # deaths here are a multiple-cause count (J12-J18) of any organism, not GBD's lower respiratory infections as an

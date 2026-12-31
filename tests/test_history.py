@@ -27,13 +27,20 @@ from tests.tableau_helpers import as_synthetic, boot, col, pane, raw
 
 ROOT = Path(__file__).resolve().parents[1]
 ED, COVID, MEASLES = "detroit_dhd_resp_ed_weekly", "detroit_dhd_covid_archive_daily", "mdhhs_measles_county"
-SIX = {
+MEASLES_READS = {
+    MEASLES: 7,
+    "mdhhs_measles_breakdowns": 7,
+    "mdhhs_measles_county_status": 7,
+    "mdhhs_measles_state": 7,
+    "mdhhs_measles_weekly": 7,
+}
+DATED = {
+    **MEASLES_READS,
     COVID: 7,
     "detroit_dhd_covid_deaths_daily": 7,
     "detroit_dhd_covid_demographics": 7,
     "detroit_dhd_epi_annual": 7,
     ED: 7,
-    MEASLES: 1,
 }
 
 
@@ -42,10 +49,25 @@ def week(ending: str, share: str, diagnosis: str = "COVID") -> dict[str, Any]:
             "WeekEnding Date": f"{ending} 00:00:00", "SUM(Percent)": share}  # fmt: skip
 
 
-def county(name: str, total: int) -> dict[str, Any]:
+def county(name: str, total: int, year: str = "2026") -> dict[str, Any]:
+    return {"view": "Outbreaks", "worksheet": "Outbreak map", "Year (str)": year, "County (alias)": name,
+            "SUM(County case count) (alias)": str(total), "SUM(Outbreak case count) (alias)": "0"}  # fmt: skip
+
+
+def earlier_county(name: str, total: int) -> dict[str, Any]:
+    """A record of the dashboard MDHHS replaced, which stated no year."""
     return {"view": "CaseMap", "worksheet": "Case By Cty Map", "County (alias)": name,
             "c_Case Indicator (alias)": "Cases", "SUM(c_Total Cases Reported) (alias)": str(total),
             "SUM(c_Outbreak Cases) (alias)": "0"}  # fmt: skip
+
+
+def blocked(reg: Registry) -> Registry:
+    """The measles source marked blocked, as a dashboard that sends nothing is."""
+    ds = reg.get(MEASLES)
+    rule = ds.entry.history
+    assert rule is not None
+    entry = ds.entry.model_copy(update={"history": rule.model_copy(update={"blocked": "sends no data"})})
+    return dataclasses.replace(reg, datasets={**reg.datasets, MEASLES: dataclasses.replace(ds, entry=entry)})
 
 
 def fetched(day: str) -> list[RawFetch]:
@@ -72,14 +94,16 @@ def files(lake: Path) -> dict[str, bytes]:
 # ------------------------------------------------------------------------------------------------ the catalog
 
 
-def test_the_six_dashboards_keep_dated_reads_privately_on_their_declared_schedule(
+def test_the_dashboards_keep_dated_reads_privately_on_their_declared_schedule(
     catalogue: Registry,
 ) -> None:
     reg = catalogue
-    got = {d.id: d.entry.history.read_every_days for d in reg if d.entry.history is not None}
-    assert got == SIX
-    assert [d.id for d in reg if d.entry.history is not None and d.entry.history.blocked] == [MEASLES]
-    for ds_id in SIX:
+    # Report files found by link text keep dated reads too (tests/test_mdhhs_immunization.py).
+    dashboards = [d for d in reg if d.entry.history is not None and not history.of_report_files(d.entry)]
+    got = {d.id: d.entry.history.read_every_days for d in dashboards if d.entry.history is not None}
+    assert got == DATED
+    assert [d.id for d in dashboards if d.entry.history is not None and d.entry.history.blocked] == []
+    for ds_id in DATED:
         e = reg.get(ds_id).entry
         assert e.tier == "private" and e.private_store == "records" and e.hosting == "private"
         assert not private.keeps_raw(reg.get(ds_id))
@@ -161,7 +185,7 @@ def test_a_falling_measles_total_is_two_dated_observations(catalogue: Registry, 
         (
             r["County (alias)"],
             r["hdr_read_date"],
-            r["SUM(c_Total Cases Reported) (alias)"],
+            r["SUM(County case count) (alias)"],
             r["hdr_revised_after"],
         )
         for r in served(tmp_path, reg, MEASLES).rows
@@ -366,20 +390,44 @@ def engine(reg: Registry, lake: Path, **kw: Any) -> Engine:
     return Engine(registry=reg, lake=lake, hub=None, **kw)
 
 
-def test_get_series_reads_measles_totals_by_read_date(catalogue: Registry, tmp_path: Path) -> None:
+def test_get_series_reads_each_measles_year_from_its_newest_read(catalogue: Registry, tmp_path: Path) -> None:
     reg = catalogue
     counties = [county(f"County {i:02d}", 1 if i else 9) for i in range(83)]
-    store(tmp_path, reg, MEASLES, "2026-12-01", counties)
-    store(tmp_path, reg, MEASLES, "2026-12-03", [county("County 00", 7), *counties[1:]])
+    last_year = [county(f"County {i:02d}", 2, "2025") for i in range(83)]
+    store(tmp_path, reg, MEASLES, "2026-12-01", [*counties, *last_year])
+    store(tmp_path, reg, MEASLES, "2026-12-03", [county("County 00", 7), *counties[1:], *last_year])
     eng = engine(reg, tmp_path, fetch_at_run_time=False)
     out = tools.get_series(
         reg, eng, condition="measles", source_id=MEASLES, locations=["County 00"], fmt="json"
     )
-    assert [(str(r[1]), r[2]) for r in out["rows"]] == [("2026-12-01", 9), ("2026-12-03", 7)]
-    totals = eng.query_metric(MEASLES, "measles_cases_reported", group_by=["read_date"])
-    assert [r[1] for r in totals["rows"]] == [91, 89]  # never added across the two reads
+    cases = [
+        (r[1], r[2]) for r in out["rows"] if r[out["columns"].index("condition")].startswith("Confirmed")
+    ]
+    assert cases == [(2025, 2), (2026, 7)]  # one figure a year, never the reads or the years added
+    kept = eng.query_sql(
+        "SELECT total_cases FROM mdhhs_measles_county WHERE county = 'County 00' AND year = 2026"
+    )
+    assert sorted(r[0] for r in kept["rows"]) == [7, 9]  # the earlier read stays as it was
     m = eng.manifest(MEASLES)
     assert m.origin == "private" and any("2 dated reads" in n for n in m.notes)
+
+
+def test_reads_of_the_replaced_dashboard_are_kept_with_no_year(catalogue: Registry, tmp_path: Path) -> None:
+    reg = catalogue
+    store(tmp_path, reg, MEASLES, "2026-12-01", [earlier_county(f"County {i:02d}", 3) for i in range(83)])
+    first = files(tmp_path)
+    # The new dashboard's worksheet is another one: the old one's rows are not missing from it.
+    store(tmp_path, reg, MEASLES, "2026-12-27", [county(f"County {i:02d}", 4) for i in range(83)])
+    assert all(files(tmp_path)[name] == body for name, body in first.items())
+    eng = engine(reg, tmp_path, fetch_at_run_time=False)
+    rows = eng.query_sql(
+        "SELECT year, total_cases FROM mdhhs_measles_county WHERE county = 'County 00' ORDER BY ALL"
+    )["rows"]
+    assert rows == [[2026, 4], [None, 3]]
+    out = tools.get_series(
+        reg, eng, condition="measles", source_id=MEASLES, locations=["County 00"], fmt="json"
+    )
+    assert {r[1] for r in out["rows"]} == {2026}  # a figure with no year is in no year's series
 
 
 def test_get_series_keeps_a_dropped_week(catalogue: Registry, tmp_path: Path) -> None:
@@ -446,7 +494,7 @@ def test_a_store_with_no_usable_read_is_read_live_not_answered_empty(
 
 
 def test_a_blocked_dashboard_is_never_read_live(catalogue: Registry, tmp_path: Path) -> None:
-    eng = engine(catalogue, tmp_path, fetch_at_run_time=True)
+    eng = engine(blocked(catalogue), tmp_path, fetch_at_run_time=True)
     asked: list[str] = []
     eng.getter = lambda url: (asked.append(url), raw(url, b""))[1]
     with pytest.raises(QueryRefused, match="aren't available here"):
@@ -493,7 +541,14 @@ def test_a_year_of_weeks_is_the_mmwr_year(catalogue: Registry, tmp_path: Path) -
 
 def test_no_rate_is_promised_for_counts_the_rate_tools_refuse(catalogue: Registry) -> None:
     ds = catalogue.get(MEASLES)
-    assert tools._count_series(ds, ["measles"]) == []
+    sem = ds.semantic
+    running = sem.model_copy(
+        update={
+            "measures": [m.model_copy(update={"kind": "running_count"}) for m in sem.measures],
+            "metrics": [m.model_copy(update={"aggregation": "sum"}) for m in sem.metrics],
+        }
+    )
+    assert tools._count_series(dataclasses.replace(ds, semantic=running), ["measles"]) == []
 
 
 def test_a_mart_is_built_when_the_reads_are_only_in_the_downloaded_copy(
@@ -544,7 +599,7 @@ def test_get_series_by_week_counts_the_days_with_no_number(catalogue: Registry, 
 
 
 @pytest.mark.parametrize("asked", ["Wayne County, Michigan", "Wayne County, MI", "Wayne County", "Wayne"])
-def test_a_measles_county_is_found_however_it_is_named_and_gives_no_rate(
+def test_a_measles_county_is_found_however_it_is_named(
     catalogue: Registry, tmp_path: Path, asked: str
 ) -> None:
     reg = catalogue
@@ -553,14 +608,7 @@ def test_a_measles_county_is_found_however_it_is_named_and_gives_no_rate(
     store(tmp_path, reg, MEASLES, "2026-12-03", [county("Wayne", 7), *counties[1:]])
     eng = engine(reg, tmp_path, fetch_at_run_time=False)
     out = tools.get_series(reg, eng, condition="measles", source_id=MEASLES, locations=[asked], fmt="json")
-    assert [r[:3:2] for r in out["rows"]] == [["Wayne", 9], ["Wayne", 7]]
-    for said in (
-        analysis.get_rate(
-            reg, eng, condition="measles", year=2026, locations=[asked], source_id=MEASLES, fmt="json"
-        ),
-        analysis.get_trend(reg, eng, condition="measles", location=asked, source_id=MEASLES, fmt="json"),
-    ):
-        assert "running totals" in said["message"] and "get_series" in said["message"]
+    assert {(r[0], r[1], r[2]) for r in out["rows"]} == {("Wayne", 2026, 7), ("Wayne", 2026, 0)}
 
 
 def test_query_sql_reads_the_weekly_totals_from_the_stored_reads(catalogue: Registry, tmp_path: Path) -> None:

@@ -189,6 +189,8 @@ caveats:
   a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
   their authors, title, journal, DOI link and licence; other licences never are.
+- Which APIC conference a journal supplement holds is inferred, and some entries may be withdrawn works or not abstracts,
+  so don't quote a count as the number of abstracts presented.
 contract: contracts/apic_abstracts.odcs.yaml
 semantic_model: semantic/apic_abstracts.yaml
 status: draft

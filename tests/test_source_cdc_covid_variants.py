@@ -478,7 +478,7 @@ def test_na_variant_is_served_under_its_own_label_with_its_open_meaning(
     assert row["condition"].startswith("SARS-CoV-2 variant NA: CDC Nowcast")
     assert isinstance(out, dict)
     [why] = [n for n in out["notes"] if "what NA means" in n]
-    assert "CDC doesn't say what NA means" in why and "not yet confirmed" in why
+    assert "CDC doesn't say what NA means" in why and "not yet confirmed" not in why
     assert any("NA variant" in q for q in reg.get(DS).contract.open_questions)
 
 

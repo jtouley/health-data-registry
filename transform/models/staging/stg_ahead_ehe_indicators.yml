@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
-    contract_version: 0.3.3
+    contract_version: 0.4.1
     primary_key: []
   columns:
   - name: state
@@ -137,8 +137,9 @@ models:
       missing_codes: []
   - name: percentage_lower_95
     data_type: double
-    description: Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
-      On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions).
+    description: 'Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
+      On incidence rows, where no percentage is published, AHEAD doesn''t say what it bounds: it is read as the
+      incidence rate per 100,000''s, which isn''t confirmed.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -148,8 +149,9 @@ models:
       missing_codes: []
   - name: percentage_upper_95
     data_type: double
-    description: 'Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the
-      incidence rate per 100,000 on incidence rows (see openQuestions).'
+    description: 'Upper bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
+      On incidence rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which
+      isn''t confirmed.'
     meta:
       logical_type: number
       physical_type: DOUBLE

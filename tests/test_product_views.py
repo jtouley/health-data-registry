@@ -45,7 +45,12 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
     assert product_problems(products, models) == []
     sti = products["sti"]
     assert sti.question == "Syphilis, gonorrhea, chlamydia: US, Michigan, Detroit?"
-    assert [p.contract_id for p in sti.outputs] == ["sti_nndss_weekly", "sti_us_annual"]
+    assert [p.contract_id for p in sti.outputs] == [
+        "sti_nndss_weekly",
+        "sti_us_annual",
+        "sti_us_rates_by_sex",
+        "sti_us_syphilis_stage_cases",
+    ]
     tb = products["tuberculosis"]
     assert tb.question == "TB cases and rates, US to Detroit, and abroad?"
     assert [p.contract_id for p in tb.outputs] == ["tb_nndss_weekly", "tb_us_reporting_areas"]
@@ -187,23 +192,42 @@ def test_the_respelling_warning_passes_over_another_label_the_catalog_lists() ->
 
 
 def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> None:
-    view = MODELS["sti_us_annual"]
+    view = MODELS["nndss_annual_cases"]
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
     sql = tg.view_sql(view, "x", mart, ds)
     assert "where" not in sql.split("from")[-1]
-    assert "-- A data product view: every row of fct_cdc_sti_annual, none changed, added or summed" in sql
+    assert "-- A data product view: every row of fct_cdc_nndss_annual, none changed, added or summed" in sql
     tests, columns = tg.view_tests(view, mart, ds)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
-    assert args == {"compare_model": "ref('fct_cdc_sti_annual')"} and columns == {}
+    assert args == {"compare_model": "ref('fct_cdc_nndss_annual')"} and columns == {}
     # The mart's candidate key is carried onto the view, as a warning.
     assert tests[1] == {
         "one_row_per_key": {
-            "name": "sti_us_annual_candidate_key_holds",
-            "arguments": {"columns": ["data_file", "sti", "year", "sex", "syphilis_stage"]},
+            "name": "nndss_annual_cases_candidate_key_holds",
+            "arguments": {"columns": ["place_label_key", "condition_key", "mmwr_year"]},
             "config": {"severity": "warn"},
         }
     }
     assert len(tests) == 2
+
+
+def test_each_sti_national_port_keeps_one_grain_and_together_they_keep_every_spreadsheet() -> None:
+    """#820: a plain SUM over sti_us_annual never adds stage counts to total syphilis, and no spreadsheet is lost."""
+    read = {
+        name: _custom(_doc(name), "view")["value"]["where"]["in"]
+        for name in ("sti_us_annual", "sti_us_rates_by_sex", "sti_us_syphilis_stage_cases")
+    }
+    assert {name: [f.split("/")[1].split(" (")[0] for f in files] for name, files in read.items()} == {
+        "sti_us_annual": ["STI - Cases by Year"],
+        "sti_us_rates_by_sex": ["CT - Rates by Sex", "GC - Rates by Sex", "PS Syphilis - Rates by Sex"],
+        "sti_us_syphilis_stage_cases": [
+            "Syphilis - Cases Women by Stage and Year",
+            "Syphilis - Cases Men by Stage and Year",
+        ],
+    }
+    properties = REGISTRY.get("cdc_sti_annual").contract.raw["schema"][0]["properties"]
+    declared = next(p["enum"] for p in properties if p["name"] == "data_file")
+    assert sorted(f for files in read.values() for f in files) == sorted(e["value"] for e in declared)
 
 
 def _refused(doc: dict[str, Any], message: str) -> None:
@@ -698,7 +722,7 @@ def test_a_view_candidate_key_is_its_marts_or_its_own_when_the_mart_has_none() -
 
 def test_a_view_header_says_which_rows_it_keeps() -> None:
     for name, words in (
-        ("sti_us_annual", "every row of fct_cdc_sti_annual,"),
+        ("nndss_annual_cases", "every row of fct_cdc_nndss_annual,"),
         ("sti_nndss_weekly", "its where keeps"),
     ):
         mart, ds = tg.view_mart(MODELS[name], MODELS, REGISTRY)

@@ -42,9 +42,13 @@ source:
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
 caveats:
 - Figures are deaths among persons with HIV (PWH) in Michigan, not only deaths caused by HIV.
-- Read from the preview charts on the dashboard's front page; the detail tabs and technical notes are not read.
-- The rate's denominator (per how many persons with HIV) is not stated.
+- Figures are read from the preview charts on the dashboard's front page, which open into detail tabs.
+- Rates are deaths per 1,000 persons with HIV (not per resident). MDHHS suppresses rates based on fewer than 10
+  deaths and calls rates based on fewer than 20 unstable.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every answer.
+- "The charts don't define HIV-related and non-HIV-related deaths, or say whether recent years are still being revised."
+- Some deaths have an unknown cause and are in neither the HIV-related nor the non-HIV-related figure, so the
+  two can fall short of all-cause deaths.
 gbd:
   location_column: null
   causes:

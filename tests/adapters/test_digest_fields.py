@@ -21,6 +21,15 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
     "ColumnSum": {"parts", "total"},
     "DashboardExportConfig": {"atlasplus", "flavour"},
     "DoiConfig": set(),
+    "OpenAlexSeed": {"source", "column", "id"},
+    "OpenAlexConfig": {
+        "seeds",
+        "lookups",
+        "store_of",
+        "select",
+        "ids_per_request",
+        "recheck_days",
+    },
     "EutilsConfig": {
         "also_known_as",
         "database",
@@ -29,6 +38,7 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
         "records_per_fetch",
         "term",
     },
+    "FileField": {"field", "pattern"},
     "HtmlTableConfig": {"caption", "header_separator", "listing", "row_field", "shape", "table_selector"},
     "HttpsCsvConfig": set(),
     "HttpsFileConfig": {
@@ -54,6 +64,7 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
     "ItemNumber": {"field", "field_pattern", "heading", "link_text_pattern", "number_like"},
     "JsonRecords": {"array_field", "arrays", "document_fields"},
     "LabelColumn": {"column", "field"},
+    "LinkedFiles": {"field", "link_text_pattern", "max_files"},
     "ListingConfig": {
         "expected",
         "fields",
@@ -113,6 +124,10 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
         "suppression_marks",
         "trailing_total",
     },
+    # new with cells: titled; no source without it can reach them
+    "PdfTitled": {"furniture", "headings", "label_below", "tables"},
+    "PdfTitledOutcome": {"estimate", "estimate_header", "interval", "name"},
+    "PdfTitledTable": {"blocks", "pages", "report", "rows", "table", "title"},
     "PostRequest": {"bodies", "encoding", "method", "params"},
     "PrintedField": {"field", "pattern", "row"},
     "QueryYears": {"echo_field", "first", "last", "param"},

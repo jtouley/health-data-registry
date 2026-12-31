@@ -1,0 +1,568 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: pubmed_case_reports
+name: 'PubMed case reports: infections of the heart, large vessels and their devices'
+version: 0.1.1
+status: draft
+domain: research_landscape
+description:
+  purpose: A stored copy of PubMed's records of published case reports about infections of the heart, heart valves,
+    large vessels and the devices in them, and about patients with a heart-assist device and any infection, so a clinician can find published reports of a rare infection without their question being sent to
+    an outside service.
+  usage: PubMed's own elements are stored as sent; the pubmed_record staging step makes the readable columns. Filled
+    by `health-data-registry ingest pubmed_case_reports` (eutils_harvest.py), a publication year at a time. find_prior_work
+    searches it beside the conference abstracts, and fct_pubmed_case_reports models it in the private tier.
+  limitations: OtherAbstract elements, and element attributes beyond those the columns name, are not stored. Only records
+    PubMed indexes under the catalog's search term with the publication type Case Reports. PubMed assigns headings and
+    publication types after a record arrives, so the newest reports can be missing. Tags are from fixed word rules. Courtesy
+    of the U.S. National Library of Medicine; a stored copy that may not hold the most current records.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/index.html
+    description: NLM's description of PubMed record fields (read 25 Dec 2026)
+  - type: canonicalUrl
+    url: https://www.nlm.nih.gov/dataguide/eutilities/utilities.html
+    description: 'NLM''s E-utilities guidance: request rate and timing (read 25 Dec 2026)'
+  - type: canonicalUrl
+    url: https://www.nlm.nih.gov/databases/download/terms_and_conditions.html
+    description: NLM's terms for its data (read 25 Dec 2026)
+context:
+  instructions: 'One row is one published case report''s PubMed record. A case report describes one patient or a few:
+    it shows that something has happened, not how often it happens. Use these records to find and cite reports (authors,
+    title, journal, year, PMID and link), and put their findings in your own words. Say a report is retracted whenever
+    retracted is true, before anything else about it; read corrections for errata and expressions of concern, and say
+    so where there is one.'
+  constraints:
+  - id: case-report-is-not-a-rate
+    constraint: Do not give a count of published case reports as a count of cases, a rate, an incidence or a mortality
+      figure, or infer from them how common anything is or how patients usually fare.
+  - id: no-match-is-not-none
+    constraint: 'Do not say nothing has been published or that something never happens because nothing matched here:
+      the copy holds only one selection of PubMed''s case reports, as it stood when it was read.'
+  - id: retracted-is-always-said
+    constraint: Do not show a record with retracted true without saying it is retracted, or rely on its findings.
+  - id: abstracts-may-be-copyrighted
+    constraint: 'Do not reproduce an abstract at length as your own text: abstracts may be protected by copyright.'
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://www.nlm.nih.gov/databases/download/terms_and_conditions.html
+  - id: acknowledge-nlm
+    constraint: Do not present the records without saying they are courtesy of the U.S. National Library of Medicine,
+      or as current or endorsed by NLM.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://www.nlm.nih.gov/databases/download/terms_and_conditions.html
+  verifiedStatements:
+  - question: Have there been published case reports of Bartonella endocarditis?
+  - question: What organisms have been reported to cause infective endocarditis on a prosthetic valve?
+  - question: Has anyone reported an infected aortic aneurysm due to Salmonella?
+  - question: Which published reports describe how a patient with fungal endocarditis was treated?
+  - question: Have any of these case reports been retracted or corrected?
+servers:
+- id: eutils
+  server: eutils.ncbi.nlm.nih.gov
+  type: api
+  location: https://eutils.ncbi.nlm.nih.gov/entrez/eutils
+  description: ESearch (JSON) and EFetch (XML), no tool or email parameter; at least 10 s between requests.
+schema:
+- name: pubmed_case_reports
+  physicalName: pubmed_case_reports
+  physicalType: table
+  logicalType: object
+  description: One row per PubMed record.
+  dataGranularityDescription: PubMed record (PMID)
+  quality:
+  - id: one_row_per_pmid
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: One row per PubMed record.
+    query: SELECT COUNT(*) FROM (SELECT pmid FROM {object} GROUP BY pmid HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: one_record_per_doi
+    dimension: uniqueness
+    severity: warn
+    type: sql
+    description: 'Two records give the same DOI: PubMed may hold one article twice, or a journal reused a DOI. Both are
+      shown.'
+    query: SELECT COUNT(*) FROM (SELECT lower(doi) FROM {object} WHERE doi IS NOT NULL GROUP BY lower(doi) HAVING COUNT(*)
+      > 1)
+    mustBe: 0
+  - id: case_reports_only
+    dimension: conformity
+    severity: error
+    type: sql
+    description: Every record carries the publication type Case Reports, which the search asks for.
+    query: SELECT COUNT(*) FROM {object} WHERE publication_types IS NULL OR NOT contains(publication_types, 'Case Reports')
+    mustBe: 0
+  - id: retraction_is_marked
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A record PubMed types as retracted, or links a retraction notice (RetractionIn or RetractedandRepublishedIn)
+      to, is marked retracted.
+    query: SELECT COUNT(*) FROM {object} WHERE (contains(coalesce(publication_types, ''), 'Retracted Publication') OR
+      contains(coalesce(corrections, ''), 'RetractionIn') OR contains(coalesce(corrections, ''), 'RetractedandRepublishedIn'))
+      AND retracted IS NOT TRUE
+    mustBe: 0
+  - id: year_is_plausible
+    dimension: conformity
+    severity: error
+    type: sql
+    description: Every record has a publication year between 1800 and 2100.
+    query: SELECT COUNT(*) FROM {object} WHERE year IS NULL OR year NOT BETWEEN 1800 AND 2100
+    mustBe: 0
+  - id: title_filled
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: A record with no title can't be cited from this copy; read it at its link.
+    query: SELECT COUNT(*) FROM {object} WHERE title IS NULL
+    mustBe: 0
+  - id: journal_filled
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: A record with no journal can't be cited from this copy; read it at its link.
+    query: SELECT COUNT(*) FROM {object} WHERE journal IS NULL
+    mustBe: 0
+  customProperties:
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: registry
+  - property: conformedDimensions
+    value:
+      place:
+        match: none
+        unresolved: Geography tags on a report are not a place column dim_place can key.
+        column: geography_tags
+    description: How a row's place reaches dim_place.
+  properties:
+  - name: pmid
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: PubMed's identifier of the record (PMID). One row per PMID.
+    primaryKey: true
+    customProperties:
+    - property: role
+      value: dimension
+  - name: record_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: PubMed's processing status of the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).
+    customProperties:
+    - property: role
+      value: dimension
+  - name: article_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s ArticleTitle element: the title with its inline markup. Names and text as PubMed sends them,
+      inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: abstract_parts
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s AbstractText element: the abstract''s parts as a JSON array, each with its label where it
+      has one and its text with inline markup. Names and text as PubMed sends them, inline markup included; an element''s
+      other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: copyright_information
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Names and text
+      as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: author_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Names and
+      text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: journal_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s Journal/Title element: the journal''s title. Names and text as PubMed sends them, inline
+      markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: volume
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Journal volume.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: issue
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Journal issue.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: medline_pgn
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s MedlinePgn element: the page range. Names and text as PubMed sends them, inline markup included;
+      an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: pub_date
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s PubDate element: the journal issue''s publication date as a JSON object of its parts. Names
+      and text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: article_ids
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Names and text as
+      PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: elocation_ids
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Names and text
+      as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: language_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s Language element: the language codes as a JSON array. Names and text as PubMed sends them,
+      inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: publication_type_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Names and text as PubMed
+      sends them, inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: mesh_heading_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s MeshHeadingList element: the subject headings and their qualifiers as a JSON array. Names
+      and text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: keyword_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s KeywordList element: the keywords as a JSON array. Names and text as PubMed sends them, inline
+      markup included; an element''s other attributes are left out. Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: comments_corrections_list
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'PubMed''s CommentsCorrectionsList element: linked comments, errata and retraction notices as a JSON
+      array. Names and text as PubMed sends them, inline markup included; an element''s other attributes are left out.
+      Not for display.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: collection
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The collection the row belongs to, as the catalog entry names it (added by this registry).
+    customProperties:
+    - property: role
+      value: dimension
+  - name: search_year
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: The publication year of the search that found the record (added by this registry).
+    customProperties:
+    - property: role
+      value: dimension
+  - name: condition_tags
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Conditions named in the title or abstract by our fixed word rules (research_tags.py), separated by ';
+      '.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: design_tags
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Study designs named in the title or abstract by our fixed word rules.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: data_source_tags
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Kinds of data named in the title or abstract by our fixed word rules.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: geography_tags
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Countries and regions named in the title or abstract by our fixed word rules.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: source_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The E-utilities request that returned this record.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: SHA-256 of that response as received; the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: retrieved_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Date and time (UTC) this registry read the record from PubMed; the 'accessed' date to cite. Stored as
+      text such as 2026-12-25T12:00:00+00:00.
+    customProperties:
+    - property: role
+      value: attribute
+    quality:
+    - id: retrieved_at_format
+      dimension: conformity
+      severity: error
+      type: sql
+      description: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00; any other form
+        is a data failure.
+      query: SELECT COUNT(*) FROM {object} WHERE retrieved_at IS NOT NULL AND NOT regexp_full_match(retrieved_at, '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')
+      mustBe: 0
+  - name: year
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: Year of the journal issue's publication date (published). Not the year the patient was seen, and not
+      the date the article first appeared online. Where the date names no year, search_year.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The article's title, inline markup removed; a superscript is written after ^ (10^5). A title PubMed
+      translated from another language is shown in square brackets.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: abstract_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The abstract in plain text, a superscript written after ^ (10^5); a structured abstract keeps each part's
+      label. Empty where the record has no Abstract element, as for many older records. Abstracts PubMed holds only as
+      OtherAbstract (another language or a publisher's own summary) are not read.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: copyright_notice
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not mean
+      the abstract is free of copyright.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: authors
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Authors in PubMed''s order, each as forename then last name, or the group''s name, joined with '';
+      ''. Some records name no author: cite them by title and journal.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: journal
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The journal's title.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: pages
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Page range as PubMed prints it.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: published
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The journal issue''s publication date: year, month and day where given, or PubMed''s free-text MedlineDate
+      (e.g. 1998 Dec-1999 Jan).'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: doi
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The article's DOI; empty where PubMed gives none, as for many older records.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: pmcid
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: PubMed Central id, when the article is in PubMed Central.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: page_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The record's page on PubMed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: language
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Language codes of the article (e.g. eng, fre), joined with '; '. The title and abstract may be in English
+      when the article isn't.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: publication_types
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article).
+    customProperties:
+    - property: role
+      value: attribute
+  - name: mesh_headings
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Medical Subject Headings (MeSH) NLM indexed the record under, each with its qualifiers after ' / ',
+      joined with '; '. Empty for a record not yet indexed.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: keywords
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Keywords the authors or publisher supplied, joined with '; '.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: corrections
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Comments, errata, expressions of concern and retraction notices PubMed links to the record, each as
+      type: citation, joined with ''; '' (e.g. ErratumIn: ..., ExpressionOfConcernIn: ...). Reference lists are left
+      out.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: retracted
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where PubMed marks the article a retracted publication, or links a retraction notice (RetractionIn
+      or RetractedandRepublishedIn) to it. An expression of concern is not a retraction: see corrections.'
+    customProperties:
+    - property: role
+      value: dimension
+customProperties:
+- property: coverage
+  description: 'A list of published reports: each names its own patient''s place, so the list as a whole covers no place.'
+  value:
+    kind: study_reported
+    denominator: not_stated
+    places: []
+- property: licence
+  value: pubmed-nlm-terms
+- property: licenceNote
+  value: NLM provides PubMed data free; some abstracts may be protected by copyright. Never in a public release.
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: attribution
+  value: Courtesy of the U.S. National Library of Medicine. A stored copy from PubMed that may not reflect the most current
+    or accurate data available from NLM. Abstracts may be protected by copyright.
+- property: citation
+  value: <authors>. <title> <journal>. <published>;<volume>(<issue>):<pages>. PMID <pmid>. <page_url> (record from PubMed,
+    U.S. National Library of Medicine, accessed <retrieved_at>).
+- property: refresh
+  value: weekly
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: a list of published reports holds no rates or counts, so no value is marked unreliable.'
+- property: openQuestions
+  value:
+  - Confirm that the catalog's search term selects what infections of the heart, large vessels and their devices should
+    mean.
+  - 'Whether abstracts may be shown in full to a user: NLM says some may be protected by copyright and gives no licence;
+    the registry shows them with their citation and copyright line, as it does conference abstracts.'
+  - NLM's E-utilities usage-policy page on ncbi.nlm.nih.gov could not be read by a program (it asks for a browser check);
+    the limits used are from NLM's Data Guide.

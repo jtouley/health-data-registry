@@ -41,8 +41,10 @@ dimensions:
     description: "Per 100,000 population, Percent, or Counts."
 measures:
   - {name: ipd_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive pneumococcal disease cases or deaths per 100,000 population in the ABCs surveillance areas."}
-  - {name: ipd_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive pneumococcal disease cases, deaths or survivals as CDC published it from ABCs, rounded to tens; whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated (#683)."}
-  - {name: ipd_percent, column: value, kind: estimate, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of cases with a syndrome, or of isolates not susceptible to an antibiotic as CDC reports it (resistant or nonsusceptible not yet confirmed), as CDC sends it: a value between 0 and 1 that CDC labels Percent (whether 0.25 means 25% is not yet confirmed)."}
+  - {name: ipd_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive pneumococcal disease cases, deaths or survivals as CDC published it from ABCs, rounded to tens; CDC's
+    estimate for the United States."}
+  - {name: ipd_percent, column: value, kind: estimate, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of cases with a syndrome, or of isolates not susceptible to an antibiotic as CDC reports it (intermediate
+    and resistant together), as CDC sends it: a value between 0 and 1 that CDC labels Percent (0.25 means 25%)."}
 metrics:
   - name: ipd_case_rate
     description: "Invasive pneumococcal disease cases per 100,000 population in the ABCs surveillance areas, all ages and races, from the published Overall row; never added."
@@ -95,19 +97,22 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: ipd_cases
-    description: "Number of invasive pneumococcal disease cases in a year as CDC published it from ABCs, from the Total cases cell (never re-added); rounded to tens, and whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated (#683)."
+    description: "Number of invasive pneumococcal disease cases in a year as CDC published it from ABCs, from the Total cases cell (never re-added); rounded to tens, and CDC's
+      estimate for the United States."
     measure: ipd_count
     aggregation: none
     exclude_total_rows: false
     filters: ["topic = 'Number of Cases and Deaths'", "viewby = 'ALL'", "viewby2 = 'Total cases'", "units = 'Counts'"]
   - name: ipd_deaths
-    description: "Number of deaths among invasive pneumococcal disease cases in a year as CDC published it from ABCs, from the published cell; rounded to tens, and whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated (#683)."
+    description: "Number of deaths among invasive pneumococcal disease cases in a year as CDC published it from ABCs, from the published cell; rounded to tens, and CDC's
+      estimate for the United States."
     measure: ipd_count
     aggregation: none
     exclude_total_rows: false
     filters: ["topic = 'Number of Cases and Deaths'", "viewby = 'ALL'", "viewby2 = 'Number of deaths'", "units = 'Counts'"]
   - name: ipd_syndrome_percent
-    description: "Share of invasive pneumococcal disease cases with one syndrome (e.g. meningitis, bacteremia with pneumonia), as CDC sends it: a value between 0 and 1 that CDC labels Percent (whether 0.25 means 25% is not yet confirmed); one row per syndrome, never added."
+    description: "Share of invasive pneumococcal disease cases with one syndrome (e.g. meningitis, bacteremia with pneumonia), as CDC sends it: a value between 0 and 1 that CDC labels Percent (0.25
+      means 25%); one row per syndrome, never added."
     measure: ipd_percent
     aggregation: none
     exclude_total_rows: false
@@ -115,7 +120,8 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these shares."
   - name: antibiotic_resistance_percent
-    description: "Share of Streptococcus pneumoniae isolates not susceptible to one antibiotic, as CDC sends it (a value between 0 and 1 that CDC labels Percent; whether 0.25 means 25% is not yet confirmed) and as CDC reports it (whether resistant or nonsusceptible, and the footnote meanings, are not yet confirmed); one row per antibiotic, never added."
+    description: "Share of Streptococcus pneumoniae isolates not susceptible to one antibiotic, as CDC sends it (a
+      share of 1; 0.25 means 25%), intermediate and resistant isolates together; one row per antibiotic, never added."
     measure: ipd_percent
     aggregation: none
     exclude_total_rows: false
@@ -134,16 +140,16 @@ series:
     label: "Invasive pneumococcal disease cases (ABCs, all ages)"
     metric: ipd_cases
     measure: cases
-    place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
-    place_unconfirmed: ["United States"]
+    place_coverage: "the United States (CDC's national estimate from the ABCs surveillance areas)"
+    place_is: "United States"
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Streptococcus pneumoniae"
     label: "Invasive pneumococcal disease deaths (ABCs, all ages)"
     metric: ipd_deaths
     measure: deaths
-    place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
-    place_unconfirmed: ["United States"]
+    place_coverage: "the United States (CDC's national estimate from the ABCs surveillance areas)"
+    place_is: "United States"
     time_dimension: year
     case_definition: "ABCs invasive pneumococcal disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.

@@ -23,6 +23,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.server import build_server
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from tests.census_helpers import wide
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -98,12 +99,12 @@ NNDSS_ROWS: list[dict[str, Any]] = [
 ]
 
 # Census July 1 estimates: the denominator get_rate divides by (state rows, SUMLEV 040). Made-up population.
-CENSUS_ROWS: list[dict[str, Any]] = [
+CENSUS_ROWS: list[dict[str, Any]] = wide([
     {"SUMLEV": "040", "REGION": "2", "DIVISION": "3", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
      "CTYNAME": "Michigan", "YEAR": "2024", "POPESTIMATE": "1000000"},
     {"SUMLEV": "050", "REGION": "2", "DIVISION": "3", "STATE": "26", "COUNTY": "163", "STNAME": "Michigan",
      "CTYNAME": "Wayne County", "YEAR": "2024", "POPESTIMATE": "250000"},
-]  # fmt: skip
+])  # fmt: skip
 
 
 @dataclass

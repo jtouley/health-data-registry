@@ -73,7 +73,7 @@ metrics:
     exclude_total_rows: false
     filters: ["case_or_death = 'Death'", "grouping = 'Area'", "stratum = 'Total'"]
   - name: national_death_rate
-    description: "Deaths from one viral hepatitis condition per 100,000 nationwide, from CDC's 'Total' area row, with CDC's code where no rate was published; never added."
+    description: "Deaths from one viral hepatitis condition per 100,000 nationwide, from CDC's 'Total' area row, age-adjusted to the 2000 US standard, with CDC's code where no rate was published; never added."
     measure: hep_rate
     aggregation: none
     exclude_total_rows: false
@@ -122,7 +122,7 @@ metrics:
     exclude_total_rows: true
     filters: ["case_or_death = 'Death'", "grouping IN ('Sex', 'AgeGroups')"]
   - name: group_death_rate
-    description: "Deaths from one viral hepatitis condition per 100,000 nationwide in one published subgroup, with CDC's code where no rate was published; never added."
+    description: "Deaths from one viral hepatitis condition per 100,000 nationwide in one published subgroup (age-adjusted to the 2000 US standard by sex; age-specific by age group), with CDC's code where no rate was published; never added."
     measure: hep_rate
     aggregation: none
     exclude_total_rows: true
@@ -138,7 +138,7 @@ series:
     filters: {condition: "Hepatitis A"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Hepatitis A"
     label: "Hepatitis A cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -146,7 +146,7 @@ series:
     filters: {condition: "Hepatitis A"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Hepatitis A"
     label: "Hepatitis A case rate per 100,000 (NNDSS), nationwide"
     metric: national_case_rate
@@ -154,7 +154,7 @@ series:
     filters: {condition: "Hepatitis A"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Hepatitis A"
     label: "Hepatitis A case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -162,7 +162,7 @@ series:
     filters: {condition: "Hepatitis A"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Acute Hepatitis B"
     label: "Acute hepatitis B cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
@@ -170,7 +170,7 @@ series:
     filters: {condition: "Acute Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Acute Hepatitis B"
     label: "Acute hepatitis B cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -178,7 +178,7 @@ series:
     filters: {condition: "Acute Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Acute Hepatitis B"
     label: "Acute hepatitis B case rate per 100,000 (NNDSS), nationwide"
     metric: national_case_rate
@@ -186,7 +186,7 @@ series:
     filters: {condition: "Acute Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Acute Hepatitis B"
     label: "Acute hepatitis B case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -194,7 +194,7 @@ series:
     filters: {condition: "Acute Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Chronic Hepatitis B"
     label: "Chronic hepatitis B cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
@@ -202,7 +202,7 @@ series:
     filters: {condition: "Chronic Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Chronic Hepatitis B"
     label: "Chronic hepatitis B cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -210,7 +210,7 @@ series:
     filters: {condition: "Chronic Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Chronic Hepatitis B"
     label: "Chronic hepatitis B case rate per 100,000 (NNDSS), nationwide"
     metric: national_case_rate
@@ -218,7 +218,7 @@ series:
     filters: {condition: "Chronic Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Chronic Hepatitis B"
     label: "Chronic hepatitis B case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -226,7 +226,7 @@ series:
     filters: {condition: "Chronic Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Perinatal Hepatitis B"
     label: "Perinatal hepatitis B cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
@@ -234,7 +234,7 @@ series:
     filters: {condition: "Perinatal Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Perinatal Hepatitis B"
     label: "Perinatal hepatitis B cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -242,7 +242,7 @@ series:
     filters: {condition: "Perinatal Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Acute Hepatitis C"
     label: "Acute hepatitis C cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
@@ -250,7 +250,7 @@ series:
     filters: {condition: "Acute Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Acute Hepatitis C"
     label: "Acute hepatitis C cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -258,7 +258,7 @@ series:
     filters: {condition: "Acute Hepatitis C"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Acute Hepatitis C"
     label: "Acute hepatitis C case rate per 100,000 (NNDSS), nationwide"
     metric: national_case_rate
@@ -266,7 +266,7 @@ series:
     filters: {condition: "Acute Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Acute Hepatitis C"
     label: "Acute hepatitis C case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -274,7 +274,7 @@ series:
     filters: {condition: "Acute Hepatitis C"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Chronic Hepatitis C"
     label: "Chronic hepatitis C cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
@@ -282,7 +282,7 @@ series:
     filters: {condition: "Chronic Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Chronic Hepatitis C"
     label: "Chronic hepatitis C cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -290,7 +290,7 @@ series:
     filters: {condition: "Chronic Hepatitis C"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Chronic Hepatitis C"
     label: "Chronic hepatitis C case rate per 100,000 (NNDSS), nationwide"
     metric: national_case_rate
@@ -298,7 +298,7 @@ series:
     filters: {condition: "Chronic Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Chronic Hepatitis C"
     label: "Chronic hepatitis C case rate per 100,000 (NNDSS), by state"
     metric: state_case_rate
@@ -306,7 +306,7 @@ series:
     filters: {condition: "Chronic Hepatitis C"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Perinatal Hepatitis C"
     label: "Perinatal hepatitis C cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
@@ -314,7 +314,7 @@ series:
     filters: {condition: "Perinatal Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Perinatal Hepatitis C"
     label: "Perinatal hepatitis C cases reported to CDC (NNDSS), by state"
     metric: state_case_count
@@ -322,7 +322,7 @@ series:
     filters: {condition: "Perinatal Hepatitis C"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "As reported to NNDSS under the CSTE case definition in force that year (CDC Technical Notes; not yet in the contract)"
+    case_definition: "Confirmed cases reported to NNDSS under the CSTE case definition in force that year (CDC's HepTracker page)"
   - condition: "Hepatitis A"
     label: "Hepatitis A deaths (death certificates, NVSS), nationwide"
     metric: national_death_count
@@ -330,7 +330,7 @@ series:
     filters: {condition: "Hepatitis A"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page)"
   - condition: "Hepatitis A"
     label: "Hepatitis A death rate per 100,000 (death certificates, NVSS), nationwide"
     metric: national_death_rate
@@ -338,7 +338,7 @@ series:
     filters: {condition: "Hepatitis A"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page); the overall and by-sex rates are age-adjusted to the 2000 US standard, rates by age group are not"
   - condition: "Hepatitis B"
     label: "Hepatitis B deaths (death certificates, NVSS), nationwide"
     metric: national_death_count
@@ -346,7 +346,7 @@ series:
     filters: {condition: "Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page)"
   - condition: "Hepatitis B"
     label: "Hepatitis B death rate per 100,000 (death certificates, NVSS), nationwide"
     metric: national_death_rate
@@ -354,7 +354,7 @@ series:
     filters: {condition: "Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page); the overall and by-sex rates are age-adjusted to the 2000 US standard, rates by age group are not"
   - condition: "Hepatitis B"
     label: "Hepatitis B deaths (death certificates, NVSS), by state"
     metric: state_death_count
@@ -362,7 +362,7 @@ series:
     filters: {condition: "Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page)"
   - condition: "Hepatitis B"
     label: "Hepatitis B death rate per 100,000 (death certificates, NVSS), by state"
     metric: state_death_rate
@@ -370,7 +370,7 @@ series:
     filters: {condition: "Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page)"
   - condition: "Hepatitis C"
     label: "Hepatitis C deaths (death certificates, NVSS), nationwide"
     metric: national_death_count
@@ -378,7 +378,7 @@ series:
     filters: {condition: "Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page)"
   - condition: "Hepatitis C"
     label: "Hepatitis C death rate per 100,000 (death certificates, NVSS), nationwide"
     metric: national_death_rate
@@ -386,7 +386,7 @@ series:
     filters: {condition: "Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page); the overall and by-sex rates are age-adjusted to the 2000 US standard, rates by age group are not"
   - condition: "Hepatitis C"
     label: "Hepatitis C deaths (death certificates, NVSS), by state"
     metric: state_death_count
@@ -394,7 +394,7 @@ series:
     filters: {condition: "Hepatitis C"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page)"
   - condition: "Hepatitis C"
     label: "Hepatitis C death rate per 100,000 (death certificates, NVSS), by state"
     metric: state_death_rate
@@ -402,7 +402,7 @@ series:
     filters: {condition: "Hepatitis C"}
     location_dimension: stratum
     time_dimension: year
-    case_definition: "Deaths from death certificates (NVSS); cause-of-death coding in CDC's Technical Notes, not yet in the contract"
+    case_definition: "Deaths with the hepatitis listed anywhere on the death certificate (NVSS, ICD-10; CDC's HepTracker page)"
 # Any catalogued condition label (catalog conditions.labels): the nationwide case count, as published, never added.
 # Every label also has named series, so this is reached only through a label's other spellings.
 generic_series:

@@ -70,7 +70,7 @@ def test_every_row_has_basis_and_known_rows_have_interval_and_source(kw: dict[st
     rows = _rows(out)
     assert rows
     for r in rows:
-        assert r["basis"] and r["model_version"] == "none" and r["calibration"] == "not yet assessed"
+        assert r["basis"] and r["model_version"] == "none" and r["calibration"] == "not a prediction"
         if r["status"] == BASIS:
             assert re.fullmatch(r"\d+–\d+%", r["interval_95"]), r
             assert r["source"] and r["n"] and r["interval_method"] and r["event"]

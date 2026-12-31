@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_jurisdictions
 name: "AHEAD: Ending the HIV Epidemic indicators for the EHE counties and jurisdictions"
-version: 0.3.3
+version: 0.3.5
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://ahead.hiv.gov/", description: "AHEAD dashboard; its 'Download All Data (XLSX/Excel)' button serves the workbook"}
     - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx", description: "The workbook; AHEAD's technical notes (I-XIV) are printed under the data on each sheet and are the codebook cited here"}
     - {type: businessDefinition, url: "https://ahead.hiv.gov/about/methods", description: "AHEAD data methods pages"}
+context:
+  instructions: "Six Ending the HIV Epidemic (EHE) indicators from AHEAD for the EHE counties, DC and San Juan, by year. States and the nation are not here."
 servers:
   - id: ahead_files_hiv_gov
     server: ahead-files.hiv.gov
@@ -26,6 +28,45 @@ schema:
     logicalType: object
     description: "One row per county x year x indicator: 50 places (48 counties, the District of Columbia and San Juan Municipio, each with its state) for every indicator and year AHEAD publishes (2,350 rows on 2026-12-11). Each row holds one indicator's figures; AHEAD's technical notes after the data are not rows."
     dataGranularityDescription: "state x county x year x indicator"
+    context:
+      instructions: "Read one county or jurisdiction, year and indicator. The count, percentage and denominator mean something different for each indicator."
+      constraints:
+        - id: empty-is-not-zero
+          constraint: "Do not read an empty cell as 0. It is incomplete, not reported or suppressed."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: diagnoses-are-not-infections
+          constraint: "Do not call diagnoses new infections. Incidence is a separate estimate."
+        - id: modelled-estimates
+          constraint: "Do not present incidence or knowledge of status as a counted number. Both are modelled estimates."
+        - id: preliminary-and-part-years
+          constraint: "Do not compare 2025 or 2026 with earlier years without saying they are preliminary and 2026 is a part year."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: prep-half-year
+          constraint: "Do not compare PrEP coverage across years without saying that 2023 runs only through June and that AHEAD calls 2019-2023 preliminary."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: prep-specific-figures
+          constraint: "Do not cite a PrEP coverage figure without saying that CDC advises against citing specific ones until updated estimates are published."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: prep-is-two-estimates
+          constraint: "Do not read PrEP coverage as a share of a counted group. It divides two separate estimates and can pass 100%."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
+        - id: incidence-bounds-are-a-rate
+          constraint: "Do not read the percentage bounds on incidence rows as percentages. They are read as the interval of the rate per 100,000, which AHEAD doesn't state."
+        - id: no-adding
+          constraint: "Do not add rates or percentages, or add across indicators or years, without saying that the sum is not a figure AHEAD gives: each indicator counts different people, and people living with HIV are counted again each year."
+        - id: counties-are-not-the-state
+          constraint: "Do not add counties to make a state's figure without saying that this sheet holds only the EHE counties. State figures are on AHEAD's other sheet."
+        - id: wayne-and-detroit
+          constraint: "Do not compare Wayne County with other Michigan figures without saying AHEAD doesn't state whether it includes Detroit."
+      verifiedStatements:
+        - question: "What share of people with diagnosed HIV in Wayne County were virally suppressed each year?"
+        - question: "How many new HIV diagnoses did each EHE county have in the latest full year?"
+        - question: "Which EHE counties had the lowest linkage to care within a month of diagnosis?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
     customProperties:
@@ -337,14 +378,14 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions)."
+        description: "Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence rows, where no percentage is published, AHEAD doesn't say what it bounds: it is read as the incidence rate per 100,000's, which isn't confirmed (see openQuestions)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: percentage_lower_confidence_bound}
           - {property: unit, value: "% or per 100,000 (incidence rows)"}
           - property: measureMeaning
             value:
-              is: "The lower end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, of the incidence rate per 100,000."
+              is: "The lower end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, read as that of the incidence rate per 100,000, which AHEAD doesn't state."
               isNot: "Not a bound for linkage, viral suppression or PrEP, which have none. Its unit depends on the row's indicator, so never compared across indicators."
         quality:
           - id: incidence_interval_holds_the_rate
@@ -358,14 +399,14 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate per 100,000 on incidence rows (see openQuestions). On incidence rows it can pass 100, as a rate per 100,000 can (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published."
+        description: "Upper bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence rows AHEAD doesn't say what it bounds: it is read as the incidence rate per 100,000's, which isn't confirmed (see openQuestions). On incidence rows it can pass 100, as a rate per 100,000 can and a share cannot (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: percentage_upper_confidence_bound}
           - {property: unit, value: "% or per 100,000 (incidence rows)"}
           - property: measureMeaning
             value:
-              is: "The upper end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, of the incidence rate per 100,000."
+              is: "The upper end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, read as that of the incidence rate per 100,000, which AHEAD doesn't state."
               isNot: "Not a bound for linkage, viral suppression or PrEP, which have none. Its unit depends on the row's indicator, so never compared across indicators."
       - name: relative_standard_error
         physicalType: DOUBLE
@@ -440,27 +481,64 @@ customProperties:
   - {property: redistribution, value: false}
   - {property: citation, value: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, Jurisdiction totals. https://ahead.hiv.gov/"}
   - {property: refresh, value: annual}
-  - {property: geographyBasis, value: "residence at diagnosis for diagnoses and linkage to care (notes VII.a, VII.b) and most recent known address at the end of the year for viral suppression (notes VII.c, XI.a); AHEAD does not say for incidence, knowledge of status or PrEP coverage"}
+  - {property: geographyBasis, value: "residence at diagnosis for diagnoses and linkage to care (notes VII.a, VII.b) and most recent known address at the end of the year for viral suppression (notes VII.c, XI.a); people
+    prescribed PrEP are placed by a probability-based crosswalk from 3-digit ZIP codes (AHEAD's PrEP page); AHEAD
+    does not say for incidence or knowledge of status"}
   - {property: rateDenominator, value: "Diagnoses and incidence rates are per 100,000 of the population AHEAD labels 'Total persons alive', given in the denominator column (all indicators count people aged 13 and over, except PrEP at 16 and over, note V.a)."}
   - {property: unreliableRule, value: {kind: publisher_suppressed, threshold: 50, description: "AHEAD: estimates with a relative standard error over 50% are statistically unreliable and not displayed; 30-50% are displayed but should be interpreted with caution (note X.a). Empty cells are 'data incomplete, not reported, or suppressed due to high level of uncertainty' (note IX.a)."}}
   - property: openQuestions
     value:
+      - 'Viral suppression denominator: AHEAD''s viral suppression page describes people aged 13 and over diagnosed
+        by the end of the previous year and alive at the end of the year, and its formula paragraph also says ''who
+        had at least one viral load test in the last year''. Which applies to the ''Living diagnosed'' column?'
       - "Wayne County and Detroit: does AHEAD's Wayne County include the City of Detroit? The workbook and its notes don't say. Michigan's own county figures elsewhere report Detroit apart from the rest of Wayne County, so a side-by-side comparison needs this answered."
-      - "PrEP coverage above 100%: New York County's was 102%, 116.7% and 101.1% for 2021-2023 (prescribed 15,856, 18,133 and 15,712 against 15,540 with indications, the 2018 estimate, note XIV.c; 2026-12-11). Kept as published. Is the numerator placed by the pharmacy's or prescriber's county while the denominator is by residence? AHEAD doesn't say; a maintainer to ask."
+      - "PrEP coverage above 100%: New York County's was 102%, 116.7% and 101.1% for 2021-2023 (prescribed 15,856, 18,133 and 15,712 against 15,540 with indications, the 2018 estimate, note XIV.c; 2026-12-11). Kept as published. AHEAD's
+        PrEP page says the two come from different sources and that people prescribed PrEP are placed in counties
+        by a probability-based crosswalk from 3-digit ZIP codes; it doesn't say whose ZIP code (the person's, the
+        pharmacy's or the prescriber's)."
       - "Place keys: the workbook names counties but carries no FIPS code (AHEAD's API does, e.g. 26163 for Wayne County). The mart keys place by name with its state; a FIPS key waits for a reviewed crosswalk."
       - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is read live from AHEAD per question and never stored or published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
       - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
-      - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (253 on 2026-12-11). The workbook doesn't say so; maintainer to confirm these are the rate's 95% interval. Until then they are returned with the rate, labelled as such, never dropped."
+      - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (253 on 2026-12-11). Neither the workbook's notes I to XIV nor AHEAD's data-methods pages (https://ahead.hiv.gov/about/methods/ and its sub-pages) say
+        what they bound (read 2026-12-25). AHEAD's dashboard says its incidence and knowledge-of-status intervals
+        are 95% intervals (read 2026-12-26); maintainer to confirm these columns are the rate's. Until then they are returned with the rate, labelled as such, never dropped."
       - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a). The year is kept and qualified from periodStatuses (hard rule 2); the series is not ended at the last full year."
-      - "Viral suppression denominator: 'Living diagnosed' on viral suppression rows (Wayne County 2017: 6,122) is not the knowledge-of-status count of people living with diagnosed HIV, though both carry the same label. Which people does the viral suppression denominator include? Not stated in notes XI."
       - "Linkage and viral suppression percentages match 100 x count / denominator to one decimal in every row (2026-12-11), but the notes state the formula only for PrEP (XIV.d); share_matches_counts asserts it as a warning until a maintainer confirms it from CDC's technical notes."
       - "Float noise: some values are stored with float noise in the workbook (e.g. 73.90000000000001 for 73.9; 423 percentages and 10 rates on 2026-12-11). Kept as stored (hard rule 15)."
       - "Rate denominator: AHEAD labels it 'Total persons alive'; its size fits people aged 13 and over, as note V.a implies, but the Census estimates behind it are not named."
-      - "EHE targets: AHEAD's 'Target Values for EHE indicators' methods page gives the national 2025 and 2030 goals; they are not in the workbook. Reading them needs a maintainer's reviewed declaration (hard rule 1), a follow-up."
+      - "EHE targets: may they be recorded as a reviewed declaration (hard rule 1)? They are not in the workbook, so none is held or used here. AHEAD's page https://ahead.hiv.gov/about/methods/target-values/ (read 2026-12-25) says: 'For Incidence and Diagnoses, the stated EHE 2030 goal is a 90% reduction from baseline year (2017) and the stated 2025 target is a 75% reduction', and 'The stated 2030 and 2025 target values for other EHE indicators are as follows': Knowledge of Status 95%, Linkage to Care 95%, Viral Suppression 95%, PrEP Coverage 50%. Under its 'Sources' heading the page says its citations are placeholders."
       - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit. A larger file would be refused, never half read. ahead_ehe_indicators reads another sheet of the same file, so one larger release stops both entries, and a question that reads both downloads the workbook once for each (issue #687). Should the limit be raised before AHEAD's file reaches it?"
       - "Are any years revised in later releases beyond the preliminary 2025 and 2026? AHEAD keeps no earlier releases at a stable address."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://ahead.hiv.gov/about/methods/
+        supports: Read for the Census estimates behind the rate denominator, whether Wayne County includes Detroit,
+          and how incidence and knowledge of status assign residence, with the data sources, demographics and six
+          indicator pages and the dashboard; it doesn't say.
+      - retrieved_at: '2026-12-26'
+        url: https://ahead.hiv.gov/ehe/indicators/prep/
+        quotes:
+        - To estimate the number of persons prescribed PrEP at the state or county level, a probability-based approach
+          is used to crosswalk between a 3-digit zip code assigned by the U.S. Postal Service and states or counties.
+        - Different data sources were used for the numerator and denominator; therefore, it is unknown whether all
+          persons prescribed PrEP (numerator) are also contained in the estimate of the number of persons with indications
+          for PrEP (denominator).
+        supports: PrEP users are placed by 3-digit ZIP crosswalk; numerator and denominator come from different sources.
+      - retrieved_at: '2026-12-26'
+        url: https://ahead.hiv.gov/ehe/indicators/suppression/
+        quotes:
+        - HIV viral suppression for a given year was measured for persons aged ≥13 years and living with HIV infection
+          that had been diagnosed by the beginning of the previous year and were alive at the end of the given year.
+        - Viral suppression data by jurisdiction are based on most recent known address at the end of the specified
+          year.
+        supports: Who is in the viral suppression denominator and where they are placed.
+      - retrieved_at: '2026-12-26'
+        url: https://ahead.hiv.gov/
+        quotes:
+        - Show the likely range for the true value. (95% confidence)
+        - Confidence intervals are available for Incidence and Knowledge of Status only.
+        supports: Incidence and knowledge-of-status confidence intervals are 95% intervals.
       - retrieved_at: "2026-12-11"
         url: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
         raw_sha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577

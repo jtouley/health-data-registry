@@ -1,0 +1,77 @@
+id: mdhhs_measles_county_status
+title: 'Michigan counties'' measles status: community transmission, contained outbreak or none (MDHHS)'
+summary: 'MDHHS Measles Tracking Dashboard, For Providers: whether each Michigan county has community transmission,
+  a contained outbreak or neither. Private copy, never published.'
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2026
+  end: null
+geography:
+- county
+shape: frequency_table
+grain: One row is one Michigan county's measles status as MDHHS showed it on the latest read.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
+    store, and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MeaslesTrackingDashboardv2
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+  api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Forproviders
+      worksheets:
+        Vax recommendation map: cbd978a1f540994089abe0d53435cfca369c3ae8ebbb4a971e0977635a430a55
+      only_marks:
+        Vax recommendation map:
+          Transmission status (alias): null
+codebook_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
+caveats:
+- 'MDHHS gives its own MMR advice for each status on its For Providers page (https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders,
+  read 26 December 2026). Read it there: it is MDHHS''s clinical guidance.'
+- 'MDHHS: "Counties can be added or removed as cases are reported, so check the map at each visit."'
+- The status is what the dashboard showed on the read date.
+- 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
+- 'MDHHS''s measles page links its chief medical executive''s standing recommendation for early MMR, dated 17 December
+  2026: https://www.michigan.gov/mdhhs/inside-mdhhs/newsroom/2026/12/17/mmr-rec'
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
+  and used only to answer questions here: never published, and the terms are shown with every answer.'
+- The dashboard's exposure-site lists (sites with street addresses) are never read.
+gbd:
+  location_column: null
+  causes:
+  - condition: measles
+    cause: Measles
+    pathogen: null
+hosting: private
+private_store: records
+history:
+  read_every_days: 7
+  key:
+  - view
+  - worksheet
+  - County (alias)
+  keep: latest_read
+contract: contracts/mdhhs_measles_county_status.odcs.yaml
+semantic_model: semantic/mdhhs_measles_county_status.yaml
+status: draft

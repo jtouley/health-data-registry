@@ -9,6 +9,7 @@ read as an earlier run's result.
 
     row_count_matches   a staging row deleted (raw to staging fails); an intermediate row duplicated (staging to
                         intermediate fails); an intermediate count changed with no row added (the row check passes)
+    row_count_times     a pivoted staging row deleted (raw to staging fails)
     total_matches       that changed count fails its own total alone; the duplicated row fails its total too
     values_between      an MMWR week of 54 and a percent of -1 (each bound) fail; a week of 0 fails; an empty
                         percent passes (empty values are not judged)
@@ -59,6 +60,9 @@ SCENARIOS = [
             # row_count_matches, raw to staging: one staging row gone.
             "delete from staging.stg_cdc_nndss_weekly"
             " where rowid = (select max(rowid) from staging.stg_cdc_nndss_weekly)",
+            # row_count_times: one of a pivot's staging rows gone.
+            "delete from staging.stg_census_county_pop"
+            " where rowid = (select max(rowid) from staging.stg_census_county_pop)",
             # total_matches alone: one intermediate count changed, no row added or dropped.
             "create table main.nndss_copy as select * from intermediate.int_cdc_nndss_weekly",
             "drop view intermediate.int_cdc_nndss_weekly",
@@ -77,6 +81,7 @@ SCENARIOS = [
         {
             "cdc_nndss_weekly_rows_raw_to_staging": "fail",
             "cdc_nndss_weekly_rows_staging_to_intermediate": "pass",
+            "census_county_pop_rows_raw_to_staging": "fail",
             "cdc_nndss_weekly_total_m1_staging_to_intermediate": "fail",
             "cdc_nhsn_ar_hai_rows_staging_to_intermediate": "fail",
             "cdc_nhsn_ar_hai_total_isolates_tested_staging_to_intermediate": "fail",
