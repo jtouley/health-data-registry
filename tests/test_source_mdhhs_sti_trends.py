@@ -71,6 +71,15 @@ def test_a_plain_question_reads_everyone_with_mdhhs_own_rate(sti_editions: Engin
     assert set(got) == {("Michigan", "", "cases"), ("Michigan", "", "rate")}
 
 
+def test_all_is_never_listed_as_one_group_and_sex_is_said_to_come_by_race(sti_editions: Engine) -> None:
+    got = _sti_values(sti_editions, f"{PS} by sex")
+    assert set(got) == {("Michigan", "", "cases"), ("Michigan", "", "rate")}
+    notes = " ".join(_answer(sti_editions, f"{PS} by sex")["notes"])
+    assert "no total by sex" in notes
+    by_race = {g for _, g, _ in _sti_values(sti_editions, f"{PS} by race")}
+    assert "All" not in by_race and "Black/AA Male" in by_race
+
+
 @pytest.mark.parametrize(
     ("asked", "groups"),
     [

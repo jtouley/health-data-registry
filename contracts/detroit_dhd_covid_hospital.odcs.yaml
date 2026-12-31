@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_hospital
 name: Detroit hospital bed occupancy
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -14,7 +14,7 @@ description:
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
     description: Dashboard view read (fetched 2026-12-23)
 context:
-  instructions: "The shares of hospital inpatient beds occupied, and occupied with COVID-19, on the city's COVID-19 dashboard. The dashboard does not say which hospitals are counted."
+  instructions: "The shares of hospital inpatient beds occupied, and occupied with COVID-19, on the city's COVID-19 dashboard. The hospitals are Detroit's without the John D. Dingell VA Medical Center, and their patients need not live in Detroit."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -35,7 +35,7 @@ schema:
       - id: no-year
         constraint: "Do not say which year or date a share is for. The dashboard shows its updated date without a year."
       - id: which-hospitals
-        constraint: "Do not say which hospitals are counted, or that they are all of Detroit's. The dashboard does not say."
+        constraint: "Do not give these as figures for Detroit residents or for every Detroit hospital: patients need not live in Detroit, the VA medical center is left out, and the hospitals are not listed."
       - id: share-not-count
         constraint: "Do not give a share as a number of beds or patients. The rows carry shares only."
       - id: shares-not-added
@@ -202,7 +202,7 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+  value: 'place of the hospital, not residence: the tab says its data are not restricted to Detroit residents'
 - property: unreliableRule
   value:
     kind: none
@@ -210,6 +210,9 @@ customProperties:
       are still read so a marker that appears later is kept.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T05:59Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard?:embed=y&:showVizHome=no
+    read: "'Data is not restricted to Detroit residents. Hospitalizations do not include data from the John D. Dingell VA Medical Center.'"
   - retrieved_at: '2026-12-23T01:29:38Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
     raw_sha256: a814e2f90ac3df088f53f18a57d165445ad051b56b596e8c640f7fa7f4b24133
@@ -218,7 +221,7 @@ customProperties:
 - property: openQuestions
   value:
   - The updated date has no year.
-  - Which hospitals?
+  - Which Detroit hospitals report is not listed.
   - "Scale: is the share of beds occupied with COVID-19 a proportion? The chart's data held 0.00127 beside 0.816 for all
     occupied beds (read 2026-12-25), which would be about 0.13%. The dashboard's data don't state the scale."
   - 'Licence: no terms of use are stated.'

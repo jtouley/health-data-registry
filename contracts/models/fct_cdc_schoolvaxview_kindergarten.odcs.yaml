@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_schoolvaxview_kindergarten
 name: Fact - SchoolVaxView kindergarten vaccination coverage and exemptions
-version: 0.2.0
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
@@ -16,7 +16,7 @@ schema:
     physicalName: fct_cdc_schoolvaxview_kindergarten
     physicalType: table
     logicalType: object
-    description: "One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load, none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full table (8,753 rows, checked live 2026-12-02) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); its candidateKey is watched by a warning-level dbt test."
+    description: "One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load, none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full table (8,753 rows, checked live 2026-12-02) not declared as a key (the source contract's open question 'Grain'); its candidateKey is watched by a warning-level dbt test."
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
@@ -26,7 +26,7 @@ schema:
           condition: {column: vaccine, keyedBy: label}
           time: {column: school_year, grain: school_year}
       - {property: source, value: cdc_schoolvaxview_kindergarten}
-      - {property: candidateKey, value: [vaccine, dose_or_exemption_type, place, school_year], description: "Unique over the whole table on 2026-11-25 and 2026-12-02, but the source contract leaves the key undeclared until a maintainer confirms it (open question 'Grain'); a warning-level test watches it."}
+      - {property: candidateKey, value: [vaccine, dose_or_exemption_type, place, school_year], description: "Unique over the whole table on 2026-11-25 and 2026-12-02, but not declared as a key (the source contract's open question 'Grain'); a warning-level test watches it."}
       - {property: totalRows, value: none}
       - {property: tableShape, value: estimate_table}
     properties:
@@ -34,13 +34,14 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The vaccine the estimate is for, as CDC names it (such as MMR, 'DTP, DTaP, or DT', Polio, Hepatitis B or Varicella), or 'Exemption' on exemption rows. 'MMR (PAC)' is a separate MMR measure CDC does not define (open question in the source contract)."
+        description: "The vaccine the estimate is for, as CDC names it (such as MMR, 'DTP, DTaP, or DT', Polio, Hepatitis B or Varicella), or 'Exemption' on exemption rows. 'MMR
+          (PAC)' is potentially achievable MMR coverage, not measured coverage."
         customProperties: [{property: role, value: dimension}]
       - name: dose_or_exemption_type
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical Exemption'), or 'MMR (PAC)'; empty for MMR, DTaP, polio and hepatitis B, whose doses follow each state's school-entry requirement as far as CDC says (dose in the source; see the source contract)."
+        description: "The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical Exemption'), or 'MMR (PAC)'; empty for MMR, DTaP, polio and hepatitis B (dose in the source). For MMR, DTaP and polio in the 2023-24 school year, CDC's MMWR says these count the doses the state requires for school entry, except in nine states that count only kindergartners with every required vaccine (named in the source contract's dose description). Hepatitis B and other school years are not confirmed."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: dose}]
       - name: school_year
         physicalType: VARCHAR
@@ -52,7 +53,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The place, as CDC labels it (geography in the source): a state or DC; a city or part of a state that reports separately ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston'), shown beside its state and never added to it; 'United States'; or 'U.S. Median', a median of state estimates, never a national estimate."
+        description: "The place, as CDC labels it (geography in the source): a state or DC; a city or part of a state that reports separately ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston'), shown beside its state and never added to it; 'United States'; or 'U.S. Median', a median as CDC labels it, never a national estimate (for the 2023-24 school year CDC's MMWR says it is the midpoint of state-level estimates)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography}]
       - name: place_kind
         physicalType: VARCHAR
@@ -184,4 +185,4 @@ customProperties:
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_schoolvaxview_kindergarten.odcs.yaml applies here: this fact only re-keys and qualifies the published estimates."
-      - "Grain: once a maintainer confirms vaccine x dose x place x school year as the key, declare it here (primaryKey) in place of candidateKey."
+      - "Grain: vaccine x dose x place x school year is watched as a candidateKey, a warning. Declaring it as the key waits for the source contract's open question 'Grain' (#189)."

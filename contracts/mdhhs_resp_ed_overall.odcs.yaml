@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_ed_overall
 name: Michigan emergency-visit share for COVID-19, influenza, RSV and combined, by week (MDHHS)
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
@@ -215,6 +215,14 @@ customProperties:
       as shown.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+    quotes:
+    - Emergency department (ED) visits are displayed as the percentage of discharge diagnoses for each respiratory
+      condition out of all ED visits for that time frame.
+    - Reporting is based on individuals who present at EDs and may not be representative of the general population.
+    supports: What the percentage is of, and whom it reflects. Also read for whether visits are counted by where
+      the patient lives and for any suppression rule, with the emergency department view; it doesn't say.
   - retrieved_at: '2026-12-23'
     url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall?:embed=y&:showVizHome=no
     read: 'S Sum: illness names, week dates with a year, the chart figure, and the percent text. The season

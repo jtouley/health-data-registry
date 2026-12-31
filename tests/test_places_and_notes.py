@@ -199,9 +199,9 @@ def test_caveats_name_the_c_auris_source_and_the_unreliable_rule(setup: tuple[Re
     # The C. auris note is NNDSS's own caveat, in its catalog entry: listed for that source, never for every one.
     nndss = _json(tools.list_caveats(load_registry(), source_id="cdc_nndss_weekly", fmt="json"))["rows"]
     text = " ".join(r[2] for r in nndss)
-    assert "counts cases by the week they were reported" in text and "isolates rather than cases" in text
+    assert "MMWR week the health department assigns" in text and "isolates rather than cases" in text
     # Other CDC pages' counting is not checked here, so it is said as something to check, never as a fact.
-    assert "how they count is not checked here" in text
+    assert "check how each counts before comparing them" in text
     assert "C. auris tracking page" not in " ".join(r[2] for r in rows)
     info = _json(tools.describe_dataset(reg, "toy_cases", eng, fmt="json"))
     assert info["unreliable_values"] == "Rates from fewer than 20 cases are flagged."
@@ -238,7 +238,7 @@ def test_unresolved_geography_basis_blocks_gbd_keys(tmp_path: Path) -> None:
     )
     assert out["rows"] and all(r[0] == "" and r[1] == "" and r[-1] == "" for r in out["rows"])
     notes = out["notes"]
-    assert any("Comparison is blocked until a maintainer resolves it." in n for n in notes)
+    assert any("(GBD is by residence), so they aren't compared." in n for n in notes)
     assert "toy_cases: places are by unresolved: facility location or patient residence." in notes
     assert "toy_cases: rate denominator: residents per 100,000." in notes
     assert not any("as real" in n for n in notes)
@@ -496,7 +496,7 @@ def test_a_range_whose_level_the_publisher_doesnt_state_is_never_called_its_95_p
 
 
 def test_a_note_for_a_figure_is_said_beside_it_with_any_flag() -> None:
-    note = SimpleNamespace(name="figure_note")
+    note = SimpleNamespace(name="figure_note", note_unless=None)
     flag = SimpleNamespace(name="flag")
     for given, want in (((None, None), ["fell"]), ((flag, None), ["*; fell"])):
         said = _cell_flag_sql("n", cast(Any, given[0]), None, None, None, cast(Any, note))

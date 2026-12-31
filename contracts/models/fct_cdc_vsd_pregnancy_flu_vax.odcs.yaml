@@ -1,0 +1,97 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_vsd_pregnancy_flu_vax
+name: "Fact - Influenza vaccination coverage in pregnancy (Vaccine Safety Datalink)"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of CDC's weekly influenza vaccination coverage of pregnant women (cdc_vsd_pregnancy_flu_vax) as one fact per week and race and ethnicity group, percentage and denominator as published."
+  usage: "Read one week and group as published. Never add percentages or denominators across weeks or groups. Left out on purpose: date_order and race_sort_order (CDC's display order)."
+  limitations: "Vaccine Safety Datalink sites only; cumulative within a season; no confidence interval."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_vsd_pregnancy_flu_vax
+    physicalName: fct_cdc_vsd_pregnancy_flu_vax
+    physicalType: table
+    logicalType: object
+    description: "One row per week ending date and race and ethnicity group: every row of int_cdc_vsd_pregnancy_flu_vax."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: totalRows, value: is_total_row}
+      - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {none: "Pooled Vaccine Safety Datalink sites, not a whole place."}
+          condition: {none: "One vaccine (influenza) throughout; a coverage share is not a condition's measure."}
+          time: {column: week_end, grain: week}
+      - {property: source, value: cdc_vsd_pregnancy_flu_vax}
+    properties:
+      - name: week_end
+        physicalType: DATE
+        logicalType: date
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "Week ending date; coverage is cumulative through it."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: week_ending_date}]
+      - name: race_and_ethnicity
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Race and ethnicity group as CDC labels it, or Overall."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: race_and_ethnicity}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True for the Overall row, which sits beside the groups."
+        customProperties: [{property: role, value: attribute}]
+      - name: flu_season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Flu season, such as 2026-2027."
+        customProperties: [{property: role, value: attribute}, {property: sourceField, value: flu_season}]
+      - name: coverage_percent
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Percentage of pregnant women 18-49 vaccinated against influenza as of the week, as published."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "percent"}, {property: sourceField, value: percent}]
+      - name: coverage_percent_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether CDC published a percentage in this cell; a missing one is never zero."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - {when: {column: percent, filled: true}, then: published}
+              otherwise: "not published: the publisher's cell is empty"
+      - name: denominator
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Estimated number of pregnant women in the denominator, as published."
+        customProperties: [{property: role, value: attribute}, {property: unit, value: "women"}, {property: sourceField, value: denominator}]
+      - name: _snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot the row was read from (the dataset's LATEST load)."
+        customProperties: [{property: role, value: attribute}]
+      - name: _raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of each raw file the row was parsed from."
+        customProperties: [{property: role, value: attribute}]
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "CDC's metadata states no suppression or reliability rule."}}

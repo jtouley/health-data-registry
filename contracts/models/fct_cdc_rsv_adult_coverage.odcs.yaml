@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_rsv_adult_coverage
 name: "Fact - RSV vaccination coverage and intent among older and high-risk adults (NIS-FRVM)"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Every row of the NIS-FRVM adult RSV coverage table (cdc_rsv_adult_coverage) as one fact per age group, place, group, measure, category and week, with the estimate exactly as published (a proportion), CDC's suppression flag as published and a status that says why an estimate is empty."
-  usage: "Read one place, group, measure and week as published. Every row is kept, suppressed ones included; nothing is added across places, groups, categories or weeks. The estimate is a proportion (0 to 1) and its half width reads as percentage points: never combine them as they stand. Left out on purpose: month_week (the week's name; week_end is the week)."
-  limitations: "A telephone survey estimate, self-reported; cumulative within a season and recalculated each week."
+  usage: "Read one place, group, measure and week as published. Every row is kept, suppressed ones included; nothing is added across places, groups, categories or weeks. The estimate is a proportion (0 to 1), and CDC states no unit for its half width: no interval is computed from them. Left out on purpose: month_week (the week's name; week_end is the week)."
+  limitations: "A telephone survey estimate, self-reported; vaccination received is cumulative and recalculated each week."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_rsv_adult_coverage.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
 schema:
@@ -105,7 +105,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 7
-        description: "The date the survey week ends; the estimate is cumulative through that week, so weeks are never added."
+        description: "The date the survey week ends; weeks are never added: vaccination received is cumulative, and intent is one week's."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: week_ending}]
       - name: estimate
         physicalType: DOUBLE
@@ -119,10 +119,9 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Half the width of the estimate's 95% confidence interval, as published. Its values read as percentage points while the estimate reads as a proportion, so the two are on different scales (open question 'Scale'); never add it to or subtract it from the estimate as they stand."
+        description: "The column CDC labels '95% Confidence Interval Half Width', as published. CDC states no unit for it, and its values are not on the estimate's scale (open question 'Scale'), so no interval is computed from it."
         customProperties:
           - {property: role, value: attribute}
-          - {property: unit, value: "reads as percentage points (open question 'Scale')"}
       - name: unweighted_sample_size
         physicalType: BIGINT
         logicalType: integer

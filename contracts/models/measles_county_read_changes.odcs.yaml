@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: measles_county_read_changes
 name: Michigan measles county totals by read date, with the change between reads (MDHHS dashboard)
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -22,8 +22,8 @@ schema:
   physicalName: measles_county_read_changes
   physicalType: table
   logicalType: object
-  description: One row per county and stored read.
-  dataGranularityDescription: county x read date
+  description: One row per county, year and stored read.
+  dataGranularityDescription: county x year x read date
   customProperties:
   - property: layer
     value: marts
@@ -61,6 +61,16 @@ schema:
     customProperties:
     - property: role
       value: dimension
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The year picked on the dashboard; empty on reads of the earlier dashboard, which stated none.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: mayBeEmpty
+      value: true
   - name: read_date
     physicalType: DATE
     logicalType: date

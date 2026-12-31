@@ -1,0 +1,3 @@
+{"view": "Summary", "worksheet": "Epi curve table", "Year (str)": "2026", "Case Date": "2026-01-03", "SUM(cases (By!Date)) (alias)": "0", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}
+{"view": "Summary", "worksheet": "Epi curve table", "Year (str)": "2026", "Case Date": "2026-01-10", "SUM(cases (By!Date)) (alias)": "4", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}
+{"view": "Summary", "worksheet": "Epi curve table", "Year (str)": "2026", "Case Date": "2026-01-17", "SUM(cases (By!Date)) (alias)": "2", "hdr_read_date": "2026-01-08", "hdr_revised_after": null}

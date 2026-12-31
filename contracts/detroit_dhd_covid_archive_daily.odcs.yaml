@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_archive_daily
 name: Daily COVID-19 cases in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.5.0
+version: 0.5.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "Daily COVID-19 cases in the City of Detroit, March 2020 to May 2026, as the Detroit Health Department's archived public COVID-19 dashboard charts them on its Timeline Cases tab."
   usage: "Read one day, or add days into weeks, months or years for Detroit; a period with any day shown as '<16' gives the sum of the days that have a number, with how many had none (never counted as 0). Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
-  limitations: "An archived dashboard, not a dataset: the case definition and the meaning of the disease date are not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
+  limitations: "An archived dashboard, not a dataset: the case definition is not in the data, what the disease date is stands only in the chart's note, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard", description: "Dashboard view read (fetched 2026-11-24)"}
     - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes", description: "The dashboard's Dashboard Notes tab (not opened; see openQuestions)"}
@@ -175,6 +175,9 @@ customProperties:
       description: "The dashboard's own tooltip shows a day's count as '<16' (the marker as published, on the same mark as the bar); that day's count is read as suppressed and left empty. No codebook text states the rule; the threshold is the published marker."
   - property: evidence
     value:
+      - retrieved_at: "2026-12-26T05:58Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard?:embed=y&:showVizHome=no
+        read: "'When available, the disease onset date is used. Otherwise, either the specimen collection date of the first positive COVID-19 test or referral date is used.'"
       - retrieved_at: "2026-11-24T21:21:22Z"
         url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard?:embed=y&:showVizHome=no
         user_agent: "health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)"
@@ -191,7 +194,7 @@ customProperties:
     value:
       - "Case status: the bars are labelled 'Confirmed' but their field is 'Confirmed & Probable Case Count', and the headline shows probable cases separately (18,031). Do the daily bars count confirmed cases only? Until a maintainer confirms it from DHD, no case status is stated for the series."
       - "Suppression threshold: the tooltip reads '<16' on every day whose number is 16 or less, so the marker covers 16 itself. Is the rule 'fewer than 16' with the marker computed on another count, or 'at most 16'? The read leaves every marked day empty either way."
-      - "Disease date: is it the onset date, the specimen collection date, or the earliest of several dates ('Combined Disease Date')? The Dashboard Notes tab was not opened."
+      - "The Dashboard's Notes button was not opened: it may define a confirmed and a probable case."
       - "Is a case counted by the person's residence in Detroit? (geographyBasis is unresolved until then.)"
       - "Archive: the timestamp reads 'Wednesday, May 27' with data to 2026-05-23. Is the dashboard frozen, and is there a final DHD statement of the archive date?"
       - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."

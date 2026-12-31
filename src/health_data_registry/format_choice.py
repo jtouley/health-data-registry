@@ -68,10 +68,7 @@ NEXT_STEP = (
     'Answer each question with one of the listed values; the "Which format should I aim for?" helper asks them '
     "one at a time."
 )
-DRAFT_NOTE = (
-    "Draft: this rubric's levels, weights and thresholds are the maintainer's proposals and have not been "
-    "reviewed yet, so treat the answer as a starting point for a talk with your mentor."
-)
+START_NOTE = "Treat the answer as a starting point for a talk with your mentor."
 
 
 class RubricError(ValueError):
@@ -96,8 +93,7 @@ class Basis:
 
     def describe(self, sources: dict[str, dict[str, Any]]) -> str:
         label = {
-            "maintainer_declaration": "maintainer's declaration"
-            + (", pending review" if self.status == "proposed" else ""),
+            "maintainer_declaration": "this tool's own rule",
             "venue_instructions": "venues' author instructions",
             "reporting_guideline": "reporting guideline",
             "published_study": "published study",
@@ -911,8 +907,7 @@ def _notes(rubric: Rubric, inp: Inputs, d: dict[str, Any]) -> list[str]:
     p = d["probabilities"][d["choice"]]
     flip = d["flip"]
     notes = []
-    if rubric.status != "reviewed":
-        notes.append(DRAFT_NOTE)
+    notes.append(START_NOTE)
     close = d["review"] == REVIEW_CLOSE
     flip_text = flip["text"]
     if close and not flip["found"] and flip.get("declared_top") == d["choice"]:
@@ -964,8 +959,7 @@ def _notes(rubric: Rubric, inp: Inputs, d: dict[str, Any]) -> list[str]:
                      "instructions.")  # fmt: skip
     notes += [
         NOT_A_RANKING,
-        f"Rubric {rubric.version} ({rubric.status}: every proposed declaration awaits maintainer review), sha256 "
-        f"{rubric.sha256}. The same inputs and rubric always give the same answer.",
+        f"Rubric {rubric.version}, sha256 {rubric.sha256}. The same inputs and rubric always give the same answer.",
     ]
     return notes
 
@@ -1027,7 +1021,6 @@ def choose_output_format(
             "formats": d["formats"],
             "scores": d["scores"],
             "rubric_version": rubric.version,
-            "rubric_status": rubric.status,
             "rubric_sha256": rubric.sha256,
             "draws": rubric.draws,
             "seed": rubric.seed,

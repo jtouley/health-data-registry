@@ -9,7 +9,7 @@ models:
     - intermediate
   meta:
     contract: contracts/cdc_arbonet_eee.odcs.yaml
-    contract_version: 0.2.1
+    contract_version: 0.2.2
   data_tests:
   - one_row_per_key:
       name: int_cdc_arbonet_eee_place_keys_one_row_per_label

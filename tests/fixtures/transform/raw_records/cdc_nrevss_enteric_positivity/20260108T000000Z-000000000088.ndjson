@@ -1,0 +1,5 @@
+{"surveillance_year": "2023-24", "pathogen": "Norovirus", "mmwrweek_end": "2024-01-06T00:00:00.000", "level": "National", "tests": "500", "percent_positive_3wma": "12.5", "posted": "2024-01-19T00:00:00.000"}
+{"surveillance_year": "2023-24", "pathogen": "Rotavirus", "mmwrweek_end": "2024-01-06T00:00:00.000", "level": "National", "tests": "400", "percent_positive_3wma": "3", "posted": "2024-01-19T00:00:00.000"}
+{"surveillance_year": "2023-24", "pathogen": "Enteric_Adenovirus", "mmwrweek_end": "2024-01-06T00:00:00.000", "level": "National", "tests": "300", "percent_positive_3wma": "0", "posted": "2024-01-19T00:00:00.000"}
+{"surveillance_year": "2023-24", "pathogen": "Norovirus", "mmwrweek_end": "2024-01-06T00:00:00.000", "level": "MID", "tests": "90", "percent_positive_3wma": "14.1", "posted": "2024-01-19T00:00:00.000"}
+{"surveillance_year": "2023-24", "pathogen": "Norovirus", "mmwrweek_end": "2024-01-13T00:00:00.000", "level": "NE", "tests": "80", "percent_positive_3wma": "9.5", "posted": "2024-01-19T00:00:00.000"}

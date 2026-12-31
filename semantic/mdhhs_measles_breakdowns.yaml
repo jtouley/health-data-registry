@@ -1,0 +1,53 @@
+dataset: mdhhs_measles_breakdowns
+version: 0.1.0
+dimensions:
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: true
+  non_additive_reason: each year's figure is its own count; adding years mixes them
+  description: The year picked on the dashboard.
+- name: split
+  column: worksheet
+  type: categorical
+  non_additive: true
+  non_additive_reason: each split counts the same cases
+  description: 'Which split: Age, Hospitalized or Vaccinated.'
+- name: category
+  column: category
+  type: categorical
+  non_additive: false
+  description: The category within the split.
+measures:
+- name: category_cases
+  column: cases
+  kind: count
+  unit: cases
+  description: Cases in one category.
+- name: category_percent
+  column: percent
+  kind: percent
+  unit: percent
+  description: MDHHS's share of the split's cases.
+metrics:
+- name: measles_cases_by_category
+  description: Measles cases in each category of one split.
+  measure: category_cases
+  aggregation: sum
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: A count, with no interval.
+  single_value_of:
+  - split
+  - year
+- name: measles_percent_by_category
+  description: MDHHS's percent for each category of one split.
+  measure: category_percent
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: No interval.
+series: []

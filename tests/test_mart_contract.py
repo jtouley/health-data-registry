@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -26,8 +27,10 @@ SQL = Path("transform/models/marts/fct_toy_cases.sql")
 SCHEMA = SQL.with_suffix(".yml")
 # Where the plain mart and the hand-written one differ in whether a source column is required, and why.
 REQUIRED_DIFFERS = {
-    # place_key is written on every row of a source with one fixed place; this mart's own says it may be empty.
+    # place_key is written on every row of a source with one fixed place; these marts' own say it may be empty,
+    # since a ZIP code's row is about part of the city and takes no key (placeKeyWhere).
     "fct_detroit_dhd_measles_cases.place_key",
+    "fct_detroit_dhd_measles_vaccination.place_key",
 }
 
 
@@ -245,3 +248,13 @@ def test_a_status_claims_only_that_no_number_was_read() -> None:
     )
     said = json.dumps(tg._custom_props(column)[tg.DERIVED_BY])
     assert "no number read" in said and "not published" not in said
+
+
+def test_a_copy_with_no_dbt_project_keeps_the_plain_marts_it_holds(toy_root: Path) -> None:
+    """Its hand-written marts can't be seen there, so nothing says a committed plain mart is no longer made."""
+    assert _make(toy_root) == 0
+    shutil.rmtree(toy_root / "transform")
+    read = tg.model_contracts(toy_root)
+    assert [path for path, _c in read] == [CONTRACT]
+    assert mart_contract.with_default_marts(load_registry(toy_root), read) == (read, {})
+    assert mart_contract.stale_contracts(toy_root, {}) == []

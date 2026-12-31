@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import stat
+import subprocess
 import threading
 import time
 from dataclasses import replace
@@ -31,6 +33,7 @@ from health_data_registry.store import Manifest, RawFetch
 from tests.conftest import raw_fetch
 from tests.fixture_lake_helpers import fixture_records, registry, series
 from tests.publish_helpers import RUN, make_lake, write_hub_registry
+from tests.workflows_helpers import workflow_jobs
 
 LIVE = kept_live.live_sources(registry())
 DS = "cdc_nwss_mpox"
@@ -287,7 +290,9 @@ def test_ingest_sends_only_the_saved_tables_to_the_sources_folder_of_one_private
         names, allow_patterns=sent["allow_patterns"], ignore_patterns=sent["ignore_patterns"]
     )
     assert sorted(matched) == sorted(names) and "checked.manifest.json" in names
-    assert api.downloads[0]["allow_patterns"] == [f"{DS}/kept/*.manifest.json"]
+    hosts, kept = api.downloads[:2]  # what the jobs share about the host, then the saved tables' manifests
+    assert hosts["repo"] == "someone/health-data-registry-ops-host-state"
+    assert kept["allow_patterns"] == [f"{DS}/kept/*.manifest.json", f"{DS}/pages/*.page.json"]
     assert not list(tmp_path.rglob("raw"))
 
 
@@ -447,6 +452,96 @@ def test_the_workflow_keeps_one_source_at_a_time_and_stores_only_from_main() -> 
     assert job["strategy"]["max-parallel"] == 1
     env = job["steps"][-1]["env"]
     assert "refs/heads/main" in env["HF_TOKEN"] and "--no-store" in env["KEEP"]
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SERVED = "a" * 40
+
+
+def _run_step(tmp_path: Path, step_id: str, stubs: dict[str, str], env: dict[str, str]) -> tuple[int, str]:
+    """Run one step of keep-live.yml's plan job, with stand-ins for the commands it calls."""
+    (step,) = [s for s in workflow_jobs("keep-live.yml")["plan"]["steps"] if s.get("id") == step_id]
+    for name, body in stubs.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (tmp_path / name).chmod(0o755)
+    out = tmp_path / "out"
+    out.write_text("", encoding="utf-8")
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out), **env}
+    done = subprocess.run(["bash", "-c", step["run"]], cwd=ROOT, env=env, capture_output=True, check=False)  # noqa: S603, S607
+    return done.returncode, out.read_text(encoding="utf-8")
+
+
+def _resolve(
+    tmp_path: Path, *, served: str = "9.8.7", wanted: str = "", status: str = "behind"
+) -> tuple[int, str]:
+    stubs = {
+        "curl": f'echo "$@" >> "{tmp_path}/asked"; echo \'{{"version": "{served}"}}\'',
+        "gh": f'case "$2" in */commits/refs/tags/v9.8.7) echo {SERVED};; */compare/main...*) echo {status};; '
+        "*) exit 1;; esac",
+    }
+    env = {"GITHUB_REPOSITORY": "org/repo", "WANTED": wanted, "TRIES": "2", "WAIT_S": "0"}
+    return _run_step(tmp_path, "release", stubs, env)
+
+
+@pytest.mark.parametrize("wanted", ["", "v9.8.7"])
+def test_the_workflow_checks_out_the_release_the_server_runs(tmp_path: Path, wanted: str) -> None:
+    jobs = workflow_jobs("keep-live.yml")
+    assert _resolve(tmp_path, wanted=wanted) == (0, f"commit={SERVED}\n")
+    assert "-mcp.hf.space/healthz" in (tmp_path / "asked").read_text(encoding="utf-8")
+    assert jobs["plan"]["outputs"]["commit"] == "${{ steps.release.outputs.commit }}"
+    (keep,) = [s for s in jobs["keep"]["steps"] if "actions/checkout" in s.get("uses", "")]
+    assert keep["with"]["ref"] == "${{ needs.plan.outputs.commit }}"
+    # The plan lists the sources from that release too: its last checkout is of the same commit.
+    listed = [s for s in jobs["plan"]["steps"] if "actions/checkout" in s.get("uses", "")][-1]
+    assert listed["with"]["ref"] == "${{ steps.release.outputs.commit }}"
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"wanted": "v9.9.0"},  # the server never comes up on the new release
+        {"served": "building"},
+        {"status": "ahead"},  # not on main
+        {"status": "diverged"},
+    ],
+)
+def test_the_workflow_reads_nothing_without_a_served_release_of_main(
+    tmp_path: Path, over: dict[str, str]
+) -> None:
+    assert _resolve(tmp_path, **over) == (1, "")
+
+
+@pytest.mark.parametrize("job", ["plan", "keep"])
+def test_every_checkout_is_installed_before_the_registry_is_run(job: str) -> None:
+    """A checkout cleans the workspace, environment and all, so each needs its own install."""
+    installed, checkouts = False, 0
+    for step in workflow_jobs("keep-live.yml")[job]["steps"]:
+        if "actions/checkout" in step.get("uses", ""):
+            installed, checkouts = False, checkouts + 1
+        run = step.get("run", "")
+        if "uv sync --locked" in run:
+            installed = True
+        if "uv run --no-sync" in run:
+            assert installed, step["name"]
+    assert checkouts
+
+
+def test_a_source_main_no_longer_lists_is_not_read(tmp_path: Path) -> None:
+    stubs = {"uv": 'echo \'sources=["kept","removed_on_main"]\''}
+    env = {"MAIN": '["kept","new_on_main"]'}
+    assert _run_step(tmp_path, "list", stubs, env) == (0, 'sources=["kept"]\n')
+
+
+def test_one_keep_live_run_at_a_time_and_each_space_deploy_starts_one() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/keep-live.yml").read_text(encoding="utf-8"))
+    assert workflow["concurrency"] == {"group": "keep-live", "cancel-in-progress": False}
+    job = workflow_jobs("deploy-space.yml")["keep-live"]
+    assert job["needs"] == "deploy" and job["permissions"] == {"actions": "write"}
+    run = job["steps"][0]["run"]
+    assert "gh workflow run keep-live.yml" in run and "--ref main" in run
+    assert '-f release="$TAG" -f due_only=true' in run
+    env = workflow_jobs("keep-live.yml")["keep"]["steps"][-1]["env"]
+    assert "inputs.due_only" in env["SCHEDULED"]
 
 
 def test_no_live_sources_catalog_text_describes_how_the_registry_stores_or_reads_it() -> None:

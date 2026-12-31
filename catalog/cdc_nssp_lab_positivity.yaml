@@ -42,6 +42,9 @@ caveats:
   - "State is the patient's ZIP code of residence or, where that is missing, the ordering provider's ZIP code."
   - "Laboratory coverage differs by state: some states and territories have no published percent in any week (no tests, or counts under CDC's suppression threshold), so a ranking of states covers only the states with a percent. Ask for a state's rows to see whether it has one."
   - "A week with 0 tests has no percent (nothing to divide by); CDC says zeros are not suppressed, so it is not a suppressed value."
+  - "CDC doesn't say whether a week with 0 tests means participating laboratories ran none or did not report."
+  - "The most recent week often has far fewer tests while results are still arriving, and CDC gives no rule for when a week is complete; don't read it as a fall."
+  - "Not every laboratory reports every virus, and volumes vary by laboratory, state and time, so take care comparing states or periods."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a test positivity percent is not a GBD measure, so these
   # key a row to a cause only. A maintainer confirms them on review.

@@ -14,9 +14,9 @@ from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.abcs import statuses
+from tests.abcs import NATION, check_us_reads_the_nation, statuses
 from tests.conftest import raw_fetch
-from tests.source_cdc_abcs_meningococcal_helpers import BUG, COUNT, DS, EITHER, PCT, RATE, RECORDS
+from tests.source_cdc_abcs_meningococcal_helpers import BUG, COUNT, DS, PCT, RATE, RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -94,23 +94,19 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     assert by_label == {
         "Invasive meningococcal disease rate, serogroup Y (ABCs surveillance areas, all ages)": [(2019, 0.04)]
     }
-    declined = tools.get_series(
-        reg, eng, condition=BUG, locations=["United States"], source_id=DS, fmt="json"
-    )
-    assert isinstance(declined, dict) and declined["refused"] == "no_place_breakdown"
-    assert "rows" not in declined
+    check_us_reads_the_nation(reg, eng, DS, BUG)
 
 
 @pytest.mark.parametrize("measure", ["cases", "deaths"])
-def test_the_counts_name_both_places_in_a_noun_phrase(
+def test_the_counts_name_the_nation_in_a_noun_phrase(
     real: tuple[Registry, Engine, Path], measure: str
 ) -> None:
-    """Whether the counts are the areas' or a US estimate is not stated; the place reads inside a sentence (#704)."""
+    """The counts are CDC's estimate for the United States; the place reads inside a sentence (#704)."""
     reg, eng, _ = real
     out = tools.get_series(reg, eng, condition=BUG, measure=measure, source_id=DS, fmt="json")
     assert isinstance(out, dict), out
     at = {c: i for i, c in enumerate(out["columns"])}
-    assert {r[at["location"]] for r in out["rows"]} == {EITHER}
+    assert {r[at["location"]] for r in out["rows"]} == {NATION}
 
 
 def test_by_age_and_by_sex_rates_leave_out_the_publishers_overall_row(

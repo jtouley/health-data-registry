@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
     contract_id: cdc_nssp_ed_trajectories
-    contract_version: 0.2.1
+    contract_version: 0.2.2
   data_tests:
   - odcs_check:
       name: cdc_nssp_ed_trajectories_has_rows
@@ -226,8 +226,8 @@ models:
           dimension: completeness
           rule: some_combined_percents_present
           contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
-          checks: 'Fill rate: the combined percent is empty in more rows than the single-virus percents (see openQuestions),
-            but the state and national rows should carry at least one (5,135 of 11,284 did on 2026-11-25).'
+          checks: 'Fill rate: the combined percent is empty in more rows than the single-virus percents, but the
+            state and national rows should carry at least one (5,135 of 11,284 did on 2026-11-25).'
   - odcs_check:
       name: cdc_nssp_ed_trajectories_week_end_is_a_saturday
       arguments:
@@ -420,8 +420,7 @@ models:
           rule: fill_rate_ed_trends_covid
           contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
           checks: 'No row has a value for CDC''s trend for COVID-19 emergency department visits in the week, exactly
-            as written: Increasing, Decreasing, No Change, Sparse, Limited Data or Data Unavailable, or empty (see
-            openQuestions).'
+            as written: Increasing, Decreasing, No Change, Sparse, Limited Data or Data Unavailable, or empty.'
   - odcs_check:
       name: cdc_nssp_ed_trajectories_fill_rate_ed_trends_influenza
       arguments:
@@ -435,7 +434,7 @@ models:
           rule: fill_rate_ed_trends_influenza
           contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
           checks: No row has a value for CDC's trend for influenza emergency department visits in the week, exactly
-            as written (same categories as the COVID-19 trend), or empty (see openQuestions).
+            as written (same categories as the COVID-19 trend), or empty.
   - odcs_check:
       name: cdc_nssp_ed_trajectories_fill_rate_ed_trends_rsv
       arguments:
@@ -449,7 +448,7 @@ models:
           rule: fill_rate_ed_trends_rsv
           contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
           checks: No row has a value for CDC's trend for RSV emergency department visits in the week, exactly as
-            written (same categories as the COVID-19 trend), or empty (see openQuestions).
+            written (same categories as the COVID-19 trend), or empty.
   - odcs_check:
       name: cdc_nssp_ed_trajectories_fill_rate_ed_covid_level
       arguments:
@@ -584,9 +583,10 @@ models:
   - name: percent_visits_combined
     data_type: double
     description: 'Percent of all emergency department visits in the week that were for COVID-19, influenza or RSV
-      combined: CDC''s published combined figure. How CDC builds it is in the NSSP Companion Guide, not in the data
-      (see openQuestions); it is never computed here by adding the three virus columns. Empty in more rows than
-      the single-virus columns (245,165 of 692,881 rows filled on 2026-11-25; see openQuestions).'
+      combined: CDC''s published combined figure. It counts a visit once if it has any one or more of the three
+      (CDC''s column description in the demographic table, data.cdc.gov 7xva-uux8); it is never computed here by
+      adding the three virus columns. Empty in more rows than the single-virus columns (245,165 of 692,881 rows
+      filled on 2026-11-25).'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -630,8 +630,8 @@ models:
   - name: percent_visits_smoothed_combined
     data_type: double
     description: The smoothed percent of emergency department visits for COVID-19, influenza and RSV combined. What
-      the smoothing averages over is not in the data (see openQuestions). Published under the field name percent_visits_smoothed;
-      CDC's column label is percent_visits_smoothed_combined.
+      the smoothing averages over is not in the data. Published under the field name percent_visits_smoothed; CDC's
+      column label is percent_visits_smoothed_combined.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -642,7 +642,7 @@ models:
   - name: percent_visits_smoothed_covid
     data_type: double
     description: The smoothed percent of emergency department visits for COVID-19. What the smoothing averages over
-      is not in the data (see openQuestions).
+      is not in the data.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -653,8 +653,7 @@ models:
   - name: percent_visits_smoothed_influenza
     data_type: double
     description: The smoothed percent of emergency department visits for influenza. What the smoothing averages
-      over is not in the data (see openQuestions). Published under the field name percent_visits_smoothed_1; CDC's
-      column label is percent_visits_smoothed_influenza.
+      over is not in the data. Published under the field name percent_visits_smoothed_1; CDC's column label is percent_visits_smoothed_influenza.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -665,7 +664,7 @@ models:
   - name: percent_visits_smoothed_rsv
     data_type: double
     description: The smoothed percent of emergency department visits for RSV. What the smoothing averages over is
-      not in the data (see openQuestions).
+      not in the data.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -676,10 +675,10 @@ models:
   - name: ed_trends_covid
     data_type: varchar
     description: 'CDC''s trend for COVID-19 emergency department visits in the week, exactly as written: Increasing,
-      Decreasing, No Change, Sparse, Limited Data or Data Unavailable, or empty (see openQuestions). For Health
-      Service Area (county) rows, the dataset description says a week is increasing or decreasing when the 95% interval
-      of the smoothed slope excludes zero, stable (written No Change) when it includes zero, and sparse when too
-      many weeks are 0% to fit a model. How the state and national trends are set is not stated (see openQuestions).'
+      Decreasing, No Change, Sparse, Limited Data or Data Unavailable, or empty. For Health Service Area (county)
+      rows, the dataset description says a week is increasing or decreasing when the 95% interval of the smoothed
+      slope excludes zero, stable (written No Change) when it includes zero, and sparse when too many weeks are
+      0% to fit a model. How the state and national trends are set is not stated.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -690,7 +689,7 @@ models:
   - name: ed_trends_influenza
     data_type: varchar
     description: CDC's trend for influenza emergency department visits in the week, exactly as written (same categories
-      as the COVID-19 trend), or empty (see openQuestions).
+      as the COVID-19 trend), or empty.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -701,7 +700,7 @@ models:
   - name: ed_trends_rsv
     data_type: varchar
     description: CDC's trend for RSV emergency department visits in the week, exactly as written (same categories
-      as the COVID-19 trend), or empty (see openQuestions).
+      as the COVID-19 trend), or empty.
     meta:
       logical_type: string
       physical_type: VARCHAR

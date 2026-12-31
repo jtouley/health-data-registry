@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_rsv_adult_coverage.odcs.yaml
     contract_id: fct_cdc_rsv_adult_coverage
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: &id001
     - age_group
     - place
@@ -161,8 +161,8 @@ models:
         name: fct_cdc_rsv_adult_coverage_category_not_null
   - name: week_end
     data_type: date
-    description: The date the survey week ends; the estimate is cumulative through that week, so weeks are never
-      added.
+    description: 'The date the survey week ends; weeks are never added: vaccination received is cumulative, and
+      intent is one week''s.'
     meta:
       logical_type: date
       physical_type: DATE
@@ -188,14 +188,13 @@ models:
       missing_codes: []
   - name: ci_half_width_95pct
     data_type: double
-    description: Half the width of the estimate's 95% confidence interval, as published. Its values read as percentage
-      points while the estimate reads as a proportion, so the two are on different scales (open question 'Scale');
-      never add it to or subtract it from the estimate as they stand.
+    description: The column CDC labels '95% Confidence Interval Half Width', as published. CDC states no unit for
+      it, and its values are not on the estimate's scale, so no interval is computed from it.
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: ci_half_width_95pct
-      unit: reads as percentage points (open question 'Scale')
+      unit: null
       codes: []
       missing_codes: []
   - name: unweighted_sample_size
@@ -224,7 +223,7 @@ models:
     description: 'Whether the estimate is there, with CDC''s suppression flag named beside it exactly as published
       and given no meaning: ''published'' or ''empty'', then ''; publisher flag '' and the flag as sent (for example
       ''empty; publisher flag 1''), or ''; no flag published'' where the flag is empty. Reading flag 1 as suppression
-      waits for a maintainer (open question). It qualifies the row and removes nothing.'
+      shouldn''t be made. It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR

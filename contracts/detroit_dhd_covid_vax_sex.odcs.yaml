@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_sex
 name: COVID-19 vaccination by sex
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
@@ -225,7 +225,7 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+  value: 'residence: the tab defines coverage as the percent of Detroit residents'
 - property: unreliableRule
   value:
     kind: none
@@ -233,6 +233,9 @@ customProperties:
       on the flag column and left empty, never as zero.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T05:59Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats?:embed=y&:showVizHome=no
+    read: "'Vaccine coverage is defined as the percentage of Detroit residents who have received a vaccine dose regardless of their provider.'"
   - retrieved_at: '2026-12-23T01:29:26Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
     read: Initiation sex labels Female, Male, Unknown and one empty. Completion adds O. The marker '< 0.1'

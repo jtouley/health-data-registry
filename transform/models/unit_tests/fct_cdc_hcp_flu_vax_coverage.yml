@@ -1,0 +1,22 @@
+# Hand-written dbt unit test of the generated fct_cdc_hcp_flu_vax_coverage: every row is kept, value_status says why
+# an estimate is missing, and the interval text passes through as sent.
+version: 2
+unit_tests:
+- name: fct_cdc_hcp_flu_vax_coverage_states_each_estimate_and_keeps_every_row
+  model: fct_cdc_hcp_flu_vax_coverage
+  given:
+  - input: ref('int_cdc_hcp_flu_vax_coverage')
+    rows:
+    - {dimension: a, geography: Michigan, coverage_estimate: 88.0, estimate_flag: null, ci_95: null}
+    - {dimension: b, geography: United States, coverage_estimate: null, estimate_flag: NR, ci_95: null}
+    - {dimension: c, geography: Region 5, coverage_estimate: null, estimate_flag: null, ci_95: "80.0 to 90.0"}
+  - input: ref('int_cdc_hcp_flu_vax_coverage_place_keys')
+    rows:
+    - {geography: Michigan, place_key: US-26}
+    - {geography: United States, place_key: USA}
+    - {geography: Region 5, place_key: null}
+  expect:
+    rows:
+    - {personnel_group: a, place_key: US-26, estimate_percent: 88.0, value_status: published, interval_as_published: null}
+    - {personnel_group: b, place_key: USA, estimate_percent: null, value_status: "not published: CDC wrote NR (not reported)", interval_as_published: null}
+    - {personnel_group: c, place_key: null, estimate_percent: null, value_status: "not published: the publisher's cell is empty", interval_as_published: "80.0 to 90.0"}

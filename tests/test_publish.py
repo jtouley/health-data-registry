@@ -163,8 +163,6 @@ def test_dataset_card_contents(tmp_path: Path, hub_registry: Registry, hub_lake:
         "never filled in, back-calculated or set to zero",
         "`cases`: the publisher's codes '-', 'N' read as empty",
         "- Counts for the latest year are provisional.",
-        "Not yet reviewed. The project's maintainer hasn't checked how this source's figures",
-        "Not yet confirmed: Is 'N' a true zero or not notifiable?",
         "Cite as: CDC. Toy table. https://data.cdc.gov/d/toy0-toy0",
         "Licence: public-domain-us-federal",
         f"`@release-{RUN}`",
@@ -172,6 +170,7 @@ def test_dataset_card_contents(tmp_path: Path, hub_registry: Registry, hub_lake:
         "| `rate_per_100k` | Cases per 100,000 residents, as published. |",
     ]:
         assert text in card, text
+    assert "Not yet reviewed" not in card and "true zero" not in card
     hub = read_front_matter((out / "README.md").read_text())
     assert "respiratory-infections" in hub["tags"]
 
@@ -514,6 +513,17 @@ def test_identical_release_is_not_published_again(
     again = _export(tmp_path, hub_registry, hub_lake, api)
     assert again.unchanged and again.tag == f"release-{RUN}" and api.calls == []
     assert f"already published as release-{RUN}; nothing uploaded" in again.summary()
+
+
+def test_an_identical_release_of_sources_not_yet_checked_is_not_published_again(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The id compared with the published tags is the id the files carry, checks passed or not."""
+    monkeypatch.setattr(publish.golive, "at_release", lambda ds, root: publish.golive.GoLive(False))
+    first = _export(tmp_path, hub_registry, hub_lake, FakeApi(tmp=tmp_path))
+    api = FakeApi({f"release-{RUN}": first.release_id}, tmp_path)
+    again = _export(tmp_path, hub_registry, hub_lake, api)
+    assert again.release_id == first.release_id and again.unchanged and api.calls == []
 
 
 def test_correction_gets_a_new_tag_and_never_moves_one(

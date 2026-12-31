@@ -286,7 +286,7 @@ def test_the_public_cards_say_the_figures_are_read_from_a_copy(
     listed = publish.listed_card(ds, release="r1", run_date="2026-01-08")
     for card in (hosted, listed):
         assert "read from Carnegie Mellon University's Delphi group's copy" in card
-        assert "have not been checked against HHS's own file" in card
+        assert "A copy can differ from HHS's own file" in card
     assert "Hosted copy of the publisher's table," not in hosted
 
 

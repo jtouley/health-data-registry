@@ -71,8 +71,13 @@ def pane(*columns: tuple[list[int], list[int]]) -> dict[str, Any]:
 
 
 def boot(
-    sheets: dict[str, Any], data: dict[str, list[Any]] | None = None, *, zones: tuple[str, ...] = ()
+    sheets: dict[str, Any],
+    data: dict[str, list[Any]] | None = None,
+    *,
+    zones: tuple[str, ...] = (),
+    filters: tuple[tuple[str, str, tuple[str, ...]], ...] = (),
 ) -> bytes:
+    """A made-up bootstrapSession answer. ``filters``: (field, selected value, the worksheets it applies to)."""
     first = {
         "sheetName": "TB",
         "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
@@ -88,6 +93,11 @@ def boot(
             name: {"presModelHolder": {"genVizDataPresModel": {"paneColumnsData": cd}}} for name, cd in sheets.items()
         }}}},
     }}}  # fmt: skip
+    if filters:
+        second["filtersJson"] = json.dumps([
+            {"fieldCaption": f, "targetSheets": list(on), "table": {"tuples": [{"s": True, "t": [{"v": v}]}]}}
+            for f, v, on in filters
+        ])  # fmt: skip
     out = ""
     for chunk in (first, second):
         text = json.dumps(chunk)

@@ -48,9 +48,12 @@ caveats:
   - "Only Michigan hospitals are loaded, for weeks starting 2 August 2020 to 18 February 2024. HHS moved this reporting to CDC's NHSN, whose public table stops at the state."
   - "HHS filled a missing day with the hospital's last report for up to four days, and from October 2022 some hospitals reported only once a year (Carnegie Mellon's documentation). The source holds how many days each hospital reported in the week; ask for it when a figure matters."
   - "Some zeros are doubtful. From the week of 18 June 2023, Sinai-Grace, Harper University, Detroit Receiving and Huron Valley-Sinai show 0 adults in hospital with COVID-19 in every week, while the same rows show COVID-19 admissions in most weeks. HHS gives no reason. Admissions are a separate count, asked for as 'COVID-19 hospital admissions'."
-  - "Weeks here start on Sunday. HHS's description says Friday, and an older release does start on Fridays, so a figure can differ from one published at the time. Why is an open question."
+  - Weeks here start on Sunday. HHS's description says Friday, and an older release does start on Fridays, so a figure
+    can differ from one published at the time. HHS doesn't say why.
   - "A blank cell has no stated reason. It is not a zero."
   - "HHS leaves out psychiatric, rehabilitation, Veterans Affairs, Indian Health Service and military hospitals."
+  - HHS doesn't say whether the count of days a hospital reported includes days filled with its last report.
+  - A row marked as corrected doesn't say which of its figures were changed.
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): patients in one hospital are no GBD measure, so these key a
   # row to a cause only, and a hospital has no GBD location.

@@ -38,7 +38,7 @@ def _custom(items: Any) -> dict[str, Any]:
     }
 
 
-def _read(path: Path) -> dict[str, Any]:
+def read(path: Path) -> dict[str, Any]:
     """An ODPS file as a mapping; a file that isn't YAML or isn't a mapping is a plain ValueError, never a
     traceback (hard rule 12)."""
     try:
@@ -55,7 +55,7 @@ def load_ports(root: Path) -> dict[str, Port]:
     path = root / PRODUCT_FILE
     if not path.is_file():
         return {}
-    doc = _read(path)
+    doc = read(path)
     if doc.get("kind") != "DataProduct":
         raise ValueError(f"{path}: kind must be DataProduct")
     ports: dict[str, Port] = {}
@@ -111,7 +111,7 @@ def load_products(root: Path) -> dict[str, Product]:
     """Every topic data product, by id; empty when the registry has none."""
     products: dict[str, Product] = {}
     for path in sorted((root / PRODUCTS_DIR).glob("*.odps.yaml")):
-        doc = _read(path)
+        doc = read(path)
         if (
             not isinstance(doc, dict)
             or doc.get("kind") != "DataProduct"

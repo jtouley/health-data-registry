@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_ahead_ehe_jurisdictions.odcs.yaml
     contract_id: fct_ahead_ehe_jurisdictions
-    contract_version: 0.3.1
+    contract_version: 0.3.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -230,9 +230,9 @@ models:
   - name: percentage_lower_95
     data_type: double
     description: 'Lower bound of AHEAD''s published 95% interval, under AHEAD''s own column name: of the percentage
-      on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000, which AHEAD doesn''t
-      state (an open question in the source contract until a maintainer confirms it). Its unit follows the row''s
-      indicator, so it is never compared across indicators.'
+      on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000. AHEAD calls its incidence
+      intervals 95% intervals but doesn''t say in words that these columns belong to the rate. Its unit follows
+      the row''s indicator, so it is never compared across indicators.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -243,8 +243,9 @@ models:
   - name: percentage_upper_95
     data_type: double
     description: 'Upper bound of AHEAD''s published 95% interval, under AHEAD''s own column name: of the percentage
-      on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000, which AHEAD doesn''t
-      state. Its unit follows the row''s indicator, so it is never compared across indicators.'
+      on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000. AHEAD doesn''t say
+      in words that these columns belong to the rate. Its unit follows the row''s indicator, so it is never compared
+      across indicators.'
     meta:
       logical_type: number
       physical_type: DOUBLE

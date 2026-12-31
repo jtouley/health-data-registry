@@ -1,9 +1,11 @@
--- Each stored read of MDHHS's county measles totals beside the read before it. The change is between two read
+-- Each stored read of MDHHS's county measles totals beside the read before it, within one year (reads of the earlier
+-- dashboard stated none). The change is between two read
 -- dates, never cases by date of onset; a falling total is shown as it is, with no cause given: MDHHS states none.
 {{ config(enabled=var('live_only_models', false)) }}
 with reads as (
     select
         "county",
+        "year",
         "read_date",
         "total_cases",
         "outbreak_cases",
@@ -15,11 +17,12 @@ with reads as (
         lag("total_cases") over per_county as previous_total_cases,
         lag("outbreak_cases") over per_county as previous_outbreak_cases
     from {{ ref('fct_mdhhs_measles_county') }}
-    window per_county as (partition by "county" order by "read_date")
+    window per_county as (partition by "county", "year" order by "read_date")
 )
 
 select
     "county",
+    "year",
     "read_date",
     previous_read_date,
     "total_cases",

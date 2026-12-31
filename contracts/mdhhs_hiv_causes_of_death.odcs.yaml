@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_hiv_causes_of_death
 name: Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality Dashboard)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -40,8 +40,8 @@ schema:
         constraint: "Do not add total_deaths across rows without saying that it is the year's total, repeated on each cause's row."
       - id: shares-not-added
         constraint: "Do not add shares without saying that the sum is not a published share."
-      - id: underlying-or-contributing
-        constraint: "Do not call a cause underlying or contributing without saying that the dashboard page read does not say which."
+      - id: underlying-causes-by-comparison
+        constraint: "Do not read a share as every death in which the condition played a part. MDHHS's Leading Causes tab opens on underlying causes, and these shares match that view (our comparison, the chart itself has no cause-type label); the dashboard also covers contributing causes."
     verifiedStatements:
       - question: "What were the leading causes of death among persons with HIV in Michigan in the latest year?"
       - question: "How has the share of one cause of death among persons with HIV changed from year to year?"
@@ -202,6 +202,22 @@ customProperties:
     description: 'None stated: the preview charts hide no figure.'
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/TechnicalNotes
+    supports: Read for how HIV-related and non-HIV-related deaths are defined and whether recent years are revised;
+      the topic list was read, its pages were not reached.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
+    quotes:
+    - along with their underlying and contributing causes
+    supports: The dashboard covers underlying and contributing causes.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/LeadingCausesofDeath
+    quotes:
+    - Cause of Death Type
+    - Underlying
+    - Cause of death groups are classified using the ICD-10 reference tables in the
+    supports: The Leading Causes tab shows underlying causes by default.
   - retrieved_at: '2026-12-23T03:30:13Z'
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
     raw_sha256: 1450114226743bd76310f611532977ed30b10a57c31460a525ea26fce49750f1
@@ -210,7 +226,8 @@ customProperties:
       year, 2020 to 2024.
 - property: openQuestions
   value:
-  - Are these underlying causes, contributing causes or both?
+  - The front-page chart read here has no cause-type label. Its two bars each year equal the two largest underlying
+    causes on the Leading Causes tab (our comparison, 2026-12-26); confirm it charts underlying causes only.
   - How does MDHHS define an HIV-related and a non-HIV-related death? The dashboard points to technical notes
     that were not read.
   - Are recent years still being revised? The page read does not say.

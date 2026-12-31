@@ -71,5 +71,10 @@ def test_every_abcs_source_is_listed() -> None:
     from health_data_registry.registry import load_registry
     from tests.abcs import ROOT
 
-    catalogued = {d for d in load_registry(ROOT).datasets if d.startswith("cdc_abcs_")}
+    # The summary tables these rules are about; the serotype case counts are another shape, tested in their own file.
+    catalogued = {
+        ds.id
+        for ds in load_registry(ROOT)
+        if ds.id.startswith("cdc_abcs_") and ds.entry.shape == "rate_table"
+    }
     assert set(ABCS) == catalogued and len(ABCS) == len(set(ABCS))

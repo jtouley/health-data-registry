@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hcv_new_infections
 name: New chronic hepatitis C (HCV) infections (number)
-version: 0.1.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -330,7 +330,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's range around the value (not a statistical confidence interval; it reflects
+      the spread of plausible prevalence studies).
     customProperties:
     - property: role
       value: measure
@@ -342,7 +343,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's range around the value (not a statistical confidence interval; it reflects
+      the spread of plausible prevalence studies).
     customProperties:
     - property: role
       value: measure
@@ -357,6 +359,8 @@ schema:
     description: 'WHO''s note on the row, filled on every row on 2026-12-25: where the figure is from (WHO modelled
       estimate, country-reported data or ECDC) and, on some rows, the months the data cover.'
     customProperties:
+    - property: noteFor
+      value: numeric_value
     - property: role
       value: attribute
     - property: sourceField
@@ -412,12 +416,20 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
-  - What level is the Low-High range (95%)? Not stated in the GHO response or the indicator metadata read; until
-    confirmed, answers name it as WHO's range.
   - The indicator is named new chronic infections; the metadata text counts new and relapse viraemic cases. Which
     does each row count?
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://cdn.who.int/media/docs/default-source/hq-hiv-hepatitis-and-stis-library/global-hepatitis-report-2026---online-technical-appendix.pdf?sfvrsn=71cc9e75_5
+    quotes:
+    - For HBV and HCV, the high and low values of the UIs were derived by comparing the base prevalence study
+      with all other eligible prevalence sources in the country. Where multiple studies existed, the highest
+      and lowest plausible estimates were used to define the uncertainty bounds.
+    - Incidence, mortality and cascade-of-care indicators (diagnosis and treatment for HBV, diagnosis only for
+      HCV) are model-derived through deterministic transitions; hence, the model does not compute a unique UI
+      for each of these indicators.
+    supports: 'Global hepatitis report 2026, technical appendix, section 3.2: what the Low-High range is.'
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3521
     quotes:

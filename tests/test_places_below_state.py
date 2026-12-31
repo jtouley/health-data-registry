@@ -17,6 +17,7 @@ from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
+from tests.census_helpers import wide
 from tests.conftest import raw_fetch
 
 REG = load_registry(Path(__file__).resolve().parents[1])
@@ -74,7 +75,7 @@ def _engine(tmp_path: Path, ds: str, records: list[dict[str, str]]) -> Engine:
     lake = tmp_path / "lake"
     lake.mkdir()
     f = tmp_path / "p.ndjson"
-    write_ndjson(f, records)
+    write_ndjson(f, wide(records) if ds == "census_county_pop" else records)
     build_snapshot(lake, REG.get(ds), [raw_fetch("https://data.cdc.gov/resource/x.json", records)], [f])
     return Engine(registry=REG, lake=lake)
 

@@ -87,7 +87,7 @@ from typing import Any, cast
 
 import yaml
 
-from health_data_registry import geo
+from health_data_registry import geo, openalex_match
 from health_data_registry.adapters.extensions import mmwr_week_ending
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
@@ -99,6 +99,7 @@ from health_data_registry.registry import (
     ConformedDimensions,
     Contract,
     Dataset,
+    PrintedUnder,
     Registry,
     RegistryError,
     label_key,
@@ -226,6 +227,7 @@ def live_model_names(registry: Registry, models: Sequence[tuple[Path, Contract]]
             *(p for p, _m in live_model_files(registry, ds, models)),
             *period_models(ds),
             *pair_models(ds),
+            *follow_on_models(ds),
         ]
         if path.suffix == ".sql"
     }
@@ -250,9 +252,11 @@ def number_format_fields(ds: Dataset) -> list[str]:
     (hard rule 15, #517). One per sheet column the load hands on; none for the adapter's own fields."""
 
     cfg = ds.entry.source.config()
-    if not isinstance(cfg, HttpsFileConfig) or cfg.format != "xlsx":
+    # a report read cell by cell carries each cell's number format as a field of its own (number_format)
+    if not isinstance(cfg, HttpsFileConfig) or cfg.format != "xlsx" or cfg.cells:
         return []
-    own = {*DOCUMENT_FIELDS, *cfg.added_fields()}
+    # hdr_*: the metadata history.py adds to a source's dated reads, never a sheet column
+    own = {*DOCUMENT_FIELDS, *cfg.added_fields(), "hdr_read_date", "hdr_revised_after"}
     raw = raw_fields(
         ds.entry, source_fields(ds.contract)
     )  # the sheet's own columns, before any staging reshape
@@ -331,7 +335,7 @@ def raw_sources(registry: Registry) -> str:
         ]
         steps = _staging_steps(ds)
         held = (
-            "the file exactly as the publisher laid it out; staging reshapes it ("
+            "the columns staging reads, as the publisher laid them out; staging reshapes them ("
             + ", ".join(ext.name for ext, _a in steps)
             + ")"
             if steps
@@ -2468,8 +2472,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     "source explains it; empty for a whole place.",
                 )
             )
-        if c.printed_under:
-            heading, order_by, within = c.printed_under
+        if under := c.printed_under:
+            heading, order_by, within = under.heading, under.order_by, under.within
             # A row can't be its own heading, a heading is a printed label, and a table split by its own row order
             # would put every row alone, so every heading would silently come out empty (#563's review). The
             # registry has checked each named column exists.
@@ -2492,7 +2496,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"The heading row the publisher printed this {c.name} row under, as a key (the contract's "
                     f"printedUnder): the nearest row at or before it in {order_by} order, within one "
                     f"{', '.join(within)}, whose {heading} is filled; a heading row is under itself. Empty when "
-                    "no heading row comes before it.",
+                    "no heading row comes before it." + _out_of_order_words(under),
                 )
             )
         if c.flag_codes:
@@ -2529,14 +2533,66 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def _out_of_order_words(under: PrintedUnder | None) -> str:
+    """What a heading column's description adds for a source with tables out of heading order."""
+    if under is None or not under.out_of_order:
+        return ""
+    return (
+        " In a table the contract lists as printed out of heading order (outOfOrder), a row that is no heading "
+        "takes instead the one heading its own label has in the other tables, and none if it has two or more, or "
+        "none, there."
+    )
+
+
+def usual_heading_sql(contract: Contract, rows: str, reach: str) -> str | None:
+    """A SELECT of `rows`, every row and column, with each printedUnder column that declares outOfOrder read from
+    the other tables' headings in `reach`: both relations already carry derived_columns, whose positional heading
+    is a window, so this is a second step over it. None when no column declares outOfOrder. The intermediate model
+    and compare_publications (revisions.py, over the engine's rows) share it."""
+    derived = {n for n, *_ in derived_columns(contract)}
+    swaps: list[str] = []
+    joins: list[str] = []
+    for c in contract.columns:
+        under = c.printed_under
+        if under is None or not under.out_of_order:
+            continue
+        col = _q(f"{c.name}_printed_under")
+        key = _q(f"{c.name}_key") if f"{c.name}_key" in derived else _key_sql(c.name)
+        tables = " or ".join(
+            "("
+            + " and ".join(f"{_q(n)} = {repr(v) if isinstance(v, int) else _lit(v)}" for n, v in table)
+            + ")"
+            for table in under.out_of_order
+        )
+        odd, u = f"coalesce({tables}, false)", f"_usual_{len(joins)}"
+        heading = f"{u}_heading"
+        learned = _select(
+            f"{key} as {u}_key, min({col}) as {heading}",
+            reach,
+            f"\n  where not {odd}\n  group by all\n  having min({col}) = max({col})",
+        )
+        joins.append("\n".join(["left join (", f"  {learned}", f") as {u} on {u}_key = {key}"]))
+        swaps.append(
+            f"case when {odd} and nullif({_key_sql(under.heading)}, '') is null then {u}_heading "
+            f"else {col} end as {col}"
+        )
+    if not joins:
+        return None
+    body = ",\n  ".join(swaps)
+    return _select(f"_rows.* replace (\n  {body}\n)", f"{rows} as _rows", "\n" + "\n".join(joins))
+
+
 def intermediate_sql(ds: Dataset) -> str:
     derived = ",\n  ".join(f"{sql} AS {_q(name)}" for name, _t, sql, _d in derived_columns(ds.contract))
+    select = "\n".join(["select", "  stg.*,", f"  {derived}", f"from {_ref(f'stg_{ds.id}')} as stg", ""])
+    if usual := usual_heading_sql(ds.contract, "printed", "printed"):
+        select = f"with printed as materialized (\n{select})\n{usual}\n"
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.\n"
         "-- Nothing is removed or changed: each rule adds a column beside the published values.\n"
         f"{_live_config(ds)}"
-        f"select\n  stg.*,\n  {derived}\nfrom {{{{ ref('stg_{ds.id}') }}}} as stg\n"
+        f"{select}"
     )
 
 
@@ -2622,18 +2678,22 @@ UNMAPPED_PLACES = MODELS_DIR / "flag" / "flag_unmapped_places.sql"
 
 
 def unmapped_labels_sql(registry: Registry) -> str:
-    """The unmapped-labels review queue: published labels missing from each stored source's catalog list."""
+    """The unmapped-labels review queue: published labels missing from each stored source's catalog list. Where the
+    column declares renames, the label compared is the one answers show (int_<id>'s <column>_label, as
+    Dataset.unlisted_labels reads it); the queue still groups on and shows the published one."""
     parts = []
     for ds in stored(registry):
         cond = ds.entry.conditions
         if cond.dimension is None or not cond.labels:
             continue
-        col = _q(ds.semantic.dimension(cond.dimension).column)
+        name = ds.semantic.dimension(cond.dimension).column
+        col = _q(name)
+        shown = _q(f"{name}_label") if ds.contract.column(name).renamed_labels else col
         listed = ", ".join(_lit(x) for x in cond.labels)
         parts.append(
             f"select {_lit(ds.id)} as dataset, {col} as label, count(*) as row_count\n"  # noqa: S608 - generated from quoted catalog identifiers
             f"from {{{{ ref('int_{ds.id}') }}}}\n"
-            f"where {col} is not null and {col} not in ({listed})\n"
+            f"where {col} is not null and {shown} not in ({listed})\n"
             f"group by {col}"
         )
     body = "\nunion all\n".join(parts) or (
@@ -2642,7 +2702,7 @@ def unmapped_labels_sql(registry: Registry) -> str:
     )
     return (
         f"-- {HEADER.format(src='catalog/ (conditions.labels)')}\n"
-        "-- Review queue (contracts/models/flag_unmapped_labels.odcs.yaml): labels compared exactly as published.\n"
+        "-- Review queue (contracts/models/flag_unmapped_labels.odcs.yaml): labels compared as answers show them (renames).\n"
         f"with unlisted as (\n{body}\n)\n\n"
         "select dataset, label, row_count,\n"
         "    'The catalog''s reviewed label list for ' || dataset || ' does not have this label, so questions about it '\n"
@@ -3719,7 +3779,13 @@ def _period_columns(
             )
         )
         if f"{d.column}_partial_note" in derived:
-            shown.append(f"arg_max({_q(d.column + '_partial_note')}, _ord) as {_q(d.name + '_partial_note')}")
+            # From the row the number is from, as its flag is, or the last row where no week has a number.
+            # arg_max_null: arg_max skips empty values, so a row with no note would take another row's.
+            note, c = _q(d.column + "_partial_note"), _q(meas.column)
+            shown.append(
+                f"case when count({c}) > 0 then arg_max_null({note}, _ord) filter (where {c} is not null)"
+                f" else arg_max_null({note}, _ord) end as {_q(d.name + '_partial_note')}"
+            )
             cols.append(
                 (
                     f"{d.name}_partial_note",
@@ -3740,7 +3806,7 @@ def _period_columns(
                     "varchar",
                     f"The heading row the publisher printed the {d.name} under at the group's last {order_by} "
                     "in the period, as a key (the contract's printedUnder); empty when none comes before it in "
-                    "that table.",
+                    "that table." + _out_of_order_words(contract.column(d.column).printed_under),
                 )
             )
     group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
@@ -3793,9 +3859,11 @@ def _period_columns(
             # The flag is read from the same row as the number, so a published number never sits beside a later
             # week's flag; where no week has a number, from the group's last row, which says why.
             def at_value(expr: str) -> str:
+                # arg_max_null, not arg_max, which skips empty values: an unflagged row has no meaning, and must not
+                # take an earlier week's.
                 return (
-                    f"case when count({c}) > 0 then arg_max({expr}, _ord) filter (where {c} is not null)"
-                    f" else arg_max({expr}, _ord) end"
+                    f"case when count({c}) > 0 then arg_max_null({expr}, _ord) filter (where {c} is not null)"
+                    f" else arg_max_null({expr}, _ord) end"
                 )
 
             fq = _q(f.name)
@@ -4132,7 +4200,7 @@ def publication_pairs(
     places = _place_dimensions(ds)
     cats = [d for d in sem.dimensions if d.type == "categorical"]
     headings = [pu for d in cats if (pu := contract.column(d.column).printed_under) is not None]
-    order_col = headings[0][1] if headings else None
+    order_col = headings[0].order_by if headings else None
     # One fixed order of the rows that share a key in one table: by the area as printed, then the publisher's row
     # order, so the chosen row never depends on how the engine breaks a tie.
     order_parts = [f"cast({_q(d.column)} as varchar)" for d in cats if d.name in places]
@@ -4169,7 +4237,8 @@ def publication_pairs(
             ("partial_note", f"Where the {d.name} covers only part of the place of the same name, what it covers "
              "(the contract's partialPlaces), in the chosen row; empty otherwise."),
             ("printed_under", f"The heading row the publisher printed the {d.name} under in the chosen row, as a key "
-             "(the contract's printedUnder); empty when none comes before it."),
+             "(the contract's printedUnder); empty when none comes before it."
+             + _out_of_order_words(contract.column(d.column).printed_under)),
         ):  # fmt: skip
             if f"{d.column}_{extra}" in derived:
                 chosen.append((f"{d.name}_{extra}", _q(f"{d.column}_{extra}")))
@@ -4367,6 +4436,65 @@ def pair_models(ds: Dataset) -> dict[Path, str]:
     out[INTERMEDIATE_DIR / f"{name}.yml"] = _dump(
         HEADER.format(src=f"{ds.entry.contract} and {semantic}"), {"version": 2, "models": [entry]}
     )
+    return out
+
+
+def follow_on_models(ds: Dataset) -> dict[Path, str]:
+    """int_<id>_follow_on_candidates, for a source whose entry asks for first authors' later works (openalex_match,
+    ADR 0032): its SQL, over the source's works and its lookups store, and its enforced schema."""
+    config = ds.entry.source.config()
+    if not any(seed.follow_on for seed in getattr(config, "seeds", [])):
+        return {}
+    name = f"int_{ds.id}_follow_on_candidates"
+    lookups = f"int_{getattr(config, 'lookups', None)}"
+    header = HEADER.format(src=ds.entry.contract)
+    sql = (
+        f"-- {header}\n"
+        "-- One row per abstract record and later work of its first author, with its score and the reasons.\n"
+        + openalex_match.candidates_sql(f"int_{ds.id}", lookups)
+    )
+    keys = ["abstract_work_id", "work_id"]
+    entry = {
+        "name": name,
+        "description": "Each later work of a held abstract's first author, scored against the abstract (ADR 0032). "
+        "A candidate is not a confirmed follow-on paper, and no candidate means none found in OpenAlex as of the "
+        "date asked, not that the abstract was never published.",
+        # A table: the follow-on mart and the sample read it, and a view would pair and score every work again.
+        "config": {
+            "materialized": "table",
+            "contract": {"enforced": True},
+            "tags": ["intermediate", PRIVATE_TAG],
+        },
+        "meta": {"contract": ds.entry.contract, "primary_key": keys},
+        "data_tests": [
+            {"one_row_per_key": {"name": f"{name}_one_row_per_pair", "arguments": {"columns": keys}}}
+        ],
+        "columns": [{"name": n, "data_type": t, "description": d} for n, t, d in openalex_match.COLUMNS],
+    }
+    return {
+        INTERMEDIATE_DIR / f"{name}.sql": _with_config(sql, PRIVATE_CONFIG),
+        INTERMEDIATE_DIR / f"{name}.yml": _dump(header, {"version": 2, "models": [entry]}),
+    }
+
+
+def followups_files(registry: Registry, models: Sequence[tuple[Path, Contract]]) -> dict[Path, str]:
+    """The mart of each contract that declares `followups: <source>`: one row per record that source looked up
+    (openalex_match.followups_sql, ADR 0032), over its works, its lookups store and its candidates."""
+    out: dict[Path, str] = {}
+    for path, contract in models:
+        if (source := _schema_props(contract).get(FOLLOWUPS)) is None:
+            continue
+        ds = registry.get(str(source))
+        lookups = f"int_{getattr(ds.entry.source.config(), 'lookups', None)}"
+        sql = (
+            f"-- {HEADER.format(src=path)}\n-- One row per abstract or case report looked up: cited by, and the later paper.\n"
+            + openalex_match.followups_sql(f"int_{ds.id}", lookups, f"int_{ds.id}_follow_on_candidates")
+        )
+        layer = model_layer(contract)
+        out[MODELS_DIR / layer / f"{contract.id}.sql"] = _with_config(sql, PRIVATE_CONFIG)
+        out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
+            contract, contract.id, str(path), [layer, PRIVATE_TAG]
+        )
     return out
 
 
@@ -4721,6 +4849,7 @@ _LiteralDumper.add_representer(str, _literal)
 # private tier is on, into the private schema.
 STACKS = "stacks"
 UNNESTS = "unnests"
+FOLLOWUPS = "followups"
 SELECT_PRIMARY_KEY = (
     "primaryKey"  # a stacks selector key: the source contract's primary key columns, in order
 )
@@ -4896,7 +5025,7 @@ def private_model_names(registry: Registry) -> set[str]:
     names |= {
         path.stem
         for ds in private_tier(registry)
-        for path in [*period_models(ds), *pair_models(ds)]
+        for path in [*period_models(ds), *pair_models(ds), *follow_on_models(ds)]
         if path.suffix == ".sql"
     }
     names |= {c.id for _p, c in model_contracts(registry.root) if is_private_model(c)}
@@ -4914,6 +5043,7 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[INTERMEDIATE_DIR / f"int_{ds.id}.yml"] = intermediate_yml(ds)
         out.update(period_models(ds))
         out.update(pair_models(ds))
+        out.update(follow_on_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
     from health_data_registry.mart_contract import with_default_marts  # it imports this module
 
@@ -4936,7 +5066,8 @@ def generate(registry: Registry) -> dict[Path, str]:
     by_id = {c.id: c for _p, c in models}
     live_names = live_model_names(registry, read)
     out.update(product_files(registry, ports_of(models)))
-    for path, contract in models:
+    out.update(followups_files(registry, models))
+    for path, contract in [m for m in models if FOLLOWUPS not in _schema_props(m[1])]:
         layer, unique = model_layer(contract), unique_tests(contract)
         if mart_view(contract) is not None:
             mart, ds = view_mart(contract, by_id, registry)

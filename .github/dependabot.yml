@@ -16,6 +16,14 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
 
+  # The accessibility check of site/ (.github/workflows/pages.yml).
+  - package-ecosystem: "npm"
+    directory: "/tools/site_check"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+
   # Python: pyproject.toml + uv.lock (the uv ecosystem updates the lock file too).
   - package-ecosystem: "uv"
     directory: "/"

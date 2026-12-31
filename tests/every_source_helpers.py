@@ -217,12 +217,9 @@ class Run:
             return
         table = f'"stg_{self.ds.id}"'
         for tag, value in (("zero", "0"), ("blank", "NULL")):
-            put = ", ".join(f"{value} AS {tg._q(c.name)}" for c in made)
-            put += f", '{tag}' AS _raw_sha256"
-            self.con.execute(f"DELETE FROM {table} WHERE _raw_sha256 = '{tag}'")
-            self.con.execute(
-                f"INSERT INTO {table} SELECT * REPLACE ({put}) FROM {table} WHERE _raw_sha256 = 'row0'"
-            )
+            # only the made columns: the tag's row already holds what its raw cells were set to
+            put = ", ".join(f"{tg._q(c.name)} = {value}" for c in made)
+            self.con.execute(f"UPDATE {table} SET {put} WHERE _raw_sha256 = '{tag}'")
 
     def statuses(self) -> dict[str, str]:
         """Each mart column whose derivedBy says 'published' exactly where one column is filled: status -> column."""

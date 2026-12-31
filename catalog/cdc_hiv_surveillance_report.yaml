@@ -52,6 +52,7 @@ source:
         pattern: "Table 16\\. HIV diagnoses, [0-9]{4}, and persons living with diagnosed HIV \\(prevalence\\), year-end ([0-9]{4}), by area of residence.*"
 codebook_url: https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html
 caveats:
+  - "No row is named 'United States': CDC's table gives the 50 states and DC as its first 'Subtotal' row (after Wyoming); the second is the territories and freely associated states, and 'Total' is both. This is read from the table's layout, not from a label."
   - "Diagnoses are by residence at diagnosis; prevalence (persons living with diagnosed HIV) is by most recent known address at the end of the year (CDC's notes)."
   - "CDC: 'Prevalence data for 2024 should be interpreted with caution due to the use of preliminary death data for that year', and for Guam, Idaho and Utah because of incomplete reporting of deaths."
   - "CDC: 'Numbers less than 12, and rates based on these numbers, should be interpreted with caution.'"

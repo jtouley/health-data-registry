@@ -49,6 +49,12 @@ caveats:
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
+- The Low-High range is not a 95% or other statistical confidence interval. WHO's Global hepatitis report 2026 says
+  it comes from the highest and lowest plausible prevalence studies, and no separate range is computed for new
+  infections or deaths.
+- WHO's page for this indicator counts modelled deaths from liver cancer and decompensated cirrhosis. Its companion
+  rate indicator is described with all cirrhosis and chronic liver disease, so don't compare the two as one
+  definition.
 gbd:
   location_column: spatial_dim
   causes: []

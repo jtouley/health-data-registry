@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_mdhhs_resp_imm_state_age.odcs.yaml
     contract_id: fct_mdhhs_resp_imm_state_age
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -23,7 +23,7 @@ models:
         none: The catalog names the condition; the table has no separate condition column, or the chart name carries
           it.
       time:
-        none: The age charts carry no week.
+        none: The age charts carry no week, only the dashboard's 'Data as of' date, which the rows do not carry.
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: fct_mdhhs_resp_imm_state_age_rows_match_int_mdhhs_resp_imm_state_age

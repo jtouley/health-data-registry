@@ -8,6 +8,7 @@ from typing import Any
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from health_data_registry.store import build_snapshot, write_ndjson
+from tests.census_helpers import wide
 from tests.conftest import raw_fetch
 from tests.smoke.fixtures import CENSUS, CENSUS_URL, NNDSS, NNDSS_URL, nndss
 
@@ -79,7 +80,7 @@ NNDSS_ROWS: list[dict[str, Any]] = [
 ]
 
 
-CENSUS_ROWS = (
+CENSUS_ROWS = wide(
     [census("New Jersey", "34", y, "900000") for y in (2021, 2022, 2023, 2024, 2025)]
     + [census("Michigan", "26", y, "1000000") for y in (2021, 2022, 2023, 2024)]
     + [census("Ohio", "39", 2024, "1200000"), census("New York", "36", 2024, "2000000")]

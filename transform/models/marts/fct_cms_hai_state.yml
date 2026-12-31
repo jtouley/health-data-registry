@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cms_hai_state.odcs.yaml
     contract_id: fct_cms_hai_state
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     primary_key: []
     conformed_dimensions:
       place:

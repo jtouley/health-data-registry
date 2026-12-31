@@ -32,8 +32,8 @@ URL = "https://data.cdc.gov/resource/r8kw-7aab.json"
 
 # A synthetic Census denominator for Michigan and New York (Census estimates run to 2025); the nation's is their sum.
 POP = [{"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": st, "COUNTY": "000", "STNAME": name,
-        "CTYNAME": name, "YEAR": str(y), "POPESTIMATE": "10000000"}
-       for y in (2025,) for st, name in (("26", "Michigan"), ("36", "New York"))]  # fmt: skip
+        "CTYNAME": name, **{f"POPESTIMATE{y}": "10000000" for y in range(2020, 2026)}}
+       for st, name in (("26", "Michigan"), ("36", "New York"))]  # fmt: skip
 
 
 @functools.cache
@@ -70,7 +70,7 @@ FLAT = [
     rec("By Year", "Michigan", "2025-01-01", "2025-01-31", "2025", **{**FULL, "covid_19_deaths": "100"}),
     *RECORDS[-3:],  # a week, a month and the whole span, so every field the contract reads is in the load
 ]  # fmt: skip
-FLAT_POP = [{**POP[0], "YEAR": str(y)} for y in (2021, 2022, 2023, 2024, 2025)]
+FLAT_POP = POP[:1]
 
 
 @pytest.fixture

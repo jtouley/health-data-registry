@@ -207,8 +207,8 @@ def test_the_age_group_a_series_is_stays_and_the_others_are_left_out(tmp_path: P
 def test_a_scale_nobody_confirmed_is_never_restated_as_fact(tmp_path: Path) -> None:
     said = " ".join(_asked(tmp_path)[1])
     assert "read as percents (the publisher hasn't confirmed this scale)" in said
-    assert "which CDC hasn't confirmed" in said and "means about 41%" not in said
-    assert "Not yet confirmed with the publisher: CDC labels these coverage values as percents" in said
+    assert "but CDC doesn't say so" in said and "means about 41%" not in said
+    assert "CDC labels these coverage values as percents" in said
 
 
 def test_a_group_the_table_holds_without_a_series_is_said_to_be_there(tmp_path: Path) -> None:

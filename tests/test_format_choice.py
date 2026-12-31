@@ -168,7 +168,6 @@ def test_rubric_sha256_version_and_fixed_wording_in_every_answer(kw: dict[str, A
     sha = format_choice.load_rubric().sha256
     out = _json(**kw)
     assert out["rubric_sha256"] == sha and out["rubric_version"] == format_choice.load_rubric().version
-    assert out["rubric_status"] == "draft"
     assert NOT_A_PREDICTION in out["notes"]
     text = choose_output_format(**kw)
     assert isinstance(text, str) and sha in text and NOT_A_PREDICTION in text
@@ -258,11 +257,6 @@ def test_too_close_to_call_shows_the_flip_condition_first() -> None:
     choice = next(i for i, n in enumerate(notes) if n.startswith("Choice:"))
     assert flip < choice and out["flip_condition"]["text"] in notes[flip]
     assert sum("too close to call" in n.lower() for n in notes) == 1  # said once, in the Choice line
-
-
-def test_a_draft_rubric_says_so_first() -> None:
-    out = _json(**PAPER)
-    assert out["notes"][0] == format_choice.DRAFT_NOTE
 
 
 # The reviewers' cases: a choice that only the draws (not the declared weights) put first, a too-close case with

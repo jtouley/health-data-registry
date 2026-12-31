@@ -6,7 +6,9 @@
 --   * none holds the year: not_covered;
 --   * only part of the place: partial_catchment for a catchment (or other non-full kind), partial_counties for full
 --     surveillance of some of its counties.
--- Years run from the source's first year to its last, or to var('coverage_through_year') while it is published.
+-- Years run from the source's first year to its last, or, while it is published, to the newest year in
+-- int_observed_places, which holds only the sources whose coverage is reconciled (stored, with declared places and a
+-- year column): read from the build's own inputs, never a date written here or today's.
 with recursive ancestry as (
     select place_key, place_key as ancestor_key, place_level, 0 as depth
     from {{ ref('dim_place') }}
@@ -35,13 +37,18 @@ reached as (
         or (a.place_level <> 'city' and list_contains(string_split(d.reported_levels, ' '), a.place_level))
 ),
 
+newest as (
+    select max(year) as year from {{ ref('int_observed_places') }}
+),
+
 years as (
     select distinct
-        dataset_id,
+        d.dataset_id,
         unnest(generate_series(
-            dataset_first_year, coalesce(dataset_last_year, {{ var('coverage_through_year') }})
+            d.dataset_first_year, coalesce(d.dataset_last_year, greatest(d.dataset_first_year, n.year))
         )) as year
-    from declared
+    from declared as d
+    cross join newest as n
 ),
 
 candidates as (

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_tb_deaths
 name: Deaths due to tuberculosis among HIV-negative people (per 100 000 population)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,7 +13,8 @@ description:
   limitations: 'Deaths among HIV-negative people only: tuberculosis deaths among people with HIV are not in this
     figure. WHO model estimates with uncertainty bounds, not registered deaths in every country; quote the bounds.
     WHO''s table has no row for the Democratic People''s Republic of Korea (checked 2026-12-25). A missing country
-    is not a zero. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion,
+    is not a zero. WHO re-estimates earlier years when new data arrive, so figures differ between yearly reports.
+    WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion,
     only minimal changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -385,10 +386,15 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
-  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
-    read live and no copy is kept, so a figure quoted today may not be reproducible later.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.who.int/publications/i/item/9789240126480
+    quotes:
+    - Since the publication of the Global tuberculosis report 2025 (1), WHO has published updated estimates of
+      the universal health coverage (UHC) service coverage index for the period 2000–2023 (3). These updated
+      estimates were used in combination with TB case notification data to estimate incidence in 123 countries.
+    supports: 'Global tuberculosis report 2026, Annex 4: earlier years re-estimated.'
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/deaths-due-to-tuberculosis-among-hiv-negative-people-(per-100-000-population)
     quotes:

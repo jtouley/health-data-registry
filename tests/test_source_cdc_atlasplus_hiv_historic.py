@@ -161,12 +161,13 @@ def test_each_rule_fires_on_the_case_it_names() -> None:
 
 
 def test_deaths_aids_and_prevalence_suggest_no_gbd_measure() -> None:
-    """All-cause deaths among persons with HIV, AIDS classifications and prevalence are not what GBD's HIV/AIDS
+    """Diagnoses, all-cause deaths among persons with HIV, AIDS classifications and prevalence are not what GBD's HIV/AIDS
     deaths or incidence count, so get_aligned_with_gbd names the cause but suggests no call for them."""
     by_metric = {s.metric: s for s in load_registry(ROOT).get(DS).semantic.series}
     for m in ("hiv_deaths", "aids_deaths", "aids_classifications", "hiv_prevalence", "aids_prevalence"):
         assert by_metric[m].no_gbd_measure, m
-    assert by_metric["hiv_diagnoses"].no_gbd_measure is None
+    # A diagnosis is not a new infection, so no GBD figure counts it either (#1302, rule 1).
+    assert by_metric["hiv_diagnoses"].no_gbd_measure
 
 
 def test_the_caveats_say_a_computed_rate_would_understate() -> None:
@@ -321,9 +322,9 @@ def test_the_rate_tools_read_only_the_all_groups_count() -> None:
     assert {k: counts[0].filters[k] for k in ("age", "race", "gender")} == {"age": A, "race": R, "gender": G}
 
 
-# A synthetic all-ages Census denominator (census_county_pop): one state row a year.
+# A synthetic all-ages Census denominator (census_county_pop): one state row, every year the same.
 POP = [{"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
-        "CTYNAME": "Michigan", "YEAR": str(y), "POPESTIMATE": "1000000"} for y in range(2020, 2025)]  # fmt: skip
+        "CTYNAME": "Michigan", **{f"POPESTIMATE{y}": "1000000" for y in range(2020, 2026)}}]  # fmt: skip
 
 
 def test_get_rate_divides_the_national_count_by_the_real_census_population_aged_13_and_over(

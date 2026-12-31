@@ -236,7 +236,7 @@ def _finalized(
     if unmatched:
         out.append(
             f"Not matched to {agency}'s finalized annual table (it names them differently, and the registry has no "
-            f"reviewed link): {', '.join(unmatched)}."
+            f"link): {', '.join(unmatched)}."
         )
     twice = [a.name for a in ordered if (a.final_state or "").startswith("the area appears more than once")]
     if twice:

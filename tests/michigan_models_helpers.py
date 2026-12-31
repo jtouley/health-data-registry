@@ -10,6 +10,7 @@ from typing import Any
 from health_data_registry.live import LiveTable
 from health_data_registry.query import Engine
 from health_data_registry.registry import Dataset, Registry
+from health_data_registry.staging import raw_fields
 from health_data_registry.store import Manifest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +32,7 @@ def engine(reg: Registry, tmp_path: Path, dataset: str, records: list[dict[str, 
         source_urls=["https://example.gov/view"], raw_sha256=["0" * 64], row_count=len(records), licence="x",
         redistribution=False, partial=False, origin="publisher", notes=["Data from the publisher (synthetic)."],
     )  # fmt: skip
-    fields = sorted({c.source_field for c in ds.contract.columns})
+    fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
     read = {"hdr_read_date": "2026-11-24"}  # the date the live read adds (history.serve)
     rows = [
         {f: (None if v is None else str(v)) for f in fields for v in [{**read, **r}.get(f)]} for r in records

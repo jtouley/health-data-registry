@@ -29,7 +29,7 @@ STOPPED = "stopped updating this table on 27 September 2023"
 
 
 POP = [{"SUMLEV": "040", "REGION": "2", "DIVISION": "3", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
-        "CTYNAME": "Michigan", "YEAR": str(y), "POPESTIMATE": "10000000"} for y in (2022, 2023)]  # fmt: skip
+        "CTYNAME": "Michigan", **{f"POPESTIMATE{y}": "10000000" for y in range(2020, 2026)}}]  # fmt: skip
 
 
 @functools.cache

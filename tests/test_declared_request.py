@@ -174,7 +174,7 @@ def test_no_get_catalog_entry_writes_out_a_request() -> None:
         else:
             assert "request" in dumped, ds.id
             posts.add(ds.id)
-    assert posts == {"cdc_fluview_ilinet", "cdc_atlasplus_sti"}
+    assert posts == {"cdc_fluview_ilinet", "cdc_atlasplus_sti", "cdc_atlasplus_tb", "cdc_atlasplus_hepatitis"}
 
 
 def test_a_request_is_refused_on_browser_and_live_sources_and_on_other_types() -> None:

@@ -1,0 +1,27 @@
+dataset: cdc_hai_progress_clabsi
+# 0.1.0: first draft. Every figure is read from its one published cell; SIRs are never added or averaged.
+version: 0.1.0
+dimensions:
+  - {name: place, column: state, type: categorical, non_additive: true, non_additive_reason: "each state's SIR has its own predicted infections, and All US contains the states", description: "State, area or All US."}
+  - {name: year, column: report_year, type: time, grain: year, non_additive: true, non_additive_reason: "each year has its own predicted infections", description: "Year of the report's data."}
+measures:
+  - {name: sir_value, column: sir, kind: estimate, unit: "ratio (observed / predicted infections), unitless", description: "Standardized infection ratio."}
+  - {name: sir_low, column: sir_lower, kind: lower_bound, unit: "ratio (observed / predicted infections), unitless", description: "Lower 95% confidence limit."}
+  - {name: sir_high, column: sir_upper, kind: upper_bound, unit: "ratio (observed / predicted infections), unitless", description: "Upper 95% confidence limit."}
+  - {name: observed, column: observed_infections, kind: count, unit: "infections", description: "Observed CLABSIs."}
+  - {name: predicted, column: predicted_infections, kind: estimate, unit: "infections", description: "Predicted CLABSIs."}
+metrics:
+  - name: clabsi_sir
+    description: "A state's CLABSI standardized infection ratio in acute care hospitals, 2024, with CDC's 95% confidence interval. Never added or averaged."
+    measure: sir_value
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: {lower: sir_low, upper: sir_high}
+series:
+  - condition: "CLABSI"
+    label: "CLABSI standardized infection ratio, acute care hospitals, 2024 (CDC HAI Progress Report; 1.0 = as predicted)"
+    metric: clabsi_sir
+    measure: estimate
+    location_dimension: place
+    time_dimension: year
+    asked_with: ["SIR", "standardized infection ratio", "infection ratio", "hospital", "hospitals", "healthcare-associated", "HAI", "NHSN", "predicted"]

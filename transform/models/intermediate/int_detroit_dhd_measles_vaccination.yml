@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_id: detroit_dhd_measles_vaccination
-    contract_version: 0.1.2
+    contract_version: 0.2.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_measles_vaccination_has_rows
@@ -27,6 +27,23 @@ models:
           rule: has_rows
           contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
+  - odcs_check:
+      name: detroit_dhd_measles_vaccination_age_bar_within_yearly_figures
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT a.group_label FROM {object} AS a JOIN {object} AS y ON y.worksheet
+          = 'MMR by Year' AND y.group_label = CASE a.group_label WHEN '19-35 months' THEN 'MMR (1 dose)' WHEN '13-17
+          years' THEN 'MMR (2 doses)' END WHERE a.worksheet = 'MMR by Age' GROUP BY a.group_label, a.coverage HAVING
+          a.coverage < MIN(y.coverage))
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: age_bar_within_yearly_figures
+          contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
+          checks: 'An MMR by Age bar is lower than every yearly figure for the same age and dose on the same page;
+            the page doesn''t say why. Read the yearly figures beside it: MMR (1 dose) for 19-35 months, MMR (2
+            doses) for 13-17 years.'
   - odcs_check:
       name: detroit_dhd_measles_vaccination_grain_unique
       arguments:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_foodnet_annual
 name: "FoodNet Fast annual summaries: enteric infections and incidence, FoodNet sites, 1996-2024"
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -329,6 +329,15 @@ customProperties:
       - "Missing rows: a pathogen, site or age group with no row in a year's table (for example Listeria in children 5-9 years in 2024). CDC does not say whether that means no infections or a figure not shown; read as no published figure, never zero."
       - "Population: which population estimates CDC divides by (Census bridged-race or vintage estimates) is not stated in the summaries."
       - "Salmonella: does it include serotypes Typhi and Paratyphi? The serotype table lists serotypes but the case-count definition is not stated. This decides the proposed GBD key (Non-typhoidal Salmonella)."
-      - "Hospitalizations and deaths: within how many days of specimen collection are they counted? Not stated in the summaries."
       - "Next year: CDC adds each year in its annual upload; a maintainer raises source.https_file.query_years.last once the Annual summaries page lists it."
       - "Proposed GBD keys (catalog gbd.causes): Campylobacter, Salmonella (to Non-typhoidal Salmonella), Shigella and Cryptosporidium to Diarrheal diseases with the GBD 2023 pathogen of the same name; maintainer to confirm."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/foodnet/about/index.html
+      quotes:
+      - Hospitalizations occurring within 7 days of the specimen collection date,
+      - Reporting for data collected on or after July 1, 2025, is optional for all pathogens except Salmonella
+        and STEC.
+      supports: Hospitalization and death windows and optional reporting from July 2025. Read for when CIDT-only
+        infections began to count, Salmonella Typhi and Paratyphi, and population estimates; it doesn't say.

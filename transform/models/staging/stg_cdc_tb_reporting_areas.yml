@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_tb_reporting_areas.odcs.yaml
     contract_id: cdc_tb_reporting_areas
-    contract_version: 0.2.1
+    contract_version: 0.3.1
     primary_key: &id001
     - table_row
     - year

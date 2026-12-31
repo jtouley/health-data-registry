@@ -2,13 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_trajectories
 name: NSSP Emergency Department Visit Trajectories by State and Sub-State Regions (COVID-19, Influenza, RSV, Combined)
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
   purpose: "The weekly percent of emergency department visits for COVID-19, influenza, RSV and the three combined, with CDC's trend and activity level for each, for the United States, each state and each county (as its Health Service Area), from data submitted to the National Syndromic Surveillance Program (dataset description, https://data.cdc.gov/api/views/rdmq-nq56.json)."
   usage: "Read one virus, place and week as published, or follow one virus at one place over the weeks. Never add percents across viruses, places or weeks; never add county rows (counties of one Health Service Area share one value). Each load keeps the build number of the table it was read from."
-  limitations: "A percent of visits, not a count of cases; county rows carry their Health Service Area's value; the table is rebuilt weekly and earlier weeks can change; the activity-level cut-points, the share of emergency departments reporting and the meaning of 'Data Unavailable' are not in the data."
+  limitations: "A percent of visits, not a count of cases; county rows carry their Health Service Area's value; the table is rebuilt weekly and earlier weeks can change; the activity-level cut-points, the share of emergency departments reporting and
+    the meaning of 'Limited Data' are not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/rdmq-nq56", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/rdmq-nq56.json", description: "Socrata metadata (dataset description, column names and display names, licence, update frequency, suggested citation), read 2026-11-25"}
@@ -71,7 +72,9 @@ schema:
           organismResistance: null
           period: week_end
           provisionalFlag: null
-        description: "Each virus has its own columns (percent_visits_covid, _influenza, _rsv, and combined), so there is no condition column. How a visit is counted as COVID-19, influenza or RSV (diagnosis codes, chief complaint) is in the NSSP Companion Guide, not in the data. No case status, organism or provisional column; the whole table is rebuilt each week (buildnumber)."
+        description: "Each virus has its own columns (percent_visits_covid, _influenza, _rsv, and combined), so there is no condition column. A
+          visit is counted as COVID-19, influenza or RSV by coded discharge diagnosis (ICD-10-CM, ICD-9-CM and
+          SNOMED codes listed in the NSSP Companion Guide). No case status, organism or provisional column; the whole table is rebuilt each week (buildnumber)."
     properties:
       - name: week_end
         physicalType: DATE
@@ -149,7 +152,9 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Percent of all emergency department visits in the week that were for COVID-19, influenza or RSV combined: CDC's published combined figure. How CDC builds it is in the NSSP Companion Guide, not in the data (see openQuestions); it is never computed here by adding the three virus columns. Empty in more rows than the single-virus columns (245,165 of 692,881 rows filled on 2026-11-25; see openQuestions)."
+        description: "Percent of all emergency department visits in the week that were for COVID-19, influenza or RSV combined: CDC's published combined figure. It
+          counts a visit once if it has any one or more of the three (CDC's column description in the demographic
+          table, data.cdc.gov 7xva-uux8); it is never computed here by adding the three virus columns. Empty in more rows than the single-virus columns (245,165 of 692,881 rows filled on 2026-11-25; see openQuestions)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: percent_visits_combined}
@@ -433,20 +438,67 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "CDC rebuilds the whole table each week (buildnumber), and a rebuild can change earlier weeks, so each refresh stores the complete table as a dated, append-only load that keeps its build number. Older loads are never overwritten, so the build behind any number can be looked up."
-  - {property: geographyBasis, value: "unresolved: whether a visit is placed by the emergency department's location or the patient's residence is not stated in the data (see openQuestions); county rows carry their Health Service Area's figures"}
+  - {property: geographyBasis, value: "unresolved: county rows carry their Health Service Area's figures, which CDC
+    says are data from health care facilities located in that area; CDC does not say how a state row places a visit
+    (see openQuestions)"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset description says an area whose series has many weeks at 0% gets no model and is classed 'Sparse'; 'Limited Data' and 'Data Unavailable' are written in the trend and level columns but not defined in the data. Kept as written (see openQuestions)."}}
   - property: openQuestions
     value:
       - "County coverage: which states' county rows carry a percent varies by week. For the week ending 2026-11-14 (read 2026-12-04), no county row in Ohio, Florida, Pennsylvania, Arkansas, South Dakota or Rhode Island had a percent, while other states had one for nearly every county. Why (no reporting facilities, or CDC's own rules) is not in the data; the catalog caveat states it generally because the list changes week to week."
       - "trend_source is HSA on every county row (681,597 rows on 2026-11-25). Does any county row ever carry the county's own data rather than its Health Service Area's? The dataset description says HSA values are reported for each county in the HSA, so several counties share one value and are never added; confirm there is no county-level case."
       - "What do the smoothed columns average over (how many weeks, centred or trailing, or the GAM fit the description names for trends)? Not in the data; the Companion Guide was not fetched."
-      - "The cut-points behind ed_covid_level, ed_flu_level and ed_rsv_level (Very Low to Very High) and what they are computed from. Needed from CDC's methods page; never derived here."
-      - "'Data Unavailable', 'Limited Data' and an empty value: which means suppression, which means no reporting facilities, and which means too few visits? Kept as CDC writes them until a maintainer reads the Companion Guide. None of them is read as zero."
-      - "percent_visits_combined is empty in many more rows than the single-virus columns (240,030 combined vs 511,035 COVID-19 of 681,597 HSA rows filled on 2026-11-25). When and why does CDC leave the combined figure empty, and how does CDC build the combined figure (one visit counted once when it matches more than one virus, or another method)? In the NSSP Companion Guide, not the data."
+      - "CDC's activity-levels page gives the method for the levels (Very Low is at or below the state's mean M in
+        lowest-activity weeks; each higher level is one more step D of N/4 standard deviations). The state values
+        of M and D are not in the data; levels are never derived here. Is the method the same for every week in the
+        table?"
+      - "'Data Unavailable', 'Limited Data' and an empty value - which means suppression, no reporting facilities
+        or too few visits? CDC's activity-levels page says areas with under 30% of hospitals in NSSP are
+        suppressed, jurisdictions may elect not to show sub-state data, and Iowa shows Data Unavailable after its
+        feed ended; it does not define Limited Data. None of them is read as zero."
+      - "percent_visits_combined is empty in many more rows than the single-virus columns (240,030 combined vs 511,035 COVID-19 of 681,597 HSA rows filled on 2026-11-25). When
+        and why does CDC leave the combined figure empty? (The combined figure counts unduplicated visits, per the
+        column description of the demographic table 7xva-uux8.)"
       - "Should the influenza columns tell readers that ILINet's influenza-like illness percent has a different denominator (outpatient visits to ILINet's providers)? That comes from CDC's FluView methods as the ILINet contract reads them, not from this dataset's description, so it waits for a maintainer's review."
-      - "How are the state and national trends (ed_trends_*) set? The dataset description gives the smoothed-slope rule for Health Service Area series only."
+      - "Do the state and national trends (ed_trends_*) use the same 95% interval rule as Health Service Areas?
+        CDC's FAQ says only that a jurisdiction is marked increasing or decreasing when the model is confident."
       - "Each weekly rebuild can revise history. How far back does a rebuild change earlier weeks? Every load keeps its buildnumber; the revision window is not stated."
       - "The share of emergency departments reporting to NSSP in each state (facility coverage), which belongs in the caveats. Not in this table; whether CDC publishes it elsewhere was not checked."
-      - "Is a visit placed in an area by the facility's location or the patient's residence? Not stated in the data."
-      - "Case definition: how a visit is counted as COVID-19, influenza or RSV (discharge diagnosis codes, chief complaint terms) and since when. In the NSSP Companion Guide, not the data; add as caseDefinitions after a maintainer reads it."
+      - "Is a visit placed in a state by the facility's location or the patient's residence? The dataset
+        description settles Health Service Areas (facilities located within the area) and not states."
+      - "Case definition: the NSSP Companion Guide gives the discharge diagnosis codes for COVID-19, influenza and
+        RSV and says some jurisdictions may use different definitions. Since when do they apply, and should
+        caseDefinitions be declared?"
       - "Proposed GBD keys (catalog gbd.causes): COVID-19 to the cause COVID-19; influenza and RSV to Lower respiratory infections with pathogens Influenza and Respiratory syncytial virus; states to their GBD state names. A visit percent is not a GBD measure, so the keys align by cause and place only. A maintainer reviews the mapping."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/7xva-uux8.json
+      quotes:
+      - Combined (includes unduplicated patient visits for any one or more of previous), based on coded ED discharge
+        diagnoses
+      supports: The combined figure is unduplicated visits.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/respiratory-viruses/data/faqs.html
+      quotes:
+      - CDC models the rate of change and shares that it is increasing or decreasing if confident in the change
+        based on the model.
+      supports: How trend labels are set. It does not give the smoothing window or a revision cut-off.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/respiratory-viruses/data/activity-levels.html
+      quotes:
+      - Data from HSAs with fewer than 30% of hospitals participating in NSSP are suppressed
+      - Jurisdictions may elect not to display sub-state ED visit data for a variety of reasons.
+      supports: Suppression of sub-state data, Iowa, and the activity-level method. It does not define Limited
+        Data.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nssp/php/onboarding-resources/companion-guide-ed-data-respiratory-illness.html
+      quotes:
+      - Diagnostic codes and clinical terms were used to create definitions for diagnosed COVID-19, influenza,
+        and RSV.
+      supports: How visits are counted (diagnosis codes), that coding varies and data update. It does not give
+        the smoothing window.
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/rdmq-nq56.json
+      quotes:
+      - the data reported from the health care facilities located within the given HSA.
+      supports: Health Service Area figures come from facilities in the area; the HSA trend rule and Sparse.

@@ -44,7 +44,7 @@ models:
     data_type: varchar
     description: 'The kind of tetanus shot counted: ''Td or Tdap'' or ''Tdap'' for tetanus; an empty text ('''')
       for the other vaccines. Nullable like the source contract: a row that left the field out reads as NULL, which
-      the source''s warn rule dose_is_never_left_out reports (open question ''Dose'').'
+      the source''s warn rule dose_is_never_left_out reports.'
     meta:
       logical_type: string
       physical_type: VARCHAR

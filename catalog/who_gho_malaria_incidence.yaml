@@ -47,6 +47,8 @@ caveats:
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
+- WHO re-estimates the whole malaria series for each World malaria report, so compare years only within one
+  release.
 gbd:
   location_column: spatial_dim
   causes:

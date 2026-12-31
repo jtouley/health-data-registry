@@ -32,13 +32,29 @@ source:
   api_url: https://data.cdc.gov/resource/ssz5-s49e.json
 codebook_url: https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/invasive-staphylococcus.html
 caveats:
-  - "Population-based surveillance in the Emerging Infections Program sites, not all US states; the figures are pooled across sites and give no state values (dataset description). CDC's iSA surveillance page (read 2026-11-25) names 7 EIP sites as the program runs now; which sites took part in earlier years is not in the data (an open question in the contract)."
-  - "Whether these figures are for methicillin-resistant S. aureus (MRSA) only, or for all invasive S. aureus, is not stated in the table: CDC's iSA surveillance page (read 2026-11-25) says its reports were MRSA only through 2015 and cover MRSA and MSSA from 2016. Read them as CDC's HAICViz iSA figures until a maintainer confirms which."
-  - "Rates are never added. Age, sex, race and epidemiologic class are separate breakdowns of the same year and topic, each with an 'All cases' row of its own (CDC's labels, checked on the full table on data.cdc.gov 2026-11-25). Whether a breakdown's groups add up to that row is not stated (an open question in the contract)."
-  - "The table states no unit; the rates are read as published (per 100,000 population is assumed, not confirmed), and the population behind the Dialysis row's rate is not stated either (no unit or column description in the Socrata metadata, read 2026-11-25; an open question in the contract)."
-  - "Syndrome and PFGE strain-type rows hold values between 0 and 1 with no stated unit (data.cdc.gov, checked 2026-11-25 and 2026-12-11); whether they are shares of all cases or of typed isolates is an open question in the contract. They are kept as published and no tool reads them yet."
-  - "Data cover 2005 to 2021 (checked on data.cdc.gov 2026-12-04); 2021 has no race rows. Later years may not be published here yet."
+  - Population-based surveillance in the Emerging Infections Program sites, not all US states; the figures are pooled
+    across sites and give no state values (dataset description). CDC's iSA surveillance page (read 2026-11-25) names
+    7 EIP sites as the program runs now; which sites took part in earlier years is not in the data.
+  - 'The table doesn''t say whether it counts all invasive S. aureus or methicillin-resistant (MRSA) only. Its
+    all-cases case rates for 2005 to 2021 equal those on CDC''s MRSA profile year for year (compared by
+    arithmetic), so don''t quote them as all S. aureus; that comparison covers no other figure.'
+  - Rates are never added. Age, sex, race and epidemiologic class are separate breakdowns of the same year and topic,
+    each with an 'All cases' row of its own (CDC's labels, checked on the full table on data.cdc.gov 2026-11-25).
+    CDC doesn't say whether a breakdown's groups add up to that row.
+  - The table states no unit. CDC's MRSA profile and annual report give case and death rates per 100,000 population
+    of the surveillance areas, as crude rates, and the dialysis rate per 100,000 dialysis patients (the report
+    describes 2024).
+  - Syndrome and PFGE strain-type rows hold values between 0 and 1 with no stated unit (data.cdc.gov, checked 2026-11-25
+    and 2026-12-11); CDC's MRSA profile gives syndromes as shares of MRSA cases and strain (PFGE) types as shares
+    of typed isolates, which are a convenience sample. They are kept as published.
+  - "Data cover 2005 to 2021 (checked on data.cdc.gov 2026-12-04); 2021 has no race rows (CDC shows race only
+    through 2020). CDC's MRSA profile has later years than this table."
   - "Small numbers for some topics or filters may make year-to-year changes difficult to interpret, and HAICViz figures may differ from other HAIC publications (dataset description)."
+  - A death is judged at hospital discharge for patients admitted to a hospital, at 30 days after the culture for
+    patients in long-term care, long-term acute care or outpatient dialysis, and from the records of that encounter
+    otherwise; deaths are from any cause (CDC's MRSA profile).
+  - Some rows have no value (the 1-year age group in 2018, 2020 and 2021, and PFGE rows in 2020 and 2021). CDC doesn't
+    say why, and none of them means zero.
 gbd:
   # No GBD keys proposed: invasive S. aureus spans several GBD causes (see the contract's open questions).
   # location_column is null: the EIP sites are a catchment, never 'United States of America'.

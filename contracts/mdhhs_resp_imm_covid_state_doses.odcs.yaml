@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_covid_state_doses
 name: Michigan COVID-19 immunization doses by week, statewide (MDHHS)
-version: 0.1.3
+version: 0.1.4
 status: draft
 domain: infectious_disease
 description:
@@ -41,7 +41,7 @@ schema:
         constraint: "Do not call cumulative_doses doses or people without saying that the dashboard words it both ways."
       - id: marked-is-not-zero
         constraint: "Do not read a figure the dashboard marks in place of a number as 0."
-      - id: residence-unstated
+      - id: residence-of-doses-unstated
         constraint: "Do not say the doses were counted where they were given, or by where the person lives, without saying that the dashboard does not state which."
       - id: counts-can-rise
         constraint: "Do not call a week's count final without saying that it may increase later, when doses are reported late."
@@ -236,7 +236,8 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+  value: 'unresolved: the dashboard counts doses recorded in MCIR and does not say whether doses given in Michigan
+    to non-residents are left out'
 - property: unreliableRule
   value:
     kind: none
@@ -244,11 +245,25 @@ customProperties:
       as shown.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
+    supports: Read for the rule behind marks such as '<10' or 'SUPRESSED' and for any suppression rule, with
+      the dashboard's other tabs; it doesn't say.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
+    quotes:
+    - Not all vaccinations given to Michigan residents are captured in MCIR.
+    - Reporting vaccines for adults aged 20 and older are strongly encouraged but not required.
+    - The Centers for Disease Control and Prevention (CDC) gets vaccine data from some places that don’t report
+      to MCIR.
+    supports: Where the data come from, what may be missing and how coverage is calculated.
   - retrieved_at: '2026-12-23'
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendAdminState?:embed=y&:showVizHome=no
     read: 'COVID Trend Admin - All: week dates with a year, doses in the week, and cumulative doses.'
 - property: openQuestions
   value:
-  - Whether a dose is counted where it was given or by residence is not stated.
+  - Are doses given in Michigan to people who live elsewhere left out? The Learn More tab speaks of vaccinations
+    given to Michigan residents but does not say.
   - Does the cumulative count (SUM(Cumulative)) count doses or people? The Summary tab words the statewide
-    figure as people vaccinated; the doses charts are titled Doses Administered.
+    figure as people vaccinated; the doses charts are titled Doses Administered. The Learn More tab says coverage
+    is calculated from the number of people with a documented vaccination; it does not name the running count.

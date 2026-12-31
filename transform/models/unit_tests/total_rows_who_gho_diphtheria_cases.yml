@@ -1,0 +1,22 @@
+# WHO's aggregate rows are marked as totals and a country is not (the contract's totalRows; hard rule 2).
+version: 2
+unit_tests:
+- name: int_who_gho_diphtheria_cases_marks_only_whos_aggregate_rows
+  model: int_who_gho_diphtheria_cases
+  given:
+  - input: ref('stg_who_gho_diphtheria_cases')
+    format: sql
+    rows: |
+      select 'COUNTRY' as "spatial_dim_type", 'WHS3_41' as "indicator_code", cast(1.0 as double) as "numeric_value", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'REGION' as "spatial_dim_type", 'WHS3_41' as "indicator_code", cast(1.0 as double) as "numeric_value", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'GLOBAL' as "spatial_dim_type", 'WHS3_41' as "indicator_code", cast(1.0 as double) as "numeric_value", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'WORLDBANKINCOMEGROUP' as "spatial_dim_type", 'WHS3_41' as "indicator_code", cast(1.0 as double) as "numeric_value", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {spatial_dim_type: COUNTRY, is_total_row: false}
+    - {spatial_dim_type: REGION, is_total_row: true}
+    - {spatial_dim_type: GLOBAL, is_total_row: true}
+    - {spatial_dim_type: WORLDBANKINCOMEGROUP, is_total_row: true}

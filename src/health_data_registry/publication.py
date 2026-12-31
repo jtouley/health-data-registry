@@ -36,10 +36,10 @@ Out = str | dict[str, Any]
 
 BASIS = "base rate only"
 MODEL_VERSION = "none"
-CALIBRATION = "not yet assessed"
+CALIBRATION = "not a prediction"
 UNKNOWN = "unknown"
 NO_BASE_RATE = "unknown: no verified base rate yet"
-FEATURES_NOT_USED = "features recorded but not used until the model passes its calibration gate"
+FEATURES_NOT_USED = "features recorded but not used: only the base rate is shown"
 NOT_A_PROBABILITY = (
     "This is a publication outlook (base rate only), never a probability that your idea will be published."
 )
@@ -377,9 +377,7 @@ def _rate_notes(r: BaseRate) -> list[str]:
             f"Follow-up differed by year ({years}); the 2018 follow-up overlapped the COVID-19 pandemic, so the "
             "rate has no single time horizon."
         )
-    notes.append(
-        f"The {r.meeting} base rate is a {r.status}: checked against the primary source, not yet reviewed."
-    )
+    notes.append(f"The {r.meeting} base rate was checked against the primary source.")
     return notes
 
 

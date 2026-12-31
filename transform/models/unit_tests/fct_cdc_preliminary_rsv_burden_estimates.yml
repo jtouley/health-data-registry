@@ -1,0 +1,15 @@
+# Hand-written dbt unit test of the fact fct_cdc_preliminary_rsv_burden_estimates (contracts/models/fct_cdc_preliminary_rsv_burden_estimates.odcs.yaml): every row is kept, both
+# bounds are carried as sent, no midpoint appears, and a missing bound says so.
+version: 2
+unit_tests:
+- name: fct_cdc_preliminary_rsv_burden_estimates_keeps_both_bounds_and_labels_every_row_an_estimate
+  model: fct_cdc_preliminary_rsv_burden_estimates
+  given:
+  - input: ref('int_cdc_preliminary_rsv_burden_estimates')
+    rows:
+    - {burden_category: Deaths, season: 2025-2026, week_end: 2026-01-31, estimate_low_95: 10.0, estimate_high_95: 30.0, is_total_row: false, period_status: p, _snapshot_id: s1, _raw_sha256: h1}
+    - {burden_category: Deaths, season: 2025-2026, week_end: 2026-02-07, estimate_low_95: 0.0, estimate_high_95: null, is_total_row: false, period_status: p, _snapshot_id: s1, _raw_sha256: h1}
+  expect:
+    rows:
+    - {burden_category: Deaths, week_end: 2026-01-31, estimate_low_95: 10.0, estimate_high_95: 30.0, value_status: published, estimate_note: 'preliminary modelled estimate, cumulative since the season started: a 95% interval (low to high), no point estimate, not a count', period_grain: 'season to date, through the week ending week_end'}
+    - {burden_category: Deaths, week_end: 2026-02-07, estimate_low_95: 0.0, estimate_high_95: null, value_status: 'not published: at least one bound is empty', estimate_note: 'preliminary modelled estimate, cumulative since the season started: a 95% interval (low to high), no point estimate, not a count', period_grain: 'season to date, through the week ending week_end'}

@@ -61,6 +61,12 @@ def metadata_only(old: Mapping[str, Any], new: Mapping[str, Any], config: Change
     return all(config.get(c).compatible for c in change.classes)
 
 
+def kept_shas(root: Path, contract_id: str, version: str) -> frozenset[str]:
+    """The sha256 of every text of `contract_id` at `version` kept in contracts/_history, readable or not."""
+    names = (_NAME.fullmatch(p.name) for p in (root / HISTORY / contract_id).glob("*.yaml"))
+    return frozenset(m[2] for m in names if m and m[1] == version)
+
+
 def readable_without_decision(
     root: Path, contract_id: str, version: str, current: Mapping[str, Any], config: ChangeConfig | None = None
 ) -> frozenset[tuple[str, str]]:

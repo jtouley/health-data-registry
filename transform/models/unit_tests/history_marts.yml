@@ -33,8 +33,8 @@ unit_tests:
   - input: ref('fct_mdhhs_measles_county')
     format: sql
     rows: |
-      select 'A' as "county", cast('2026-01-08' as date) as "read_date", cast(5 as bigint) as "total_cases", cast(2 as bigint) as "outbreak_cases", cast(null as varchar) as "total_cases_flag", cast(null as varchar) as "outbreak_cases_flag"
-      union all select 'A', cast('2026-01-11' as date), cast(4 as bigint), cast(2 as bigint), cast(null as varchar), cast(null as varchar)
+      select 'A' as "county", cast(2026 as bigint) as "year", cast('2026-01-08' as date) as "read_date", cast(5 as bigint) as "total_cases", cast(2 as bigint) as "outbreak_cases", cast(null as varchar) as "total_cases_flag", cast(null as varchar) as "outbreak_cases_flag"
+      union all select 'A', cast(2026 as bigint), cast('2026-01-11' as date), cast(4 as bigint), cast(2 as bigint), cast(null as varchar), cast(null as varchar)
   expect:
     rows:
     - {county: A, read_date: 2026-01-08, previous_read_date: null, change_in_total_cases: null, change_meaning: "no earlier read to compare"}

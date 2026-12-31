@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/tb_nndss_weekly.odcs.yaml
     contract_id: tb_nndss_weekly
-    contract_version: 0.4.0
+    contract_version: 0.4.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -126,8 +126,9 @@ models:
       or DC), part of a state (New York without New York City, the source contract''s partialPlaces), city (New
       York City), territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES),
       non-US residents, or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed
-      under no heading, or under a summary row rather than a census division, keeps its row and says so here. Compare
-      places of one level only.'
+      under no heading, or under a summary row rather than a census division, keeps its row and says so here. CDC
+      printed the tables of MMWR 2023 week 12 in alphabetical order, so there an area''s heading is the one it has
+      in every other week (the source contract''s printedUnder). Compare places of one level only.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -187,8 +188,9 @@ models:
         name: tb_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
-      whether 2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about
+      10 months after it, so 2026 is provisional too.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -260,8 +262,9 @@ models:
           severity: warn
   - name: condition
     data_type: varchar
-    description: 'Always ''Tuberculosis'' in this port, exactly as CDC labels it in the NNDSS weekly tables. The
-      label does not say which case statuses its count includes: read it as reported cases, status unspecified.'
+    description: Always 'Tuberculosis' in this port, exactly as CDC labels it in the NNDSS weekly tables. The label
+      names no case status; CDC's publication criteria (the Print Criteria of its Event Code List) count confirmed
+      cases for tuberculosis.
     meta:
       logical_type: string
       physical_type: VARCHAR

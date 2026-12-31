@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_weekly
 name: Fact - NNDSS weekly notifiable disease cases
-version: 0.5.0
+version: 0.5.2
 status: draft
 domain: infectious_disease
 description:
@@ -12,9 +12,10 @@ description:
   usage: Read one condition, area and week, or the latest week of a year for its year-to-date count. Never add weekly counts
     across weeks into a year (late reports reach only the year-to-date count), never add a total row to its parts, and never
     count a flagged count as 0. Built by transform/models/marts/fct_cdc_nndss_weekly.sql from int_cdc_nndss_weekly.
-  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised in
-    later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open questions
-    there.'
+  limitations: "The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
+    in later weeks; no rates, ages, sexes or counties; case definitions are an open question there, and which
+    case statuses a label without one counts is set by CDC's publication criteria for the year (the Print
+    Criteria of its Event Code List), not printed in the name."
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/cdc_nndss_weekly.odcs.yaml
@@ -119,7 +120,8 @@ schema:
       part of a state (New York without New York City, the source contract''s partialPlaces), city (New York City),
       territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents,
       or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed under no heading,
-      or under a summary row rather than a census division, keeps its row and says so here. Compare places of one level only.'
+      or under a summary row rather than a census division, keeps its row and says so here. CDC printed the tables of MMWR 2023 week 12 in alphabetical order, so there an area''s
+      heading is the one it has in every other week (the source contract''s printedUnder). Compare places of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -173,8 +175,9 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: true
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional; whether
-      2026 is, and when earlier years became final, is not stated.
+    description: "The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final
+      about 10 months after it, so 2026 is provisional too."
     customProperties:
     - property: role
       value: dimension
@@ -232,17 +235,22 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The notifiable condition exactly as CDC labels it in the NNDSS tables, such as Legionellosis or ''Candida
-      auris, clinical''; no event or ICD-10 code is published. Case status is not a column (case-status columns wait for #322);
-      from CDC''s own labels: 14 end in '', Confirmed'' and 11 in '', Probable'', each its own series; 5 end in '', Total''
-      or '', total'', 3 beside the Confirmed and Probable labels of the same condition (Coccidioidomycosis, under two spellings,
-      and Novel Influenza A virus infections) and 2 naming no case status (Q fever, a total of Acute and Chronic; Carbapenemase-Producing
-      Organisms (CPO), with no parts published). That a Total holds the series beside it is read from the label, not checked
-      against the counts, so adding it to them may count the same cases twice. Every other label does not say which case statuses
-      its count includes: read it as reported cases, status unspecified. Where a label without a status sits beside labels
-      of the same condition that have one, whether their counts overlap is not confirmed, so they are never added. ''Candida
-      auris, screening'' counts people found to carry C. auris on screening swabs (colonisation), not new cases of disease,
-      so it takes no rate per 100,000 people (the maintainer''s declaration of 25 Nov 2026).'
+    description: "The notifiable condition exactly as CDC labels it in the NNDSS tables, such as Legionellosis or
+      'Candida auris, clinical'; no event or ICD-10 code is published. Case status is not a column
+      (case-status columns wait for #322); from CDC's own labels: 14 end in ', Confirmed' and 11 in ',
+      Probable', each its own series; 5 end in ', Total' or ', total', 3 beside the Confirmed and Probable
+      labels of the same condition (Coccidioidomycosis, under two spellings, and Novel Influenza A virus
+      infections) and 2 naming no case status (Q fever, a total of Acute and Chronic; Carbapenemase-Producing
+      Organisms (CPO), which CDC's 2023 annual table gives as the sum of carbapenemase-producing
+      carbapenem-resistant Enterobacteriaceae cases and CPO clinical and screening cases, never to be added to
+      them). That a Total holds the series beside it is read from the label,
+      so adding it to them may count the same cases twice. Which cases any other label counts is set by CDC's
+      publication criteria for the year (the Print Criteria of its Event Code List), not printed in the name
+      (legionellosis counts confirmed cases; salmonellosis counts confirmed and probable cases). Where a label
+      without a status sits beside labels of the same condition that have one, whether their counts overlap is
+      not confirmed, so they are never added. 'Candida auris, screening' counts people found to carry C. auris
+      on screening swabs (colonisation), not new cases of disease, so it takes no rate per 100,000 people (the
+      maintainer's declaration of 25 Nov 2026)."
     customProperties:
     - property: role
       value: dimension

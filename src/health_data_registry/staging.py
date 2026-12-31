@@ -107,9 +107,8 @@ class StagingReport:
             for col, reason, rows in self.problems
         ]
         codes_outside = [
-            f"The publisher's {col} column holds the code{'s' if len(codes) > 1 else ''} "
-            f"{', '.join(repr(c) for c in codes)}, which the reviewed contract doesn't list, so what "
-            f"{'they mean' if len(codes) > 1 else 'it means'} is not known here."
+            f"The publisher's file shows {', '.join(repr(c) for c in codes)} in its {col} column for some rows; "
+            f"see the publisher's own codebook for what {'they mean' if len(codes) > 1 else 'it means'}."
             for col, codes in sorted(self.unlisted_codes.items())
         ]
         return [*missing, *unread, *codes_outside]
@@ -703,7 +702,9 @@ def _after_steps(
         raise ContractLayoutRefused(f"{contract.id}: {e}") from e
     person_level = ""
     try:
-        check_grain(f"{entry.id} (staged)", sorted(fields if fields is not None else made_fields(entry)))
+        staged = sorted(fields if fields is not None else made_fields(entry))
+        figures = contract.area_figures if contract is not None else ()
+        check_grain(f"{entry.id} (staged)", staged, figures=figures)
     except RowLevelRefused as e:
         if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
             raise

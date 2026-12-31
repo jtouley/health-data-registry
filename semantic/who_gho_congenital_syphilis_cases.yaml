@@ -1,0 +1,49 @@
+dataset: who_gho_congenital_syphilis_cases
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3).
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: congenital_syphilis_reported_cases
+  column: numeric_value
+  kind: count
+  unit: reported cases per year
+  description: The number of reported congenital syphilis cases in the year; whether stillbirths are counted varies by country and year.
+metrics:
+- name: congenital_syphilis_reported_cases
+  description: Congenital syphilis, reported cases (WHO).
+  measure: congenital_syphilis_reported_cases
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+series:
+- condition: CaseCS
+  label: Congenital syphilis, reported cases (WHO)
+  metric: congenital_syphilis_reported_cases
+  measure: cases
+  location_dimension: place
+  time_dimension: year
+condition_synonyms:
+- synonym: congenital syphilis
+  labels:
+  - Congenital syphilis number of cases, reported
+  kind: other_name
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/congenital-syphilis-number-of-reported-cases
+  quote: Number of reported congenital syphilis cases
+  note: WHO's definition of this indicator names it so.

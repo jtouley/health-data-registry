@@ -10,7 +10,9 @@ once, after a wait of `retry_wait_s` seconds from control_plane/live_checks.yaml
 refuses, and runs no check, when that value is missing or not a positive number), so a publisher's rate limit can
 reset before the retry; one that passes then is listed as "passed on retry" (network flakiness) and does not fail the run. A module
 that cannot be collected is a failed check too, and the others still run. A skipped check counts as passed, and
-the report says how many skipped. HDR_LAKE points at a new, empty temporary directory; the run fails if the checks
+the report says how many skipped. A check of a host that refused one of our jobs isn't run while that host is left
+alone (the workflow hands the fetchers the record): it is listed as not run, neither passed nor failed, and an open
+tracking issue isn't closed by a run that has one. HDR_LAKE points at a new, empty temporary directory; the run fails if the checks
 wrote anything there, or added, removed or rewrote any file in the checkout, ignored files included (every file's
 size and modification time, before and after), since live checks fetch at test time and write nothing (hard rule
 5). Writes elsewhere ($TMPDIR, ~/.cache) are not checked. The report (counts, failed ids and messages, the ids
@@ -67,6 +69,8 @@ LABEL = "live-checks-failing"
 TRIAGE_LABELS = ("type: data", "area: data", "priority: p2")
 LABEL_COLOR = "b60205"
 TITLE = "Live publisher checks failing"
+# How the fetchers word a host they leave alone after a refusal (fetch.STOPPED).
+LEFT_ALONE = "Left alone after a refusal"
 # Written in every tracking issue's body by this script only; a label alone can be added to any issue.
 ISSUE_MARK = "<!-- live-checks-nightly -->"
 # Control-plane config (hard rule 16): the wait before the one retry is read from here, never written in code.
@@ -160,6 +164,7 @@ class Report:
     failed: dict[str, str] = field(default_factory=dict)
     passed_on_retry: list[str] = field(default_factory=list)
     skipped: int = 0
+    left_alone: list[str] = field(default_factory=list)  # not run: their host is left alone after a refusal
 
     def as_json(self) -> dict[str, Any]:
         failed = sorted(self.failed.items())
@@ -169,6 +174,7 @@ class Report:
             "failed": [{"id": one_line(i, 300), "message": one_line(m)} for i, m in failed[:MAX_LISTED]],
             "failed_total": len(failed),
             "passed_on_retry": [one_line(i, 300) for i in sorted(self.passed_on_retry)[:MAX_LISTED]],
+            "left_alone": [one_line(i, 300) for i in sorted(self.left_alone)[:MAX_LISTED]],
         }
 
 
@@ -394,7 +400,8 @@ def run_checks(
         why = first.failed.get(RUN_ID) or _run_failure(first)
         if why:
             report.failed[RUN_ID] = why
-        failed = {i: m for i, m in first.failed.items() if i != RUN_ID}
+        report.left_alone = [i for i, m in first.failed.items() if i != RUN_ID and LEFT_ALONE in m]
+        failed = {i: m for i, m in first.failed.items() if i != RUN_ID and i not in report.left_alone}
         if failed:
             _retry_failed(root, lake, tmp, failed, wait_s, sleep, report)
         written = sorted(str(p.relative_to(lake)) for p in lake.rglob("*"))
@@ -426,7 +433,11 @@ def summary(report: Report) -> str:
         lines += ["**Passed on retry** (failed once, then passed):", ""]
         lines += [f"- `{i}`" for i in data["passed_on_retry"]]
         lines.append("")
-    if not data["failed"] and not data["passed_on_retry"]:
+    if data["left_alone"]:
+        lines += ["**Not run** (a publisher is left alone after a refusal; neither passed nor failed):", ""]
+        lines += [f"- `{i}`" for i in data["left_alone"]]
+        lines.append("")
+    if not data["failed"] and not data["passed_on_retry"] and not data["left_alone"]:
         lines += ["Every live check passed on the first try.", ""]
     return "\n".join(lines)
 
@@ -448,6 +459,7 @@ def parse_report(raw: str) -> dict[str, Any] | None:
             "failed": failed,
             "failed_total": max(int(data["failed_total"]), len(failed)),
             "passed_on_retry": [one_line(i, 300) for i in data["passed_on_retry"][:MAX_LISTED]],
+            "left_alone": [one_line(i, 300) for i in data.get("left_alone", [])[:MAX_LISTED]],
         }
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -536,6 +548,8 @@ def sync_issue(
         return ["::warning::The live job passed but its report was lost: no issue changed."]
     issues = tracking_issues(get, repo)
     green = job_result == "success" and report is not None and not report["failed"]
+    if green and report is not None and report.get("left_alone"):
+        return [f"{len(report['left_alone'])} live checks were not run, so no issue changed."]
     if green:
         done = []
         for i in issues:

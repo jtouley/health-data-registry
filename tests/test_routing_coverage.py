@@ -732,12 +732,12 @@ def test_query_sql_on_a_private_source_offers_no_other_tool(catalogue: Registry,
     eng = Engine(registry=catalogue, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
     out = _json(tools.query_sql(eng, "SELECT doi FROM idweek_abstracts", fmt="json"))
     assert out["refused"] in ("private_store_unavailable", "private_store_refused")
-    assert "No other tool reads idweek_abstracts yet. A tool" in out["message"]
+    assert "planned" not in out["message"]
     assert "other tools (get_series" not in out["message"]
-    assert out["next_step"].startswith("For now, browse the abstracts at https://")
+    assert out["next_step"].startswith("Browse the abstracts at https://")
     # A refusal that has nothing to do with the private store keeps the general guidance.
     other = _json(tools.query_sql(eng, "DELETE FROM idweek_abstracts", fmt="json"))
-    assert "No other tool reads" not in other["message"]
+    assert not other["next_step"].startswith("Browse the abstracts")
 
 
 def _rules_ran_clean(staged: Any, con: duckdb.DuckDBPyConnection, table: str, flags: list[str],
@@ -852,8 +852,8 @@ def test_a_covariates_reason_says_each_thing_once_and_its_own_missing_years(cata
     parts = [p.strip() for p in why.split(";")]
     assert len(parts) == len(set(parts)), why
     assert why.endswith("holds 2022 only, so nothing for 2023 to 2026")
-    assert "nothing for 2022 to 2025" not in why  # the measles source's gap is said on its own row only
-    assert got["mdhhs_measles_county"][1].endswith("holds 2026 onward only, so nothing for 2022 to 2025")
+    assert "nothing for 2022 to 2024" not in why  # the measles source's gap is said on its own row only
+    assert got["mdhhs_measles_county"][1].endswith("holds 2025 onward only, so nothing for 2022 to 2024")
 
 
 def test_a_source_holding_more_of_the_asked_years_ranks_first_among_equals(catalogue: Registry) -> None:

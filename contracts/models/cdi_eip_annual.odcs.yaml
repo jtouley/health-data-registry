@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdi_eip_annual
 name: Data product view - C. difficile infection cases and rates from the Emerging Infections Program
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -15,9 +15,9 @@ description:
   usage: Read one cell, or follow one topic, view, epidemiologic class and stratum over the years. Never add rates, never
     add a Total row to the strata beside it, and never add strata across views (each view counts the same cases again). Built
     by transform/models/marts/cdi_eip_annual.sql, generated from this contract's view of fct_cdc_haicviz_cdi.
-  limitations: 'The same limits as the source contract: EIP catchment areas combined, no state values, data through 2022;
-    the strain-type unit, the rate denominators and the healthcare- and community-associated definitions are open
-    questions there. The catchment areas combined are not a state or the nation.'
+  limitations: "The same limits as the source contract: EIP catchment areas combined, no state values, data through 2022;
+    the rate denominators are an open question there. The catchment areas combined are not a state or the
+    nation."
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_haicviz_cdi.odcs.yaml
@@ -115,8 +115,10 @@ schema:
     logicalType: string
     required: true
     description: All cases, or the epidemiologic class split into healthcare-associated and community-associated cases,
-      exactly as CDC labels it (grouping in the source; spelled 'Epi Class' or 'Epi class' by year). How CDC defines the
-      two classes is an open question in the source contract.
+      exactly as CDC labels it (grouping in the source; spelled 'Epi Class' or 'Epi class' by year). A case is community-associated
+      if the positive stool specimen was collected from an outpatient or within 3 days after admission in a person with
+      no documented overnight stay in a healthcare facility in the preceding 12 weeks; all other cases are healthcare-associated
+      (CDC's CDI profile).
     customProperties:
     - property: role
       value: dimension
@@ -139,13 +141,13 @@ schema:
     logicalType: number
     required: false
     description: 'The published figure for the row''s topic and group, as CDC sent it, never rescaled: a count of CDI cases
-      when topic is number of cases, cases per 100,000 catchment population when topic is case rates, and an unstated unit
-      for strain type (open question in the source contract). Empty where CDC''s cell is empty, never a zero.'
+      when topic is number of cases, cases per 100,000 catchment population when topic is case rates, and a percentage of
+      typed isolates for strain type (CDC''s CDI profile). Empty where CDC''s cell is empty, never a zero.'
     customProperties:
     - property: role
       value: measure
     - property: unit
-      value: 'see topic: cases, per 100,000 population, or not stated (strain type)'
+      value: 'see topic: cases, per 100,000 population, or percent of typed isolates (strain type)'
     - property: sourceField
       value: value
   - name: value_status

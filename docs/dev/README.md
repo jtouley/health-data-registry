@@ -31,6 +31,10 @@ they are [versioned in the repo](outside-skills.md#the-odcs-skills).
 The README's images (`assets/readme/*.svg`, light and dark) come from one token set: edit and run
 `python3 -I tools/readme_svg/gen.py`, never the SVGs by hand.
 
+The start page, user guide and "What's new" page (`site/*.html`) and the README's "What you can ask" and coverage blocks come from
+[docs/site.yaml](../site.yaml): edit it and run `make docs`, never the pages. `site/style.css` and the pictures are
+edited by hand. `pages.yml` checks and deploys them.
+
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
@@ -494,12 +498,16 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
 
 ## CI
 
-`.github/workflows/ci.yml` runs everything on every run: a pull request, a push to `main`, nightly and by hand.
+`.github/workflows/ci.yml` runs everything on every run: a pull request, a push to `main`, nightly and by hand. The one
+exception is a pull request that changes only docs, which skips the dbt build and the tests.
 Main has no merge queue, so a pull request's own run is the only one before the merge (the gate audit, the
 maintainer's decision of 20 Dec 2026, which removed the narrowed pull-request runs that relied on a queue). Every
 run has Checks with the kit, the dbt build, and every test on Python 3.13 with the coverage floor. Mutation tests
 are not part of it: they are an optional manual run ([Manual mutation tests](#manual-mutation-tests)).
 
+- **Docs only** (seconds): whether a pull request changes nothing but Markdown at the top of the repo or in `docs/`,
+  `runbook/` or `.github/`. The rule is in [jtouley/shared-ci](https://github.com/jtouley/shared-ci), shared by several repos and
+  followed live. If it gives no answer, everything runs.
 - **Changes** (seconds): the merge base a pull request's checks compare with. A pull request whose merge base with
   its base branch can't be found fails here; any other event has none, on purpose.
 - **Checks**: contract versions bumped (`make contract-versions`), then in parallel every pre-commit hook (ruff,
@@ -672,6 +680,14 @@ A source that only needs configuration takes three files, written by hand: `cata
    from Socrata, `cdc_covid_adult_coverage`; for a table on a web page, `cdc_tb_age_group`. An `html_table`,
    `https_file` or `pdf_table` source also declares the columns the adapter adds (`document_url`, `document_sha256`,
    `document_retrieved_at`); `make source` names any that are missing.
+
+   For report workbooks, `https_file` has two more settings. `linked` reads the files a page (`api_url`) links, by
+   their link text, one per place; a file it can't read is listed with the load and the others load. `cells` reads an
+   xlsx sheet that isn't one table as one record per filled cell (`every_sheet` reads each visible sheet), leaving the
+   layout to staging: the `grid_labels` extension adds each figure's row and column labels, and `file_fields` adds to
+   every cell a value the file prints once, such as its "as of" date. `skip_blank_rows` leaves out a table's rows with
+   every cell empty. The person-level row check reads what a file holds before columns are dropped or cells reshaped;
+   a linked file it flags is held back and listed, and the others load.
 2. Run `make source ID=<id>`. It generates what follows from them and prints PASS or FAIL for each step: validate,
    contract versions, the fixture, the tests about this source, its dbt models and their tests on the fixtures, a
    live read into a scratch lake under `lake/source-check/` (where the contract's rules run on the real data), what
@@ -680,8 +696,16 @@ A source that only needs configuration takes three files, written by hand: `cata
 3. Read the fixture rows it drafted, and correct them, with `row_count` in the fixture's `manifest.json`. It never
    overwrites a fixture. Read the answers too: a `CHANGED` line is a question that now reaches your source first.
    Where your source covers only part of what was asked (pregnant women, for a question about flu vaccination),
-   give its condition a narrower name.
+   give its condition a narrower name. A `CHECK` line is something to look at, and each `compare_rates` or
+   `get_trend` refusal is either right for the source or a fault in its series.
 4. Add a `changelog.d/` note, commit and open the PR.
+
+For the answers, `make source` asks up to 200 of the source's place labels one by one and runs `compare_rates` and
+`get_trend` on its series. It first reads into the scratch lake any redistributable source with the same conditions
+that isn't there yet. `ASK="one question; another"` adds questions and shows which source each search tool names first,
+without and with the new one. After an edit, `make source ID=<id> ONLY=answers` runs generate, validate and the
+answers alone; it reads a source again only when its catalog entry or contract changed. The last run before the PR is
+the full one.
 
 The PR's CI is the one full run. `make source` gates nothing and CI doesn't run it. It doesn't list place labels on
 the real data that reach no `dim_place` key; only the dbt build does. A source whose terms forbid keeping a copy is

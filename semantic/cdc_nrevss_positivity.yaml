@@ -6,7 +6,8 @@ dataset: cdc_nrevss_positivity
 version: 0.3.0
 dimensions:
   - {name: virus, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "each virus's percent comes from its own set of tests, so two viruses' percents can't be added", description: "The virus tested for: COVID-19, Influenza or RSV, as CDC names it."}
-  - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the MMWR week; for COVID-19 and RSV, the week the tests were performed."}
+  - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the MMWR week; the
+    week the tests were performed."}
 measures:
   - {name: test_positivity, column: percent_test_positivity, kind: percent, unit: "% of laboratory tests", description: "Percent of laboratory tests for the virus that were positive in the week, nationally."}
 metrics:
@@ -18,7 +19,8 @@ metrics:
     filters: []
     uncertainty: none
     # Structural: the contract has no interval column and no test count to compute one from.
-    uncertainty_reason: "CDC's table gives no confidence interval for these percents and does not publish the number of tests behind them."
+    uncertainty_reason: "CDC's table gives no confidence interval for these percents and no count of the tests
+      behind them."
 series:
   - condition: "COVID-19"
     label: "COVID-19 percent of tests positive (NREVSS, national)"

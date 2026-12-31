@@ -11,10 +11,12 @@ import logging
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from functools import partial
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +24,7 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from health_data_registry import deadline, derived_marts
+from health_data_registry import deadline, derived_marts, history
 from health_data_registry.data_findings import LOAD_RESULTS, other_notes, said_of
 from health_data_registry.period_status import (
     PART_YEAR,
@@ -41,11 +43,10 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
+    data_notes,
     filter_pins,
     is_single_value,
     label_key,
-    standing_notes,
-    unconfirmed_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
@@ -61,7 +62,12 @@ from health_data_registry.sql_guard import (
 )
 from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
-from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
+from health_data_registry.store import (
+    Manifest,
+    ProvenanceClash,
+    latest_snapshot,
+    snapshot_dir,
+)
 
 _ops_log = logging.getLogger("health_data_registry.ops")  # content passes the hosted privacy filter
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
@@ -176,6 +182,7 @@ NEXT_STEPS: dict[str, str] = {
     "with refresh, or remove that source's folder from the local lake so the published release is read "
     "instead.",
     "too_much_memory": "Ask again for fewer columns, fewer groups or a shorter span of years.",
+    "reply_too_large": "Ask again for fewer columns, fewer places or a shorter span of years.",
     "contract_mismatch": "Ask suggest_datasets which other sources answer the question, or run the server on your "
     "own computer, which reads the source from the publisher; the maintainer rebuilds the release.",
     "no_release": "Run the server on your own computer (see the setup guide), which can load the sources itself.",
@@ -209,6 +216,8 @@ NEXT_STEPS: dict[str, str] = {
     "in a few days.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
     "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
+    "private_store_left_out": "Open the publisher's page named above, or ask suggest_datasets which other sources "
+    "cover the question.",
 }
 
 # What suggest_datasets says of a source the open data release refuses for a reason that has no phrase of its own
@@ -317,6 +326,8 @@ class CompiledMetric:
     params: list[Any]
     columns: list[str]
     method: str
+    # The breakdown_ column saying which spelling of one condition label each row was published under (_by_spelling).
+    spelling_column: str | None = None
 
 
 def _multi_alias(name: str) -> str:
@@ -421,8 +432,16 @@ def _cell_flag_sql(
             f"CASE WHEN {m_col} IS NOT NULL AND {_q(margin.name)} IS NOT NULL THEN 'the publisher prints ' || "
             f"{_q(margin.name)} || ' beside this figure and doesn''t say what it is, so it isn''t an interval here' END"
         )
-    parts += [_q(c.name) for c in said]
+    parts += [_note_sql(c) for c in said]
     return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
+
+
+def _note_sql(note: Column) -> str:
+    """A row note as SQL; one with noteUnless is said only where it differs from that column."""
+    if note.note_unless is None:
+        return _q(note.name)
+    name, other = _q(note.name), _q(note.note_unless)
+    return f"CASE WHEN {name} IS DISTINCT FROM CAST({other} AS VARCHAR) THEN 'covers ' || {name} END"
 
 
 def _week_ending_sql(column: str) -> str:
@@ -506,6 +525,71 @@ def _never_added(unit: str | None, dim: Dimension) -> str:
         f"These {unit or 'figures'} are never added up across groups that overlap or count different things: "
         f"{_dimension_words(dim)}. Ask for one of them, or ask to see each one on its own row."
     )
+
+
+def _by_spelling(
+    ds: Dataset,
+    compile_one: Callable[..., CompiledMetric],
+    filters: Mapping[str, FilterValue] | None,
+    group_by: Sequence[str],
+) -> CompiledMetric:
+    """compile_one(filters=filters); but a filter to a condition label the contract declares under more than one
+    spelling is compiled once per spelling and the rows stacked, so rows published under two spellings are never added
+    together, whatever the metric does, and a breakdown_ column (spelling_column) says which spelling each was
+    published under."""
+    for name, value in (filters or {}).items():
+        spellings = ds.label_spellings(name, value)
+        if len(spellings) > 1:
+            break
+    else:
+        return compile_one(filters=filters)
+    column = ds.semantic.dimension(name).column
+    told = BREAKDOWN_PREFIX + name
+    sqls: list[str] = []
+    params: list[Any] = []
+    for spelling in spellings:
+        one = compile_one(filters={**(filters or {}), name: spelling})
+        params += one.params
+        where = ""
+        if not group_by:  # a total of no rows is still a row: none for a spelling the table doesn't hold
+            held = _select(["1"], _q(ds.id), f" WHERE {_q(column)} = ?")
+            where = f" WHERE EXISTS ({held})"
+            params.append(spelling)
+        sqls.append(_select(["*", f"{_lit(spelling)} AS {_q(told)}"], f"({one.sql})", where))
+    # One spelling's order (group, then breakdown), with the spelling last.
+    order = [*group_by, *(c for c in one.columns if c.startswith(BREAKDOWN_PREFIX)), told]
+    return CompiledMetric(
+        sql=_select(["*"], f"({' UNION ALL BY NAME '.join(sqls)})", f" ORDER BY {', '.join(map(_q, order))}"),
+        params=params,
+        columns=[*one.columns, told],
+        method=one.method,
+        spelling_column=told,
+    )
+
+
+def _spellings_said(cm: CompiledMetric, rows: Sequence[Sequence[Any]], n_keys: int) -> str:
+    """What the method adds when the rows returned hold more than one spelling of the condition, else nothing: the
+    spellings, in one order, and, where one group (the first `n_keys` columns) has rows under two, that neither row
+    may be the whole figure."""
+    if cm.spelling_column is None:
+        return ""
+    at = cm.columns.index(cm.spelling_column)
+    published = sorted({str(r[at]) for r in rows})
+    if len(published) < 2:
+        return ""
+    said = f" Rows published as {' and '.join(map(repr, published))} are read as one condition."
+    groups = {(*r[:n_keys], r[at]) for r in rows}
+    if len(groups) > len({g[:-1] for g in groups}):
+        said += (
+            " Each row holds only what was published under that spelling, so it may not be the whole figure for "
+            "that place and period. The rows are never added together."
+        )
+    return said
+
+
+def _one_of(column: str, values: Sequence[str]) -> str:
+    """The column holds one of the values, each bound."""
+    return f"{_q(column)} IN ({', '.join('?' for _ in values)})"
 
 
 def compile_metric(
@@ -812,7 +896,7 @@ def compile_metric(
             "(flag gives the publisher's reason)."
             + (
                 f" A count flagged '{zero}' (no reported cases, in the publisher's codebook) is read as not reported "
-                "(the maintainer's declaration in the contract, noCasesCode), so it is one of those."
+                "so it is one of those."
                 if zero is not None
                 else ""
             )
@@ -1126,8 +1210,7 @@ def sum_rules(ds: Dataset) -> SumRules:
         within_reason=(week.non_additive_reason or "") if week else "",
         year_to_date=_running_total_beside(ds, None) if within else None,
         empty_meaning=(
-            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported, the "
-            "maintainer's declaration in the contract (noCasesCode)."
+            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported."
             if zero
             else ""
         ),
@@ -1659,6 +1742,29 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
     return [g[1] for g in groups]
 
 
+def _narrower_years(ds: Dataset, manifests: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The partitions of a store read by search term that were read before the term or the record shape last
+    changed (private.read_under_older)."""
+    from health_data_registry.private import read_under_older
+
+    return {str(m.get("partition")) for m in manifests if read_under_older(ds, m)}
+
+
+def _read_in_full(manifests: Sequence[Mapping[str, Any]], narrower: set[str]) -> dict[str, bool]:
+    return {
+        (p := str(m.get("partition"))): m.get("complete") is True and p not in narrower for m in manifests
+    }
+
+
+def _narrower_notes(ds: Dataset, narrower: set[str]) -> list[str]:
+    if not narrower:
+        return []
+    return [
+        f"{len(narrower)} of the years in this copy of {ds.entry.title} were read before it was widened, so "
+        "those years don't yet hold everything it covers."
+    ]
+
+
 def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
     """Why a private store gave no rows: reached and still empty, or not reached."""
     from health_data_registry import private
@@ -1680,11 +1786,54 @@ def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
     )
 
 
+def _why_left_out(ds: Dataset, left_out: Mapping[str, str], places: Collection[str] | None = None) -> str:
+    """Why a private copy of the publisher's tables wasn't used, in words that follow "The private copy ...": of the
+    partitions of `places`, else of those the catalog declares (of all left out when it declares none of them)."""
+    from health_data_registry import private
+    from health_data_registry.private_fill import parts
+
+    wanted = {p.name for p in parts(ds) if places is None or (p.place or p.name) in places}
+    reasons = {why for name, why in left_out.items() if name in wanted} or set(left_out.values())
+    if reasons == {private.SAVED_EARLIER}:
+        return "was saved before the registry changed how it reads these tables"
+    return "couldn't be opened"
+
+
+def _copy_left_out(ds: Dataset, left_out: Mapping[str, str]) -> QueryRefused:
+    """Why a private store of the publisher's tables gave no rows although it holds copies of them."""
+    e = ds.entry
+    return QueryRefused(
+        "private_store_left_out",
+        f"The registry's private copy of {e.title} {_why_left_out(ds, left_out)}, so no figures are shown from it until "
+        f"the tables have been read again from {e.publisher}.",
+        f"Open the tables on the publisher's page, {e.source.landing_url}, or ask suggest_datasets which other "
+        "sources cover the question.",
+    )
+
+
+def _part_places(ds: Dataset, partitions: Iterable[str]) -> list[str]:
+    """Those partitions as the places they hold, in the catalog's order, then any the catalog no longer declares."""
+    from health_data_registry.private_fill import parts
+
+    asked = set(partitions)
+    named = {p.name: p.place or p.name for p in parts(ds)}
+    return [v for k, v in named.items() if k in asked] + sorted(asked - named.keys())
+
+
+def _left_out_notes(ds: Dataset, skipped: Sequence[tuple[str, str]]) -> list[str]:
+    """One note for each partition of a private copy that wasn't used, the last left out first."""
+    notes = []
+    for partition, why in reversed(skipped):
+        name = partition if ds.entry.history is not None else _part_places(ds, [partition])[0]
+        notes.append(f"Part of the private copy ({name}) was not used: {why}.")
+    return notes
+
+
 def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
     """What an answer says when it reads a dashboard live because no stored read is usable. A dashboard the catalog
     marks blocked isn't read: the question is told the figures aren't available here."""
     e = ds.entry
-    if e.history is not None and e.history.blocked:
+    if e.history is not None and (e.history.blocked or history.of_report_files(e)):
         raise QueryRefused(
             "private_store_unavailable",
             f"The figures from {e.title} aren't available here. See {e.publisher}'s own page, {e.source.landing_url}.",
@@ -1728,9 +1877,28 @@ def _unreached_words(ds: Dataset, fallback: str | None) -> str:
 class _Built:
     """A private or restricted source's table as built and checked from `rows`, kept while those rows are held."""
 
-    rows: list[dict[str, Any]]
-    table: Any  # isolation.Table
+    rows: list[dict[str, Any]] | None  # None: the table is in `file`, and the rows are let go
+    table: Any  # isolation.Table, or None when the table is in `file`
     manifest: Manifest
+    file: Path | None = None  # a private store's table as Parquet (built_files.py)
+
+
+def _addresses(
+    rows: Sequence[Mapping[str, Any]], cols: Sequence[tuple[str, str]], own_url: str
+) -> tuple[list[str], list[str]]:
+    """Each distinct response the rows were read from: its address and its sha256, by ``cols``' (address, hash)
+    pairs. ``own_url`` stands in where a row holds no address in a pair's column: stored before request_url."""
+    urls: list[str] = []
+    shas: list[str] = []
+    seen: set[str] = set()  # a list to look through took a minute on a few hundred thousand rows
+    for r in rows:
+        for u, h in cols:
+            url = r.get(u) or (r.get(own_url) if u == "request_url" else None)
+            if url and r.get(h) and r[h] not in seen:
+                seen.add(r[h])
+                urls.append(str(url))
+                shas.append(str(r[h]))
+    return urls, shas
 
 
 def _listing_store(ds: Dataset) -> bool:
@@ -1809,6 +1977,8 @@ class Engine:
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
     _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
+    # dataset id -> the years of its store read before its search term last changed
+    _private_narrower: dict[str, set[int]] = field(default_factory=dict)
     # dataset id -> each unfinished year of a listing's store: (abstracts held, the listing's total)
     _private_so_far: dict[str, dict[int, tuple[int, int | None]]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
@@ -1816,11 +1986,14 @@ class Engine:
     _private_at: dict[str, float] = field(
         default_factory=dict
     )  # dataset id -> when its private copy was read
+    unread_files: dict[str, tuple[str, ...]] = field(default_factory=dict)  # by source: files not read
     store_notes: dict[str, str] = field(
         default_factory=dict
     )  # about a private copy's state: get_provenance only
     # Live or private tables whose data checks did not all run (dataset id -> why): refused once, never answered.
     _unchecked: dict[str, str] = field(default_factory=dict)
+    # A private store of the publisher's tables: the partitions its last read left out, each with why.
+    _private_left_out: dict[str, dict[str, str]] = field(default_factory=dict)
     _marts_read: set[str] = field(default_factory=set)  # marts over stored reads query_sql has asked for
     # Lake snapshots to read instead of LATEST (dataset id -> snapshot id): a later page pinned to older data.
     lake_pins: dict[str, str] = field(default_factory=dict)
@@ -1832,6 +2005,9 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
+    # Whether this engine may keep a private store's table as a file. An engine pinned to an older copy doesn't,
+    # so it never replaces the file the serving engine reads.
+    keeps_files: bool = True
     # The hosted server (hosted.build_hosted): it reads only the hub release, the private stores and live publishers.
     hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
@@ -1866,7 +2042,7 @@ class Engine:
         sources: list[Source] = []
         for ds in self.registry:
             if ds.entry.tier == "private" and ds.id not in self._live:  # held live: the branch below
-                self._private_table(con, ds, sources)
+                self._private_table(con, ds, sources, parquet)
                 continue
             elif not ds.entry.licence.redistribution:
                 self._live_table(con, ds, sources)
@@ -1890,14 +2066,18 @@ class Engine:
             else:
                 continue
             self.manifests[ds.id] = manifest
-        self._built = {s.dataset_id: self._built[s.dataset_id] for s in sources if s.kind == "table"}
+        self._built = {
+            s.dataset_id: self._built[s.dataset_id] for s in sources if s.dataset_id in self._built
+        }
         sources += self._mart_views(con)
         harden(con, allowed_paths=parquet)
         self._con = con
         self._sources = sources
         return con
 
-    def _private_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
+    def _private_table(
+        self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any], parquet: list[str]
+    ) -> None:
         """Put a private store's table on the connection, built and checked, when its rows are held."""
         from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
@@ -1905,7 +2085,10 @@ class Engine:
         held = self._private.get(ds.id)
         if held is None:
             return  # read from its private store (private.read_rows) when first asked
-        if self._load_built(con, ds.id, held[0], sources):
+        if not held[0] and self._private_left_out.get(ds.id):
+            del self._private[ds.id]  # every copy was left out: manifest() says why, never an empty table
+            return
+        if self._load_private_built(con, ds.id, held[0], sources, parquet):
             return
         try:  # in memory only, like a live table; a store with models runs them as a live read does
             prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
@@ -1931,8 +2114,82 @@ class Engine:
             silver=staged.staging.as_dict(),
             quality=staged.quality.as_dict(),
         )
-        if not self._keep_built(con, ds.id, held[0], manifest, sources):
+        if not (
+            self._keep_private_file(con, ds, manifest, sources, parquet)
+            or self._keep_built(con, ds.id, held[0], manifest, sources)
+        ):
             del self._private[ds.id]
+
+    def _keep_private_file(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        ds: Dataset,
+        manifest: Manifest,
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """Where queries run in a child (the hosted server), keep a freshly built store of rows as a file the child
+        reads, and let its rows go from memory. False leaves the table to be kept in memory: no child, a store of
+        the publisher's pages, or a file that couldn't be written."""
+        from health_data_registry import built_files
+        from health_data_registry.isolation import Source
+
+        if self.isolation is None or ds.entry.models_in_memory or not self.keeps_files:
+            return False
+        try:
+            path = built_files.replace_table(con, self.lake, ds.id)
+        except (duckdb.Error, OSError):
+            _ops_log.warning("the table of %s couldn't be kept as a file, so it is kept in memory", ds.id)
+            return False
+        if path is None:
+            return False
+        self._private[ds.id] = (None, manifest)  # the file is what is held now, never an empty list of rows
+        self._built[ds.id] = _Built(None, None, manifest, path)
+        self.manifests[ds.id] = manifest
+        parquet.append(str(path))
+        sources.append(Source("parquet", ds.id, path=str(path)))
+        return True
+
+    def _load_private_built(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        dataset_id: str,
+        rows: list[dict[str, Any]] | None,
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """_load_built for a private store, whose table may be kept as a file instead (`rows` is then None). A file
+        that has gone or can't be read is forgotten with its source, which the next question reads afresh: a table
+        is never built from no rows."""
+        from health_data_registry import built_files
+        from health_data_registry.isolation import Source
+
+        if rows is not None:
+            return self._load_built(con, dataset_id, rows, sources)
+        built = self._built.get(dataset_id)
+        if built is not None and built.file is not None and built.file.is_file():
+            try:
+                built_files.view(con, dataset_id, built.file)
+            except duckdb.Error:
+                _ops_log.warning("the file kept for %s couldn't be read, so it is built again", dataset_id)
+            else:
+                self.manifests[dataset_id] = built.manifest
+                parquet.append(str(built.file))
+                sources.append(Source("parquet", dataset_id, path=str(built.file)))
+                return True
+        self._forget_file(dataset_id)
+        return True
+
+    def _forget_file(self, dataset_id: str) -> None:
+        self._built.pop(dataset_id, None)
+        self._private.pop(dataset_id, None)
+
+    def _drop_gone_file(self, dataset_id: str) -> None:
+        """Forget a source whose kept file has gone, so this question reads its store again."""
+        built = self._built.get(dataset_id)
+        if built is not None and built.file is not None and not built.file.is_file():
+            self._forget_file(dataset_id)
+            self._reconnect()
 
     def _mark_models_stale(self, ds: Dataset) -> None:
         """Keep why a held read couldn't be run, for the refusal when the source is read (_failed_live_read)."""
@@ -2450,9 +2707,9 @@ class Engine:
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
-        self._private_complete[ds.id] = {
-            str(m.get("partition")): m.get("complete") is True for m in got.manifests
-        }
+        narrower = _narrower_years(ds, got.manifests)
+        self._private_complete[ds.id] = _read_in_full(got.manifests, narrower)
+        self._private_narrower[ds.id] = {y for p in narrower if (y := private.partition_year(p))}
         # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
         # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
@@ -2463,20 +2720,16 @@ class Engine:
         stored = ds.contract.stored_columns
         fields = {f: stored.get(f, f) for f in raw_fields(e, list(stored))}
         records = [{f: r.get(col) for f, col in fields.items()} for r in records]
-        urls: list[str] = []
-        shas: list[str] = []
         # Each row's bytes and the address they came from: source_url, or in a store that has none (CROI's text
         # store) the page each row was read from, page_url (hard rule 8: its provenance is read like any other's).
         names = ds.contract.column_names
         own_url = "source_url" if "source_url" in names or "page_url" not in names else "page_url"
-        cols = [(own_url, "raw_sha256")] + [
+        # Where a row keeps the request its bytes came from apart from its own page, the hash is that request's.
+        asked_url = "request_url" if "request_url" in names else own_url
+        cols = [(asked_url, "raw_sha256")] + [
             (f"{api}_source_url", f"{api}_raw_sha256") for api in ("openalex", "europepmc")
         ]
-        for r in got.rows:
-            for u, h in cols:
-                if r.get(u) and r.get(h) and r[h] not in shas:
-                    urls.append(str(r[u]))
-                    shas.append(str(r[h]))
+        urls, shas = _addresses(got.rows, cols, own_url)
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
         notes = self._shortfall_notes(ds, got.manifests, got.rows, notes)
@@ -2485,6 +2738,7 @@ class Engine:
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
+        notes[:0] = _narrower_notes(ds, narrower)
         for partition, why in reversed(
             got.skipped
         ):  # a partition of another kind than the store holds (#768)
@@ -2503,7 +2757,7 @@ class Engine:
             row_count=len(records),
             licence=e.licence.id,
             redistribution=False,
-            partial=not got.complete or bool(got.skipped),
+            partial=not got.complete or bool(got.skipped) or bool(narrower),
             origin="private",
             release_ref=got.revision,
             release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
@@ -2534,6 +2788,23 @@ class Engine:
         ]
         return [*reading, *notes, *gone]
 
+    def search_stores(self) -> list[str]:
+        """The private stores of rows find_prior_work reads: the sources it searches (the research area) and the
+        text stores kept apart from them."""
+        from health_data_registry import research_tags
+
+        area = research_tags.tables()["PRIOR_WORK_AREA"]
+        return [
+            d.id
+            for d in self.registry
+            if d.entry.private_store == "rows"
+            and (area in d.entry.research_areas or d.entry.research_columns is not None)
+        ]
+
+    def load_store(self, dataset_id: str) -> None:
+        """Read, build and check one private store now, ahead of the question that would."""
+        self.manifest(dataset_id)
+
     def private_partitions(self, dataset_id: str) -> dict[str, bool]:
         """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
         (its manifest says complete); empty until the store is read."""
@@ -2543,6 +2814,10 @@ class Engine:
         """Per year of a private store of rows as last read, how many listed pages it lacks because the publisher's
         site no longer had them (the manifest's missing_pages); empty until the store is read."""
         return dict(self._private_missing.get(dataset_id, {}))
+
+    def private_narrower(self, dataset_id: str) -> set[int]:
+        """The years of a store as last read that were read before its search term last changed."""
+        return set(self._private_narrower.get(dataset_id, ()))
 
     def private_so_far(self, dataset_id: str) -> dict[int, tuple[int, int | None]]:
         """Per unfinished year of a listing's private store as last read, the abstracts held and the listing's
@@ -2578,7 +2853,8 @@ class Engine:
         return (
             ds.entry.tier == "private"
             and ds.entry.models_in_memory
-            and ds.id in self._private_parts
+            # A store that holds nothing readable answers nothing: a live read held for places stays.
+            and bool(self._private_parts.get(ds.id))
             and not self._lacking_places(ds)
         )
 
@@ -2618,9 +2894,18 @@ class Engine:
             self._hold_private(ds, held)
             return None
         self._private.pop(ds.id, None)  # an earlier copy lacks these places too, and must not answer for them
+        left = self._private_left_out.get(ds.id, {})
+        unread = set(_part_places(ds, left))
+        why = []
+        if earlier := [p for p in lacking if p in unread]:
+            why.append(
+                f"The private copy of {ds.entry.title} for {', '.join(earlier)} {_why_left_out(ds, left, earlier)}"
+            )
+        if absent := [p for p in lacking if p not in unread]:
+            why.append(f"The private copy of {ds.entry.title} doesn't hold {', '.join(absent)} yet")
         return (
-            f"The private copy of {ds.entry.title} doesn't hold {', '.join(lacking)} yet, so this answer read "
-            f"{ds.entry.publisher}'s pages for its places live, in memory only, and kept nothing."
+            f"{'. '.join(why)}, so this answer read {ds.entry.publisher}'s pages for its places live, in memory "
+            "only, and kept nothing."
         )
 
     def _hold_private(self, ds: Dataset, held: tuple[list[dict[str, Any]], Manifest]) -> None:
@@ -2675,6 +2960,7 @@ class Engine:
         e = ds.entry
         self._private_parts[ds.id] = frozenset(str(m.get("partition")) for m in got.manifests)
         self.store_notes.pop(ds.id, None)
+        self.unread_files[ds.id] = got.unread_files
         if got.overdue:
             self.store_notes[ds.id] = got.overdue
         stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]
@@ -2690,13 +2976,12 @@ class Engine:
                 f"The private copy's pages were read from {e.publisher} at different times, between {times[0][:10]} "
                 f"and {times[-1][:10]}, so places compared here may come from different updates of its tables.",
             )
-        for partition, why in got.skipped:
-            notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
-        missing = (
-            []
-            if e.history is not None
-            else missing_places(ds, [str(m.get("partition")) for m in got.manifests])
-        )
+        if e.history is None:
+            self._private_left_out[ds.id] = dict(got.skipped)
+        notes[:0] = _left_out_notes(ds, got.skipped)
+        have = [str(m.get("partition")) for m in got.manifests]
+        # A copy left out is held, so it is named above with why, never as not yet read.
+        missing = [] if e.history is not None else missing_places(ds, [*have, *dict(got.skipped)])
         if missing:
             shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
             notes.insert(
@@ -2718,7 +3003,7 @@ class Engine:
             row_count=len(got.rows),
             licence=e.licence.id,
             redistribution=False,
-            partial=bool(missing) or not got.complete,
+            partial=bool(missing) or bool(got.skipped) or not got.complete,
             origin="private",
             release_ref=got.revision,
             release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
@@ -2740,6 +3025,7 @@ class Engine:
 
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()
+        self._drop_gone_file(dataset_id)
         ds = self.registry.datasets.get(dataset_id)
         live = self._live.get(dataset_id)
         if ds is not None and live is not None and not live.fresh():
@@ -2765,8 +3051,8 @@ class Engine:
             m = self.manifests.get(dataset_id)
         if m is None and (why := self._unchecked.pop(dataset_id, None)):
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
-        if m is None and dataset_id in self._live_failed:
-            raise self._failed_live_read(dataset_id, ds)
+        if m is None and (refused := self._why_not_held(dataset_id, ds)) is not None:
+            raise refused
         if m is not None:
             self.touched[dataset_id] = None
         if m is None:
@@ -2776,6 +3062,14 @@ class Engine:
                 "publisher is read), so there are no numbers to show.",
             )
         return m
+
+    def _why_not_held(self, dataset_id: str, ds: Dataset | None) -> QueryRefused | None:
+        """The reason a source's table isn't held, where there is one to give."""
+        if dataset_id in self._live_failed:
+            return self._failed_live_read(dataset_id, ds)
+        if ds is not None and (left := self._private_left_out.get(dataset_id)):
+            return _copy_left_out(ds, left)
+        return None
 
     def _failed_live_read(self, dataset_id: str, ds: Dataset | None) -> QueryRefused:
         """Why the source's live table could not be loaded; the next question reads the publisher afresh."""
@@ -2847,7 +3141,7 @@ class Engine:
             hub = self._hub_at(pins)
             if hub is None and any(r for _, r in pins.values()):
                 return None
-            alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
+            alt = Engine(registry=self.registry, lake=self.lake, keeps_files=False, hub=hub, cache=self.cache, fetch_at_run_time=False,
                          getter=self.getter, isolation=self.isolation, hosted=self.hosted,
                          lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
@@ -2982,7 +3276,8 @@ class Engine:
     ) -> dict[str, Any]:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
-        cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
+        compile_one = partial(compile_metric, ds, metric, group_by=group_by, period=period)
+        cm = _by_spelling(ds, compile_one, filters, group_by)
         finished = _note_read((ds.id,))
         _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
         finished(len(rows))
@@ -3000,7 +3295,7 @@ class Engine:
                 + (" The columns whose names start with breakdown_ say which row is which." if told else "")
                 + " describe_dataset lists that breakdown's values."
             )
-        cm = replace(cm, method=cm_method)
+        cm = replace(cm, method=cm_method + _spellings_said(cm, rows, len(group_by)))
         method = (
             f"{manifest.notes[0]} {cm.method}" if manifest.origin in ("publisher", "private") else cm.method
         )
@@ -3036,6 +3331,7 @@ class Engine:
         ds = self.registry.get(dataset_id)
         m = self.manifest(dataset_id)
         pinned = sorted((where or {}).items())
+        held = [ds.label_spellings(c, v) for c, v in pinned]
         for c in [column, *(c for c, _ in pinned)]:
             if c not in ds.contract.column_names:
                 raise QueryRefused("unknown_column", f"{dataset_id} has no column {c}")
@@ -3052,11 +3348,11 @@ class Engine:
             return list(self._distinct[key])
         sql = f"SELECT DISTINCT {_q(column)} FROM {_q(dataset_id)} ORDER BY 1"  # noqa: S608 - quoted contract identifiers
         # Quoted contract identifiers again, each value bound; the metric's reviewed predicates as compiled.
-        conditions = [f"{_q(c)} = ?" for c, _ in pinned] + predicates
+        conditions = [_one_of(c, v) for (c, _), v in zip(pinned, held, strict=True)] + predicates
         if conditions:
             sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
         finished = _note_read((ds.id,))
-        _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
+        _, rows = self._run(sql, list(chain.from_iterable(held)), tables=(dataset_id,))
         finished(None)
         values = [r[0] for r in rows if r[0] is not None]
         self._distinct[key] = tuple(values)  # in memory only, and dropped with the table (_reconnect)
@@ -3220,8 +3516,7 @@ class Engine:
             printed = other_notes(m) if m.origin in ("publisher", "private") else []
             printed += said_of(ds, m)
             caveats += [f"{i}: {n}" for n in printed]
-            caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
-            caveats += [f"{i}: {n}" for n in standing_notes(ds)]
+            caveats += [f"{i}: {n}" for n in data_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
             caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
         return {
@@ -3376,7 +3671,6 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "raw_sha256": list(m.raw_sha256),
         "snapshot_id": m.snapshot_id,
         "contract_version": m.contract_version,
-        "review_status": ds.entry.status,  # the maintainer's recorded review (decisions.py), not the snapshot's
         "partial_snapshot": m.partial,
         "licence": ds.entry.licence.id,
         "terms_url": ds.entry.licence.terms_url,
@@ -3401,8 +3695,8 @@ def envelope(
     method: str,
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
-    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints the copy's own notes below
-    notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
+    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
+    notes[:0] = data_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

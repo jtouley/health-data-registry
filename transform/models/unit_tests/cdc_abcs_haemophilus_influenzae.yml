@@ -11,7 +11,7 @@
 # 3. The missing-data method note turns on CDC's 2010 change (stated in this table's own description): 2009 is
 #    before it, 2010 is the first year after it, and a year before the series (1996) still reads as before. The place
 #    and its level turn on the row as the coverage note does (#703): a count names the areas or the United States,
-#    CDC does not say which, even with spaces around its topic; a rate or a share names the areas; and a row the
+#    as CDC's national estimate, even with spaces around its topic; a rate or a share names the areas; and a row the
 #    coverage note does not yet describe says not stated, pointing to coverage_note (#705). The period grain and
 #    the interval note are the same on every row.
 version: 2
@@ -49,10 +49,10 @@ unit_tests:
     - {year: 2024, topic: A topic CDC adds later, viewby: ALL, units: Counts, value: 12.0}
   expect:
     rows:
-    - {topic: Case rates, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the rates are crude for the areas or projected is not yet confirmed", place: ABCs surveillance areas, place_level: pooled surveillance sites}
-    - {topic: Number of cases and deaths, coverage_note: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state", place: "ABCs surveillance areas or the United States (CDC does not say which)", place_level: "pooled surveillance sites or the nation (CDC does not say which)"}
+    - {topic: Case rates, coverage_note: "the ABCs surveillance areas (selected counties in some states, pooled): not by state, and not projected to the United States", place: ABCs surveillance areas, place_level: pooled surveillance sites}
+    - {topic: Number of cases and deaths, coverage_note: "CDC's estimate for the whole United States, worked out from the rates in the ABCs surveillance areas; not a count of cases found there, and not by state", place: "United States (CDC's national estimate)", place_level: "nation (CDC's national estimate)"}
     - {topic: Syndromes, coverage_note: "a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites in selected counties of some states, pooled): not by state", place: ABCs surveillance areas, place_level: pooled surveillance sites}
-    - {topic: " Number of cases and deaths ", coverage_note: "a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC's estimate for the United States is not stated; not by state", place: "ABCs surveillance areas or the United States (CDC does not say which)", place_level: "pooled surveillance sites or the nation (CDC does not say which)"}
+    - {topic: " Number of cases and deaths ", coverage_note: "CDC's estimate for the whole United States, worked out from the rates in the ABCs surveillance areas; not a count of cases found there, and not by state", place: "United States (CDC's national estimate)", place_level: "nation (CDC's national estimate)"}
     - {topic: A topic CDC adds later, coverage_note: "a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by state; read its topic, view and unit as CDC labels them", place: "not stated (a figure the coverage note does not yet describe: read coverage_note)", place_level: "not stated (read coverage_note)"}
 - name: fct_cdc_abcs_haemophilus_influenzae_notes_cdcs_2010_change_and_the_place_on_every_row
   model: fct_cdc_abcs_haemophilus_influenzae
@@ -80,4 +80,4 @@ unit_tests:
   expect:
     rows:
     - {year: 2024, topic: "Case rates", unit_note: "as CDC labels it"}
-    - {year: 2024, topic: "Syndromes", unit_note: "labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means 25% is not yet confirmed"}
+    - {year: 2024, topic: "Syndromes", unit_note: "labelled Percent by CDC but published from 0 to 1: a share of 1, so 0.25 means 25%; shown as sent, never rescaled"}

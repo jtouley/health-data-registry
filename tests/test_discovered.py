@@ -62,7 +62,7 @@ def test_what_isnt_loaded_reads_as_a_colleague_would_say_it(catalogue: Registry,
     )
     assert flu["how_current"] == "Last updated in December 2026."
     assert flu["automated_suggestion"].startswith("An automated screen rated this ")
-    assert flu["automated_suggestion"].endswith("; not yet reviewed by a person.")
+    assert flu["automated_suggestion"].endswith("; a suggestion only.")
     assert flu["small_counts"].startswith(
         "An automated reading of its description suggests small counts are hidden"
     )
@@ -78,7 +78,7 @@ def test_what_isnt_loaded_reads_as_a_colleague_would_say_it(catalogue: Registry,
     assert old["how_current"] == "Not updated since January 2019."
     assert old["automated_suggestion"] == "Not yet rated by the automated screen."
     assert old["one_row_per_person"].startswith("Not yet checked")  # no current answer: fails closed
-    assert isinstance(out, dict) and any(discovered.NOT_REVIEWED in n for n in out["notes"])
+    assert isinstance(out, dict) and any("suggestions only" in n for n in out["notes"])
     assert "CDC's data portal was last checked on December 17, 2026." in out["notes"]
     assert out["notes"][0].startswith("5 public data sources not yet loaded here, most relevant first.")
     # The raw values stay in JSON only, beside the plain words.
@@ -220,14 +220,11 @@ def test_the_michigan_list_is_labelled_as_the_maintainers(catalogue: Registry, l
     )
     assert rows[0]["what_it_is"] == "Covers measles; MMR coverage. Area: City of Detroit. Years: 2019-2026."
     # The list doesn't say whether it holds one row per person: said as not checked, null in JSON, never blank.
-    assert (
-        rows[0]["one_row_per_person"]
-        == f"Not checked: the maintainer's list doesn't say. {discovered.CHECK_PAGE}"
-    )
+    assert rows[0]["one_row_per_person"] == f"Not checked: the list doesn't say. {discovered.CHECK_PAGE}"
     assert rows[0]["possibly_person_level"] is None and rows[0]["link"]
     assert rows[0]["automated_suggestion"] == f"From {discovered.MICHIGAN_INDEX}, not an automated screen."
-    assert rows[0]["small_counts"] == "The maintainer's list says: '<6' cells."
-    assert rows[0]["how_current"] == "The maintainer's list says: monthly."
+    assert rows[0]["small_counts"] == "The list says: '<6' cells."
+    assert rows[0]["how_current"] == "The list says: monthly."
 
 
 def test_a_topic_narrows_and_ranks(catalogue: Registry, lake: Path) -> None:
@@ -495,8 +492,8 @@ def test_a_michigan_source_whose_wording_suggests_one_row_per_person_is_marked(
     assert row.plain["what_it_is"] == discovered.WITHHELD
     bare = discovered.Index(michigan=[{"name": "Bare", "priority": ""}])
     (row,) = discovered.michigan_rows(bare, config, topic=None)
-    assert row.plain["what_it_is"] == "The maintainer's list doesn't describe it."
-    assert row.plain["how_current"] == "The maintainer's list doesn't say how often it's updated."
+    assert row.plain["what_it_is"] == "The list doesn't describe it."
+    assert row.plain["how_current"] == "The list doesn't say how often it's updated."
 
 
 def test_without_the_settings_the_list_is_refused_in_plain_words(

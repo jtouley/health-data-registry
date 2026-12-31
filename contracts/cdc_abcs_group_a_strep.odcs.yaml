@@ -2,13 +2,16 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_group_a_strep
 name: Active Bacterial Core surveillance (ABCs) Group A Streptococcus
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Annual figures for invasive group A Streptococcus disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates, syndrome rates, numbers of cases and deaths, emm type shares and antibiotic resistance (dataset description, https://data.cdc.gov/api/views/9y49-tura.json)."
-  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups, sex groups, emm types, syndromes or antibiotics, and never add rates. Name the place of the rates and shares as the ABCs surveillance areas, never the United States; whether the counts of cases and deaths are for the areas or estimates for the United States is not stated."
-  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates are crude or projected, whether the rounded counts are projected to the United States, the denominator population, the scale of the rows labelled Percent (their values are between 0 and 1) and what the numbers beside each emm type mean are not in the data."
+  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups, sex groups, emm types, syndromes or antibiotics, and never add rates. Name the place of the rates and shares as the ABCs surveillance areas, never the United States; the
+    counts of cases and deaths are CDC's estimates for the United States."
+  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); the
+    rounded counts are CDC's national estimates; rates and shares are for the surveillance areas, and the rows
+    labelled Percent are shares of 1; what the numbers beside each emm type mean is not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/9y49-tura", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/9y49-tura.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
@@ -36,7 +39,12 @@ schema:
       - {property: tableShape, value: rate_table}
       - property: conformedDimensions
         value:
-          place: {match: none, unresolved: "Pooled surveillance sites, not a whole place. The rows have no place column, so no label is matched."}
+          place:
+            match: none
+            matchOnly: true
+            unresolved: "The rates and shares are for pooled surveillance sites, not a whole place; a count of cases, deaths or survivals is CDC's estimate for the United States. The rows have no place column, so no label is matched."
+            places:
+              United States: {key: USA, level: nation}
         description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
@@ -78,7 +86,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "What the figure measures: Case rates, Death rates or Syndromes (rates per 100,000), Number of cases and deaths (counts), an emm type (emm 1 to emm 92) or Other (the share of typed isolates of that emm type, or of all other types), or Antibiotic resistance (the share of isolates not susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not yet confirmed; or the number of isolates)."
+        description: "What the figure measures: Case rates, Death rates or Syndromes (rates per 100,000), Number of cases and deaths (counts), an emm type (emm 1 to emm 92) or Other (the share of typed isolates of that emm type, or of all other types), or Antibiotic resistance (the share of isolates not susceptible to an antibiotic as CDC reports it, intermediate
+          and resistant together; or the number of isolates)."
         enum: [{value: Case rates}, {value: Death rates}, {value: Syndromes}, {value: Number of cases and deaths}, {value: Antibiotic resistance}, {value: emm 1}, {value: emm 2}, {value: emm 3}, {value: emm 4}, {value: emm 6}, {value: emm 11}, {value: emm 12}, {value: emm 28}, {value: emm 43}, {value: emm 49}, {value: emm 59}, {value: emm 60}, {value: emm 75}, {value: emm 77}, {value: emm 81}, {value: emm 82}, {value: emm 83}, {value: emm 89}, {value: emm 91}, {value: emm 92}, {value: Other}]
         customProperties:
           - {property: role, value: dimension}
@@ -96,7 +105,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ALL for counts; the syndrome for Syndromes; the antibiotic (as CDC writes it, e.g. Clindamycin**, with a footnote mark whose meaning is not in the data) or Number of isolates for Antibiotic resistance; and for an emm type or Other, a whole number whose meaning is not stated (see openQuestions)."
+        description: "The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ALL for counts; the syndrome for Syndromes; the antibiotic (as CDC writes it, e.g. Clindamycin**, whose
+          footnote mark is about how resistance was tested, see the caveats) or Number of isolates for Antibiotic resistance; and for an emm type or Other, a whole number whose meaning is not stated (see openQuestions)."
         examples: ["Overall", "Age", "Race", "Sex", "ALL", "Necrotizing fasciitis", "Clindamycin**", "Number of isolates", "632"]
         customProperties:
           - {property: role, value: dimension}
@@ -157,7 +167,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (an emm type's share, or the share of isolates not susceptible to an antibiotic) lies between 0 and 100. Every such value was between 0 and 1 on 2026-12-11; this rule asserts only what the unit label implies, not the narrower range, which is an open question."
+            description: "A value the publisher's units column gives as Percent (an emm type's share, or the share of isolates not susceptible to an antibiotic) lies between 0 and 100. Every such value was between 0 and 1 on 2026-12-11; this rule asserts only what the unit label implies, not the narrower range of a share of 1."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: percents_still_published_0_to_1
@@ -225,24 +235,50 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
-  - {property: geographyBasis, value: "ABCs surveillance areas for the rates and shares: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location; which counties, and when they changed, is not in the data. Whether the rounded counts of cases, deaths and survivals are for the areas or estimates for the United States is not stated (see openQuestions)"}
-  - {property: rateDenominator, value: "unresolved: per 100,000 population (units column), but which population (the surveillance-area population, or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
+  - {property: geographyBasis, value: "ABCs surveillance areas for the rates and shares: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location; CDC's
+    surveillance matrix lists the counties by year. The
+    rounded counts of cases, deaths and survivals are CDC's estimates for the United States"}
+  - {property: rateDenominator, value: "per 100,000 population of the ABCs surveillance areas; Census Bureau
+    vintage population estimates (Vintage 2024 for 2024, earlier vintages in each year's report)"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:
-      - "Scale of the rows labelled Percent: every such value (the emm type shares, Other, and the antibiotic resistance shares) lay between 0 and 1 on 2026-12-11, and the emm types with Other add to 1 (within rounding) in each year, so they read as fractions of 1 rather than percents. Does CDC mean 0.25 as 25%? Until confirmed, no value is rescaled and each is shown as CDC sent it, with its unit label and this note."
+      - Is the dashboard's Percent of isolates 'resistant' (intermediate and fully resistant) the same measure in
+        every year and antibiotic of this table?
       - "The whole number in viewby beside each emm type and Other (e.g. 632 beside emm 1 in 2024): it divides by the year's sum of these numbers to give the value (an exact structural fact on 2026-12-11), so it reads as the number of typed isolates of that emm type, but that is not stated. Confirm before any answer calls it a count."
       - "The numbers of cases, deaths and survivals (topic Number of cases and deaths) are rounded, every one a multiple of 5 and 39 of 84 a multiple of 100 (e.g. 41,400 cases in 2024), while the numbers of isolates tested are not. CDC's dataset description says the ABCs reports describe the methods for 'estimated numbers in the United States', so these may be national estimates, not counts in the surveillance areas. Which are they? Until confirmed, no answer calls them the surveillance areas' counts or the nation's."
-      - "One table mixes rates, counts and shares (topic and units). Each topic is its own measure and is never added. Does 'Antibiotic resistance' mean resistant or nonsusceptible isolates? Until confirmed, every description says 'not susceptible as CDC reports it'."
       - "The viewby/viewby2 strata and their total rows: do the age, race and sex groups add up to Overall, and do the emm types with Other cover every typed isolate? The Age view's Overall equals the Overall row in every year, and Number of deaths plus Number of survivals equals Total cases in every year (exact structural facts on 2026-12-11), but the rest is not stated; totalRows marks the labelled totals and nothing is added."
-      - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
-      - "Are the rates crude rates for the surveillance areas, or projected to the United States? ABCs reports publish both kinds. Which one is this table? Until confirmed, nothing here is called a national rate."
-      - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
       - "The revision policy for recent years: are the latest years revised in later releases (rowsUpdatedAt 2026-04-22)?"
-      - "The antibiotic label Clindamycin** carries a footnote mark whose meaning (inducible resistance, breakpoints) is not in the data. Needed before the clindamycin figure is explained."
       - "Labels written two ways: bacteria ('Group A Streptococcus' on 168 rows of 2019 to 2022, 'group A Streptococcus' otherwise), the one-year age group ('1 years old' to 2018, '1 year old' from 2019) and survivals ('Number of survivals' to 2022, 'Number of Survivals' in 2023 and 2024). Each is kept as sent; the same group read across those years needs both spellings."
       - "The topic and units value lists (quality rules topic_is_a_known_topic and units_is_a_known_unit) are every distinct value on the full table on 2026-12-11, not a list the publisher publishes. A maintainer confirms they are the intended sets."
       - "Case definition: invasive group A Streptococcus disease as ABCs defines it and its effective years are in the ABCs reports, not the data; add as caseDefinitions after a maintainer reads them."
       - "Licence: the Socrata metadata has no licence field (2026-12-11). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
       - "GBD keys: none yet (catalog gbd.causes is empty). Invasive group A streptococcal disease spans GBD causes (cellulitis, lower respiratory infections among others) and syndromes that are not one GBD cause (bacteremia without focus, streptococcal toxic shock, necrotizing fasciitis), so no one GBD cause covers a figure here. Proposed for review: pathogen group A Streptococcus, keyed per syndrome (Syndromes topic) if at all. No GBD location: the ABCs surveillance areas are a catchment, never 'United States of America'. A maintainer reviews the mapping."
       - "Race and Hispanic origin: CDC does not say whether the Race view's groups (Black, White, Other races) count Hispanic patients. What CDC does publish (read 2026-12-20): its 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/GAS_Surveillance_Report_2024.pdf) prints the same race rates as this table's 2024 Race rows (Black 11.7, White 13.0, Other 8.2 per 100,000) and report ethnicity (Hispanic, Non-Hispanic, Unknown) in a table of its own; the ABCs reports say missing race was multiply imputed and missing ethnicity was not; and the ABCs case report form (https://www.cdc.gov/abcs/downloads/abcs-case-rpt-form.pdf) asks race and/or ethnicity in one check-all-that-apply item that lists Hispanic or Latino beside the race groups. None of these says how a Hispanic patient is placed in a race group. Until CDC states it, each race row says CDC does not say whether it counts Hispanic patients, and no answer reads it as a non-Hispanic group."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/resource/9y49-tura.json
+      supports: "Each emm type's share times the typed isolates gives its count (2024: 632 isolates of emm 1 at 0.1689, 157 of emm 11 at 0.042, both of about 3,740), so the values are shares of 1."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - "Percent of invasive GAS isolates resistant* to select antibiotics in ABCs areas"
+      - "Resistant includes those isolates intermediate or fully resistant to antibiotics tested."
+      supports: "The charts give these series as percents. Resistant includes intermediate."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/downloads/abcs-surveillance-matrix.pdf
+      supports: Counties and population under surveillance by year and pathogen.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/media/pdfs/2026/04/GAS_Surveillance_Report_2024.pdf
+      quotes:
+      - Rates were calculated using population estimates from the Vintage 2024 file.
+      supports: '2024 report: rates are for ABCs areas; national estimates; race and ethnicity are tabled separately.'
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - Race and age-specific rates of disease and deaths were applied from the aggregate surveillance area to
+        the age and racial distribution of the United States population for a given year.
+      supports: Counts are national estimates, rates and shares are for the ABCs areas, and the chart notes (rendered
+        dashboard, all 47 pages). Read for a small-number cut-off, confidence intervals and whether race groups
+        count Hispanic patients; it doesn't say.

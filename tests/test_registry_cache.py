@@ -20,6 +20,10 @@ from tests.conftest import write_registry
 REPO = Path(__file__).resolve().parents[1]
 # Every test here holds with the cache off too (MUTANT_UNDER_TEST): each load is then a real one.
 
+# A first load imports some modules; the cache reads a module appearing during a test as a patch, so this file
+# would fail run on its own (as the commit hook runs it). Loading once at collection imports them first.
+load_registry()
+
 
 def test_each_call_gets_its_own_copy_and_a_change_to_one_never_reaches_the_next() -> None:
     first = load_registry(REPO)

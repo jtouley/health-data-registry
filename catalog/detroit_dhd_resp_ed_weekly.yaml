@@ -17,7 +17,7 @@ licence:
   # 2026-11-24 on the dashboard). With no terms, nothing is published; the maintainer decided on 23 Dec 2026
   # to keep dated reads in this source's own private store (private_store below).
   id: no-terms-stated
-  name: "no reuse terms stated by the publisher; kept only in a private store, by the maintainer's decision, and never published"
+  name: "no reuse terms stated by the publisher; kept only in a private store, and never published"
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 citation: "City of Detroit Health Department. Respiratory Virus Dashboard, Illness. https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness (accessed <retrieved_at>)."
@@ -41,13 +41,16 @@ source:
           "Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
-  - "Each figure is shown as the dashboard's data carry it (0.0042, for example), though its axis reads 'Percent of All ED Visits'. Whether 0.0042 means 0.42% of visits is not yet confirmed with the Detroit Health Department, so no percent is worked out here."
+  - "Each figure is a fraction of all emergency department visits: 0.01 is 1%, as the chart's axis, \"Percent of All ED Visits\", draws it."
   - "A share of emergency department visits, not a case count: it moves with how many people come to the ED for anything else."
-  - "The dashboard shows only its most recent weeks; older weeks drop off it. Weeks seen since reads began being stored are kept here. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
-  - "Which emergency departments are counted, and whether a visit is placed in Detroit by the patient's residence or the hospital's address, is not stated (see the contract's open questions)."
+  - "The weeks read are those of the season the page's filter opens on (2026-2027 when read on 26 December 2026); earlier seasons, back to 2019-2020, are behind the filter and not read. Weeks seen since reads began being stored are kept here. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
+  - The dashboard doesn't state which emergency departments are counted, or whether a visit is placed in Detroit by
+    the patient's residence or the hospital's address.
   - "Shares are never added across diagnoses or weeks."
-  - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
+  - The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is kept and used
+    only to answer questions here.
   - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
+  - Visits are classified by discharge diagnosis; the dashboard doesn't say which diagnosis codes.
 gbd:
   location_column: null
   causes:

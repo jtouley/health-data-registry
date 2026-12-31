@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nis_child_coverage.odcs.yaml
     contract_id: cdc_nis_child_coverage
-    contract_version: 0.3.0
+    contract_version: 0.3.1
   data_tests:
   - odcs_check:
       name: cdc_nis_child_coverage_has_rows
@@ -41,8 +41,8 @@ models:
           checks: 'Fill rate. Every published estimate should come with its 95% interval (column description: ''The
             95% confidence interval of the estimate of vaccination coverage''). Live data on 2026-11-25 had 25 rows
             with an estimate and no interval (2,114 NA estimates, 2,139 empty intervals), so the bound is those
-            25 rows and any new gap is a warning to review. Provisional until a maintainer sets it (open question
-            ''Empty interval''); why those rows have none is an open question too.'
+            25 rows and any new gap is a warning to review. Provisional until a maintainer sets it; why those rows
+            have none isn''t established too.'
   - odcs_check:
       name: cdc_nis_child_coverage_grain_is_unique
       arguments:
@@ -57,8 +57,8 @@ models:
           contract: contracts/cdc_nis_child_coverage.odcs.yaml
           checks: 'Structural: one row per vaccine, dose, place, birth year or cohort, and age or group held over
             the whole table on 2026-11-25 (141,052 rows). A repeat would put two estimates in one cell, and every
-            series would then decline to answer. A warning, not a declared key: the maintainer confirms the key
-            (open question ''Grain''). No dose and an empty dose count as the same.'
+            series would then decline to answer. A warning, not a declared key: the maintainer confirms the key.
+            No dose and an empty dose count as the same.'
   - odcs_check:
       name: cdc_nis_child_coverage_vaccine_labels
       arguments:
@@ -201,7 +201,7 @@ models:
     data_type: varchar
     description: 'The vaccine the coverage is for, as CDC names it (column description: ''The name of the vaccine
       for which estimates are calculated''); for MMR and varicella the dose is part of the name (''≥1 Dose MMR'').
-      What the Combined 7 Series counts is not yet read from CDC''s codebook (an open question in the contract).'
+      What the Combined 7 Series counts is not yet read from CDC''s codebook.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -214,7 +214,7 @@ models:
     description: 'The dose or series the coverage counts (column description: the dose of vaccine, ≥1 to ≥4). Examples
       are ''≥3 Doses'', ''≥4 Doses'', ''Full Series'' or ''Primary Series'' for Hib, and ''≥1 Dose, 3 Day (Birth
       Dose)'' for hepatitis B. No value when the vaccine name carries it (MMR, varicella) or for the Combined 7
-      Series, influenza and rotavirus. What each series counts is an open question until the codebook is read.'
+      Series, influenza and rotavirus. What each series counts isn''t established.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -286,7 +286,7 @@ models:
     data_type: double
     description: Estimated percent of children in the group vaccinated with the vaccine and dose by the given age
       (a weighted survey estimate; column 'Estimate (%)', description 'The estimated percent of children vaccinated').
-      NA is stored as no value, never as zero; CDC doesn't define NA for this table (an open question in the contract).
+      NA is stored as no value, never as zero; CDC doesn't define NA for this table.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -313,8 +313,8 @@ models:
     data_type: varchar
     description: 'CDC''s 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it:
       the lower and upper ends in one text field, ''lower to upper'' (column ''95% CI (%)''). An example is ''92.2
-      to 96.1''. Kept as sent: splitting it into two numbers changes the value, so it waits for a staging extension
-      (#172). No value when CDC gives no interval.'
+      to 96.1''. Kept as sent: splitting it into two numbers changes the value, so it waits for a staging extension.
+      No value when CDC gives no interval.'
     meta:
       logical_type: string
       physical_type: VARCHAR

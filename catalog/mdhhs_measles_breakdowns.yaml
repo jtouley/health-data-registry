@@ -1,0 +1,110 @@
+id: mdhhs_measles_breakdowns
+title: Michigan measles cases by age group, hospitalization and vaccine status (MDHHS)
+summary: 'MDHHS Measles Tracking Dashboard: statewide measles cases and percent by age group, hospitalization and
+  vaccine status, 2025 and 2026. Private copy, never published.'
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2025
+  end: null
+geography:
+- state
+shape: frequency_table
+grain: One row is one category of one split (age, hospitalization or vaccine status) for 2025 or 2026.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
+    store, and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Caseinformation
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MeaslesTrackingDashboardv2
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+  api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Caseinformation
+      worksheets:
+        Age: 2eb6095e684e00c164dfe56b4f273c2c8a46953d1490983b09c6adb7083e9720
+        Hospitalized: 5cae87cde3e85d4652266419bf7b6218d0147d0840c2c843c52c6512a8c1897f
+        Vaccinated: 106e6d0baf91c1b475d85727e7d643123b172ff84959b10353ddaa860519b37f
+      filters:
+        Year (str):
+        - '2025'
+        - '2026'
+      shows:
+        AGG(Year title heading) (alias): Year (str)
+  extensions:
+  - name: field_by_value
+    hook: staging
+    args:
+      by: worksheet
+      fields:
+        category_shown:
+          Age: Age Group
+          Hospitalized: Hospitalized (alias)
+          Vaccinated: vaccination_status (group) (alias)
+        category_cases:
+          Age: SUM(Cases) (alias)
+          Hospitalized: SUM(cases (By!Hospitalization)) (alias)
+          Vaccinated: SUM(cases (By!Vaccination)) (alias)
+        category_percent:
+          Age: AGG(% age) (alias)
+          Hospitalized: AGG(% hospitalized) (alias)
+          Vaccinated: AGG(% vaccinated) (alias)
+codebook_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Caseinformation
+caveats:
+- 'Three separate splits of the same statewide cases: age group (Age), hospitalization (Hospitalized) and vaccine
+  status (Vaccinated). Never add across splits.'
+- 'MDHHS: "* Includes cases with no record of a measles vaccine, as well as those who got vaccinated less than 14
+  days before they were exposed or got sick." (Case Information tab, the note on Unvaccinated/Unknown, read 2026-12-26)'
+- The figures are for the year picked in the dashboard's 'Select Year' filter (2025 or 2026).
+- 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
+- 'MDHHS says on https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates (read
+  26 December 2026): "The totals displayed on the Michigan Measles Dashboard may differ from figures reported by
+  the CDC or other sources due to variations in the criteria used to assign reported cases to specific states or
+  jurisdictions". Say this beside any answer that sets these counts beside CDC''s.'
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
+  and used only to answer questions here: never published, and the terms are shown with every answer.'
+- The dashboard's exposure-site lists (sites with street addresses) are never read.
+gbd:
+  location_column: null
+  causes:
+  - condition: measles
+    cause: Measles
+    pathogen: null
+hosting: private
+private_store: records
+history:
+  read_every_days: 7
+  key:
+  - view
+  - worksheet
+  - Year (str)
+  - Age Group
+  - Hospitalized (alias)
+  - vaccination_status (group) (alias)
+  keep: latest_of_each
+  replaced_whole_by:
+  - view
+  - worksheet
+  - Year (str)
+contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
+semantic_model: semantic/mdhhs_measles_breakdowns.yaml
+status: draft

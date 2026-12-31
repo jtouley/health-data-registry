@@ -1,0 +1,59 @@
+id: who_gho_hpv_coverage
+title: HPV immunization coverage estimates among primary target cohort (9-14 years old girls) (%)
+summary: WHO/UNICEF estimates of HPV vaccine coverage. Listed, not hosted (WHO's dataset terms).
+agency: WHO
+publisher: World Health Organization, Global Health Observatory
+level: international
+country: null
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2010
+  end: null
+geography:
+- country
+- who_region
+- nation
+shape: estimate_table
+grain: One row is one country, WHO region or aggregate group in one year, with the percentage of girls in the primary
+  target cohort (9 to 14 years) covered by HPV vaccination (WHO/UNICEF estimates).
+refresh: annual
+licence:
+  id: WHO-dataset-terms
+  name: WHO's Terms and Conditions for datasets
+  redistribution: false
+  terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+citation: 'World Health Organization. Global Health Observatory: HPV immunization coverage estimates among primary
+  target cohort (9-14 years old girls) (%), indicator SDGHPVRECEIVED. https://ghoapi.azureedge.net/api/SDGHPVRECEIVED
+  (accessed <retrieved_at>).'
+apa:
+  author: World Health Organization
+source:
+  type: odata
+  host: ghoapi.azureedge.net
+  dataset: SDGHPVRECEIVED
+  landing_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/girls-aged-15-years-old-that-received-the-recommended-doses-of-hpv-vaccine
+  api_url: https://ghoapi.azureedge.net/api/SDGHPVRECEIVED
+codebook_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/girls-aged-15-years-old-that-received-the-recommended-doses-of-hpv-vaccine
+caveats:
+- These are WHO/UNICEF estimates of national coverage of girls, with no uncertainty range in this table.
+- Some rows carry no number (1,257 of 2,768 on 2026-12-25); it is not a zero.
+- 'WHO''s indicator page calls it HPV vaccination programme coverage: the percentage of target girls who have received the recommended doses in a given year. The denominator is always the whole national cohort, so a subnational programme can show a low national figure.'
+- WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
+  read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
+  and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
+- GHO WHO regions differ from GBD regions.
+gbd:
+  location_column: spatial_dim
+  causes: []
+conditions:
+  dimension: null
+  source: WHO's own name for its one measure here, exactly as published in the Global Health Observatory indicator
+    list (read 2026-12-25).
+  labels:
+  - HPV immunization coverage estimates among primary target cohort (9-14 years old girls) (%)
+contract: contracts/who_gho_hpv_coverage.odcs.yaml
+semantic_model: semantic/who_gho_hpv_coverage.yaml
+status: draft

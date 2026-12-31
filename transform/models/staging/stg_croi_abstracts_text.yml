@@ -52,7 +52,7 @@ models:
       a line, no word changed; a number raised after a number is written with ^ (10^5), since plain text would read
       105. A raised reference mark after a number is written the same way (123^1), so ^ is not always a power. ©
       CROI Foundation; kept in its private store, never in a public release. Given in full with its citation and
-      link (the maintainer's decision of 23 Dec 2026).
+      link.
     meta:
       logical_type: string
       physical_type: VARCHAR

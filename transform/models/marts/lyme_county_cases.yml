@@ -64,7 +64,7 @@ models:
     description: The table CDC published the row in, 2022 onward. Lyme disease data are split into separate tables
       for 1992 to 2007, 2008 to 2021 and 2022 onward, where the case definitions changed (dataset description);
       this table is 2022 onward, from which high-incidence states report on laboratory evidence alone. Which definition
-      applies to each year within a table is an open question. Add counts within one era only.
+      applies to each year within a table isn't established. Add counts within one era only.
     meta:
       logical_type: string
       physical_type: VARCHAR

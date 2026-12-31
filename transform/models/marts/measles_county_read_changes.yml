@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: measles_county_read_changes
-  description: One row per county and stored read.
+  description: One row per county, year and stored read.
   config:
     materialized: table
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/measles_county_read_changes.odcs.yaml
     contract_id: measles_county_read_changes
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: &id001
     - county
     - read_date
@@ -45,6 +45,16 @@ models:
     data_tests:
     - not_null:
         name: measles_county_read_changes_county_not_null
+  - name: year
+    data_type: bigint
+    description: The year picked on the dashboard; empty on reads of the earlier dashboard, which stated none.
+    meta:
+      logical_type: integer
+      physical_type: BIGINT
+      source_field: year
+      unit: null
+      codes: []
+      missing_codes: []
   - name: read_date
     data_type: date
     description: The date the dashboard was read and showed this total.

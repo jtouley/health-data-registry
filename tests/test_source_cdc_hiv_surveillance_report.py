@@ -12,7 +12,8 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import quality, registry, tools
+from health_data_registry import coverage, quality, registry, tools
+from health_data_registry import transform_gen as tg
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
@@ -169,3 +170,21 @@ def test_each_printed_field_needs_a_typed_contract_column() -> None:
     )
     with pytest.raises(RegistryError, match="adds prevalence_year_end to every row"):
         registry._check_load_metadata(ds.entry, without)
+
+
+def test_the_caveats_say_which_row_is_the_50_states_and_dc() -> None:
+    reg = load_registry(ROOT)
+    rows = _table(tools.list_caveats(reg, source_id=DS, fmt="json"))
+    assert any(
+        "gives the 50 states and DC as its first 'Subtotal' row" in str(v) for r in rows for v in r.values()
+    )
+
+
+def test_naming_two_countries_for_matching_claims_no_coverage() -> None:
+    """(#1151) Palau and the Marshall Islands get their keys. Without matchOnly the source would seem to cover those two
+    alone, and a question about Michigan would be told it isn't here."""
+    ds = load_registry(ROOT).get("cdc_hiv_surveillance_report")
+    (keys,) = (sql for path, sql in tg.place_key_models(ds).items() if path.suffix == ".sql")
+    assert "'REPUBLIC OF PALAU', 'PLW'" in keys and "'REPUBLIC OF THE MARSHALL ISLANDS', 'MHL'" in keys
+    held = coverage.declared_coverage(ds)
+    assert held.place_keys is None and held.holds("US-26") is None

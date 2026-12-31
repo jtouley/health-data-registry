@@ -154,6 +154,8 @@ MAY_LEAVE_A_RUNNER = {
     "signatures/",
     "results.sarif",
     "not-taken.txt",
+    "site",  # GitHub Pages: the committed pages, public by design
+    "tools/site_check/screenshots",  # pictures of those pages
 }
 
 

@@ -76,7 +76,7 @@ models:
   - name: period
     data_type: varchar
     description: The week-ending date for weekly rows, or the season for season rows, as CDC wrote it. Text, because
-      it holds both; whether to split it into a date is an open question in the source contract.
+      it holds both; whether to split it into a date isn't established in the source contract.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -281,7 +281,7 @@ models:
   - name: value_status
     data_type: varchar
     description: 'Whether the estimate was published: ''published'', or ''not published: the publisher''s cell is
-      empty'' (whether that is missing or not yet estimated is an open question in the source contract). It qualifies
+      empty'' (whether that is missing or not yet estimated isn''t established in the source contract). It qualifies
       the row and removes nothing.'
     meta:
       logical_type: string

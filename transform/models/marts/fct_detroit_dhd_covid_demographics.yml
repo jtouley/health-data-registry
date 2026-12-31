@@ -210,7 +210,7 @@ models:
   - name: case_rate_sex
     data_type: double
     description: The dashboard's cumulative case rate for the sex group, as published. What it is a rate per, and
-      the population behind it, are not stated (see openQuestions), so no answer uses it yet.
+      the population behind it, are not stated, so no answer uses it yet.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -221,7 +221,7 @@ models:
   - name: death_rate_sex
     data_type: double
     description: The dashboard's cumulative death rate for the sex group, as published. What it is a rate per, and
-      the population behind it, are not stated (see openQuestions), so no answer uses it yet.
+      the population behind it, are not stated, so no answer uses it yet.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -232,7 +232,7 @@ models:
   - name: case_rate_race
     data_type: double
     description: The dashboard's cumulative case rate for the race group, as published. What it is a rate per, and
-      the population behind it, are not stated (see openQuestions), so no answer uses it yet.
+      the population behind it, are not stated, so no answer uses it yet.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -243,7 +243,7 @@ models:
   - name: death_rate_race
     data_type: double
     description: The dashboard's cumulative death rate for the race group, as published. What it is a rate per,
-      and the population behind it, are not stated (see openQuestions), so no answer uses it yet.
+      and the population behind it, are not stated, so no answer uses it yet.
     meta:
       logical_type: number
       physical_type: DOUBLE

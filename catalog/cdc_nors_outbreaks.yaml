@@ -48,6 +48,9 @@ caveats:
   - "An outbreak with more than one etiology lists them in one row, separated by semicolons. A question about one pathogen reads the outbreaks whose every listed etiology is that pathogen; an outbreak with two different pathogens is kept in the table but counted under neither. Each pathogen is read by the etiology labels CDC had used up to the 2023 data: a label CDC first uses in a later year is in no pathogen's figures until it is added."
   - "Illnesses are CDC's estimated total of primary cases (laboratory-confirmed and probable, by each outbreak's own case definition). Hospitalisations and deaths are counted only among cases with that information; an empty count means it was not reported, never zero."
   - "NORS reports can be changed after release, even years later: each copy here is the table as CDC served it on the day it was fetched."
+  - "The table has no outbreak identifier, so whether rows with identical details are separate outbreaks or repeat reports can't be told."
+  - "Some rows have more hospitalisations, or more cases with hospitalisation or death information, than estimated illnesses; CDC doesn't say why."
+  - "Legionella outbreaks include Pontiac fever, a milder illness without pneumonia, beside Legionnaires' disease, and NORS doesn't separate them."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): each pathogen series to the GBD cause and pathogen named in
   # the GBD 2023 cause-etiology pairs. Outbreak illnesses are not a GBD measure, so these key a series to a cause

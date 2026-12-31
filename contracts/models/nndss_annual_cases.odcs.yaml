@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nndss_annual_cases
 name: Data product view - NNDSS provisional cases by MMWR year
-version: 0.4.1
+version: 0.4.3
 status: draft
 domain: infectious_disease
 description:
@@ -128,7 +128,9 @@ schema:
       (New York without New York City, the source contract''s partialPlaces), city (New York City), territory (a jurisdiction
       printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents, or all reported cases (TOTAL:
       US residents, territories and non-US residents). A row printed under no heading, or under a summary row rather than
-      a census division, keeps its row and says so here. Compare places of one level only.'
+      a census division, keeps its row and says so here. CDC printed the tables of MMWR 2023 week 12 in alphabetical order,
+      so there an area''s heading is the one it has in every other week (the source contract''s printedUnder). Compare places
+      of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -152,7 +154,8 @@ schema:
     logicalType: string
     required: true
     description: The notifiable condition as CDC labels it. Case status is in the label where CDC writes one (', Confirmed',
-      ', Probable', ', Total'); every other label counts reported cases, status unspecified (the source contract's idDimensions).
+      ', Probable', ', Total'); which cases any other label counts is set by CDC's publication criteria for the year (the
+      Print Criteria of its Event Code List), not printed in the name.
     customProperties:
     - property: role
       value: attribute

@@ -70,6 +70,7 @@ series:
   label: Deaths from chronic hepatitis B and C, WHO modelled estimate
   metric: hepatitis_bc_deaths_modelled
   measure: estimate
+  estimate_of: deaths
   location_dimension: place
   time_dimension: year
   asked_with:
@@ -80,6 +81,7 @@ series:
   label: Deaths from chronic hepatitis B and C, reported by the country
   metric: hepatitis_bc_deaths_country_reported
   measure: estimate
+  estimate_of: deaths
   location_dimension: place
   time_dimension: year
   asked_with:

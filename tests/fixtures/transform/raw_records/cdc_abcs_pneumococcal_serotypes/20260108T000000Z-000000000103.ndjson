@@ -1,0 +1,7 @@
+{"age_group_years": "Age <2", "site": "All_Sites", "year": "2023", "ipd_serotype": "3", "frequency_count": "3"}
+{"age_group_years": "Age <2", "site": "CA", "year": "2023", "ipd_serotype": "3", "frequency_count": "1"}
+{"age_group_years": "Age <2", "site": "MN", "year": "2023", "ipd_serotype": "3", "frequency_count": "2"}
+{"age_group_years": "Age 65+", "site": "All_Sites", "year": "2023", "ipd_serotype": "MISS", "frequency_count": "5"}
+{"age_group_years": "Age 65+", "site": "GA", "year": "2023", "ipd_serotype": "MISS", "frequency_count": "5"}
+{"age_group_years": "Age 65+", "site": "All_Sites", "year": "2024", "ipd_serotype": "NT", "frequency_count": "1"}
+{"age_group_years": "Age 65+", "site": "TN", "year": "2024", "ipd_serotype": "NT", "frequency_count": "1"}

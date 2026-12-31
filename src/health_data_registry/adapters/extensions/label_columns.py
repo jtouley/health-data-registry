@@ -82,7 +82,7 @@ class Args(Strict):
         return self
 
 
-def _lit(value: str) -> str:
+def lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
@@ -98,21 +98,26 @@ def explain_input(args: Args, field: str) -> tuple[str, str] | None:
     return None
 
 
+def matches(column: str, pattern: str) -> str:
+    """SQL: whether the whole of a column's text (an empty value being the empty text) matches the RE2 pattern."""
+    return f"regexp_matches(coalesce({column}, ''), {lit(_whole(pattern))})"
+
+
 def _whole(pattern: str) -> str:
     return f"^(?:{pattern})$"
 
 
 def _rule_sql(rule: Rule) -> tuple[str, str]:
-    tests = [f"regexp_matches(coalesce({_q(f)}, ''), {_lit(_whole(p))})" for f, p in rule.when.items()]
+    tests = [matches(_q(f), p) for f, p in rule.when.items()]
     if rule.source is None:
-        return " AND ".join(tests), _lit(rule.then)
+        return " AND ".join(tests), lit(rule.then)
     text, *groups = rule.then.split("\\")  # each piece after the first starts with its group's number
-    parts = [_lit(text)] if text else []
-    pattern = _lit(_whole(rule.when[rule.source]))
+    parts = [lit(text)] if text else []
+    pattern = lit(_whole(rule.when[rule.source]))
     for piece in groups:
         parts.append(f"regexp_extract(coalesce({_q(rule.source)}, ''), {pattern}, {piece[0]})")
         if piece[1:]:
-            parts.append(_lit(piece[1:]))
+            parts.append(lit(piece[1:]))
     return " AND ".join(tests), " || ".join(parts)
 
 

@@ -100,6 +100,7 @@ SERVER_SETTINGS = frozenset(
         "HDR_CACHE_DIR",
         "HDR_CACHE_MAX_GB",
         "HDR_QUERY_MEMORY_MB",
+        "HDR_QUERY_REPLY_MB",
         "HDR_QUERY_RESULT_MB",
         "HDR_PAGE_CHARS",
         "HDR_MAX_RESULT_CHARS",
@@ -138,9 +139,12 @@ SERVER_ENV_BLOCK = frozenset(
         "HDR_PUBLIC_URL",
         "HDR_ENGINE_FREE_CALLS",
         "HDR_CHECKS_QUALIFY",
+        "HDR_LEFT_OUT",
         "HDR_TRANSFORM_DB",
+        "HDR_BUILD_PIN",  # set for dbt by the lookup job's follow-on build
         "HDR_SETTINGS_DIR",
         "HDR_RETRY_UNTIL",
+        "HDR_HOST_STOPS",  # a scheduled job's copy of the recorded refusals
     }
 )
 # The Claude API the driver calls, pinned: an ambient ANTHROPIC_BASE_URL would send every question elsewhere,

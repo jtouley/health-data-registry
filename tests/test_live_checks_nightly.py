@@ -22,6 +22,8 @@ from typing import Any
 import pytest
 import yaml
 
+from health_data_registry.access import record_stop
+
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "live-checks.yml"
 REPO = "owner/repo"
@@ -78,10 +80,13 @@ def test_least_privilege_and_only_the_report_job_writes(wf: dict[Any, Any]) -> N
     assert report["if"] == "always() && github.ref == 'refs/heads/main'"
 
 
-def test_no_secrets_no_environment_and_the_token_only_on_the_issue_step(wf: dict[Any, Any]) -> None:
-    text = WORKFLOW.read_text(encoding="utf-8")
-    assert "secrets." not in text
-    assert all("environment" not in j for j in wf["jobs"].values())
+def test_the_checks_hold_no_secret_and_the_token_only_on_the_issue_step(wf: dict[Any, Any]) -> None:
+    secret = [(job, s.get("name")) for job, s in steps(wf) if "secrets." in yaml.safe_dump(s)]
+    assert secret == [("live", "Read the recorded refusals")]  # the step before the checks, never theirs
+    (step,) = [s for _job, s in steps(wf) if s.get("name") == "Read the recorded refusals"]
+    assert step["env"]["HF_TOKEN"].startswith("${{ github.ref == 'refs/heads/main' &&")
+    assert "host-state" in step["run"] and "pytest" not in step["run"]
+    assert [j.get("environment") for j in wf["jobs"].values()] == ["crawl", None]
     with_token = [(job, s.get("name")) for job, s in steps(wf) if "github.token" in yaml.safe_dump(s)]
     assert with_token == [("report", "Sync the tracking issue")]
     for job, j in wf["jobs"].items():
@@ -456,6 +461,29 @@ def test_the_run_command_writes_the_summary_and_one_line_of_output(
     assert "t.py::a" in summ.read_text("utf-8")
     monkeypatch.setattr(lc, "run_checks", lambda: lc.Report(collected=2))
     assert lc.main(["run"]) == 0
+
+
+def test_a_check_of_a_host_left_alone_is_neither_passed_nor_failed(
+    lc: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry.fetch import STOPPED
+
+    assert lc.LEFT_ALONE == STOPPED  # the script reads the fetchers' own words
+    stopped = (
+        "import pytest\nfrom health_data_registry.fetch import refuse_stopped\npytestmark = pytest.mark.network\n\n"
+        "def test_asks():\n    refuse_stopped('data.example.gov')\n"
+    )
+    record_stop(tmp_path / "stops", "data.example.gov", hours=24, status=403)
+    monkeypatch.setenv("HDR_HOST_STOPS", str(tmp_path / "stops"))
+    repo = _repo(lc, tmp_path, {"test_stopped.py": stopped})
+    report = lc.run_checks(repo, "checks", sleep=lambda s: pytest.fail("a check not run is never retried"))
+    assert report.failed == {} and report.left_alone == ["checks/test_stopped.py::test_asks"]
+    text = lc.summary(report)
+    assert "Not run" in text and "passed on the first try" not in text and "data.example.gov" not in text
+    api = Api([_issue(5)])
+    done = lc.sync_issue(api.get, api.send, REPO, "success", lc.parse_report(json.dumps(report.as_json())),
+                         RUN_URL, SHA)  # fmt: skip
+    assert api.sent == [] and "not run" in done[0]  # an open issue isn't closed by it
 
 
 # the issue -------------------------------------------------------------------------------------------------------

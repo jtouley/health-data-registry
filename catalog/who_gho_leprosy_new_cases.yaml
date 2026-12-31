@@ -1,0 +1,63 @@
+id: who_gho_leprosy_new_cases
+title: Number of new leprosy cases
+summary: New leprosy cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
+agency: WHO
+publisher: World Health Organization, Global Health Observatory
+level: international
+country: null
+research_areas:
+- infectious_disease
+id_areas:
+- neglected_tropical
+years:
+  start: 2005
+  end: null
+geography:
+- country
+- who_region
+- nation
+shape: surveillance_series
+grain: One row is one country, WHO region or aggregate group in one year, with the number of new leprosy cases reported
+  by national programmes for the year.
+refresh: annual
+licence:
+  id: WHO-dataset-terms
+  name: WHO's Terms and Conditions for datasets
+  redistribution: false
+  terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+citation: 'World Health Organization. Global Health Observatory: Number of new leprosy cases, indicator WHS3_45.
+  https://ghoapi.azureedge.net/api/WHS3_45 (accessed <retrieved_at>).'
+apa:
+  author: World Health Organization
+source:
+  type: odata
+  host: ghoapi.azureedge.net
+  dataset: WHS3_45
+  landing_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/number-of-new-leprosy-cases
+  api_url: https://ghoapi.azureedge.net/api/WHS3_45
+codebook_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/number-of-new-leprosy-cases
+caveats:
+- 'As national programmes reported them: not estimates of how many people had leprosy.'
+- Some rows carry no number (1,069 of 3,963 on 2026-12-25); each is kept and marked as not published. It is not
+  a zero. WHO prints 'No data' for these.
+- WHO's table has aggregate rows for 2013 only (the Americas, South-East Asia, three income groups and the world), so there is no regional or world series (checked 2026-12-25).
+- A country's count is not a rate. Don't compare countries of different size without a population.
+- WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
+  read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
+  and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
+- GHO WHO regions differ from GBD regions.
+gbd:
+  location_column: spatial_dim
+  causes:
+  - condition: WHS3_45
+    cause: Leprosy
+    pathogen: null
+conditions:
+  dimension: null
+  source: WHO's own name for its one measure here, exactly as published in the Global Health Observatory indicator
+    list (read 2026-12-25).
+  labels:
+  - Number of new leprosy cases
+contract: contracts/who_gho_leprosy_new_cases.odcs.yaml
+semantic_model: semantic/who_gho_leprosy_new_cases.yaml
+status: draft

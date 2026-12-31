@@ -2,7 +2,7 @@
 
 `get_publication_outlook` (CLI: `health-data-registry publication-outlook`) tells a fellow how often abstracts
 presented at a conference became full papers. It is a **publication outlook**, never a probability that their idea
-will be published. Today it is **base rate only**: model version none, calibration not yet assessed.
+will be published. Today it is **base rate only**: model version none, calibration "not a prediction".
 
 The rule it is built around: never show a number that looks more precise than its evidence.
 
@@ -43,7 +43,7 @@ shows stage 3 for every conference side by side, not a pooled number.
 - The event definition follows the source: a full peer-reviewed article found by a
   standardised search of PubMed, International Pharmaceutical Abstracts and Google Scholar.
 - The feature arguments (`design`, `data_sources`, `condition`, `geography`) are checked and echoed back as
-  "features recorded but not used until the model passes its calibration gate". An unknown design or conference
+  "features recorded but not used: only the base rate is shown". An unknown design or conference
   is refused in plain words with the accepted values.
 
 ## Sources
@@ -87,7 +87,7 @@ Features change the output only after the model passes this gate:
 - a held-out Brier score (IPCW, by follow-up time as above) that beats the base rate;
 - about 200 or more labelled abstracts, including at least 50 published.
 
-Until then the basis stays "base rate only" and calibration "not yet assessed". Once it passes, the calibration
+Until then the basis stays "base rate only" and calibration "not a prediction". Once it passes, the calibration
 line shows the Brier score against the base rate.
 
 ## Risks
