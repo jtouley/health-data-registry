@@ -41,12 +41,11 @@ text, so a session installs only their markdown, with nothing that grants tools 
 
 ## The repo's own skills
 
-`fix-round` and `add-source` are this repo's own skills, versioned at
-[.claude/skills/fix-round/SKILL.md](../../.claude/skills/fix-round/SKILL.md) and
+`add-source` is this repo's own skill, versioned at
 [.claude/skills/add-source/SKILL.md](../../.claude/skills/add-source/SKILL.md).
-A session opened on the repository loads them from there as project skills, so they are never copied into
-`~/.claude/skills/`. That way they can't fall out of step with the repo: a change to one lands through a pull
-request like any other file. If either is in
+A session opened on the repository loads it from there as a project skill, so it is never copied into
+`~/.claude/skills/`. That way it can't fall out of step with the repo: a change to one lands through a pull
+request like any other file. If it is in
 `~/.claude/skills/` from an older session, delete it there, so the repo's copy is the only one.
 
 ## The ODCS skills
@@ -61,4 +60,4 @@ folder holds the upstream `SKILL.md` and `references/`, byte for byte.
 - **The validator script is left out.** `validate_contract.py` fails this repo's lint, and `selftest.py` needs the
   ODCS repository's examples. Where a skill says to run the script, run `uv run health-data-registry validate`,
   which checks every contract against the official ODCS schema.
-- **Delete any copy in `~/.claude/skills/`,** as with fix-round, so the repo's copy is the one used.
+- **Delete any copy in `~/.claude/skills/`,** as with add-source, so the repo's copy is the one used.

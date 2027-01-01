@@ -84,7 +84,7 @@ chosen by the paths your change touches (security-sensitive code first, then ODC
 merge gating, then docs), and a second area review only when the change spans two or more of those areas
 ([CLAUDE.md](CLAUDE.md#review-round)). A change in none of those areas gets the code review only. For data changes,
 the evaluation's sealed question sets (`make eval` checks them) are the functional review. Then you, the builder,
-run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): every posted finding is either
+run the one fix round (the fix-round skill): every posted finding is either
 fixed in the pull request or noted in it as a nit, and nothing else: no follow-up issues. A finding posted later is
 handled the same way, in the same pull request. There is no second review round, so expect a short, predictable
 path to merge rather than repeated back-and-forth. Every pull request is
