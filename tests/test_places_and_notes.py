@@ -318,7 +318,8 @@ def test_a_figure_for_one_city_answers_for_it_and_no_other_place() -> None:
     ):
         ds = reg.get(source)
         assert {p.key for p in ds.contract.conformed_places} == {"US-26163/detroit"}
-        for s in ds.semantic.series:
+        # A series read by a place column of its own (the measles map's ZIP codes) is by place, not the one figure.
+        for s in (x for x in ds.semantic.series if x.location_dimension is None):
             assert not tools.not_by_place(s, ["Detroit"]) and tools.not_by_place(s, ["Michigan"])
             assert tools.elsewhere(s, ["Detroit", "Michigan"]) == ["Michigan"]
 

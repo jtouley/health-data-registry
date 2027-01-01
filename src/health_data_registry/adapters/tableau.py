@@ -493,10 +493,11 @@ def _check_shows(
 
 
 def _dashboard_texts(node: Any) -> Iterator[str]:
-    """Every text box the dashboard draws (its titles and notes), as plain text."""
+    """Every text box and chart title the dashboard draws, as plain text."""
     if isinstance(node, Mapping):
-        if isinstance(box := node.get("dashboardText"), Mapping) and isinstance(box.get("caption"), str):
-            yield box["caption"]
+        for key in ("dashboardText", "visualTitle"):
+            if isinstance(box := node.get(key), Mapping) and isinstance(box.get("caption"), str):
+                yield box["caption"]
         for value in node.values():
             yield from _dashboard_texts(value)
     elif isinstance(node, list):

@@ -7,7 +7,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: health-data-registry-hub
 name: Open health data hub
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -946,9 +946,9 @@ outputPorts:
     - property: tier
       value: live
   - name: detroit_dhd_measles_vaccination
-    description: MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
+    description: MMR and childhood-series coverage in Detroit by age and year, and MMR 1-dose coverage by ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.2.1
+    version: 0.4.0
     contractId: detroit_dhd_measles_vaccination
     customProperties:
     - property: hosted

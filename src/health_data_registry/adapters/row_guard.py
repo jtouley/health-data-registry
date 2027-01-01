@@ -202,20 +202,62 @@ def _ones_share(values: Iterable[Any]) -> tuple[int, int]:
 
 # The person-level kinds that name a place: a declared area figure is taken as a figure only beside these.
 _AREA_KINDS: Final = frozenset({"zip", "city"})
-_PERCENT_VALUE: Final = re.compile(r"^(100(\.0+)?|\d{1,2}(\.\d+)?)\s*%$")
+# A percent as a dashboard prints it, from 0 to 100 with its sign: the number alone, and the whole cell. A staging
+# rule that reads a declared percent uses the same number pattern (tests/test_area_figures.py).
+PERCENT_NUMBER: Final = r"(?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?)"
+PERCENT_VALUE: Final = re.compile(rf"^{PERCENT_NUMBER}\s*%$")
 _COUNT_VALUE: Final = re.compile(r"^(\d{1,3}(,\d{3})+|\d+)$")
 
 
-def _area_values(field: str, areas: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> list[str]:
-    """What ``field`` (or its display text) holds on each row that names an area, blanks left out."""
+def _figure_values(field: str, rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Every non-blank value of ``field`` (or its display text), on rows with and without a place."""
     out = []
     for r in rows:
-        if not any(str(v or "").strip() for k, v in r.items() if unwrap(k) in areas):
-            continue
         for k, v in r.items():
             if unwrap(k) == field and str(v if v is not None else "").strip():
                 out.append(str(v).strip())
     return out
+
+
+def _area_tuple(row: Mapping[str, Any], areas: Sequence[str]) -> tuple[tuple[str, str], ...] | None:
+    """The area values of a row that names a place, or None when every area field is blank."""
+    area_set = set(areas)
+    pairs = tuple(
+        sorted(
+            (unwrap(k), str(v if v is not None else "").strip())
+            for k, v in row.items()
+            if unwrap(k) in area_set
+        )
+    )
+    return pairs if any(val for _, val in pairs) else None
+
+
+def _repeats_an_area(areas: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether two rows that name a place share the same area values: not one row per area."""
+    seen: set[tuple[tuple[str, str], ...]] = set()
+    for row in rows:
+        key = _area_tuple(row, areas)
+        if key is None:
+            continue
+        if key in seen:
+            return True
+        seen.add(key)
+    return False
+
+
+def record_table(record: Mapping[str, Any]) -> str | None:
+    """The "<view>/<worksheet>" a dashboard record came from, or None when either is missing."""
+    view, worksheet = (str(record.get(k) or "").strip() for k in ("view", "worksheet"))
+    return f"{view}/{worksheet}" if view and worksheet else None
+
+
+def _table_holds(figure: AreaFigure, areas: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether the rows of the declared table read as the declaration says. Rows handed on together say which table
+    each came from, and only the declared one's are read here; each other table is checked as it is."""
+    mine = [r for r in rows if record_table(r) in (None, figure.table)]
+    values = [v for v in _figure_values(figure.field, mine) if v not in figure.marks]
+    form = PERCENT_VALUE if figure.kind == "percent" else _COUNT_VALUE
+    return bool(values) and all(form.match(v) for v in values) and not _repeats_an_area(areas, mine)
 
 
 def _declared_figures(
@@ -225,9 +267,9 @@ def _declared_figures(
     rows: Sequence[Mapping[str, Any]],
 ) -> dict[str, str]:
     """The fields of this table a declaration makes figures (field -> percent or count). None unless every
-    person-level field is an area; a field only where it is there and, when rows are read, each of its values beside
-    an area reads as declared, and at least one does. With no rows (the staged-fields check) the name decides, the
-    rows having been checked as the page was read."""
+    person-level field is an area; a field only where it is there and, when rows are read, each of its non-blank
+    values is a mark the contract lists or reads as declared, at least one reads as declared, and no area repeats.
+    With no rows (the staged-fields check) the name decides, the rows having been checked as the page was read."""
     if not kinds or not set(kinds.values()) <= _AREA_KINDS:
         return {}
     areas = [unwrap(f) for f in kinds]
@@ -236,11 +278,8 @@ def _declared_figures(
         named = [f for f in fields if f not in kinds and unwrap(f) == figure.field]
         if not named:
             continue
-        if rows:
-            values = _area_values(figure.field, areas, rows)
-            form = _PERCENT_VALUE if figure.kind == "percent" else _COUNT_VALUE
-            if not values or not all(form.match(v) for v in values):
-                continue
+        if rows and not _table_holds(figure, areas, rows):
+            continue
         out.update(dict.fromkeys(named, figure.kind))
     return out
 

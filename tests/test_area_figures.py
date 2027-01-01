@@ -5,13 +5,14 @@ spreadsheet, only for areas and only while the values read as it says. Made-up p
 from __future__ import annotations
 
 import dataclasses
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from health_data_registry.adapters import GuardTable, Page, guard_page
-from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+from health_data_registry.adapters.row_guard import PERCENT_NUMBER, RowLevelRefused, check_grain
 from health_data_registry.registry import (
     AreaFigure,
     RegistryError,
@@ -51,6 +52,10 @@ def test_a_zip_table_of_figures_is_refused_unless_declared() -> None:
         (COUNT, ("70.5%",)),
         (COUNT, ("positive", "12")),
         (COUNT, ("1", "1", "1")),  # mostly ones: still one row per case
+        (PERCENT, ("70%", ">95%")),  # a mark the declaration doesn't list
+        (PERCENT, ("70%", "<5%")),
+        (PERCENT, ("70%", "*")),
+        (PERCENT, ("70%", "N/A")),
     ],
 )
 def test_values_that_do_not_read_as_declared_are_refused(figure: AreaFigure, values: tuple[str, ...]) -> None:
@@ -70,8 +75,39 @@ def test_a_declaration_never_covers_a_person_trait_an_identifier_or_another_fiel
         check_grain("t", FIELDS, rows("70%"), figures=[other])
 
 
+def test_a_repeated_area_or_a_blank_place_with_other_text_is_refused() -> None:
+    repeated = [
+        {"Zip Code": "99901", "ATTR(Zip Code)": "99901", "Measure Values": v} for v in (["0%", "100%"] * 25)
+    ]
+    with pytest.raises(RowLevelRefused):
+        check_grain("t", FIELDS, repeated, figures=[PERCENT])
+    one_figure = [
+        {"Zip Code": "99901", "ATTR(Zip Code)": "99901", "Measure Values": "50%" if i == 0 else ""}
+        for i in range(50)
+    ]
+    with pytest.raises(RowLevelRefused):
+        check_grain("t", FIELDS, one_figure, figures=[PERCENT])
+    mixed = [
+        {"Zip Code": "99901", "ATTR(Zip Code)": "99901", "Measure Values": "70%"},
+        *[{"Zip Code": "", "ATTR(Zip Code)": "", "Measure Values": "positive"} for _ in range(49)],
+    ]
+    with pytest.raises(RowLevelRefused):
+        check_grain("t", FIELDS, mixed, figures=[PERCENT])
+
+
+def tagged(table: str, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    view, _, worksheet = table.partition("/")
+    return [{**r, "view": view, "worksheet": worksheet} for r in records]
+
+
 def page(table: str, records: list[dict[str, Any]]) -> Page:
-    return Page(fetch=None, records=records, layout={}, tables=(GuardTable(table, FIELDS, records),))  # type: ignore[arg-type]
+    """One dashboard page: its table as the row guard reads it, and its records saying where they came from."""
+    return Page(
+        fetch=None,  # type: ignore[arg-type]
+        records=tagged(table, records),
+        layout={},
+        tables=(GuardTable(table, FIELDS, records),),
+    )
 
 
 def test_a_live_page_is_opened_only_for_the_declared_table() -> None:
@@ -92,6 +128,87 @@ def test_a_live_page_is_opened_only_for_the_declared_table() -> None:
 def test_a_declaration_that_is_not_exact_is_refused(value: Any) -> None:
     with pytest.raises(RegistryError):
         _area_figures([{"property": "publishedAreaFigures", "value": value}], (), "x")
+
+
+def test_a_declaration_does_not_open_another_worksheet_on_the_same_page() -> None:
+    map_rows = [
+        {"Zip Code": "99901", "Measure Values": "70%"},
+        {"Zip Code": "99902", "Measure Values": "68%"},
+    ]
+    city_rows = [{"City": "Detroit"}, {"City": "Dearborn"}]
+    records = [
+        *tagged("Vaccinations/Map", map_rows),
+        *tagged("Vaccinations/Other", city_rows),
+    ]
+    page_ = Page(
+        fetch=None,  # type: ignore[arg-type]
+        records=records,
+        layout={},
+        tables=(
+            GuardTable("Vaccinations/Map", ["Zip Code", "Measure Values"], map_rows),
+            GuardTable("Vaccinations/Other", ["City"], city_rows),
+        ),
+    )
+    with pytest.raises(RowLevelRefused):
+        guard_page("s", page_, live=True)
+    with pytest.raises(RowLevelRefused):
+        guard_page("s", page_, live=True, figures=[PERCENT])
+
+
+def with_yearly(yearly: list[dict[str, Any]], mapped: list[dict[str, Any]]) -> Page:
+    """One page with the yearly chart's table beside the map's."""
+    return Page(
+        fetch=None,  # type: ignore[arg-type]
+        records=[*tagged("Vaccinations/Year", yearly), *tagged(TABLE, mapped)],
+        layout={},
+        tables=(
+            GuardTable("Vaccinations/Year", ["Year", "Measure Values"], yearly),
+            GuardTable(TABLE, FIELDS, mapped),
+        ),
+    )
+
+
+def test_a_refused_declared_table_is_held_alone() -> None:
+    yearly = [{"Year": "2025", "Measure Values": "70"}]
+    mapped = [
+        {"Zip Code": "99901", "ATTR(Zip Code)": "99901", "Measure Values": "70%"},
+        {"Zip Code": "99902", "ATTR(Zip Code)": "99902", "Measure Values": ">95%"},
+    ]
+    got = guard_page("s", with_yearly(yearly, mapped), live=True, figures=[PERCENT])
+    assert [r["worksheet"] for r in got.records] == ["Year"]
+    assert got.person_level == ""
+    assert got.rejected
+
+
+def test_records_without_view_and_worksheet_do_not_take_a_declaration() -> None:
+    records = rows("70%", "68%")
+    bare = Page(fetch=None, records=records, layout={}, tables=(GuardTable(TABLE, FIELDS, records),))  # type: ignore[arg-type]
+    with pytest.raises(RowLevelRefused):
+        guard_page("s", bare, live=True, figures=[PERCENT])
+
+
+def test_the_declaration_is_read_on_its_own_worksheet_s_rows_only() -> None:
+    mapped = rows("70%", "68%")
+    yearly = [{"Year": "2025", "Measure Values": "0.71"}]
+    got = guard_page("s", with_yearly(yearly, mapped), live=True, figures=[PERCENT])
+    assert len(got.records) == 3 and not got.rejected
+
+
+def test_a_mark_the_contract_lists_for_a_dashboard_is_kept_and_another_refused() -> None:
+    listed = dataclasses.replace(PERCENT, marks=("<5%", "N/A"))
+    check_grain("t", FIELDS, rows("70%", "<5%", "N/A"), figures=[listed])
+    for values in (("70%", ">95%"), ("<5%", "N/A")):  # a mark not listed; nothing but marks
+        with pytest.raises(RowLevelRefused):
+            check_grain("t", FIELDS, rows(*values), figures=[listed])
+
+
+def test_the_map_s_staging_reads_the_guard_s_percent_and_the_contract_s_marks() -> None:
+    ds = load_registry(ROOT).datasets["detroit_dhd_measles_vaccination"]
+    (figure,) = ds.contract.area_figures
+    columns = next(u.args["columns"] for u in ds.entry.source.extensions if u.name == "label_columns")
+    cell = "Measure Values (alias)"
+    assert columns["coverage_shown"][0]["when"][cell] == rf"({PERCENT_NUMBER})\s*%"
+    assert columns["coverage_mark"][0]["when"][cell] == f"({'|'.join(re.escape(m) for m in figure.marks)})"
 
 
 # A spreadsheet's declaration: two columns of one worksheet, one row per area.
@@ -277,9 +394,12 @@ def test_the_file_is_checked_against_the_patterns_group() -> None:
     assert _group_one(r"(Toy (East|West))") == "Toy (East|West)"
 
 
-def test_only_the_report_card_workbooks_two_columns_are_declared() -> None:
+def test_only_the_report_card_columns_and_the_measles_map_are_declared() -> None:
     declared = {d.id: d.contract.area_figures for d in load_registry(ROOT) if d.contract.area_figures}
-    assert list(declared) == ["mdhhs_imm_report_cards"]
+    assert sorted(declared) == ["detroit_dhd_measles_vaccination", "mdhhs_imm_report_cards"]
+    assert [(f.table, f.field, f.kind) for f in declared["detroit_dhd_measles_vaccination"]] == [
+        ("Vaccinations/MMR by Zip", "Measure Values", "percent")
+    ]
     where = ("Report Card All Data", "cntyname")
     assert [
         (f.table, f.field, f.kind, f.file, f.area, f.marks) for f in declared["mdhhs_imm_report_cards"]

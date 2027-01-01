@@ -26,7 +26,7 @@ import hashlib
 import math
 import re
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -327,8 +327,10 @@ class LiveTable:
 def fetch_live(ds: Dataset, get: Any, scope: Scope | None = None) -> LiveTable:
     """Page through the publisher in memory and describe the result; nothing touches the disk. With `scope`, only
     those of the source's declared pages (html_table pages)."""
-    records, fetches, layouts, provenance = _read_pages(ds, get, scope)
-    return _table(ds, get, records, fetches, layouts, provenance, scope, fetched=time.monotonic())
+    records, fetches, layouts, provenance, left_out = _read_pages(ds, get, scope)
+    return _table(
+        ds, get, records, fetches, layouts, provenance, scope, fetched=time.monotonic(), left_out=left_out
+    )
 
 
 def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTable | None:
@@ -371,7 +373,7 @@ def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTa
     if _seconds_left(held) < _seconds_to_read(ds, get, tpl, len(missing) * per_place):
         return None
     union = scope_of([*have, *missing])
-    records, fetches, layouts, provenance = _read_pages(ds, get, scope_of(missing))
+    records, fetches, layouts, provenance, left_out = _read_pages(ds, get, scope_of(missing))
     if {tuple(r) for r in records} - {tuple(r) for r in held.records}:
         return None
     joined = dict(held.provenance)
@@ -386,6 +388,7 @@ def extend_live(ds: Dataset, get: Any, held: LiveTable, wanted: Scope) -> LiveTa
         union,
         fetched=held.fetched,
         earlier=held.overrides,
+        left_out=left_out,
     )
 
 
@@ -407,7 +410,7 @@ def _seconds_to_read(ds: Dataset, get: Any, tpl: Any, pages: int) -> float:
 
 def _read_pages(
     ds: Dataset, get: Any, scope: Scope | None
-) -> tuple[list[dict[str, Any]], list[RawFetch], dict[str, str], dict[str, str]]:
+) -> tuple[list[dict[str, Any]], list[RawFetch], dict[str, str], dict[str, str], list[str]]:
     from health_data_registry.adapters import merge_provenance, pages
     from health_data_registry.adapters.errors import PageScopeRefused
 
@@ -421,6 +424,7 @@ def _read_pages(
     fetches: list[RawFetch] = []
     layouts: dict[str, str] = {}
     provenance: dict[str, str] = {}
+    left_out: list[str] = []
     for page in pages(ds.entry, get, fields=fields, live=True, scope=scope, figures=ds.contract.area_figures):
         refuse_method_keys(ds.entry, page.provenance)  # at the first page that clashes, not after the last
         fetches.append(
@@ -429,9 +433,28 @@ def _read_pages(
         layouts.update(page.layout)
         merge_provenance(provenance, page.provenance)  # e.g. resolved_from, an archive member
         records += [{k: (None if v is None else str(v)) for k, v in r.items()} for r in page.records]
+        left_out += page.held
     if not fetches:
         raise ValueError(f"{ds.id}: the publisher returned nothing")
-    return records, fetches, layouts, provenance
+    return records, fetches, layouts, provenance, left_out
+
+
+LEFT_OUT = "table isn't included here"
+
+
+def left_out_notes(ds: Dataset, notes: Iterable[str]) -> list[str]:
+    """A read's note of the tables left out, as an answer lists it: also where none of its rows is shown."""
+    return [f"{ds.id}: {n}" for n in notes if LEFT_OUT in n]
+
+
+def _left_out_note(ds: Dataset, left_out: Sequence[str]) -> list[str]:
+    """That some of the publisher's tables aren't in this answer, and where to read them."""
+    if not left_out:
+        return []
+    return [
+        f"{ds.entry.agency}'s {', '.join(left_out)} {LEFT_OUT}, so its figures are not shown. "
+        f"Read them on the publisher's page: {ds.entry.source.landing_url}"
+    ]
 
 
 def _table(
@@ -445,6 +468,7 @@ def _table(
     *,
     fetched: float,
     earlier: tuple[str, ...] | None = None,
+    left_out: Sequence[str] = (),
 ) -> LiveTable:
     """`earlier` is given for an extended read: the held pages' access-policy notes."""
     from health_data_registry.crawl import override_notes
@@ -476,6 +500,7 @@ def _table(
             attribution(ds),
             kept_note(ds, first.isoformat()),
             *scope_note(ds, scope, extended=extended),
+            *_left_out_note(ds, left_out),
             *overrides,
         ],
         layouts=layouts,

@@ -284,8 +284,8 @@ class TableauView(_Strict):
     # Filters whose selected value the adapter writes on each row of the worksheets they apply to, from the
     # dashboard's own filter list, for a filter left at its default (the season the page opens on).
     reports: Annotated[tuple[str, ...], LATER] = ()
-    # A pattern with one group, matched whole against the dashboard's own text boxes (a title such as
-    # "TB Trends 2019-2025"): what the group holds is written on each row as "period". Exactly one value must match.
+    # A pattern with one group, matched whole against the dashboard's own text boxes and chart titles (a title such
+    # as "TB Trends 2019-2025"): what the group holds is written on each row as "period". Exactly one value must match.
     period_text: Annotated[str | None, LATER] = None
 
     @model_validator(mode="after")
@@ -1733,7 +1733,7 @@ class AreaFigure:
 
 # The keys of each form of a publishedAreaFigures item, the keys it may add, and the kinds it may declare.
 _AREA_FIGURE_FORMS: Final[tuple[tuple[set[str], set[str], tuple[str, ...]], ...]] = (
-    ({"table", "field", "is"}, set(), ("percent", "count")),
+    ({"table", "field", "is"}, {"marks"}, ("percent", "count")),
     (
         {"file", "worksheet", "area", "state", "counties", "field", "is"},
         {"marks", "otherRows"},
@@ -1784,7 +1784,8 @@ def _area_figures(properties: Any, columns: Sequence[Column], where: str) -> tup
                 f"a worksheet, an area column, a state, counties, a field and is: percent or rank, not {item!r}"
             )
         if "file" not in item:
-            out.append(AreaFigure(item["table"], item["field"], item["is"]))
+            marks = tuple(item.get("marks", []))
+            out.append(AreaFigure(item["table"], item["field"], item["is"], marks=marks))
             continue
         for key in ("worksheet", "area", "field"):
             if not re.search(rf"(?<!\w){re.escape(item[key])}(?!\w)", said):
@@ -4145,10 +4146,8 @@ class Series(_Strict):
             return self
         from health_data_registry import geo  # as below
 
-        if self.location_dimension is not None or self.place_unconfirmed:
-            raise ValueError(
-                "place_is goes only on a series with no location_dimension and no place_unconfirmed"
-            )
+        if self.place_unconfirmed:
+            raise ValueError("place_is goes only on a series with no place_unconfirmed")
         if geo.key_for(self.place_is) is None or self.place_is not in (self.place_coverage or ""):
             raise ValueError("place_is must name a place dim_place lists, and place_coverage must mention it")
         return self

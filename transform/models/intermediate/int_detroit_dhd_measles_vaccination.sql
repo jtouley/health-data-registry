@@ -4,5 +4,6 @@
 {{ config(enabled=var('live_only_models', false)) }}
 select
   stg.*,
-  false AS "is_total_row"
+  false AS "is_total_row",
+  CASE trim("coverage_flag") WHEN '<5%' THEN 'The map prints this in place of a percent.' WHEN '>95%' THEN 'The map prints this in place of a percent.' WHEN '*' THEN 'The map prints this in place of a percent.' WHEN 'N/A' THEN 'The map prints this in place of a percent.' ELSE NULL END AS "coverage_flag_meaning"
 from {{ ref('stg_detroit_dhd_measles_vaccination') }} as stg

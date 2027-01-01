@@ -39,6 +39,24 @@ def test_a_bar_under_every_yearly_figure_is_said(toddler_bar: float, teen_bar: f
     assert outcome(source, rule, columns, rows) == status
 
 
+def test_a_zip_map_with_no_coverage_fails_its_fill_rate() -> None:
+    columns = "worksheet VARCHAR, zip_code VARCHAR, coverage DOUBLE"
+    source = "detroit_dhd_measles_vaccination"
+    empty = [("MMR by Zip", "48201", None), ("MMR by Year", None, 71.0)]
+    shown = [("MMR by Zip", "48201", 70.5), ("MMR by Year", None, 71.0)]
+    assert outcome(source, "zip_coverage_present", columns, empty) == "fail"
+    assert outcome(source, "zip_coverage_present", columns, shown) == "pass"
+
+
+def test_a_zip_map_row_without_a_zip_code_fails() -> None:
+    columns = "worksheet VARCHAR, zip_code VARCHAR, coverage DOUBLE"
+    source = "detroit_dhd_measles_vaccination"
+    blank = [("MMR by Zip", "", 70.5)]
+    named = [("MMR by Zip", "48201", 70.5)]
+    assert outcome(source, "zip_map_has_zip_code", columns, blank) == "fail"
+    assert outcome(source, "zip_map_has_zip_code", columns, named) == "pass"
+
+
 @pytest.mark.parametrize(("second", "status"), [(0.75, "pass"), (0.5, "warn")])
 def test_shares_of_an_illness_that_do_not_add_up_are_said(second: float, status: str) -> None:
     group = ("Diagnoses by Age", "RSV")

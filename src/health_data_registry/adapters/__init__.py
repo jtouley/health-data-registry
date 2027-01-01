@@ -64,6 +64,8 @@ class Page:
     rejected: tuple[dict[str, str], ...] = ()
     # Why the row guard reads this page as one row per person (field names, never a value); "" when it doesn't.
     person_level: str = ""
+    # The tables of this page held back by the row guard, named as a person reads them; their rows are left out.
+    held: tuple[str, ...] = ()
 
 
 def set_aside(text: str, reason: str) -> dict[str, str]:
@@ -191,6 +193,28 @@ def adapter_type(entry: CatalogEntry) -> AdapterType:
     return t
 
 
+def _names_a_place(record: Mapping[str, Any]) -> bool:
+    """Whether the record holds a ZIP code or city value."""
+    from health_data_registry.adapters.row_guard import person_kind
+
+    return any(person_kind(k) in ("zip", "city") and str(v or "").strip() for k, v in record.items())
+
+
+def _figures_for_records(
+    figures: Sequence[AreaFigure], records: Sequence[Mapping[str, Any]]
+) -> list[AreaFigure]:
+    """A declaration for the records check only when view and worksheet are on every record and every record that
+    names a place came from that figure's table. Missing keys, or a place from another worksheet, apply none."""
+    from health_data_registry.adapters.row_guard import record_table
+
+    if not figures or not records or any(record_table(r) is None for r in records):
+        return []
+    place_rows = [r for r in records if _names_a_place(r)]
+    if not place_rows:
+        return []
+    return [f for f in figures if all(record_table(r) == f.table for r in place_rows)]
+
+
 def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[AreaFigure] = ()) -> Page:
     """Hard rule 4's detection, for every page of every type: each table the page was read from, then the records
     handed on. A type cannot opt out: this is the only way a page leaves ``pages``.
@@ -206,32 +230,47 @@ def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[A
 
     try:
         held = _check_tables(name, page, live, figures)
-        records = [r for r in page.records if r.get("sheet_name") not in held]
+        records = [r for r in page.records if _held_as(r) not in held]
         if held and not records:  # nothing left to load without them: the page is flagged whole
             raise RowLevelRefused(next(iter(held.values())))
         fields = list(dict.fromkeys(k for r in records for k in r))
-        check_grain(name, fields, records, figures=[f for f in figures if not f.file])
+        check_grain(name, fields, records, figures=_figures_for_records(figures, records))
     except RowLevelRefused as e:
         if live:
             raise
         return replace(page, person_level=str(e))
     if not held:
         return page
+    said_why = _held_said(page, held)
     aside = tuple(
-        set_aside(why, f"{file}, worksheet {sheet}: held back by the person-level row check")
-        for (file, sheet), why in _worksheets(page, held)
+        set_aside(why, f"{said}: held back by the person-level row check") for said, why in said_why
     )
-    return replace(page, records=records, rejected=page.rejected + aside)
+    # A field only the held tables carry is empty on the rows kept, not gone from the publisher's layout.
+    held_only = dict.fromkeys(k for r in page.records if _held_as(r) in held for k in r)
+    kept = [{**dict.fromkeys(held_only), **r} for r in records]
+    return replace(
+        page, records=kept, rejected=page.rejected + aside, held=tuple(said for said, _why in said_why)
+    )
+
+
+def _held_as(record: Mapping[str, Any]) -> str | None:
+    """The table a record is held back with: a spreadsheet's worksheet, or a dashboard's "<view>/<worksheet>"."""
+    from health_data_registry.adapters.row_guard import record_table
+
+    sheet = record.get("sheet_name")
+    return str(sheet) if sheet is not None else record_table(record)
 
 
 def _check_tables(name: str, page: Page, live: bool, figures: Sequence[AreaFigure]) -> dict[str, str]:
-    """Each table of the page through the row guard. A worksheet the contract declares figures on is held back
-    alone, returned by name with why, so the rest of its file and the other files still load; any other table that
-    is refused refuses the page."""
+    """Each table of the page through the row guard. A table the contract declares figures on is held back alone,
+    returned with why, so the rest of the page still loads: a dashboard's on every read, a spreadsheet's worksheet
+    on a read that is kept. Any other table that is refused refuses the page."""
     from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
-    declared = {(f.file, f.table) for f in figures if f.file}
+    declared = {(f.file, f.table) for f in figures}
     held: dict[str, str] = {}
+    # A dashboard table is held only when every record says which table it came from, so its rows can be left out.
+    tagged = all(_held_as(r) is not None for r in page.records)
     for table in page.tables:
         where = (table.file, table.sheet) if table.file else ("", table.name)
         mine = [f for f in figures if (f.file, f.table) == where and (table.declarable or not table.file)]
@@ -244,16 +283,16 @@ def _check_tables(name: str, page: Page, live: bool, figures: Sequence[AreaFigur
                 elsewhere=table.elsewhere,
             )
         except RowLevelRefused as e:
-            if live or where not in declared:
+            if where not in declared or (table.file and live) or not (table.file or tagged):
                 raise
-            held[table.sheet] = str(e)
+            held[table.sheet or table.name] = str(e)
     return held
 
 
-def _worksheets(page: Page, held: Mapping[str, str]) -> list[tuple[tuple[str, str], str]]:
-    """Each held worksheet with the file it is in."""
-    files = {t.sheet: t.file for t in page.tables if t.sheet in held}
-    return [((files[sheet], sheet), why) for sheet, why in held.items()]
+def _held_said(page: Page, held: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Each held table as a person reads it (a worksheet with the file it is in), with why."""
+    files = {t.sheet: t.file for t in page.tables if t.file and t.sheet in held}
+    return [(f"{files[k]}, worksheet {k}" if k in files else k, why) for k, why in held.items()]
 
 
 class _Distinct(str):

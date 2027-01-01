@@ -1,12 +1,12 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_measles_vaccination
-name: Fact - MMR coverage in Detroit by age and year
-version: 0.2.0
+name: Fact - MMR coverage in Detroit by age, year and ZIP code
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: Every row of MMR coverage in Detroit by age and year (detroit_dhd_measles_vaccination) as the publisher
+  purpose: Every row of MMR coverage in Detroit by age, year and ZIP code (detroit_dhd_measles_vaccination) as the publisher
     sent it, each measure with a status saying whether it was published.
   usage: 'The table every answer about detroit_dhd_measles_vaccination reads. The source is read live and
     never stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml,
@@ -39,6 +39,9 @@ schema:
         grain: year
   - property: source
     value: detroit_dhd_measles_vaccination
+  - property: placeKeyWhere
+    description: A row with a ZIP code is about part of the city, so it takes no key.
+    value: {column: zip_code, filled: false}
   - property: totalRows
     value: none
   - property: tableShape
@@ -69,6 +72,14 @@ schema:
     customProperties:
     - property: role
       value: dimension
+  - name: zip_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ZIP code on the MMR by Zip map. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
   - name: year
     physicalType: BIGINT
     logicalType: integer
@@ -81,7 +92,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, or on the ZIP map as the page prints it.
     customProperties:
     - property: role
       value: measure
@@ -89,10 +100,30 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on coverage, exactly as shown.
+    description: What the chart or the map shows in place of a coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
+  - name: coverage_printed
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The text the ZIP map prints for a ZIP code, as printed. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: coverage_printed
+  - name: map_period
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The period the ZIP map's title states for its figures, such as 2025-2026. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: map_period
   - name: is_total_row
     physicalType: BOOLEAN
     logicalType: boolean
@@ -153,7 +184,7 @@ schema:
     - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
     physicalType: VARCHAR
     logicalType: string
-    required: true
+    required: false
     description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label. This source is read live: the column is the dbt build''s alone, because a live read has no dim_place.'
     customProperties:
     - property: role

@@ -168,7 +168,9 @@ def _column_sql(rules: list[Rule]) -> str:
 def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     fields = list(fields)
     have = set(fields)
-    missing = [f for f in input_fields(args) if f not in have]
+    # A reader's suppression flag ("<field> flag") is on a load only where a mark was shown: never a layout change.
+    # The load's relation holds every field the source reads, so an absent one reads as empty.
+    missing = [f for f in input_fields(args) if f not in have and not f.endswith(" flag")]
     if missing:
         raise ExtensionLayoutRefused(f"the table no longer has the fields {', '.join(missing)}")
     clash = sorted(set(args.columns) & have)

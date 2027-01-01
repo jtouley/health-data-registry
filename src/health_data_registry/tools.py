@@ -33,7 +33,7 @@ from health_data_registry.conditions import Name
 from health_data_registry.data_findings import every_finding, other_notes, said_of
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import MEASURE_WORDS, Relation, RowFacts, Scope, relate
-from health_data_registry.live import SCOPE_NOTE, asking, asks_places
+from health_data_registry.live import SCOPE_NOTE, asking, asks_places, left_out_notes
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import PART_YEARS, not_final, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
@@ -5193,6 +5193,8 @@ def _match_places(
     assert s.location_dimension is not None  # noqa: S101 - callers check; a series without places has none
     col = ds.contract.column(ds.semantic.dimension(s.location_dimension).column)
     key = _place_key(col, _only_state(ds))
+    # Series.place_is on a series by place: every row is a part of that place, so naming it reads them all.
+    whole = [a for a in locations if s.place_is is not None and geo.same_place(a, s.place_is)]
     wanted = {loc: key(loc) for loc in locations}
     if ds.entry.tier == "live" and not may_hold_places(ds, s, locations):
         # A source read live from the publisher whose contract lists every place the column takes, none of them
@@ -5204,10 +5206,10 @@ def _match_places(
     out: dict[Any, str] = {}
     for raw in raw_values:
         k = key(str(raw))
-        if not locations or k in wanted.values():
+        if not locations or whole or k in wanted.values():
             out[raw] = k if _place_of(col, str(raw)) else col.display_label(str(raw))
     got = {key(v) for v in out.values()}
-    return out, [a for a, k in wanted.items() if k not in got]
+    return out, [a for a, k in wanted.items() if k not in got and not (a in whole and out)]
 
 
 def _match_countries(
@@ -6804,6 +6806,8 @@ def get_series(
                 notes += case_status_change_notes(ds, s, got)
                 notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
     notes += not_read.values()
+    left_out = left_out_of(engine, (ds for ds, _, _ in ran))
+    notes += [n for n in left_out if n not in notes]
     notes += _silent_region_notes(engine, ran, answered)
     notes += same_figure_notes(matches, figures)
     no_rows = {(ds.id, place) for ds, _, unmatched in ran for place in unmatched}
@@ -6838,7 +6842,15 @@ def get_series(
             registry, condition, source_id, locations, measure=measure, years=(year_start, year_end)
         )
         return matched_nothing(
-            engine, ran, condition, locations, year_start, year_end, fmt, list(not_read.values()), others
+            engine,
+            ran,
+            condition,
+            locations,
+            year_start,
+            year_end,
+            fmt,
+            [*not_read.values(), *left_out],
+            others,
         )
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
@@ -7445,6 +7457,14 @@ def _file_not_read(engine: Engine, ds: Dataset, location: str) -> list[str]:
     return []
 
 
+def left_out_of(engine: Engine, sources: Iterable[Dataset]) -> list[str]:
+    """The tables each source read for an answer left out, said whether or not it gave a row."""
+    read = {ds.id: ds for ds in sources}.values()
+    # Only a table already read: a note is never a reason to read one here.
+    held = ((ds, engine.manifests.get(ds.id)) for ds in read)
+    return [n for ds, m in held if m is not None for n in left_out_notes(ds, getattr(m, "notes", ()))]
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -7943,6 +7963,7 @@ def get_aligned_with_gbd(
                     skipped.add(ds.id)
                 continue
             read_any = True
+            notes += [n for n in left_out_of(engine, [ds]) if n not in notes]
             # Only a whole US state or the nation has a GBD location; a partial area, the publisher's pooled sites, or
             # places whose basis (facility or residence) is unresolved are left unkeyed with the reason.
             blocked = ds.contract.geography_basis_unresolved
