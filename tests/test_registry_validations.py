@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import datetime as dt
 from pathlib import Path
 from typing import Any
@@ -10,9 +11,12 @@ from typing import Any
 import pytest
 import yaml
 
+from health_data_registry.cli import _drift
+from health_data_registry.history import METADATA
 from health_data_registry.registry import (
     CatalogEntry,
     Discontinued,
+    History,
     Registry,
     RegistryError,
     SemanticModel,
@@ -25,14 +29,11 @@ from tests.conftest import write_registry
 
 
 def _prop(doc: dict[str, Any], col_name: str) -> dict[str, Any]:
-    for prop in doc["schema"][0]["properties"]:
-        if prop["name"] == col_name:
-            return cast_prop(prop)
+    props: list[dict[str, Any]] = doc["schema"][0]["properties"]
+    for item in props:
+        if item["name"] == col_name:
+            return item
     raise KeyError(col_name)
-
-
-def cast_prop(prop: dict[str, Any]) -> dict[str, Any]:
-    return prop
 
 
 @pytest.mark.parametrize(
@@ -142,12 +143,35 @@ def test_row_flag_requires_a_coded_column_and_measure_without_its_own_flag(regis
     with pytest.raises(RegistryError, match="with flagCodes"):
         _check_row_flag("toy_cases", ds.contract, m)
 
+    doc = copy.deepcopy(ds.contract.raw)
+    doc["schema"][0]["properties"].append(
+        {
+            "name": "suppression",
+            "physicalType": "VARCHAR",
+            "logicalType": "string",
+            "description": "Suppression flag for cases.",
+            "customProperties": [
+                {"property": "role", "value": "attribute"},
+                {"property": "sourceField", "value": "suppression"},
+                {"property": "flagCodes", "value": {"*": "suppressed"}},
+                {"property": "flagFor", "value": "cases"},
+            ],
+        }
+    )
+    contract_with_flag = parse_contract(doc, expected_id="toy_cases")
+    m_with_own = ds.semantic.measure("cases").model_copy(update={"row_flag": "suppression"})
+    with pytest.raises(RegistryError, match="the flag"):
+        _check_row_flag("toy_cases", contract_with_flag, m_with_own)
 
-def test_overlapping_breakdowns_on_same_column_are_refused(registry: Registry) -> None:
+
+@pytest.mark.parametrize("second_metrics", [{"case_count": "case_count"}, {}])
+def test_overlapping_breakdowns_on_same_column_are_refused(
+    registry: Registry, second_metrics: dict[str, str]
+) -> None:
     raw = registry.get("toy_cases").semantic.model_dump(mode="json")
     raw["breakdowns"] = [
         {"by": "sex", "dimension": "state", "source": "toy table", "metrics": {"case_count": "case_count"}},
-        {"by": "sex", "dimension": "state", "source": "toy table", "metrics": {"case_count": "case_count"}},
+        {"by": "sex", "dimension": "state", "source": "toy table", "metrics": second_metrics},
     ]
     with pytest.raises(ValueError, match="both read state with the same filters"):
         SemanticModel.model_validate(raw)
@@ -169,3 +193,23 @@ def test_label_group_must_be_declared_in_question_words(tmp_path: Path) -> None:
     sem_path.write_text(yaml.safe_dump(sem, sort_keys=False), encoding="utf-8")
     with pytest.raises(RegistryError, match="label group 'nonexistent question word group'"):
         load_registry(root)
+
+
+def test_drift_ignores_retired_fields_and_metadata_but_flags_missing_active_field(registry: Registry) -> None:
+    ds = registry.get("toy_cases")
+    with_history = dataclasses.replace(
+        ds,
+        entry=ds.entry.model_copy(
+            update={
+                "history": History(
+                    read_every_days=7,
+                    key=["states", "year"],
+                    keep="latest_of_each",
+                    retired_fields=["legacy_col"],
+                )
+            }
+        ),
+    )
+    reads = ["states", "year", "legacy_col", *sorted(METADATA)]
+    assert _drift(with_history, reads, {"states", "year"}) == ""
+    assert "states" in _drift(with_history, reads, {"year"})

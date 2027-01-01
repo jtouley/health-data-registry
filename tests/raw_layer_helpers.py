@@ -11,9 +11,8 @@ from health_data_registry.registry import load_registry
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform" / "raw_records"
 
-# Stored sources with no whole-load fixture: cdc_nhsn_hrd's carries only the fields its dbt models read (fewer than its
-# contract requires of a load), and tests/test_source_cdc_nhsn_hrd.py checks its raw layer on a full layout.
-NOT_LOADABLE_FROM_FIXTURE = ("cdc_nhsn_hrd",)
+# Stored sources with no whole-load fixture (empty: every stored source's fixture loads through build_snapshot).
+NOT_LOADABLE_FROM_FIXTURE: tuple[str, ...] = ()
 
 # Every other stored source, from the catalog, each a test case of its own. A stored source with no fixture is in
 # it too, so test_every_stored_source_has_a_fixture names it. Live-only sources (read live, never stored) have no

@@ -1,4 +1,4 @@
-"""Guard against re-introducing per-dataset offline pytest files (#1358).
+"""Guard against re-introducing per-dataset `tests/test_source(s)_*.py` files (#1358).
 
 Dataset-specific checks belong in dbt (`transform/`) and Covenant (#1319), while offline pytest tests generic
 `src/` behavior on minimal toy fixtures and cross-registry invariants (`test_every_source_read.py`,
