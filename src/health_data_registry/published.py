@@ -608,7 +608,10 @@ def _years(points: Iterable[Point]) -> frozenset[int]:
 
 
 def _answer(cols: list[str], rows: list[list[Any]], notes: list[str], label: str) -> Result:
-    return Result([*cols, "computed"], [[*r, label] for r in rows], list(dict.fromkeys(notes)))
+    # Only the sources with a row are cited on a page (#1302): a source asked and empty is not one to name.
+    at = cols.index("source_id") if "source_id" in cols else None
+    shown = {str(r[at]) for r in rows} if at is not None and rows else None
+    return Result([*cols, "computed"], [[*r, label] for r in rows], list(dict.fromkeys(notes)), shown=shown)
 
 
 def _sig(x: float | None, digits: int = 4) -> float | None:
@@ -751,11 +754,7 @@ def get_rate(
         for p, label in _rate_figures(ds, s, got):
             rows.append([p.place, _when_text(p), label, p.value, unit(ds, s), p.lower, p.upper,
                          interval_note(ds, s), p.status, _flags(p, ds), ds.id])  # fmt: skip
-        notes.append(
-            f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({unit(ds, s)}): {_what(ds, s)}. These "
-            "are the publisher's own figures, one row per period it publishes, never added together; no Census "
-            "population is applied here."
-        )
+        notes += _figures_note(ds, s, got)
     notes += missing_year_notes(engine, years_read, locations, year, last, group=bool(asked))
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
@@ -766,6 +765,17 @@ def get_rate(
         run.all_notes(engine, advice, [*notes, *split_notes], prior),
         "as published: the publisher's own figure, not computed here",
     )
+
+
+def _figures_note(ds: Dataset, s: Series, got: Sequence[Point]) -> list[str]:
+    """What the series' figures are, said beside them; nothing for a series that gave none."""
+    if not got:
+        return []
+    return [
+        f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({unit(ds, s)}): {_what(ds, s)}. These "
+        "are the publisher's own figures, one row per period it publishes, never added together; no Census "
+        "population is applied here."
+    ]
 
 
 def _yearly(ds: Dataset, s: Series, points: Sequence[Point]) -> list[tuple[Dataset, Series, str, object]]:

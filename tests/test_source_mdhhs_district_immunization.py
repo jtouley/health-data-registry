@@ -134,3 +134,19 @@ def test_a_senate_and_a_house_district_are_not_said_to_share_no_period(districts
     )  # fmt: skip
     said = " ".join(out["notes"])
     assert "has no figure for House District 4 in 2024" in said and "share no period" not in said
+
+
+def test_a_senate_rate_or_comparison_cites_only_the_senate_dashboard(districts: Engine) -> None:
+    for out in (
+        analysis.get_rate(
+            districts.registry, districts, condition=MMR, locations=["Senate District 3"], year=2024, fmt="json"
+        ),
+        analysis.compare_rates(
+            districts.registry, districts, condition=MMR, location="Senate District 3",
+            other_location="Senate District 4", year=2024, fmt="json",
+        ),
+    ):  # fmt: skip
+        assert isinstance(out, dict)
+        named = [n for n in out["notes"] if n.startswith("Name the source")]
+        assert len(named) == 1 and "Senate district" in named[0]
+        assert not [n for n in out["notes"] if "is published as" in n and "House" in n]
