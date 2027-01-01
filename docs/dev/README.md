@@ -492,8 +492,8 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   patches the package, or loads a temporary registry, gets a real load, so a test that changes the catalog or a
   contract never needs to clear the cache. Tests that use `golive_enforced`, and loads made while test modules are
   collected, get their own entry, with the real go-live gate. Nothing is cached under mutmut (`MUTANT_UNDER_TEST`).
-  The run fails at the end if a test changed the kept registry through an object its copy shares with it; under
-  pytest-xdist each worker reports that to the controller.
+  The registry and the model contracts are kept as bytes pickled inside the worker and unpickled for each caller, so
+  no test holds the kept copy.
 - **New features and fixes add tests.** A bug fix includes a test that fails without it.
 
 ## CI

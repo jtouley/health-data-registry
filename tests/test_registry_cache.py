@@ -58,48 +58,6 @@ def test_a_package_module_that_imported_the_load_by_name_is_cached_too() -> None
     assert registry_cache.stats["registry_hits"] - before == (1 if registry_cache.ENABLED else 0)
 
 
-class _Config:
-    def __init__(self, workeroutput: dict[str, Any] | None = None) -> None:
-        if workeroutput is not None:
-            self.workeroutput = workeroutput
-        self.pluginmanager = type("PM", (), {"get_plugin": staticmethod(lambda _name: None)})()
-
-
-class _Session:
-    def __init__(self, config: _Config) -> None:
-        self.config = config
-        self.exitstatus: Any = pytest.ExitCode.OK
-
-
-def test_the_kept_registry_is_checked_at_the_end_of_the_run_on_one_process_and_under_xdist() -> None:
-    key = ("a test entry",)
-    kept = load_registry(REPO)
-    registry_cache._registries[key] = (kept, registry_cache._Snapshot(kept), [])
-    try:
-        alone = _Session(_Config())
-        registry_cache.pytest_sessionfinish(alone, 0)  # unchanged: passes
-        assert alone.exitstatus == pytest.ExitCode.OK
-        del kept.datasets[next(iter(kept.datasets))]
-        registry_cache.pytest_sessionfinish(alone, 0)
-        assert alone.exitstatus == pytest.ExitCode.TESTS_FAILED
-        # An xdist worker hands what it found to the controller, which fails the run.
-        workeroutput: dict[str, Any] = {}
-        registry_cache.pytest_sessionfinish(
-            _Session(_Config(workeroutput)), 0
-        )  # a worker: never fails itself
-        (found,) = workeroutput[registry_cache.PROBLEMS]
-        assert "instead of only its own copy" in found
-    finally:
-        del registry_cache._registries[key]
-    controller = _Session(_Config())
-    registry_cache.pytest_testnodedown(type("Node", (), {"workeroutput": workeroutput})(), None)
-    try:
-        registry_cache.pytest_sessionfinish(controller, 0)
-        assert controller.exitstatus == pytest.ExitCode.TESTS_FAILED
-    finally:
-        registry_cache._node_problems.clear()
-
-
 def test_a_test_that_patches_the_load_gets_a_real_load(monkeypatch: pytest.MonkeyPatch) -> None:
     load_registry(REPO)  # cached
 
