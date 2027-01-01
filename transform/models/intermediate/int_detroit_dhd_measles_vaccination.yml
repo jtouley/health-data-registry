@@ -71,6 +71,32 @@ models:
           checks: 'Fill rate: an all-empty coverage column would pass every value check, so at least one row must
             carry a figure.'
   - odcs_check:
+      name: detroit_dhd_measles_vaccination_zip_coverage_present
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND coverage IS NOT NULL
+        condition: measured > 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: zip_coverage_present
+          contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
+          checks: 'Fill rate: at least one MMR by Zip row must carry a coverage, so a map whose figures staging
+            failed to read is not taken as a map with no figures.'
+  - odcs_check:
+      name: detroit_dhd_measles_vaccination_zip_map_has_zip_code
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND (zip_code IS NULL OR trim(zip_code)
+          = '')
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: zip_map_has_zip_code
+          contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
+          checks: Every MMR by Zip row names a ZIP code, so a map row is never keyed to the whole city.
+  - odcs_check:
       name: detroit_dhd_measles_vaccination_empty_coverage_only_where_flagged
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet <> 'MMR by Zip' AND coverage IS NULL AND coverage_flag

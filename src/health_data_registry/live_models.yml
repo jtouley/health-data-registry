@@ -2742,10 +2742,10 @@ datasets:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_version: 0.3.0
     # what the live read of detroit_dhd_measles_vaccination runs
-    contract_sha256: e67169da0efd2e40bb99e1033ddae8fa3686489f4a0a343115a04b9b7c05d77a
+    contract_sha256: 9af6b553b9d4217c6b6855440f5ab6d4486bd4a408ca50a385102884a1f21c00
     mart_contract: contracts/models/fct_detroit_dhd_measles_vaccination.odcs.yaml
-    mart_contract_sha256: 4a3575881cd3b033fe5830dda13f17efeb4994327664b614261ed6e7eb830669
-    staging_steps_sha256: fb8cfc8f8b17a4824767e74193f6c9b8e60413014adadd52465debd4067efc8f
+    mart_contract_sha256: 373b3fcc7ae643ff27052908a7da7bf066ace64ba6abc62cbae0a7628e3352c4
+    staging_steps_sha256: 2d1fa06df1d4ac9ecde123b33793e6978db4bcc9a0b43829009624f380f767b8
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -2777,7 +2777,7 @@ datasets:
           "Measure Values flag" AS "coverage_flag",
           "_snapshot_id",
           "_raw_sha256"
-        from (SELECT *, CASE WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Zip)$') AND regexp_matches(coalesce("Measure Values (alias)", ''), '^(?:([0-9]+(\.[0-9]+)?)%)$') THEN regexp_extract(coalesce("Measure Values (alias)", ''), '^(?:([0-9]+(\.[0-9]+)?)%)$', 1) WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Age|Series by Age|MMR by Year)$') AND regexp_matches(coalesce("Measure Values", ''), '^(?:(.+))$') THEN regexp_extract(coalesce("Measure Values", ''), '^(?:(.+))$', 1) ELSE NULL END AS "coverage_shown" FROM "_live_raw_detroit_dhd_measles_vaccination")
+        from (SELECT *, CASE WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Zip)$') AND regexp_matches(coalesce("Measure Values (alias)", ''), '^(?:((?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?))\s*%)$') THEN regexp_extract(coalesce("Measure Values (alias)", ''), '^(?:((?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?))\s*%)$', 1) WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Age|Series by Age|MMR by Year)$') AND regexp_matches(coalesce("Measure Values", ''), '^(?:(.+))$') THEN regexp_extract(coalesce("Measure Values", ''), '^(?:(.+))$', 1) ELSE NULL END AS "coverage_shown" FROM "_live_raw_detroit_dhd_measles_vaccination")
     - name: int_detroit_dhd_measles_vaccination
       dbt_model: transform/models/intermediate/int_detroit_dhd_measles_vaccination.sql
       materialized: view

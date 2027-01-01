@@ -1,12 +1,12 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_measles_vaccination
-name: Fact - MMR coverage in Detroit by age and year
+name: Fact - MMR coverage in Detroit by age, year and ZIP code
 version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: Every row of MMR coverage in Detroit by age and year (detroit_dhd_measles_vaccination) as the publisher
+  purpose: Every row of MMR coverage in Detroit by age, year and ZIP code (detroit_dhd_measles_vaccination) as the publisher
     sent it, each measure with a status saying whether it was published.
   usage: 'The table every answer about detroit_dhd_measles_vaccination reads. The source is read live and
     never stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml,
@@ -92,7 +92,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, or on the ZIP map as the page prints it.
     customProperties:
     - property: role
       value: measure

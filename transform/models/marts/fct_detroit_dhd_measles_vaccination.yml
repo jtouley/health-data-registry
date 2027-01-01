@@ -90,7 +90,7 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, or on the ZIP map as the page prints it.
     meta:
       logical_type: number
       physical_type: DOUBLE

@@ -24,8 +24,8 @@ licence:
   name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
-citation: City of Detroit Health Department. MMR and childhood-series coverage in Detroit by age and year
-  (Detroit Health Department Measles Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
+citation: City of Detroit Health Department. MMR and childhood-series coverage in Detroit by age, year and ZIP
+  code (Detroit Health Department Measles Dashboard). https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
   (accessed <retrieved_at>).
 apa:
   author: City of Detroit Health Department
@@ -52,7 +52,7 @@ source:
       args:
         columns:
           coverage_shown:
-            - {when: {worksheet: "MMR by Zip", "Measure Values (alias)": "([0-9]+(\\.[0-9]+)?)%"}, from: "Measure Values (alias)", then: "\\1"}
+            - {when: {worksheet: "MMR by Zip", "Measure Values (alias)": "((?:100(?:\\.0+)?|[0-9]{1,2}(?:\\.[0-9]+)?))\\s*%"}, from: "Measure Values (alias)", then: "\\1"}
             - {when: {worksheet: "MMR by Age|Series by Age|MMR by Year", "Measure Values": "(.+)"}, from: "Measure Values", then: "\\1"}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
 caveats:

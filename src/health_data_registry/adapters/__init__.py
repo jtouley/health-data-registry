@@ -178,6 +178,39 @@ def adapter_type(entry: CatalogEntry) -> AdapterType:
     return t
 
 
+def _record_table(record: Mapping[str, Any]) -> str | None:
+    """The "<view>/<worksheet>" a dashboard record came from, or None when those keys are missing."""
+    view, worksheet = record.get("view"), record.get("worksheet")
+    if (
+        not isinstance(view, str)
+        or not view.strip()
+        or not isinstance(worksheet, str)
+        or not worksheet.strip()
+    ):
+        return None
+    return f"{view.strip()}/{worksheet.strip()}"
+
+
+def _names_a_place(record: Mapping[str, Any]) -> bool:
+    """Whether the record holds a ZIP code or city value."""
+    from health_data_registry.adapters.row_guard import person_kind
+
+    return any(person_kind(k) in ("zip", "city") and str(v or "").strip() for k, v in record.items())
+
+
+def _figures_for_records(
+    figures: Sequence[AreaFigure], records: Sequence[Mapping[str, Any]]
+) -> list[AreaFigure]:
+    """A declaration for the records check only when view and worksheet are on every record and every record that
+    names a place came from that figure's table. Missing keys, or a place from another worksheet, apply none."""
+    if not figures or not records or any(_record_table(r) is None for r in records):
+        return []
+    place_rows = [r for r in records if _names_a_place(r)]
+    if not place_rows:
+        return []
+    return [f for f in figures if all(_record_table(r) == f.table for r in place_rows)]
+
+
 def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[AreaFigure] = ()) -> Page:
     """Hard rule 4's detection, for every page of every type: each table the page was read from, then the records
     handed on. A type cannot opt out: this is the only way a page leaves ``pages``.
@@ -187,22 +220,51 @@ def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[A
     read, which answers from the page itself, is still refused here.
 
     ``figures`` are the source contract's declared area figures, each taken for its own table (and for the records,
-    whose rows from that table carry it); with none passed the check is as strict as it can be.
+    whose rows from that table carry it); with none passed the check is as strict as it can be. A declared table
+    that is not as declared is held back alone, so the rest of the page still loads. Unknown marks stay refused.
     """
     from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
+    declared = {f.table for f in figures}
+    held: dict[str, str] = {}
     try:
         for table in page.tables:
             mine = [f for f in figures if f.table == table.name]
-            check_grain(f"{name}: {table.name}", list(table.fields), table.rows, figures=mine)
+            try:
+                check_grain(f"{name}: {table.name}", list(table.fields), table.rows, figures=mine)
+            except RowLevelRefused as e:
+                if table.name not in declared:
+                    raise
+                held[table.name] = str(e)
+        records = page.records
+        if held:
+            if any(_record_table(r) is None for r in records):
+                raise RowLevelRefused(next(iter(held.values())))
+            records = [r for r in records if _record_table(r) not in held]
+            if not records:
+                raise RowLevelRefused(next(iter(held.values())))
         check_grain(
-            name, list(dict.fromkeys(k for r in page.records for k in r)), page.records, figures=figures
+            name,
+            list(dict.fromkeys(k for r in records for k in r)),
+            records,
+            figures=_figures_for_records(figures, records),
         )
     except RowLevelRefused as e:
         if live:
             raise
         return replace(page, person_level=str(e))
-    return page
+    if not held:
+        return page
+    kept = [r for r in page.records if _record_table(r) not in held]
+    aside = tuple(
+        set_aside(
+            json.dumps(r, sort_keys=True, default=str), f"{table}: held back by the person-level row check"
+        )
+        for table in held
+        for r in page.records
+        if _record_table(r) == table
+    )
+    return replace(page, records=kept, rejected=page.rejected + aside)
 
 
 class _Distinct(str):

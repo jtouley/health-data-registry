@@ -7,7 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: MMR and series coverage by age, coverage by year, and MMR 1-dose coverage by ZIP code, from the Measles Dashboard Vaccinations tab.
-  usage: Read one labelled group or one year and series. Never add percentages. Read live; never stored.
+  usage: Read one labelled group, one year and series, or one ZIP code. Never add percentages. Read live; never stored.
   limitations: The ZIP map is read only as the page opens it (1 dose, ages 19 to 35 months). The tab's notes say updates are paused while the Michigan Care Improvement Registry changes platform, expected to resume in January 2027.
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -30,14 +30,14 @@ schema:
   description: One row per chart, labelled group, and year or ZIP code when the chart has one.
   dataGranularityDescription: worksheet x group label x year x ZIP code
   context:
-    instructions: "Read one age group, or one series in one year."
+    instructions: "Read one age group, one series in one year, or one ZIP code."
     constraints:
       - id: coverage-not-added
-        constraint: "Do not add percentages across age groups, series or years without saying that the sum is not a coverage figure."
+        constraint: "Do not add percentages across age groups, series, years or ZIP codes without saying that the sum is not a coverage figure."
       - id: series-is-not-mmr
         constraint: "Do not give a childhood or adolescent series figure as MMR coverage."
       - id: year-only-on-yearly
-        constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year."
+        constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year, except that the ZIP map's title, not its rows, gives 2025-2026."
       - id: zip-is-part
         constraint: "Do not give a ZIP code's coverage as Detroit's, or add or average ZIP figures into one."
       - id: zip-missing
@@ -47,6 +47,7 @@ schema:
     verifiedStatements:
       - question: "How has MMR coverage in Detroit changed by year?"
       - question: "What is MMR coverage for Detroit children aged 19 to 35 months and teenagers aged 13 to 17?"
+      - question: "What is MMR 1-dose coverage at 19 to 35 months in ZIP code ...?"
   customProperties:
   - property: conformedDimensions
     value:
@@ -55,7 +56,7 @@ schema:
         fixed:
           key: US-26163/detroit
           level: city
-    description: How a row is keyed to dim_place.
+    description: How a row is keyed to dim_place. ZIP rows are part of the city and take no key in the mart.
   - property: totalRows
     value: none
     description: No total row on the charts read on 2026-12-23.
@@ -151,9 +152,9 @@ schema:
       value: percent (0 to 100), as the dashboard shows it
     - property: measureMeaning
       value:
-        is: Coverage in percent (0 to 100), as the chart's data carry it.
+        is: Coverage in percent (0 to 100), as the chart's data carry it, or on the ZIP map as the page prints it.
         isNot: 'Not a count of measles cases: it is MMR and childhood-series coverage, and it is never added
-          across age groups or years.'
+          across age groups, years or ZIP codes.'
       description: From this column's description and the catalog caveats. Shown with every answer that reads
         it.
   - name: coverage_flag
@@ -195,6 +196,21 @@ schema:
       must carry a figure.'
     query: SELECT COUNT(*) FROM {object} WHERE TRUE AND coverage IS NOT NULL
     mustBeGreaterThan: 0
+  - id: zip_coverage_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: at least one MMR by Zip row must carry a coverage, so a map whose figures
+      staging failed to read is not taken as a map with no figures.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND coverage IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: zip_map_has_zip_code
+    dimension: completeness
+    severity: error
+    type: sql
+    description: Every MMR by Zip row names a ZIP code, so a map row is never keyed to the whole city.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND (zip_code IS NULL OR trim(zip_code) = '')
+    mustBe: 0
   - id: empty_coverage_only_where_flagged
     dimension: consistency
     severity: error
@@ -216,7 +232,7 @@ customProperties:
 - property: redistribution
   value: false
 - property: citation
-  value: City of Detroit Health Department. MMR coverage in Detroit by age and year. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
+  value: City of Detroit Health Department. MMR coverage in Detroit by age, year and ZIP code. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
 - property: refresh
   value: weekly
 - property: geographyBasis
@@ -231,6 +247,9 @@ customProperties:
   - retrieved_at: "2026-12-26T06:01Z"
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations?:embed=y&:showVizHome=no
     read: "Notes: 'Annual immunization coverage estimates were calculated as an average of the available coverage data by quarter for each calendar year.' 'MMR-only coverage data is not available prior to 2025.' The MMR by Age bars sat below the yearly lines for the same ages; the page does not say why."
+  - retrieved_at: "2026-12-26"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations?:embed=y&:showVizHome=no
+    read: "MMR by Zip, as this contract already records from the read on 26 December 2026: the figure is printed under 'Coverage (% Complete)'; the map's title is 'MMR Coverage by ZIP Code, 2025-2026'; the default view is MMR 1-dose coverage at ages 19 to 35 months; the page says some ZIP codes with very low population are left out of the map to protect privacy."
   - retrieved_at: '2026-12-23T01:29:01Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations?:embed=y&:showVizHome=no
     raw_sha256: 095e0cabf20177c0027a7b3d818e2ded982be9077c55d04c13b7338d6f3fd480
