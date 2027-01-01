@@ -608,7 +608,10 @@ def _years(points: Iterable[Point]) -> frozenset[int]:
 
 
 def _answer(cols: list[str], rows: list[list[Any]], notes: list[str], label: str) -> Result:
-    return Result([*cols, "computed"], [[*r, label] for r in rows], list(dict.fromkeys(notes)))
+    # Only the sources with a row are cited on a page (#1302): a source asked and empty is not one to name.
+    at = cols.index("source_id") if "source_id" in cols else None
+    shown = {str(r[at]) for r in rows} if at is not None and rows else None
+    return Result([*cols, "computed"], [[*r, label] for r in rows], list(dict.fromkeys(notes)), shown=shown)
 
 
 def _sig(x: float | None, digits: int = 4) -> float | None:
@@ -688,6 +691,7 @@ def either(
         # The count rows go along as a note, and so does how their source read the words asked.
         own = published([_count_rows_note(condition, out), *synonym_notes_in(out.notes, condition)])
         if isinstance(own, Result) and own.rows:
+            own.shown = None  # the note quotes the count rows, so their sources are cited too (hard rule 8)
             return own  # with nothing of the publisher's own to give, the count rows below stand
     if isinstance(out, Result):
         out.notes.append(also)
@@ -751,11 +755,7 @@ def get_rate(
         for p, label in _rate_figures(ds, s, got):
             rows.append([p.place, _when_text(p), label, p.value, unit(ds, s), p.lower, p.upper,
                          interval_note(ds, s), p.status, _flags(p, ds), ds.id])  # fmt: skip
-        notes.append(
-            f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({unit(ds, s)}): {_what(ds, s)}. These "
-            "are the publisher's own figures, one row per period it publishes, never added together; no Census "
-            "population is applied here."
-        )
+        notes += _figures_note(ds, s, got)
     notes += missing_year_notes(engine, years_read, locations, year, last, group=bool(asked))
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
@@ -766,6 +766,17 @@ def get_rate(
         run.all_notes(engine, advice, [*notes, *split_notes], prior),
         "as published: the publisher's own figure, not computed here",
     )
+
+
+def _figures_note(ds: Dataset, s: Series, got: Sequence[Point]) -> list[str]:
+    """What the series' figures are, said beside them; nothing for a series that gave none."""
+    if not got:
+        return []
+    return [
+        f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({unit(ds, s)}): {_what(ds, s)}. These "
+        "are the publisher's own figures, one row per period it publishes, never added together; no Census "
+        "population is applied here."
+    ]
 
 
 def _yearly(ds: Dataset, s: Series, points: Sequence[Point]) -> list[tuple[Dataset, Series, str, object]]:
@@ -1095,6 +1106,9 @@ def _compare_unrepeated(
             _figure_row(ds, s, label, what, metric, p, _side_name(p, side))
             for p, side in [*((p, a_side) for p in a_pts[-1:]), *((p, b_side) for p in b_pts[-1:])]
         ]
+        if not (a_pts and b_pts):
+            missing = a_side if not a_pts else b_side
+            return rows, [_one_side_only(label, missing)], []
         return rows, [_no_shared_period(label, week, [*a_pts, *b_pts])], []
     key = max(both, key=lambda k: -1 if k == "year" else int(k))
     a, b = a_by[key], b_by[key]
@@ -1105,6 +1119,16 @@ def _compare_unrepeated(
     rows += _between_rows(ds, s, label, metric, what, (a, b), (name_a, name_b))
     read_at = _weeks_text(key, week, b_side.week) if key != "year" else "one figure per side"
     return rows, notes, [read_at]
+
+
+def _one_side_only(label: str, missing: _Side) -> str:
+    # The group and week are what tell the two sides apart in a comparison of groups or of weeks.
+    who = " ".join(x for x in (missing.location, missing.group) if x)
+    week = f", MMWR week {missing.week}" if missing.week is not None else ""
+    return (
+        f"'{label}': no comparison, because it has no figure for {who} in {missing.year}{week}. The figure "
+        "for the other side is shown. Ask get_series to see which places and years it has."
+    )
 
 
 def _no_shared_period(label: str, week: int | None, points: Sequence[Point]) -> str:
