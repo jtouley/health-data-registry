@@ -55,6 +55,12 @@ dimensions:
   non_additive_reason: answers of one item are not added here
   description: The answer as CDC prints it.
   per_figure: true
+- name: heading
+  column: row_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: each heading is a different question
+  description: The heading over the answers, as CDC prints it.
 measures:
 - name: percent
   column: estimate
@@ -80,6 +86,16 @@ metrics:
   filters:
   - population_base = 'All adults'
   - item IS NOT NULL
+  uncertainty:
+    lower: percent_lower
+    upper: percent_upper
+- name: answer_percent
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV giving one printed answer under one printed heading, as published, with its 95% interval.
+  measure: percent
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - population_base = 'All adults'
   uncertainty:
     lower: percent_lower
     upper: percent_upper
@@ -153,6 +169,7 @@ series:
   asked_with:
   - depression
   - depressed
+  - major depression
 - condition: HIV
   label: 'Adults with diagnosed HIV: physical violence by a romantic or sexual partner in the past 12 months (%), United States (CDC Medical Monitoring Project)'
   metric: item_percent
@@ -264,3 +281,99 @@ series:
   time_dimension: year
   asked_with:
   - transgender
+- condition: HIV
+  label: 'Adults with diagnosed HIV: mild anxiety symptoms (%), United States (CDC Medical Monitoring Project)'
+  metric: answer_percent
+  measure: percent
+  filters:
+    answer: Mild anxiety
+  location_dimension: place
+  time_dimension: year
+  case_definition: "As CDC's 2022 report defines it: mild anxiety is a GAD-7 score of 5 to 9, according to criteria from the DSM-IV, for symptoms in the 2 weeks before interview. The 2015 to 2019 reports head these rows 'Anxiety', the 2020 to 2022 reports 'Symptoms of generalized anxiety disorder'."
+  asked_with:
+  - anxiety
+  - anxious
+  - anxiety symptoms
+  - mild anxiety
+  - mild anxiety symptoms
+  - generalized anxiety disorder
+  - GAD-7
+- condition: HIV
+  label: 'Adults with diagnosed HIV: moderate anxiety symptoms (%), United States (CDC Medical Monitoring Project)'
+  metric: answer_percent
+  measure: percent
+  filters:
+    answer: Moderate anxiety
+  location_dimension: place
+  time_dimension: year
+  case_definition: "As CDC's 2022 report defines it: moderate anxiety is a GAD-7 score of 10 to 14, according to criteria from the DSM-IV, for symptoms in the 2 weeks before interview. The 2015 to 2019 reports head these rows 'Anxiety', the 2020 to 2022 reports 'Symptoms of generalized anxiety disorder'."
+  asked_with:
+  - anxiety
+  - anxious
+  - anxiety symptoms
+  - moderate anxiety
+  - moderate anxiety symptoms
+  - generalized anxiety disorder
+  - GAD-7
+- condition: HIV
+  label: 'Adults with diagnosed HIV: severe anxiety symptoms (%), United States (CDC Medical Monitoring Project)'
+  metric: answer_percent
+  measure: percent
+  filters:
+    answer: Severe anxiety
+  location_dimension: place
+  time_dimension: year
+  case_definition: "As CDC's 2022 report defines it: severe anxiety is a GAD-7 score of 15 or more, according to criteria from the DSM-IV, for symptoms in the 2 weeks before interview. The 2015 to 2019 reports head these rows 'Anxiety', the 2020 to 2022 reports 'Symptoms of generalized anxiety disorder'."
+  asked_with:
+  - anxiety
+  - anxious
+  - anxiety symptoms
+  - severe anxiety
+  - severe anxiety symptoms
+  - generalized anxiety disorder
+  - GAD-7
+- condition: HIV
+  label: 'Adults with diagnosed HIV: incarceration for more than 24 hours in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  metric: answer_percent
+  measure: percent
+  filters:
+    heading: ['Incarcerated >24 hours, past 12 months', 'Incarcerated > 24 hours, past 12 months']
+    answer: 'Yes'
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - incarceration
+  - incarcerated
+  never_alone:
+  - incarceration
+  - incarcerated
+- condition: HIV
+  label: 'Adults with diagnosed HIV: eviction from housing in the past 12 months (2018-2020 cycles) (%), United States (CDC Medical Monitoring Project)'
+  metric: answer_percent
+  measure: percent
+  filters:
+    heading: 'Evicted from housing, past 12 months'
+    answer: 'Yes'
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - eviction
+  - evicted
+  never_alone:
+  - eviction
+  - evicted
+- condition: HIV
+  label: 'Adults with diagnosed HIV: currently taking ART (interview answer) (%), United States (CDC Medical Monitoring Project)'
+  metric: answer_percent
+  measure: percent
+  filters:
+    heading: 'Currently taking ART'
+    answer: 'Yes'
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - currently taking ART
+  - taking ART
+  never_alone:
+  - currently taking ART
+  - taking ART
