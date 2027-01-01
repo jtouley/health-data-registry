@@ -254,8 +254,10 @@ def test_csv_records_keepALineBreakInsideAValueAsSent() -> None:
 def test_tableauType_handsTheReadsLimitsToItsReader(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[object, ...]] = []
 
-    def read(source: CatalogEntry, get: object, *, max_rows: int, fields: list[str]) -> list[Page]:
-        seen.append((source, get, max_rows, fields))
+    def read(
+        source: CatalogEntry, get: object, *, max_rows: int, fields: list[str], live: bool
+    ) -> list[Page]:
+        seen.append((source, get, max_rows, fields, live))
         return []
 
     monkeypatch.setattr(tableau, "pages", read)
@@ -265,4 +267,4 @@ def test_tableauType_handsTheReadsLimitsToItsReader(monkeypatch: pytest.MonkeyPa
     reader = adapters.TYPES["tableau"].pages
     assert reader is not None
     assert list(reader(asked)) == []
-    assert seen == [(source, asked.get, 3, ["a"])]
+    assert seen == [(source, asked.get, 3, ["a"], False)]

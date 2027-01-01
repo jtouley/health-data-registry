@@ -451,7 +451,7 @@ are those. An export job appends the runs to the ops log, writes the job summary
 fail, prompt-cache totals per dataset), and files the fix items as issues (labelled type, area and priority,
 de-duplicated against every earlier one, open or closed). A last job opens a bot pull request with `GITHUB_TOKEN` that
 changes `control_plane/readiness_runs/` and nothing else, starts its CI by `workflow_dispatch` and closes any earlier
-open bot pull request it supersedes; the maintainer merges it. It needs the repository setting "Allow GitHub Actions
+open bot pull request it supersedes; the orchestrator merges after maintainer approval. It needs the repository setting "Allow GitHub Actions
 to create and approve pull requests" (docs/dev/automation.md).
 
 The `eval` environment needs two secrets, `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN`; the run fails closed and names

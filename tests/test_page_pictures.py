@@ -169,8 +169,12 @@ def test_the_catalogued_totals_find_the_figure_each_tab_prints(epi: Dataset) -> 
 # dashboard's exposure-site tab is on no list.
 OPENED = {
     "detroit_dhd_epi_annual": {
-        "TB", "Chlamydia", "HepC", "Syphilis-C", "Syphilis-L", "Syphilis-PS", "NotesResources"
+        "TB", "Chlamydia",
+        "Gonorrhea",
+        "HepB", "HepC", "Syphilis-C", "Syphilis-L", "Syphilis-PS", "NotesResources"
     },
+    "detroit_dhd_epi_demographics": {"TB", "Chlamydia", "Gonorrhea", "HepB", "HepC", "Syphilis-C", "Syphilis-L", "Syphilis-PS", "HIV"},
+    "detroit_dhd_hiv_annual": {"HIV"},
     "detroit_dhd_covid_archive_daily": {"TimelineCasesDashboard"},
     "detroit_dhd_covid_deaths_daily": {"TimelineCasesDashboard"},
     "detroit_dhd_covid_demographics": {"DemographicCasesDashboard"},

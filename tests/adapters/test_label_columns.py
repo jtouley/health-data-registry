@@ -93,3 +93,30 @@ def test_a_missing_or_clashing_field_is_refused() -> None:
 def test_rules_that_cant_be_followed_are_refused_when_the_catalog_loads(rules: list[dict[str, Any]]) -> None:
     with pytest.raises(ValidationError):
         Args.model_validate({"columns": {"made": rules}})
+
+
+def test_percent_of_adds_the_percent_beside_a_share_and_keeps_the_share() -> None:
+    columns = {"percent": [{"percent_of": "label"}]}
+    got = _run([(None, "0.0042"), (None, "1"), (None, ""), (None, "%null%")], columns)
+    assert got == [
+        (None, "0.0042", "0.42"),
+        (None, "1", "100.0"),
+        (None, "", None),
+        (None, "%null%", None),
+    ]
+    args = Args.model_validate({"columns": columns})
+    assert input_fields(args) == ["label"]
+    assert explain_input(args, "label") is not None
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {},
+        {"then": "a", "percent_of": "label"},
+        {"percent_of": "label", "from": "label", "when": {"label": "(.*)"}},
+    ],
+)
+def test_a_rule_gives_then_or_percent_of_alone(rule: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        Args.model_validate({"columns": {"x": [rule]}})

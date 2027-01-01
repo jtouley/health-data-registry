@@ -26,6 +26,7 @@ our own.
 | [`branch-hygiene.yml`](../../.github/workflows/branch-hygiene.yml) | Archive-tags, verifies, then deletes inactive and finished branches; tags a merged PR's head ([branch-hygiene.md](branch-hygiene.md)) | 03:41 daily; when a PR merges | Tags `archive/<branch>/<date>`; branch deletes; the tracking issue |
 | [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, 5 minutes in all, shared among the harnesses it reaches (at least 75 seconds each; the Thursday batch run is the deep one) | On pull requests that touch a module a harness imports (directly or not), `fuzz/`, `.clusterfuzzlite/`, `.dockerignore` or the workflow itself | Run artifacts only |
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
+| [`covenant-versions.yml`](../../.github/workflows/covenant-versions.yml) | Runs `covenant versions` beside the contract-version check and shows both verdicts. Advisory: nothing waits for it, and `contract_check` stays the gate ([covenant beside the contract-version check](README.md#covenant-beside-the-contract-version-check)) | Pull requests into main that change `contracts/`, `covenant.yaml`, `tools/covenant/`, `control_plane/`, `contract_check`'s code or the workflow | The job summary |
 | [`routing.yml`](../../.github/workflows/routing.yml) | The routing check: ranks each question's expected datasets on two commits and fails if any ranks lower; DEV on pull requests, DEV and the sealed set on main ([eval/README.md](../../eval/README.md#the-routing-check)) | 05:23 daily; on pull requests and pushes to main that can affect routing; never by hand | The job summary; one comment per failed run on main on the issue "Routing check failures on main" |
 | [`golive-eval.yml`](../../.github/workflows/golive-eval.yml) | The optional question tests of hard rule 17, for the datasets named ([Go-live eval](#go-live-eval-golive-evalyml)) | Manual dispatch only, by the maintainer, on main; disabled in Actions settings until they enable it | Private ops eval dataset; issues for fix items; a bot pull request with the readiness export |
 | [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment, with `decrypt TEST` typed to confirm; release milestones only | The job summary; an intent comment before each decrypting job and one comment per run that reached the decrypt step, on the issue "Sealed TEST use log" (pinned as `USE_LOG_ISSUE` in `eval/sealed_run.py`) |
@@ -846,13 +847,13 @@ append-only checks). A pull request opened with `GITHUB_TOKEN` starts no `pull_r
 workflow, so the job then starts `ci.yml` on the bot's branch by `workflow_dispatch`. Any dispatch on a branch other
 than main reads main's merge base, so the contract-version and isolation checks run as on a pull request,
 and everything else runs too; the branch is tested as it stands, not merged with main (whoever merges runs the local
-check of the merged tree, CLAUDE.md step 7). Its "CI result" check run is on the branch's head commit, which is the
+check of the merged tree, [PR gate, step 4](README.md#the-pr-gate)). Its "CI result" check run is on the branch's head commit, which is the
 pull request's head; main's ruleset requires "CI result" from GitHub Actions (not strict), so that run satisfies it.
 The export comes from the whole ops log, so each new bot pull request holds every earlier one's runs: the job closes
 the earlier open ones, with a comment naming the new one. The Trusted gate does not start by itself on this pull
 request; editing its title starts it, and the body says so
 ([#1017](https://github.com/jtouley/health-data-registry/issues/1017)). Nothing turns on auto-merge: the maintainer
-approves and merges the pull request. The bot's commit carries no agent trailers and runs no pre-commit hooks: it
+approves the export before the orchestrator merges the pull request. The bot's commit carries no agent trailers and runs no pre-commit hooks: it
 changes only the export, which the dispatched CI checks.
 
 The environment `eval` needs two secrets: `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN` (write access to the ops eval
@@ -865,8 +866,7 @@ approve pull requests"** must be on, or GitHub refuses the pull request; the job
 fails with that step named, and the next run tries again. GitHub offers no create-only form of the setting: it also
 lets any workflow's `GITHUB_TOKEN` with `pull-requests: write` approve a pull request as `github-actions[bot]`. Main's
 ruleset requires no approval today; if it ever does, an approval by `github-actions[bot]` must not count toward it
-(CLAUDE.md: the builder or fix-round agent never approves its own work, and a workflow is neither the maintainer nor
-Claude's reviewer).
+because the workflow cannot independently review its own work.
 
 ### Nightly live checks (`live-checks.yml`)
 

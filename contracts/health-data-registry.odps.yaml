@@ -18,7 +18,7 @@ description:
   usage: >-
     Read a hosted source's Parquet file from the Hugging Face dataset (pin a weekly release with
     @release-<run date>), or ask through the health-data-registry MCP server. Listed sources have a card but no
-    data files: the MCP server answers from privately kept processed tables, never published; an install on your own computer may read the publisher when asked.
+    data files: the MCP server reads them live from the publisher per question and keeps no copy.
   limitations: >-
     Only sources whose licence allows redistribution are hosted (US federal public domain today). Publishers'
     suppression and missing-value codes are kept exactly as published: an empty cell is never silently turned
@@ -80,7 +80,7 @@ inputPorts:
     tags: [who, odata]
     customProperties:
       - property: description
-        value: WHO Global Health Observatory OData API, read on a schedule; only privately kept processed tables, never mirrored.
+        value: WHO Global Health Observatory OData API, read live per request only; never mirrored or stored.
       - property: license
         value: WHO-dataset-terms
     authoritativeDefinitions:
@@ -91,7 +91,7 @@ inputPorts:
     tags: [detroit, tableau]
     customProperties:
       - property: description
-        value: City of Detroit Health Department Tableau Server dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read when asked by an install on your own computer; never published (no terms of reuse stated).
+        value: City of Detroit Health Department Tableau Server dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read live per request when that store can't be read; never published (no terms of reuse stated).
       - property: license
         value: no-terms-stated
     authoritativeDefinitions:
@@ -102,7 +102,7 @@ inputPorts:
     tags: [michigan, html]
     customProperties:
       - property: description
-        value: MDHHS interactive STI data tables (server-rendered HTML, one page per place and statistic), kept in the source's own private store, or read when asked by an install on your own computer; never published (michigan.gov's terms forbid copying without written permission).
+        value: MDHHS interactive STI data tables (server-rendered HTML, one page per place and statistic), kept in the source's own private store, or read live per request for a place that store lacks; never published (michigan.gov's terms forbid copying without written permission).
       - property: license
         value: michigan-gov-policies
     authoritativeDefinitions:
@@ -124,7 +124,7 @@ inputPorts:
     tags: [michigan, tableau]
     customProperties:
       - property: description
-        value: MDHHS public dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read when asked by an install on your own computer; never published (michigan.gov's terms forbid copying without written permission).
+        value: MDHHS public dashboards (guest views, read in a browser), kept as dated reads in each source's own private store, or read live per request when that store can't be read; never published (michigan.gov's terms forbid copying without written permission).
       - property: license
         value: michigan-gov-policies
     authoritativeDefinitions:
@@ -950,26 +950,6 @@ outputPorts:
     type: tables
     version: 0.2.1
     contractId: detroit_dhd_measles_vaccination
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_resp_ed_demographics
-    description: Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.2.1
-    contractId: detroit_dhd_resp_ed_demographics
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_resp_immunization
-    description: Detroit respiratory virus immunization coverage and doses (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.1.3
-    contractId: detroit_dhd_resp_immunization
     customProperties:
     - property: hosted
       value: false

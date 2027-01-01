@@ -176,9 +176,9 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    PR. The PR's run is everything, with every test on Python 3.13 and the coverage floor (see [CI](#ci) below).
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
-4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
+4. **Merge only on a green "CI result"** for the PR's head commit, after independent final review of that commit.
    The head may be behind main (the maintainer's decision of 11 Dec 2026), as long as the PR doesn't conflict with
-   main and whoever merges it (never its builder or fix-round agent) first checks the merged tree locally. In a
+   main and the orchestrator first checks the merged tree locally. In a
    scratch worktree of the PR's head, so that your own checkout is left alone, run:
 
    ```sh
@@ -492,8 +492,8 @@ Everything a clinician reads (tool descriptions, helpers, refusals) follows the 
   patches the package, or loads a temporary registry, gets a real load, so a test that changes the catalog or a
   contract never needs to clear the cache. Tests that use `golive_enforced`, and loads made while test modules are
   collected, get their own entry, with the real go-live gate. Nothing is cached under mutmut (`MUTANT_UNDER_TEST`).
-  The run fails at the end if a test changed the kept registry through an object its copy shares with it; under
-  pytest-xdist each worker reports that to the controller.
+  The registry and the model contracts are kept as bytes pickled inside the worker and unpickled for each caller, so
+  no test holds the kept copy.
 - **New features and fixes add tests.** A bug fix includes a test that fails without it.
 
 ## CI
@@ -964,3 +964,40 @@ its numbering, its count and every rule. If they fail, the server reads no decis
 nothing compatible) and says so in a caveat on every answer, while `validate`, the CI check and the dbt build fail.
 A catalog entry that says reviewed with no decision behind it is shown as a draft with a caveat; the server still
 starts. `$HDR_CONTROL_PLANE` (an absolute path) moves the export for every reader at once.
+
+### covenant beside the contract-version check
+
+[`covenant-versions.yml`](../../.github/workflows/covenant-versions.yml) runs `covenant versions`
+([covenant](https://github.com/jtouley/covenant) v0.5.0) beside `contract_check` on a pull request into main that
+touches `contracts/`, `covenant.yaml`, `tools/covenant/`, `control_plane/`, `contract_check`'s own code or the
+workflow itself (#1319). It writes both verdicts and outputs to the job summary, and warns where the verdicts differ.
+A verdict is for the whole run, so two refusals can be for different contracts or reasons: read both outputs before
+counting them as agreement. It is advisory: the job passes or fails on covenant's verdict, "CI result" doesn't need
+it, and `contract_check` stays the gate until the two are shown to agree.
+
+`covenant.yaml` is there for reading and checking only. A new custom property in a contract goes on its
+`custom_properties` list, in the same pull request. Until it does, this job is red on that pull request while "CI
+result" is green. No test enforces the list: a test in the suite would make this advisory list a required check on
+every new-source pull request.
+
+covenant is locked on its own, at one full commit: a uv script and its lock in `tools/covenant/`, not a
+`pyproject.toml`, which the [Trusted gate](#the-trusted-gate) refuses below the root. Nothing updates that lock
+automatically (Dependabot's `uv` entry covers the root project). Whoever moves the pin updates it in that pull
+request, as the script's docstring says. PyPI's `covenant` is someone else's project, so never install that.
+
+The two are not equivalent. Known differences:
+
+- A bump larger than the change class allows: `contract_check` refuses it, covenant accepts it. In a replay of the
+  last 70 commits on main that touched contracts (835 contract changes, each as merged, unbumped and patch-bumped:
+  2,505 judgements), the two agreed on 2,497; the other 8, all in commit `b7826d0b`, were of this kind.
+- A custom property that `covenant.yaml` doesn't list: covenant refuses it, even with the right bump;
+  `contract_check` has no such list.
+- Only `contract_check` checks the earlier contract texts in `contracts/_history`, owner decisions, that
+  configuration changes alone, and hub-served rules.
+- covenant refuses every contract deletion and rename; `contract_check` only some.
+
+To run it locally:
+
+```bash
+uv run --locked --script tools/covenant/covenant_versions.py versions --base origin/main
+```

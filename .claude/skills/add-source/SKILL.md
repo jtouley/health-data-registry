@@ -369,10 +369,8 @@ A contract changed after its first merge needs a version bump (`make contract-ve
   - the **profile**, and **every rule's result on the real data**, warnings included;
   - which figures you compared with the publisher's page, and what the raw records differ in;
   - open questions, and anything only the maintainer can do.
-- Done when "CI result" is green on the head. Don't review, approve or merge your own PR.
-- Reviews are fresh agents ([review round](../../../CLAUDE.md#review-round)): `/code-review`, then for a new source
-  the ODCS review, then data. A new host or adapter change brings sharp-edges ahead of those, and the data review
-  drops out (a round is at most three). Then one `/fix-round`.
+- Apply [review criteria](../../../CLAUDE.md#review-round) for ODCS and data, plus security for a new host
+  or adapter. The orchestrator needs independent final review and green CI on the same head before merge.
 
 After merge, with nothing for you to run:
 

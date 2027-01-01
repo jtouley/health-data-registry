@@ -17,12 +17,13 @@ SHARES = (
     "detroit_dhd_covid_vax_age",
     "detroit_dhd_covid_vax_michigan",
     "detroit_dhd_covid_vax_places",
-    "detroit_dhd_resp_ed_demographics",
     "mdhhs_hiv_causes_of_death",
 )
 PERCENTS = (
     "detroit_dhd_covid_vax_sex",
     "detroit_dhd_measles_vaccination",
+    "detroit_dhd_resp_ed_demographics",
+    "detroit_dhd_resp_ed_weekly",
     "detroit_dhd_resp_immunization",
     "mdhhs_resp_ed_overall",
     "mdhhs_resp_imm_covid_state_coverage",

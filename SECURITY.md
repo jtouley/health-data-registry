@@ -55,11 +55,9 @@ What stands in for a human reviewer, and which parts aren't on yet (the ruleset 
   allowlist, drops tests, removes or loosens a required check, loosens the CI time budgets, weakens a job that runs
   mutation tests, touches the sealed evaluation sets or bypasses
   the git hooks. [docs/dev/README.md](docs/dev/README.md#the-trusted-gate) lists the rules and what they can't catch.
-- **A recorded review round on every pull request.** An independent `/code-review` (a fresh agent with no context
-  beyond the pull request number) posts its findings on the pull request, and so does each matching review skill,
-  then one fix round addresses or files every finding before merge ([CLAUDE.md](CLAUDE.md), "How changes
-  land"). Requiring every review thread to be resolved before merge is part of #138; until then it's a rule of the
-  process, not a setting.
+- **A recorded independent review on every pull request.** Resolve findings and review the final commit
+  before merge. Check thread resolution manually until GitHub enforces it.
+
 - **The git hooks run on every commit**, and a pull request merges only on a green "CI result", the required CI
   check ([docs/dev/README.md](docs/dev/README.md#the-pr-gate)). The hooks run on the contributor's machine; CI on
   the pull request is the one full run.
