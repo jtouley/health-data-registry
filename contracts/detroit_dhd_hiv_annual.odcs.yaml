@@ -7,7 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "Yearly rates of newly diagnosed HIV and of HIV deaths, per 100,000 population, for Detroit and Michigan, as the Detroit Health Department's Epidemiology Dashboard charts them."
-  usage: "Read one outcome, place and year. Compare Detroit with Michigan side by side; never add rates. Read from this source's private copy of dated reads of the dashboard; when the copy can't be read, the dashboard is read live for that answer."
+  usage: "Read one outcome, place and year. Compare Detroit with Michigan side by side; never add rates. Read from this source's private copy of dated reads of the dashboard; with no copy to read, the dashboard is read for that answer only where this setup can read the publisher, as on your own computer."
   limitations: "A dashboard, not a dataset: the meaning of a figure is in the tab's footnote, not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV", description: "Dashboard tab read, with its footnote (read 2026-12-26)"}
@@ -126,6 +126,11 @@ schema:
           - {property: role, value: measure}
           - {property: sourceField, value: "Measure Values"}
           - {property: unit, value: "per 100,000 population"}
+          - property: measureMeaning
+            value:
+              is: "The rate per 100,000 population the tab's chart, 'Human Immunodeficiency Virus (HIV) Newly Diagnosed Case and Death Rates per 100,000 Population, by Year', plots for the row's line and year: newly diagnosed cases (Case Rate) or deaths (Death Rate). The tab says all numbers are preliminary and subject to change."
+              isNot: "Not a count of cases or deaths, and not a rate of everyone living with HIV. The tab does not say whether a death counted is one caused by HIV."
+            description: From the chart's title, its line names and the tab's footnote (read 2026-12-26). Shown with every answer that reads it.
       - name: read_date
         physicalType: DATE
         logicalType: date

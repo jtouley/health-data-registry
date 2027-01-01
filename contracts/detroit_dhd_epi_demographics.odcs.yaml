@@ -7,7 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "Detroit cases of tuberculosis, chlamydia, gonorrhea, hepatitis B and C, syphilis and HIV by age, sex, race and ethnicity, as the Detroit Health Department's Epidemiology Dashboard charts them, over several years together."
-  usage: "Read one condition and one breakdown. Say the period the figures count together. Read from this source's private copy of dated reads of the dashboard; when the copy can't be read, the dashboard is read live for that answer."
+  usage: "Read one condition and one breakdown. Say the period the figures count together. Read from this source's private copy of dated reads of the dashboard; with no copy to read, the dashboard is read for that answer only where this setup can read the publisher, as on your own computer."
   limitations: "A dashboard, not a dataset: what a chart means is in its title and the tab's footnote, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu", description: "Dashboard read (read 2026-12-26)"}

@@ -56,7 +56,7 @@ codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashb
 caveats:
 - "Each figure is a share, given as the percent the chart prints, not a case count. By our own arithmetic on the published figures, each illness's shares add up to 100% across the age bands, and again across the race and ethnicity groups, so each is a share of that illness's own visits in the chart."
 - "Each earlier season the Season filter lists is read once, so a later correction to it isn't picked up; a season that has just ended is read once more. No age or race chart is sent for 2019-2020 hospitalizations."
-- "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept. With no stored read to use, the dashboard is read live for that answer only, for the current season alone."
+- "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept. With no stored read to use, the hosted server says the figures aren't loaded yet; an install on your own computer reads the dashboard for that answer only, for the current season alone."
 - Shares are never added across diagnoses, age bands or race and ethnicity groups.
 - The Detroit Health Department states no terms for reuse.
 - "The charts give no week or date: a row is for the season picked, with its visit type."

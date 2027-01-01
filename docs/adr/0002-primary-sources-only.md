@@ -32,6 +32,11 @@ actual source".
 - **When it ends:** when HHS's own file can be downloaded, the source points at it and `copy_of` is deleted.
 - **How far it goes:** this source only. Another copy needs its own decision by the maintainer, recorded here.
 
+### A note on OpenAlex (26 December 2026)
+
+OpenAlex is also used to look up the works behind held abstracts and case reports, for matching and citations
+([ADR 0032](0032-openalex-lookups.md)). Where the publisher's or PubMed's record of a work exists, it comes first.
+
 ## Consequences
 
 - Every number traces to the body that produced it.

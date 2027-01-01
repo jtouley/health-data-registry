@@ -1,4 +1,4 @@
-# The start page and user guide (site/, written by `make docs` from docs/site.yaml) on GitHub Pages (#1245).
+# The start page, user guide and "What's new" (site/, written by `make docs` from docs/site.yaml) on GitHub Pages (#1245).
 #
 # A change to the site, on a pull request or on main, runs the accessibility and broken-link checks; on main it then
 # deploys the committed folder. Nothing is built here, and these checks are not required ones: they run only when the

@@ -1,0 +1,22 @@
+dataset: openalex_lookups
+version: 0.1.0
+dimensions:
+- name: asked_id
+  column: asked_id
+  type: categorical
+  description: The id asked.
+  non_additive: false
+measures:
+- name: lookups
+  column: asked_id
+  kind: record_count
+  unit: lookups
+  description: Ids asked, each counted once.
+  added_up: lookups, each counted once
+metrics:
+- name: lookup_count
+  description: Ids asked, each counted once.
+  measure: lookups
+  aggregation: sum
+  exclude_total_rows: false
+series: []

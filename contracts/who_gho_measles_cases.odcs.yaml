@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_measles_cases
 name: Measles - number of reported cases
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -31,7 +31,7 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator WHS3_62: the number of confirmed measles cases that national authorities reported
-    for the year. One row is one place in one year. The figures are WHO''s, read live and never stored; give WHO''s
+    for the year. One row is one place in one year. The figures are WHO''s, never published by this registry; give WHO''s
     terms with them.'
   constraints:
   - id: who-terms

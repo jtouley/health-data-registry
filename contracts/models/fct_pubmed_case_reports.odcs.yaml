@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_pubmed_case_reports
 name: Fact - PubMed case reports (private tier)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: research_landscape
 description:
@@ -252,7 +252,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The E-utilities request that returned this record.
+    description: The record's page on PubMed. A year stored before 26 Dec 2026 holds here the request that returned
+      the record, until it is read again.
     customProperties:
     - property: role
       value: attribute
@@ -286,8 +287,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The article's title, inline markup removed; a superscript is written after ^ (10^5). A title PubMed
-      translated from another language is shown in square brackets.
+    description: The article's title, inline markup removed; a superscript is written after ^ (10^5), and a formula
+      that can't be read with certainty keeps its parts apart and says to check it at the link. A title PubMed translated from another language is
+      shown in square brackets; where PubMed has no English title, this is the title in the article's own language, marked so.
     customProperties:
     - property: role
       value: attribute
@@ -295,7 +297,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not mean
+    description: The copyright line PubMed prints with the abstract; where there is no main abstract, the lines of the other
+      abstracts shown, joined; empty where it prints none, which does not mean
       the abstract is free of copyright.
     customProperties:
     - property: role

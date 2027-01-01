@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: Coverage by age, coverage by week and doses by week from the Respiratory Virus Dashboard Immunization
     tab.
-  usage: "Read one vaccine and age group, or one vaccine and week in one season. Never add coverage. Read from this source's private copy of dated reads of the dashboard, never published; when the copy can't be read, the current season is read live for that answer."
+  usage: "Read one vaccine and age group, or one vaccine and week in one season. Never add coverage. Read from this source's private copy of dated reads of the dashboard, never published; with no copy to read, the current season is read for that answer only where this setup can read the publisher, as on your own computer."
   limitations: 'A dashboard: an earlier season is read once and a later correction to it isn''t picked up, and the layout hash stops the load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl

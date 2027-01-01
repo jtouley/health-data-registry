@@ -11,7 +11,7 @@
 # source index in the same dataset (latest/sources.csv) is never touched.
 #
 # Secrets, in the `discovery` GitHub environment only (the maintainer creates it, allowing main alone). Their names
-# are used nowhere else, so no repository or organization secret can stand in for them: GitHub creates a missing
+# are used only there (this job and dashboard-scan.yml's `score` job), so no repository or organization secret can stand in for them: GitHub creates a missing
 # environment on a job's first run, with no rules, and the job would then read repository secrets of the same name.
 #   DISCOVERY_SCREEN_KEY  the screen's key, set (as GEMINI_API_KEY) only on the step that runs the screen, sent only
 #                         in its request header to the screen's host (through fetch.py's host check), never printed

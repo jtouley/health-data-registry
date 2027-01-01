@@ -27,6 +27,12 @@ declared on its own source (`source.host`, `source.enrich_hosts`) and is reachab
 
 News sites, blogs, aggregator sites and other MCP wrappers are still never a source.
 
+### A note on OpenAlex (26 December 2026)
+
+Beyond adding to DOI harvests, OpenAlex is read by id for the works behind held abstracts and case reports, for
+matching and citations ([ADR 0032](0032-openalex-lookups.md)). Where the publisher's or PubMed's record of a work
+exists, it comes first.
+
 ## Consequences
 
 - Every row records which API each value came from, with its terms (`metadata_sources`, `metadata_terms`), and the

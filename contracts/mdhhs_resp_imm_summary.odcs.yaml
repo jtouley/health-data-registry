@@ -2,14 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_summary
 name: Michigan respiratory virus immunization coverage and doses, statewide summary (MDHHS)
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
   purpose: Statewide respiratory immunization coverage and doses from the MDHHS Summary tab.
-  usage: Read one vaccine's statewide coverage or doses. Never add coverage. Read live; never stored.
-  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
-    stored.'
+  usage: Read one vaccine's statewide coverage or doses. Never add coverage. Never published.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Never published.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary

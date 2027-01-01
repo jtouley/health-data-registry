@@ -87,7 +87,7 @@ caveats:
   - "Persons with unknown race are left out of the HIV tab's age, sex, race and ethnicity charts, as its footnote says."
   - "Don't add counts across breakdowns: each splits the same cases."
   - "The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is used only to answer questions here."
-  - "Answers read the private copy of the dashboard, read every four weeks and dated; earlier reads are kept. With no stored read to use, the dashboard is read live for that answer only, without the history."
+  - "Answers read the private copy of the dashboard, read every four weeks and dated; earlier reads are kept. With no stored read to use, the hosted server says the figures aren't loaded yet; an install on your own computer reads the dashboard for that answer only, without the history."
 gbd:
   location_column: null
   causes:

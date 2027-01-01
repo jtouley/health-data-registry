@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_ehe
 name: Ending the HIV Epidemic cascade, Detroit
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
   purpose: EHE figures from the Detroit HIV dashboard.
-  usage: Read one chart's figure. Do not treat a gender or race fraction as a count. Read live; never stored.
+  usage: Read one chart's figure. Do not treat a gender or race fraction as a count. Never published.
   limitations: No period on the rows.
   authoritativeDefinitions:
   - type: canonicalUrl

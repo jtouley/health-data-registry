@@ -7,7 +7,7 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "The weekly share of emergency department visits diagnosed as COVID-19, influenza or RSV that the Detroit Health Department's Respiratory Virus Dashboard charts on its Illness tab, and the share of hospitalizations the same chart shows under its Visit Type filter."
-  usage: "Read one diagnosis, week and visit type, or follow one diagnosis over the weeks held; never add shares across diagnoses or weeks. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
+  usage: "Read one diagnosis, week and visit type, or follow one diagnosis over the weeks held; never add shares across diagnoses or weeks. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; with no copy to read, the dashboard is read for that answer only where this setup can read the publisher, as on your own computer."
   limitations: "A dashboard, not a dataset: an earlier season is read once and a later correction to it isn't picked up, the ED network and the diagnosis codes are not in the data (visits are classified by their discharge diagnoses, the dashboard's Notes say), and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness", description: "Dashboard view read (fetched 2026-11-24)"}

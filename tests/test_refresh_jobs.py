@@ -143,7 +143,11 @@ class Run:
             self.job("fetch", {**common, "SOURCE": source}, workspace=f"fetch-{source}")
             self.world.pop("FAKE_DOWN", None)
         listed = {**common, "PUBLIC": out["public"], "SOURCES": out["public"]}
-        self.job("last-good", listed)
+        found = self.job("last-good", listed)
+        left_out = dict(line.split("=", 1) for line in (found / "outputs").read_text().splitlines())[
+            "left_out"
+        ]
+        listed["HDR_LEFT_OUT"] = left_out
         self.job("raw", common)
 
         def passed(ws: Path) -> None:
@@ -158,6 +162,23 @@ def released(world: dict[str, str], tag: str) -> dict[str, Any]:
     manifest = Path(world["FAKE_HUB"]) / "data" / "tags" / tag / "manifest.json"
     sources: dict[str, Any] = json.loads(manifest.read_text())["sources"]
     return sources
+
+
+def test_a_new_source_that_fails_is_left_out_until_a_run_downloads_it(
+    world: dict[str, str], tmp_path: Path
+) -> None:
+    run = Run(world, tmp_path, "1", "2026-12-15")
+    run.refresh(down=FAILS)
+    first = released(world, "release-2026-12-15")
+    assert [first[s]["hosted"] for s in ("toy_b", FAILS, "toy_cases")] == [True, False, True]
+    assert first[FAILS]["snapshot"] is None and first[FAILS]["not_published"]
+    assert not (Path(world["FAKE_HUB"]) / "bucket" / "good" / FAILS).exists()
+
+    Run(world, tmp_path, "2", "2026-12-22").refresh()
+    assert released(world, "release-2026-12-22")[FAILS]["hosted"]
+    # Once released, a failure falls back on its last good pull as any other source does.
+    Run(world, tmp_path, "3", "2026-12-29").refresh(down=FAILS)
+    assert released(world, "release-2026-12-29")[FAILS]["hosted"]
 
 
 def test_a_source_that_fails_is_published_at_its_earlier_pull(world: dict[str, str], tmp_path: Path) -> None:

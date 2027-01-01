@@ -8,6 +8,146 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.9] - 2026-12-30
+
+### Added
+
+- CDC's AtlasPlus tuberculosis figures by state, 2000 to 2023, by race and ethnicity, sex, age group or U.S.-born
+  status.
+- CDC's AtlasPlus acute hepatitis A, B and C by state, 2000 to 2023, and for the United States by race and
+  ethnicity, sex and age group. Name AtlasPlus in a hepatitis question, as in "acute hepatitis B from AtlasPlus".
+- COVID-19 vaccine doses recorded in state immunization registries (CDC, `cdc_iis_covid_doses`): the number and
+  share of people with at least one dose each season, by month, age group and jurisdiction, from 2023-24.
+- Eight CDC tables from data.cdc.gov: COVID-19 test positivity by HHS region and enteric virus test positivity
+  (NREVSS), preliminary COVID-19 and RSV burden estimates (ranges only, readable with `query_sql`),
+  invasive pneumococcal disease by serotype, age group and ABCs site (1998-2024), weekly respiratory deaths by
+  place of residence and age group (2020 to October 2023), and vaccination coverage among nursing home residents
+  and health care personnel.
+- The website's "Can I cite it?" answer now gives the tool's citation to copy, and the repository's citation file
+  carries the version and release date.
+- 2024 central line-associated bloodstream infection (CLABSI) standardized infection ratios by state, with their
+  95% intervals (CDC's HAI Progress Report).
+- Adjusted influenza vaccine effectiveness by season from 2004-05 (CDC's vaccine effectiveness studies page).
+- MDHHS's immunization report cards (Michigan, its counties and Detroit) and its kindergarten, seventh grade and new
+  entrant figures for each school building, kept in the registry's private store only. A county report card is checked
+  against the all-counties workbook. The scheduled fill reads both.
+- Michigan measles from MDHHS's redesigned dashboard: statewide cases, hospitalizations, deaths and outbreak cases
+  by year; cases by week; cases by age group, hospitalization and vaccine status; and whether MDHHS lists each
+  county as having community transmission, a contained outbreak or neither, with its MMR advice.
+- MDHHS's Vaccine Preventable Disease Annual Summaries (`mdhhs_vpd_annual`): Michigan's yearly reported cases of
+  pertussis, mumps, measles and other vaccine-preventable diseases, 1995-2014 and 2018-2025, from a private copy.
+- CDC's Medical Monitoring Project reports for the 2015 to 2022 cycles (`cdc_mmp_by_group`): treatment, viral
+  suppression, housing, mental health, stigma and other outcomes among adults with diagnosed HIV, by gender,
+  age, race/ethnicity and sexual orientation, with CDC's unweighted respondent counts and 95% intervals.
+- NHANES figures can be asked for by sex and age together ("HSV-2 in women aged 20-29"): get_series and get_rate read
+  NCHS's own "Sex and age group" rows, under NCHS's labels (#807).
+- Influenza vaccination coverage of pregnant women, by week, race and ethnicity and season (CDC's Vaccine Safety
+  Datalink).
+- A start page and a user guide for doctors, as web pages: what you can ask, real example answers about Michigan,
+  how to add the tool to Claude, and what's new.
+- The tuberculosis table by race and ethnicity says why a percentage isn't there: CDC's "--" means the data are not
+  available, not zero (#823).
+- Nine more World Health Organization indicators, by country and year, read from WHO when you ask and never
+  stored: reported pertussis, diphtheria, yellow fever, new leprosy and congenital syphilis cases, reported human
+  rabies deaths, and HPV, pneumococcal and Hib vaccine coverage. WHO's terms are shown with every answer.
+- Flu vaccine doses recorded by state and local immunization registries, by season, month, age group and
+  jurisdiction (CDC). The share is shown as published, a fraction from 0 to 1.
+
+### Changed
+
+- The STI data product's national port `sti_us_annual` is back to one row per infection and year; rates by sex and
+  syphilis cases by stage and sex are their own ports, `sti_us_rates_by_sex` and `sti_us_syphilis_stage_cases` (#820).
+- A blank cell in CDC's STI data files is kept and reported, not a failed build; a file that loses a whole column
+  still fails (#822).
+- AHEAD's state PrEP coverage above 100% no longer counts as a failed data check (#682).
+- A `find_prior_work` answer with matching case reports now says how many were found, and that more may exist in the
+  years it names as not loaded or read before the collection was widened.
+- PubMed case reports are downloaded 200 at a time, so the whole set is read in far fewer requests. In a
+  `find_prior_work` answer, a PubMed row's link is the record's own PubMed page, and `get_provenance` gives the address of the request
+  behind its hash.
+- A case report's original-language title and the other abstracts PubMed holds are kept and searched. Where there
+  is no English title or main abstract, that one is shown and said to be what it is.
+- A published expression of concern or correction is said beside the record type, as a retraction is.
+- The two Census population sources keep the Bureau's files as sent, and declare one row per place and year as their
+  key. Every population is the same (#162).
+- get_series: a question that names a grouping and no one group ("tuberculosis by race", "Lyme disease by sex") now
+  lists each group the publisher prints, beside the figure for everyone where it prints one, for sources that publish
+  that split. A source with no such split keeps its figure, with a note saying so (#881).
+- No GBD figure is offered beside HIV diagnoses, late or unknown-duration syphilis, or isolate counts, and the answer
+  says why. AHEAD's estimated new HIV infections are now paired with GBD incidence, with the ages difference (#1302).
+- No GBD figure is offered beside counts or rates of people living with HIV, for now (#1302).
+- A GBD lookup beside reported cases says GBD's figure is modelled and includes people never diagnosed (#1302).
+- `find_prior_work` finds the kinds of a general word: "fungal infection" also finds reports that name only
+  Candida, Aspergillus or Cryptococcus, and the same for parasitic, mycobacterial, viral and bacterial infections.
+- `get_aligned_with_gbd` puts an IHME GBD call on a row only where GBD's figure could be its counterpart. Every other
+  call is listed once as background, with its rows and why; a pathogen gets GBD's pathogen lookup, never its parent
+  cause (#1302).
+  In `fmt="json"`, the `suggested_gbd_call` part is now `gbd_context`; the rows' column keeps its name.
+- A provisional year is no longer called part of a year, and provenance is given only for sources with rows (#1302).
+- `suggest_datasets` names the sources that can't answer grouped by reason, not one row each, and for help planning
+  a study puts the calls to run, in order, ahead of its table (#1302).
+- The hosted server no longer builds an answer whose rows are too large for it to hold (over 256 MiB before
+  paging): it says so and how to narrow the question. No answer is cut.
+- Kindergarten vaccination answers no longer word what CDC states for the 2023-24 school year as true of other years.
+- Adult COVID-19 and RSV vaccination answers no longer call CDC's interval half width percentage points: CDC states no unit for
+  it, so no interval is computed (#555).
+- A kindergarten percent shows CDC's footnote symbols in its flag, so an exemption CDC marks "<" (fewer than 0.1%) is
+  not read as an estimate.
+- Adult COVID-19 and RSV vaccination intent is described as one week's survey answers, not as season-to-date.
+- A new disease area, neglected tropical diseases (WHO's list), holds leprosy and rabies.
+
+### Fixed
+
+- A power, index or fraction written as a formula is no longer run into one number (10^5 could read 105).
+- Comparing a publisher's own rates, percents or estimates: where a place and year has more than one figure under a
+  breakdown, `compare_rates` now compares each set on its own rows (it returned no figures). Two sides that carry
+  different breakdown values are named by them, and the answer says they differ (#548).
+- Detroit dashboard answers now carry what the dashboards' own footnotes say. For the city's yearly TB, chlamydia,
+  hepatitis C and syphilis figures: case counts include confirmed and probable cases, the population behind each rate
+  is named, and congenital syphilis is per 100,000 live births. The "late syphilis" series is now "latent syphilis
+  (unknown duration or late)". Notes are also added for Detroit's measles, hospital, COVID-19, vaccination and HIV
+  care figures.
+- A misnamed tool or argument is answered at once by the hosted server, even while another question is running.
+- ILINet's New York City rows are matched to New York City, not left without a place (#1151).
+- A question about medical exemptions among kindergartners gives CDC's medical exemption figure. It used to give the
+  non-medical figure alone.
+- County measles cases read again, for 2025 and 2026, with the cases MDHHS counts as part of an outbreak.
+- A newly added source that can't be downloaded no longer holds back the weekly data release. It is left out
+  and added by the next refresh that downloads it.
+- A warning-level data check with no values to check no longer holds back the weekly data release.
+- A year's flag meaning and place note now come from the same week as the figure; an unflagged week no longer shows
+  an earlier week's meaning.
+- A weekly release that matches one already published is no longer published again as a correction.
+- NNDSS tables for week 12 of 2023 no longer give areas the wrong kind of place. CDC printed that week's areas in
+  alphabetical order, so Guam and Puerto Rico were called states, Utah, Vermont, Virginia and Washington were called
+  territories, and comparing that week's tables said 16 areas were "not keyed". Each area is now read under the
+  heading it has in every other week.
+- A wording-only change to a source's contract no longer makes the server leave out its private copy of the
+  publisher's tables, so figures such as Michigan's HIV and STI trends are shown from it again.
+- When such a copy can't be used, the answer says why and points to the publisher's page, instead of saying that
+  reading data is turned off.
+- WHO notes now say what WHO's own reports say: the hepatitis low-to-high ranges are not 95% confidence
+  intervals, malaria deaths for near-elimination countries are the registered deaths without adjustment, and
+  India's tuberculosis and malaria estimates are missing because WHO has them under review.
+- Notes that a CDC, CMS, HHS or Michigan publisher "doesn't say" something now say what its own pages say. Among
+  them: ABCs case and death counts are CDC's national estimates while its rates are for the surveillance areas,
+  group B streptococcus infant rates are per 1,000 live births, and Michigan vaccination coverage is by residence.
+- `query_sql`'s limit on how large a value can grow now also counts long quoted text in the query and grouped
+  values such as `(state, year)`, and a `strftime` date format is limited to 100 characters.
+- Asking for "enteric adenovirus infection" now gives the same figures as "enteric adenovirus". It used to say no
+  row matched, although CDC publishes them. If a source ever prints one condition under two spellings for the same
+  place and week or year, each figure is shown on its own row and the two are never added together.
+- The hosted server again answers from the saved tables of sources that are otherwise read live: they are now built
+  with the code of the release it runs, and built again after each new release.
+- The README now lists Michigan and Detroit health departments as covered.
+- Asking which sources can answer a question stays short enough for a client to read as sources are added: a source
+  marked "no" is listed without its citation, which `describe_dataset` gives.
+- CDC's flu data (ILINet) and weekly NNDSS tables can be asked about the U.S. Virgin Islands or the Northern Mariana
+  Islands by any of their official names. ILINet, for example, prints only `Virgin Islands` (#1151). A few other
+  sources print `Virgin Islands` or `VI` without saying which islands, and there the printed name is still needed.
+- The weekly release is no longer held for every source when one source's file has a condition name that isn't
+  listed for it, or prints a listed name in a spelling the registry shows differently.
+
 ## [0.1.8] - 2026-12-25
 
 Answers now keep to facts about the data. This version also gives a group's own rate, finds everyday disease names,
@@ -2547,7 +2687,8 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.9
 [0.1.8]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.8
 [0.1.7]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.7
 [0.1.6]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.6

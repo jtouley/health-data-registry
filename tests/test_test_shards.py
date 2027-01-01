@@ -396,8 +396,9 @@ def test_the_workflow_runs_every_shard_and_checks_their_coverage() -> None:
     assert matrix["python-version"] == ["3.13"]
     assert tests_step["env"]["JOBS"] == "${{ strategy.job-total }}"
     assert '[ "${JOBS}" -ne "${SHARDS}" ]' in tests_step["run"]
-    # Every run runs every test with coverage: no job or step condition can skip a shard.
-    assert "if" not in test and not any("if" in s for s in test["steps"])
+    # Every run runs every test with coverage, but for a pull request that changes only docs.
+    assert test["if"] == "${{ !cancelled() && needs.docs.outputs.code != 'false' }}"
+    assert not any("if" in s for s in test["steps"])
     assert "GITHUB_ENV" not in tests_step["run"]
     # CI result checks 3.13's shards against the Makefile's floor, with coverage alone (never the project) at the
     # locked version.

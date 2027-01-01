@@ -61,7 +61,7 @@ caveats:
   - "Shares are never added across diagnoses or weeks."
   - The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is kept and used
     only to answer questions here.
-  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
+  - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the hosted server says the figures aren't loaded yet; an install on your own computer reads the dashboard for that answer only, without the history."
   - Visits are classified by discharge diagnosis; the dashboard doesn't say which diagnosis codes.
 gbd:
   location_column: null
