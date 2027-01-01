@@ -404,6 +404,31 @@ def test_a_fill_that_only_read_part_is_not_a_pull(
     assert not got.ok and got.reason == "the host is left alone"
 
 
+IDLE = "success: Nothing read|everything was read, so no read is due yet"
+
+
+@pytest.mark.parametrize(
+    ("earlier", "reason", "by"),
+    [
+        ({"Fill_one": "failure: 1 partitions couldn't be read"}, "1 partitions couldn't be read", 1),
+        ({"Fill_one": "success: Partial read|the host is left alone"}, "the host is left alone", 1),
+        ({"Fill_two": "success"}, "everything was read, so no read is due yet", 2),
+    ],
+)
+def test_a_run_that_read_nothing_hides_no_earlier_reason(
+    slo: ModuleType,
+    catalog: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    earlier: dict[str, str],
+    reason: str,
+    by: int,
+) -> None:
+    monkeypatch.setattr(slo, "crons", lambda name: DAILY_CRONS)
+    hub = Hub(fill=[run(2, day=18, hour=10, Fill_one=IDLE), run(1, day=17, hour=10, **earlier)], check=[])
+    (got,) = slo.measure(hub, FILLS, catalog, AT)
+    assert (got.ok, got.reason, got.url) == (False, reason, f"https://example.org/{by}")
+
+
 def test_the_config_is_valid_and_names_jobs_that_exist(
     slo: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:

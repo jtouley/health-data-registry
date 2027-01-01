@@ -259,7 +259,7 @@ def test_a_later_day_of_the_fill_on_a_stopped_host_is_unread_not_failed(
     site.asked.clear()
     capsys.readouterr()
     assert crawl_jobs.run(2, scheduled=True) == 0
-    assert site.asked == [] and "::notice title=Partial read::" in capsys.readouterr().out
+    assert site.asked == [] and "::notice title=Nothing read::" in capsys.readouterr().out
 
 
 def test_every_host_a_source_reads_is_stopped_and_no_older_copy_undoes_it(tmp_path: Path) -> None:
@@ -347,13 +347,21 @@ def test_a_file_with_no_edition_marker_is_asked_for_only_if_it_changed(
 
 
 def test_a_scheduled_run_after_a_whole_pass_asks_nothing(
-    crawl_jobs: Jobs, site: Publisher, capsys: pytest.CaptureFixture[str]
+    crawl_jobs: Jobs,
+    site: Publisher,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     assert crawl_jobs.run(1, scheduled=True) == 0
-    assert "::notice title=Partial read::" not in capsys.readouterr().out  # a whole read is a pull
+    assert "::notice title=" not in capsys.readouterr().out  # a whole read is a pull
     site.asked.clear()
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     assert crawl_jobs.run(2, scheduled=True) == 0
-    assert site.asked == [] and "::notice title=Partial read::" in capsys.readouterr().out
+    assert site.asked == [] and "::notice title=Nothing read::" in capsys.readouterr().out
+    said = summary.read_text(encoding="utf-8")
+    assert "no read is due yet" in said and "::notice" not in said
 
 
 def test_a_new_release_looks_again_without_asking_for_the_files_it_holds(

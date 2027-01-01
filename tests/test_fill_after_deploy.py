@@ -72,7 +72,7 @@ def test_a_copy_that_is_all_read_is_not_asked_for_again(
     )
     assert ingest.ingest(job, api=_Hub()) == 0
     assert site.calls == []
-    assert f"::notice title={ingest.PARTIAL_TITLE}::" in capsys.readouterr().out
+    assert f"::notice title={ingest.NOTHING_TITLE}::" in capsys.readouterr().out
 
 
 def _step(name: str, job: str, step_id: str) -> dict[str, Any]:
