@@ -11,6 +11,7 @@ import pytest
 from health_data_registry import analysis, tools
 from health_data_registry.adapters import tableau
 from health_data_registry.live import LiveTable, fetch_live, live_provenance, load_live
+from health_data_registry.query import QueryRefused
 from health_data_registry.registry import Dataset, Registry
 from tests.michigan_models_helpers import engine
 from tests.tableau_helpers import as_synthetic, boot, col, pane, raw
@@ -134,3 +135,49 @@ def test_a_map_that_reads_as_declared_is_not_held(catalogue: Registry) -> None:
     table, _ds = live(catalogue, ["61.5%", "<5%"])
     assert "isn't included" not in " ".join(table.manifest.notes)
     assert {r["worksheet"] for r in table.records} == set(SHEETS)
+
+
+def answers(catalogue: Registry, tmp_path: Path, condition: str, place: str) -> list[str]:
+    """get_series, get_rate and get_aligned_with_gbd, each asked of a dashboard whose map the row check holds."""
+    table, _ds = live(catalogue, ["61.5%", "<10%"])
+    eng = engine(catalogue, tmp_path, DS, [])
+    eng._live[DS] = table
+    asked: dict[str, Any] = {"condition": condition, "locations": [place]}
+    said = []
+    for ask, extra in (
+        (tools.get_series, {}),
+        (analysis.get_rate, {"year": 2025}),
+        (tools.get_aligned_with_gbd, {}),
+    ):
+        try:
+            said.append(str(ask(eng.registry, eng, **asked, **extra)))
+        except QueryRefused as e:
+            said.append(str(e))
+    return said
+
+
+@pytest.mark.parametrize(
+    ("condition", "place"), [("MMR coverage", "48201"), ("MMR coverage by ZIP code", "Detroit")]
+)
+def test_a_held_map_is_said_when_a_zip_question_gets_no_row(
+    catalogue: Registry, tmp_path: Path, condition: str, place: str
+) -> None:
+    link = catalogue.get(DS).entry.source.landing_url
+    for said in answers(catalogue, tmp_path, condition, place):
+        assert "Vaccinations/MMR by Zip table isn't included here" in said and link in said, said
+        assert said.count("table isn't included here") == 1, said
+
+
+@pytest.mark.parametrize("asked", [["48201"], ["48201", "48202"]])
+def test_a_zip_code_given_as_the_place_of_a_by_zip_question_gets_its_row(
+    catalogue: Registry, tmp_path: Path, asked: list[str]
+) -> None:
+    said = answered(catalogue, tmp_path, "MMR coverage by ZIP code", locations=asked)
+    assert [r.split(",")[0] for r in said.splitlines()[1:] if r] == asked
+    eng = engine(catalogue, tmp_path / "rate", DS, ROWS)
+    rate = str(
+        analysis.get_rate(
+            eng.registry, eng, condition="MMR coverage by ZIP code", year=2025, locations=asked[:1]
+        )
+    )
+    assert "61.5" in rate and "72.5" not in rate

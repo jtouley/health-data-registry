@@ -4146,10 +4146,8 @@ class Series(_Strict):
             return self
         from health_data_registry import geo  # as below
 
-        if self.location_dimension is not None or self.place_unconfirmed:
-            raise ValueError(
-                "place_is goes only on a series with no location_dimension and no place_unconfirmed"
-            )
+        if self.place_unconfirmed:
+            raise ValueError("place_is goes only on a series with no place_unconfirmed")
         if geo.key_for(self.place_is) is None or self.place_is not in (self.place_coverage or ""):
             raise ValueError("place_is must name a place dim_place lists, and place_coverage must mention it")
         return self

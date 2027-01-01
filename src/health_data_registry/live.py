@@ -439,12 +439,20 @@ def _read_pages(
     return records, fetches, layouts, provenance, left_out
 
 
+LEFT_OUT = "table isn't included here"
+
+
+def left_out_notes(ds: Dataset, notes: Iterable[str]) -> list[str]:
+    """A read's note of the tables left out, as an answer lists it: also where none of its rows is shown."""
+    return [f"{ds.id}: {n}" for n in notes if LEFT_OUT in n]
+
+
 def _left_out_note(ds: Dataset, left_out: Sequence[str]) -> list[str]:
     """That some of the publisher's tables aren't in this answer, and where to read them."""
     if not left_out:
         return []
     return [
-        f"{ds.entry.agency}'s {', '.join(left_out)} table isn't included here, so its figures are not shown. "
+        f"{ds.entry.agency}'s {', '.join(left_out)} {LEFT_OUT}, so its figures are not shown. "
         f"Read them on the publisher's page: {ds.entry.source.landing_url}"
     ]
 

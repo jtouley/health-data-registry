@@ -64,6 +64,7 @@ from health_data_registry.tools import (
     finding_notes,
     in_percent,
     is_share,
+    left_out_of,
     message,
     missing_year_notes,
     named_advice_notes,
@@ -583,6 +584,7 @@ class _Run:
                 raise
             self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
             return []
+        self.notes += left_out_of(engine, [ds])
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
         if missing:
             self.regions += [n for loc in locations for n in region_note(engine, ds, s, loc)]

@@ -85,6 +85,7 @@ series:
   label: MMR (1 dose) coverage in Detroit, each ZIP code, ages 19 to 35 months
   metric: zip_mmr_coverage
   measure: percent
+  location_dimension: zip_code
   named_by:
   - coverage by ZIP code
   - coverage by ZIP codes
