@@ -964,3 +964,31 @@ its numbering, its count and every rule. If they fail, the server reads no decis
 nothing compatible) and says so in a caveat on every answer, while `validate`, the CI check and the dbt build fail.
 A catalog entry that says reviewed with no decision behind it is shown as a draft with a caveat; the server still
 starts. `$HDR_CONTROL_PLANE` (an absolute path) moves the export for every reader at once.
+
+### covenant beside the contract-version check
+
+[`covenant-versions.yml`](../../.github/workflows/covenant-versions.yml) runs `covenant versions`
+([covenant](https://github.com/jtouley/covenant) v0.5.0) beside `contract_check` on a pull request into main that
+touches `contracts/`, `covenant.yaml`, `tools/covenant/` or the workflow itself (#1319). It writes both verdicts and
+outputs to the job summary, and warns where they differ. It is advisory: the job passes or fails on covenant's
+verdict, "CI result" doesn't need it, and `contract_check` stays the gate until the two are shown to agree.
+`covenant.yaml` is there for reading and checking only; a new custom property in a contract goes on its
+`custom_properties` list. covenant is locked on its own in `tools/covenant/`, at one full commit. PyPI's `covenant`
+is someone else's project, so never install that.
+
+The two are not equivalent. Known differences:
+
+- A bump larger than the change class allows: `contract_check` refuses it, covenant accepts it. In a replay of the
+  last 70 commits on main that touched contracts (835 contract changes, each as merged, unbumped and patch-bumped:
+  2,505 judgements), the two agreed on 2,497; the other 8, all in commit `b7826d0b`, were of this kind.
+- Only `contract_check` checks the earlier contract texts in `contracts/_history`, owner decisions, that
+  configuration changes alone, and hub-served rules.
+- covenant refuses every contract deletion and rename; `contract_check` only some.
+
+To run it locally, with its environment outside the checkout (a `.venv` inside `tools/` would be read by the
+code checks):
+
+```bash
+UV_PROJECT_ENVIRONMENT="$HOME/.cache/hdr-covenant" uv run --locked --project tools/covenant \
+  covenant versions --base origin/main
+```
