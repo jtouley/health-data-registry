@@ -155,6 +155,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
             Step("This public health data tool: run list_sources.", ("list_sources",)),
             Step("The IHME GBD connector: ask it for the top causes of death in Michigan."),
             Step("PubMed: search for one recent paper on C. difficile."),
+            Step("OpenAlex: search for one recent paper on Candida auris."),
             Step("Any others I have connected (Data Commons, OpenEvidence)."),
             Step(
                 "For any tool that is missing, give me the exact steps to add it, one step at a time, and remind "
@@ -290,7 +291,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("get_series", "get_aligned_with_gbd"),
             ),
             Step(
-                "Check it's new: search PubMed (and OpenEvidence if I have it), then this public health data "
+                "Check it's new: search PubMed (and OpenAlex and OpenEvidence if I have them), then this public health data "
                 "tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID, CROI and some pediatric, STI and HIV meetings) and for "
                 "the published case reports it holds (infections of the heart, vessels and their devices, and infections "
                 "with a transplant, pregnancy, travel or immunosuppression). "
@@ -380,6 +381,34 @@ WORKFLOWS: tuple[Workflow, ...] = (
             Step("End with a citation list."),
         ),
         artifact="pitch",
+    ),
+    Workflow(
+        name="find-papers",
+        gives="Published papers on a topic, beyond the abstracts and case reports this tool holds.",
+        title="Find papers beyond this collection",
+        description=(
+            "Lists the conference abstracts and case reports held here, then searches published papers through the "
+            "OpenAlex connector."
+        ),
+        argument_hint="[the topic, no patient details]",
+        args=("topic",),
+        intro="Find what has been published on: {topic}",
+        steps=(
+            Step(
+                "Search with find_prior_work, using clinical words only: the organism or condition and what you want "
+                "to know about it. Search words leave this chat, so never ask for or repeat patient details.",
+                ("find_prior_work",),
+            ),
+            Step(
+                "Then run the OpenAlex call the answer lists, for papers beyond this collection, or give its "
+                "openalex.org link if the connector isn't on."
+            ),
+            Step(
+                "List what you found: title, first author, year, journal and link, saying which came from this tool "
+                "and which from OpenAlex. If any paper was retracted, say so first. A search with no match doesn't show the topic "
+                "is unstudied."
+            ),
+        ),
     ),
     Workflow(
         name="choose-format",

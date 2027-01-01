@@ -55,8 +55,8 @@ def test_a_planning_question_gets_one_ordered_plan_ahead_of_the_table() -> None:
     plan = out.split("\nSource,", 1)[0]
     calls = ["get_series(", "get_trend(", "find_prior_work(", "search_articles(", "search_works("]
     assert [plan.index(c) for c in calls] == sorted(plan.index(c) for c in calls)
-    # The clinician's own word, widened by what is declared to name it, and the place: never the sentence asked.
-    assert 'query="(Legionnaires\' disease OR Legionellosis OR Legionella) AND Michigan"' in plan
+    # The clinician's own word, widened by what is declared to name it: never the sentence asked, nor a place.
+    assert 'query="(Legionnaires\' disease OR Legionellosis OR Legionella)"' in plan
     # GBD's figure covers more than was asked: background, never a step of the plan.
     assert "get_etiology(" not in plan and "get_multi_location_trend(" not in out
     assert "IHME GBD connector: get_etiology(pathogen_name='Legionella spp'" in out
@@ -143,12 +143,11 @@ def test_a_plan_keeps_every_place_and_the_years() -> None:
     plan = "\n".join(out["plan"])
     assert "locations=['Michigan', 'Ohio'], year_start=2019, year_end=2022" in plan
     assert "location='Michigan'" in plan and "location='Ohio'" in plan
-    assert "AND (Michigan OR Ohio)" in plan
-    assert "If nothing is found: Try the condition alone" in plan
+    searches = [line for line in out["plan"] if "search_" in line]
+    assert searches and not any("Michigan" in line or "Ohio" in line for line in searches)
 
 
-def test_a_search_uses_the_disease_name_and_offers_no_retry_without_a_place() -> None:
+def test_a_search_uses_the_disease_name_and_its_other_names() -> None:
     out: Any = tools.suggest_datasets(load_registry(), "Help me plan a study of syphilis.", fmt="json")
     searches = [line for line in out["plan"] if "search_" in line]
     assert searches and all("(query='(syphilis or treponema pallidum)')" in line.lower() for line in searches)
-    assert not any("Try the condition alone" in line for line in searches)

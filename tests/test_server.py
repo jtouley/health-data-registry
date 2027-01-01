@@ -21,7 +21,7 @@ SPEC_TOOLS = {
 }  # fmt: skip
 SPEC_HELPERS = {
     "start_here", "research_story", "scope_an_area", "find_opportunities", "refine_hypothesis", "build_story",
-    "help_me_fix_it", "walk_me_through_install", "set_up_my_project", "choose_format",
+    "help_me_fix_it", "walk_me_through_install", "set_up_my_project", "choose_format", "find_papers",
 }  # fmt: skip
 
 
@@ -153,6 +153,13 @@ def test_instructions_route_every_tool_and_close_on_numbers(registry: Registry, 
     assert "when the doctor asks for one, call the tool that works it out" in flat
     assert "publisher, data set, URL and retrieved date" in flat
     assert "never put one in a reply, even when asked" in flat
+
+
+def test_instructions_stay_short_enough_to_be_read_whole() -> None:
+    """Claude Code was seen to cut a server's instructions at 4,096 characters, dropping the rules at the end."""
+    from health_data_registry.server import INSTRUCTIONS
+
+    assert len(INSTRUCTIONS) < 4000
 
 
 def test_publication_outlook_over_mcp(registry: Registry, lake: Path) -> None:

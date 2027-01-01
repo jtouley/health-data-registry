@@ -97,6 +97,10 @@ You set this up once. You need a Claude account; there's nothing to download, an
    using the tool, allow it: it only reads public data. You'll see a table of yearly figures, then where the numbers
    came from; ask for the link and date. If the answer doesn't name a source such as CDC, add "using
    health-data-registry".
+6. Add PubMed and OpenAlex for published papers, under **Settings**, then **Connectors** (steps for
+   [PubMed](docs/setup.md#pubmed-and-biorxivmedrxiv-connectors) and [OpenAlex](docs/setup.md#openalex-connector)).
+   OpenAlex adds conference papers, preprints and who cited a paper. It needs a free account; keep patient details
+   out of searches.
 
 Stuck? The [setup guide](docs/setup.md) walks through every click, including what to do if your work account
 won't let you add a connector.
@@ -127,14 +131,14 @@ Ask for the link and you get the publisher's page; for this one, [CDC's weekly n
 data](https://data.cdc.gov/d/x9gk-5huc). If it works something out itself, like a rate per 100,000, it says so
 and shows how.
 
-## Use it with GBD and PubMed
+## Use it with GBD, PubMed and OpenAlex
 
 Each tool has its own job: IHME's GBD connector for modeled burden, this tool for reported and local numbers, and
-PubMed for papers. This tool labels its numbers with GBD's place and cause names and tells Claude which GBD
-question to ask next, so you can set the two side by side. It never says which number is "right".
+PubMed and OpenAlex for papers. This tool labels its numbers with GBD's place and cause names and tells Claude
+which GBD question to ask next, so you can set the two side by side. It never says which number is "right".
 
-- **Add the other two:** the [setup guide](docs/setup.md#ihme-gbd-connector) covers the IHME GBD and PubMed
-  connectors.
+- **Add the others:** the [setup guide](docs/setup.md#ihme-gbd-connector) covers the IHME GBD, PubMed and
+  OpenAlex connectors.
 - **Keep them in their lanes:** run the [Set up my Claude Project](docs/helpers.md#set-up-my-claude-project)
   helper, and it writes the rules into your Claude Project.
 
