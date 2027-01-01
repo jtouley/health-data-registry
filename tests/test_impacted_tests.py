@@ -30,7 +30,7 @@ def impacted() -> Iterator[ModuleType]:
 
 
 PKG = "src/health_data_registry"
-# Eleven test files, so a change reaching two (a fifth of them) is over the share below.
+# Twelve test files, so a change reaching two (a fifth of them) is over the share below.
 CHECKOUT = {
     "pyproject.toml": "[tool.impacted-tests]\nbroad-share = 0.15\n",
     f"{PKG}/__init__.py": "",
@@ -53,6 +53,7 @@ CHECKOUT = {
     "tests/test_two.py": 'ROWS = "by_id"  # loads tests/by_id/<id>.py by name\n',
     "tests/by_id/cdc_c.py": "",
     "tests/test_dim_x.py": "",
+    "tests/test_claude_md.py": "",
 }
 
 
@@ -85,6 +86,9 @@ def checkout(tmp_path: Path) -> Path:
         ("tests/fixtures/cdc_a/page.json", ["source_cdc_a"]),
         ("tests/fixtures/other/rows.csv", ["rows"]),
         ("docs/setup.md", []),
+        (".claude/rules/scope.md", ["claude_md"]),
+        (".claude/skills/land-pr/SKILL.md", ["claude_md"]),
+        (".claude/skills/add-source/SKILL.md", []),
         (".github/allow.txt", ["rows"]),
     ],
 )
@@ -96,7 +100,7 @@ def test_each_change_selects_its_tests(
 
 def test_what_is_left_to_ci_is_said(impacted: ModuleType, checkout: Path) -> None:
     said = impacted.select([f"{PKG}/wide.py", "tests/conftest.py"], checkout).broad
-    assert said[0] == f"{PKG}/wide.py reaches 2 of 11 test files: running the 1 named for it"
+    assert said[0] == f"{PKG}/wide.py reaches 2 of 12 test files: running the 1 named for it"
     assert said[1] == "tests/conftest.py reaches every test under it: running none for it"
 
 

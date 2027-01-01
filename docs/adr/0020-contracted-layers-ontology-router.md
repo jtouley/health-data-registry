@@ -709,5 +709,5 @@ router answers from the fallback meanwhile.
   ADR 0017's "one staging path".
 - Implementation is a series of pull requests. This record changes no code, and
   [docs/architecture.md](../architecture.md) describes today's behaviour until they land.
-- CLAUDE.md's architecture map changes with the implementing pull requests: `query.py`, `quality.py`, `geo.py`,
+- `docs/dev/module-map.md` changes with the implementing pull requests: `query.py`, `quality.py`, `geo.py`,
   `tools.py` and the marts line ("dims, one fact per source").

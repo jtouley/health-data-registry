@@ -816,8 +816,9 @@ append-only checks). A pull request opened with `GITHUB_TOKEN` starts no `pull_r
 workflow, so the job then starts `ci.yml` on the bot's branch by `workflow_dispatch`. Any dispatch on a branch other
 than main reads main's merge base, so the contract-version and isolation checks run as on a pull request,
 and everything else runs too; the branch is tested as it stands, not merged with main (whoever merges runs the local
-check of the merged tree, CLAUDE.md step 7). Its "CI result" check run is on the branch's head commit, which is the
-pull request's head; main's ruleset requires "CI result" from GitHub Actions (not strict), so that run satisfies it.
+check of the merged tree, step 7 of
+[the land-pr skill](../../.claude/skills/land-pr/SKILL.md#how-changes-land)). Its "CI result" check run is on the
+branch's head commit, which is the pull request's head; main's ruleset requires "CI result" from GitHub Actions (not strict), so that run satisfies it.
 The export comes from the whole ops log, so each new bot pull request holds every earlier one's runs: the job closes
 the earlier open ones, with a comment naming the new one. The Trusted gate does not start by itself on this pull
 request; editing its title starts it, and the body says so

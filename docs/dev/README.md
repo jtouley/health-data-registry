@@ -2,7 +2,7 @@
 
 For people working on the code, contracts or evaluation. Clinicians start at the [README](../../README.md), the
 [setup guide](../setup.md), the [tools reference](../tools.md) and the [data conventions](../data-conventions.md). Contribution rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md); design decisions
-are in [docs/adr/](../adr/README.md).
+are in [docs/adr/](../adr/README.md), and what each module is for in [module-map.md](module-map.md).
 
 ## Setup
 
@@ -20,7 +20,7 @@ Every commit, by people and agents, goes through these hooks, which run the test
 the pull request's CI is the one full run, and `make check` and `make precheck` are optional. `--no-verify` is never used. Unfinished
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
-The outside skills the review round and the builders use (CLAUDE.md's skills table) are installed per session,
+The outside skills the review round and the builders use (the table in [outside-skills.md](outside-skills.md#which-skill-for-which-work)) are installed per session,
 outside the repo: [outside-skills.md](outside-skills.md) has the steps. The two ODCS skills are the exception:
 they are [versioned in the repo](outside-skills.md#the-odcs-skills).
 
@@ -38,23 +38,32 @@ edited by hand. `pages.yml` checks and deploys them.
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
-| `make check` | `lint`, `typecheck` and `test`: the quick local loop, not all of CI |
-| `make precheck` | Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure ([below](#the-pr-gate)) |
-| `make source ID=<id>` | Check one new source before its PR, or several (`ID="a b c"`) ([The short path](#the-short-path)); gates nothing |
-| `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE` (default `origin/main`), as the PR check will run it, without the required-check rule ([below](#the-trusted-gate)) |
+| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout. They run the tests a commit affects |
+| `make check` | Optional: `lint`, `typecheck` and `test`, the quick local loop; not all of CI |
+| `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) ([below](#the-pr-gate)) |
+| `make source ID=<id>` | Check one new source before its PR (`ID="a b c"` for several): generate, validate, fixture draft, its tests, its dbt models on the fixtures, a live read into a scratch lake, answers and routing before and after ([the short path](#the-short-path)). Gates nothing; CI runs everything |
+| `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([below](#the-trusted-gate)) |
 | `make lint` / `make fmt` | Ruff lint and format check / fix |
 | `make typecheck` | mypy, strict |
-| `make test` | Offline tests with coverage, one worker per core (pytest-xdist); fails under 85% (`COV_FLOOR`) |
-| `make test-network` | Live publisher tests in `tests/integration` (marker `network`) |
-| `make smoke` | The C. auris in Michigan reference journey on a synthetic lake (marker `smoke`; see [Smoke journey](#smoke-journey)) |
-| `make mutate` | Optional: mutation tests on the functions changed since `BASE` (default `origin/main`); fails under 70% killed (`MUTATION_FLOOR`); gates nothing |
-| `make docs` | Regenerate `docs/helpers.md` from `src/health_data_registry/helpers.py`, the tool lists from the server, and the one-click install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL` in `pyproject.toml` |
-| `make refresh` | `health-data-registry refresh --all` into the local lake |
-| `make serve` | Run the MCP server on stdio |
-| `make serve-http` | The hosted read-only server over Streamable HTTP on port 7860 ([hosting.md](hosting.md); submitting it to Claude's Connectors Directory: [directory-submission.md](directory-submission.md)) |
+| `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%, `COV_FLOOR`) |
+| `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
+| `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [Smoke journey](#smoke-journey)) |
+| `make sprawl` | No new test-to-test imports, duplicate fixtures, dead code or copy-paste; the rule is in [.claude/rules/tests.md](../../.claude/rules/tests.md) |
+| `make mutate` | Optional: mutation tests on the functions changed since `BASE` (`scripts/mutate_changed.py`; `BASE` defaults to `origin/main`; floor 70%, `MUTATION_FLOOR`); gates nothing |
+| `make docs` | Regenerate `docs/helpers.md`, `template/.claude/skills/`, `plugin/` and the marketplace from `helpers.py`, the tool lists in README.md and docs/tools.md from the server, the install steps in README.md and docs/setup.md from `HDR_PUBLIC_URL`, and the pages in `site/` with the README blocks they share from `docs/site.yaml` |
+| `make kit` | Build the Claude Projects kit into `dist/projects-kit/` ([distribution.md](distribution.md)) |
+| `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
+| `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [hosting.md](hosting.md); port 7860; submitting it to Claude's Connectors Directory: [directory-submission.md](directory-submission.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
-| `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs, and that new owner decisions match git history ([below](#contract-versions-and-owner-decisions)) |
-| `make eval` | Verify the sealed blind sets; with `--run`, score a client run against them |
+| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/` (writing a plain mart for a source with none), and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
+| `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it, then its checks on that build: the bad-fixture scenarios, a corrupt raw object stopping its staging model, and the live mart checks matching dbt's tests |
+| `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check ([below](#contract-versions-and-owner-decisions)) |
+| `make eval` | Verify the sealed sets; never run or read the held-out pool while developing; with `--run`, score a client run against them |
+| `make golden FIGURES=<file>` | Ask the golden questions through the server of a public hub release and compare each figure with a local copy of the stored ones, with no model; gates nothing ([eval/README.md](../../eval/README.md#golden-questions)) |
+| `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
+| `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model, check each contract against the official ODCS schema, and check the output-format rubric (`format_rubric.yaml`) loads |
+| `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
+| `uv run health-data-registry gate --run-date D`, then `gate --confirm <tag>` | Serve a hub release only if its dbt build ran every check (a failed data check qualifies, it does not hold): run it before the upload and confirm after; `--commit` defaults to `$GITHUB_SHA`; logs to `lake/ops/` |
 
 The CLI behind them: `health-data-registry serve | refresh <dataset>|--all [--max-rows N] | fetch <source> |
 export-public --to hf://datasets/<org>/<name>|DIR [--run-date YYYY-MM-DD] | check-contracts | validate |
@@ -410,15 +419,14 @@ and roll them back.
 
 ## Architecture
 
-[docs/architecture.md](../architecture.md) has the diagram, the module map and the data flow: adapter fetch → raw
+[module-map.md](module-map.md) says what each module is for, and [docs/architecture.md](../architecture.md) has the
+diagram and the data flow: adapter fetch → raw
 bytes, hash-addressed → contract-driven normalise → snapshot + manifest → DuckDB read-only views → tools.
 
 The MCP surface (`server.py`):
 
-- **Tools** (all read-only): `list_sources`, `search_datasets`, `describe_dataset`, `suggest_datasets`,
-  `get_series`, `get_aligned_with_gbd`, `get_rate`, `get_provenance`, `list_caveats`, `find_prior_work` (the
-  conference abstract index) and `query_sql`, the guarded escape hatch. Results are CSV by default; `fmt="json"` gives
-  structured output.
+- **Tools** (all read-only): [docs/tools.md](../tools.md) lists every one, in a table generated from the server's
+  registry; `query_sql` is the guarded escape hatch. Results are CSV by default; `fmt="json"` gives structured output.
 - **Helpers** (MCP prompts): `start_here`, `research_story`, `scope_an_area`, `find_opportunities`,
   `refine_hypothesis`, `build_story`, `help_me_fix_it`, `walk_me_through_install`, `set_up_my_project`; the same
   workflows ship as skills with hyphenated names (`/start-here`, ...). Their text lives in `helpers.py`;
@@ -428,7 +436,7 @@ The MCP surface (`server.py`):
 When a tool's name, parameters, columns or refusals change in `server.py` or `tools.py`, update
 [docs/tools.md](../tools.md) in the same PR; when a contract changes how a number is read (missing codes, total rows,
 provisional status, uncertainty, places), update [docs/data-conventions.md](../data-conventions.md). The tool table in
-README.md, docs/tools.md and CLAUDE.md is generated from the server's registry by `make docs`, and a test fails if it
+README.md and docs/tools.md is generated from the server's registry by `make docs`, and a test fails if it
 drifts; the rest of docs/tools.md, and all of docs/data-conventions.md, is written by hand.
 
 Everything a clinician reads (tool descriptions, helpers, refusals) follows the writing rules in

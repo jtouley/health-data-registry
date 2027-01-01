@@ -9,6 +9,7 @@ Worked out from the files each time (imports and names), with no hand-kept list:
 - a source's catalog, contract, semantic model or fixture runs the tests named for the source, or, when none is,
   the tests that quote its id; any other fixture, the tests that quote its file or folder name;
 - a dbt file under transform/models runs the tests named for its model or that quote the model's name;
+- a rules file in .claude/rules or the land-pr skill runs tests/test_claude_md.py, which reads them by folder;
 - any other file (a workflow, the ratchet allowlist, a doc) runs the tests that quote its name.
 
 A change that reaches more than `broad-share` of the test files ([tool.impacted-tests] in pyproject.toml), and any
@@ -32,6 +33,8 @@ RUNS_DBT = re.compile(r"^\s*(from|import) dbt\.cli\b", re.MULTILINE)
 DECLARATION = re.compile(r"^(?:catalog|semantic|contracts(?:/models)?)/([^/_][^/]*?)(?:\.odcs)?\.yaml$")
 FIXTURES = "tests/fixtures/"
 DBT_MODELS = "transform/models/"
+# Split out of CLAUDE.md, and read by its test.
+CLAUDE_MD_PARTS = re.compile(r"^\.claude/(rules/[^/]+\.md|skills/land-pr/SKILL\.md)$")
 
 
 @dataclass
@@ -146,6 +149,8 @@ def select(paths: list[str], root: Path) -> Selection:
             _fixture(suite, out, path)
         elif declared:
             _source(suite, out, path, declared[1])
+        elif CLAUDE_MD_PARTS.match(path):
+            out.tests |= {"tests/test_claude_md.py"} & set(suite.tests)
         elif path.startswith(DBT_MODELS):
             _model(suite, out, path)
         elif path.endswith(".py"):
