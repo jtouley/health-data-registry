@@ -1,0 +1,138 @@
+name: covenant versions
+
+# `covenant versions` (https://github.com/jtouley/covenant, jtouley/covenant#48) beside the repo's own contract
+# version check, on the same merge base, to see where the two verdicts differ (#1319). Advisory: CI result doesn't
+# need it, it is no required check, and ci.yml's "Contract versions bumped" step stays the gate. This job passes or
+# fails on covenant's verdict alone (docs/dev/README.md#covenant-beside-the-contract-version-check).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "contracts/**"
+      - covenant.yaml
+      - "tools/covenant/**"
+      - .github/workflows/covenant-versions.yml
+      # contract_check's own code and what it judges besides contracts, so a change to the gate is compared too.
+      - src/health_data_registry/contract_check.py
+      - src/health_data_registry/contract_changes.py
+      - src/health_data_registry/contract_history.py
+      - src/health_data_registry/decisions.py
+      - src/health_data_registry/registry.py
+      - "control_plane/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: covenant-versions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: covenant versions (advisory)
+    runs-on: ubuntu-latest
+    # A backstop for a hung job only, never a time budget.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          # No shared cache: its key is the same as ci.yml's jobs', so what this job builds would reach theirs.
+          enable-cache: false
+      # As ci.yml's Changes job computes it.
+      - name: The merge base
+        id: base
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if ! merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)" || ! [[ "${merge_base}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "No merge base with origin/${BASE_REF}, so what changed is unknown. Failing."
+            exit 1
+          fi
+          echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
+      - name: Install dependencies (locked)
+        run: uv sync --locked
+      # First, so nothing of covenant's is installed or run before the gate's own check has its verdict. Both
+      # checkers print contract text, which is untrusted: it goes to files, reaches the log only while workflow
+      # commands are stopped, and reaches the summary only as an indented code block.
+      - name: contract_check, before covenant is installed
+        id: ours
+        env:
+          MERGE_BASE: ${{ steps.base.outputs.merge_base }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/verdicts"
+          code=0
+          uv run --no-sync python -m health_data_registry.contract_check --base "${MERGE_BASE}" \
+            > "${RUNNER_TEMP}/verdicts/ours.log" 2>&1 || code=$?
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+      # Its own lock and its own environment.
+      - name: Install covenant (locked)
+        run: uv sync --locked --script tools/covenant/covenant_versions.py
+      - name: covenant, and both verdicts side by side
+        env:
+          MERGE_BASE: ${{ steps.base.outputs.merge_base }}
+          OURS_CODE: ${{ steps.ours.outputs.code }}
+        run: |
+          logs="${RUNNER_TEMP}/verdicts"
+          covenant_code=0
+          uv run --locked --script tools/covenant/covenant_versions.py \
+            versions --base "${MERGE_BASE}" > "${logs}/covenant.log" 2>&1 || covenant_code=$?
+
+          # Exit 1 is both a refusal and a crash, so a verdict also needs the checker's own lines.
+          verdict() { # exit code, log, the line that accepts, the start of a line that says it could not run
+            if [ "$1" -eq 0 ] && grep -qxF "$3" "$2"; then
+              echo "accepts"
+            elif [ "$1" -eq 1 ] && grep -q '^FAIL ' "$2" && ! grep -qE "^(Traceback |$4)" "$2"; then
+              echo "refuses"
+            else
+              echo "did not judge"
+            fi
+          }
+          covenant="$(verdict "${covenant_code}" "${logs}/covenant.log" \
+            "every changed contract carries the version bump it needs" "covenant versions: |Stopped: ")"
+          ours="$(verdict "${OURS_CODE}" "${logs}/ours.log" \
+            "contract versions: every changed contract is bumped as its change class requires" \
+            "contract versions: (the check could not run|no merge base)")"
+
+          stop="$(openssl rand -hex 32)"
+          echo "::stop-commands::${stop}"
+          for name in covenant ours; do
+            printf '\n--- %s.log\n' "${name}"
+            cat "${logs}/${name}.log"
+          done
+          printf '\n::%s::\n' "${stop}"
+
+          # Every line indented, with no carriage return or other control byte, so nothing in it ends the block.
+          # Two blocks of 100000 bytes stay under the summary's 1 MiB even when every line is one byte.
+          quoted() {
+            head -c 100000 "$1" | tr '\r' '\n' | tr -d '\000-\010\013-\037\177' | sed 's/^/    /'
+            if [ "$(wc -c < "$1")" -gt 100000 ]; then
+              printf '\n\nOutput cut at 100000 bytes; the job log has all of it.\n'
+            fi
+          }
+          {
+            echo "## covenant versions beside contract_check"
+            echo
+            echo "Advisory: nothing waits for this job, and it passes or fails on covenant's verdict alone."
+            echo "A verdict is for the whole run: two refusals can be for different contracts or reasons, so read both."
+            echo
+            echo "| Check | Verdict | Exit code |"
+            echo "|---|---|---|"
+            echo "| covenant versions | ${covenant} | ${covenant_code} |"
+            echo "| contract_check (the gate) | ${ours} | ${OURS_CODE} |"
+            printf '\n### covenant versions\n\n'
+            quoted "${logs}/covenant.log"
+            printf '\n### contract_check\n\n'
+            quoted "${logs}/ours.log"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "covenant versions ${covenant} (exit ${covenant_code}); contract_check ${ours} (exit ${OURS_CODE})."
+          if [ "${covenant}" != "${ours}" ] || [ "${covenant}" = "did not judge" ]; then
+            echo "::warning::The two contract checks differ or could not judge: covenant ${covenant}, contract_check ${ours}. See the job summary."
+          fi
+          [ "${covenant}" = "accepts" ]
