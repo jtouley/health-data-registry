@@ -294,3 +294,133 @@ def test_a_known_file_is_found_under_a_cache_stamp_or_an_alias(tmp_path: Path) -
     known = ["https://old.example.gov/files/toy.pdf", f"{HOST}/files/toy.pdf?documentID=3"]
     changed = settings.model_copy(update={"sites": [site], "known_links": known})
     assert lf.score(tmp_path, tmp_path, changed, "key", [], post=_screen([]))["known found"] == 1
+
+
+# ------------------------------------------------------------------------------------------------ vendor folders
+
+
+def _with_folder(folder: str | None, **over: Any) -> dict[str, Any]:
+    doc: dict[str, Any] = yaml.safe_load((FIXTURES / "link_finder.yaml").read_text(encoding="utf-8"))
+    doc["sites"][0]["vendor_folder"] = folder
+    return doc | {"vendor_domains": ["example.com", "example.gov"]} | over
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "cms.example.com/",  # the whole host
+        "cms.example.com/county",  # no closing slash
+        "https://cms.example.com/county/",
+        "cms.example.com:8443/county/",
+        "cms.example.com/a/../county/",
+        "cms.example.com/a%2fb/",
+        "user@cms.example.com/county/",
+        "8.8.8.8/county/",
+        "0x7f.0x1/county/",
+        "localhost/county/",
+        "files.example.gov/county/",  # a government host is named in aliases
+    ],
+)
+def test_a_vendor_folder_is_a_host_and_a_folder_on_it(folder: str) -> None:
+    with pytest.raises(ValueError, match="vendor folder"):
+        lf.Settings.model_validate(_with_folder(folder))
+
+
+@pytest.mark.parametrize("domains", [[], ["vendor.example.org"], ["com"], ["8.8.8.8"]])
+def test_a_folder_must_be_on_one_of_the_settings_vendor_domains(domains: list[str]) -> None:
+    with pytest.raises(ValueError, match="vendor_domains"):
+        lf.Settings.model_validate(_with_folder("cms.example.com/county/", vendor_domains=domains))
+    with pytest.raises(ValueError, match="vendor_domains"):  # a look-alike is not under the domain
+        lf.Settings.model_validate(_with_folder("badexample.com/county/", vendor_domains=["example.com"]))
+
+
+def test_one_vendor_host_has_one_reader() -> None:
+    doc = _with_folder("cms.example.com/county/")
+    doc["sites"].append(
+        {"host": "town.example.gov", "start": ["https://town.example.gov/"], "cap": 1, "group": "other",
+         "vendor_folder": "cms.example.com/town/"}
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="one reader per host"):
+        lf.Settings.model_validate(doc)
+
+
+def test_a_vendor_folder_holds_only_what_is_under_it_and_shares_its_hosts_pace() -> None:
+    folder = lf.Folder.parse("cms.example.com/sites/county/")
+    assert folder.holds("https://cms.example.com/sites/county/a%20b.pdf")
+    for url in (
+        "http://cms.example.com/sites/county/a.pdf",
+        "https://cms.example.com/sites/countyother/a.pdf",
+        "https://cms.example.com/sites/county/%2e%2e/other/a.pdf",
+        "https://cms.example.com/sites/county/%252e%252e/other/a.pdf",
+        "https://cms.example.com/sites/county/..;/other/a.pdf",
+        "https://cms.example.com/sites/county/%2e%2e%3b/other/a.pdf",
+        "https://cms.example.com/sites/county/a%2fb.pdf",
+        "https://cms.example.com/sites/county/a%252Fb.pdf",
+        "https://cms.example.com/sites/county/a%5cb.pdf",
+        "https://cms.example.com.evil.example/sites/county/a.pdf",
+        "https://other.example.com/sites/county/a.pdf",
+    ):
+        assert not folder.holds(url), url
+    assert not ds.is_government_host("cms.example.com")
+    waited: list[float] = []
+    pace = crawl_jobs.SitePace(
+        10,
+        folders=lf.VendorFolders.of(
+            lf.Settings.model_validate(_with_folder("cms.example.com/sites/county/"))
+        ),
+        sleep=waited.append,
+        clock=lambda: 0.0,
+    )
+    pace.wait(f"{HOST}/a")
+    pace.wait("https://cms.example.com/sites/county/a.pdf")
+    pace.wait("https://example.gov/b")
+    assert waited == [10, 10]
+
+
+def test_a_file_in_a_sites_vendor_folder_is_not_left_for_a_person(tmp_path: Path) -> None:
+    held = "https://cms.example.com/sites/county/a.pdf"
+    other = "https://cms.example.com/sites/other/a.pdf"
+    _index(
+        tmp_path, [lf.Link(f"{HOST}/health/one", "Toy", "Data", "counts", u, "pdf") for u in (held, other)]
+    )
+    settings = lf.Settings.model_validate(_with_folder("cms.example.com/sites/county/"))
+    lf.score(tmp_path, tmp_path, settings, None, [])
+    rows = {r["url"]: r for r in discovery.read_csv(tmp_path / lf.SCORED_CSV)}
+    assert (rows[held]["for_a_person"], rows[other]["for_a_person"]) == ("", "a file on another host")
+
+
+def test_an_account_out_of_credit_stops_at_once_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    previous, out = tmp_path / "previous", tmp_path / "out"
+    previous.mkdir()
+    _index(previous, [_link(f"{HOST}/{n}") for n in range(12)])  # four requests' worth
+    inventory = (previous / lf.INVENTORY).read_bytes()
+    posts: list[str] = []
+
+    def broke(url: str, **kw: Any) -> Any:
+        posts.append(url)
+        raise fetch.FetchRefused("http_error", "payment required", status=402)
+
+    monkeypatch.setattr(fetch, "fetch", broke)
+    monkeypatch.setattr(lf, "load_registry", lambda root: [])
+    monkeypatch.setenv(discovery.KEY_ENV, "k")
+    assert lf.score_command(ROOT, FIXTURES, previous, out) == 1
+    said = capsys.readouterr()
+    assert len(posts) == 1 and "waiting: 12" in said.out
+    assert "out of credit" in said.err and "check the screen's key" not in said.err
+    # Only the scores are written: the merged inventory stays as it was, for the next run to go on from.
+    assert (previous / lf.INVENTORY).read_bytes() == inventory and not (out / lf.INVENTORY).exists()
+    rows = discovery.read_csv(out / lf.SCORED_CSV)
+    assert all("out of credit" in r["screen_note"] for r in rows) and len(rows) == 12
+
+
+def test_a_www_vendor_host_and_its_bare_name_share_one_pace() -> None:
+    settings = lf.Settings.model_validate(_with_folder("www.example.com/sites/county/"))
+    waited: list[float] = []
+    pace = crawl_jobs.SitePace(
+        10, folders=lf.VendorFolders.of(settings), sleep=waited.append, clock=lambda: 0.0
+    )
+    for url in (f"{HOST}/a", "https://www.example.com/sites/county/a", "https://example.com/b"):
+        pace.wait(url)
+    assert waited == [10, 10]

@@ -112,9 +112,49 @@ class Trial(Strict):
     max_bytes: int = Field(ge=1_000, le=50_000_000)
 
 
+# A host and a folder on it, such as "cms.vendor.example/sites/county/": no port, escape, query or "..".
+_FOLDER: Final = re.compile(r"([a-z0-9-]+(?:\.[a-z0-9-]+)+)(/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*/)+)")
+
+
+@dataclass(frozen=True)
+class Folder:
+    """The folder a government site owns on its website vendor's host: all that may be opened there."""
+
+    host: str
+    prefix: str
+
+    @classmethod
+    def parse(cls, value: str) -> Folder:
+        found = _FOLDER.fullmatch(value)
+        # The last label holds a letter: an IP address, however it is written, is no vendor's name.
+        if (
+            found is None
+            or found[1].rsplit(".", 1)[1].isdigit()
+            or found[1].rsplit(".", 1)[1].startswith("0x")
+        ):
+            raise ValueError("a vendor folder is a host and a folder on it, ending in a slash")
+        return cls(found[1], found[2])
+
+    def holds(self, url: str) -> bool:
+        parts = urlsplit(url)
+        path = parts.path
+        while (decoded := unquote(path)) != path:  # as a server that decodes twice would read it
+            path = decoded
+        # No slash that was written encoded, and no "..", with or without path parameters ("..;").
+        if "\\" in path or path.count("/") != parts.path.count("/"):
+            return False
+        return (
+            parts.scheme == "https"
+            and parts.netloc.lower().removesuffix(":443") == self.host
+            and path.startswith(self.prefix)
+            and all(segment.split(";")[0] != ".." for segment in path.split("/"))
+        )
+
+
 class SiteSettings(Strict):
     """One site to go through: its host, other names it answers under, the pages to start from, the sitemap copy
-    that lists its pages (a name in dashboard_scan.yaml), its health sections and its pages a run."""
+    that lists its pages (a name in dashboard_scan.yaml), its health sections, its pages a run, and the folder on
+    its website vendor's host where its files live, when they do."""
 
     host: str
     aliases: list[str] = Field(default_factory=list)
@@ -123,6 +163,14 @@ class SiteSettings(Strict):
     health: list[str] = Field(default_factory=list)
     cap: int = Field(ge=1, le=500)
     group: str = "main"  # the sites one crawl job reads; a site is in exactly one
+    vendor_folder: str | None = None  # "host/folder/": opened for this site only
+
+    @field_validator("vendor_folder")
+    @classmethod
+    def _a_folder(cls, v: str | None) -> str | None:
+        if v is not None and is_government_host(Folder.parse(v).host):
+            raise ValueError("a government host needs no vendor folder: name it in aliases")
+        return v
 
 
 def variants(host: str) -> set[str]:
@@ -165,6 +213,8 @@ class Settings(Strict):
     shared_group: str = "shared"
     screen: Screen
     trial: Trial
+    # The website vendors' domains a site's vendor_folder may be on: its host is one of these or under one.
+    vendor_domains: list[str] = Field(default_factory=list)
     # Addresses of reports found by hand: each run says how many the links hold and how they score.
     known_links: list[str] = Field(default_factory=list)
 
@@ -179,11 +229,26 @@ class Settings(Strict):
             raise ValueError(f"at most {MAX_GROUPS} crawl groups beside the shared one")
         return self
 
+    @field_validator("vendor_domains")
+    @classmethod
+    def _whole_domains(cls, v: list[str]) -> list[str]:
+        if not all(re.fullmatch(r"([a-z0-9-]+\.)+[a-z][a-z0-9-]+", domain) for domain in v):
+            raise ValueError("vendor_domains are domain names of two labels or more")
+        return v
+
+    @model_validator(mode="after")
+    def _folders_on_vendors(self) -> Settings:
+        hosts = [Folder.parse(s.vendor_folder).host for s in self.sites if s.vendor_folder]
+        if not all(any(h == d or h.endswith("." + d) for d in self.vendor_domains) for h in hosts):
+            raise ValueError("a vendor folder's host must be under one of vendor_domains")
+        return self
+
     @model_validator(mode="after")
     def _one_group_a_host(self) -> Settings:
         group: dict[str, str] = {}
         for site in self.sites:
-            for host in (site.host, *site.aliases):
+            vendor = (Folder.parse(site.vendor_folder).host,) if site.vendor_folder else ()
+            for host in (site.host, *site.aliases, *vendor):
                 if any(group.setdefault(h, site.group) != site.group for h in variants(host)):
                     raise ValueError("a host is in two crawl groups: one reader per host")
         return self
@@ -205,6 +270,76 @@ def load_settings(folder: Path) -> Settings | None:
         return Settings.model_validate(load_yaml(source.text))
     except (ValueError, TypeError, yaml.YAMLError) as e:
         raise ds.ScanError(f"{private_settings.LINK_FINDER} can't be used ({type(e).__name__}).") from None
+
+
+Allow = Callable[[str], bool] | None
+
+
+class VendorFolders:
+    """The settings' vendor folders, each for its own site: what a load for that site may reach there."""
+
+    def __init__(self, sites: Iterable[tuple[frozenset[str], Folder]] = ()) -> None:
+        self._sites = list(sites)
+        self.hosts = frozenset(folder.host for _, folder in self._sites)
+
+    @classmethod
+    def of(cls, settings: Settings, skip: Iterable[str] = ()) -> VendorFolders:
+        skipped = frozenset(skip)
+        return cls(
+            (frozenset(h for x in (s.host, *s.aliases) for h in variants(x)), folder)
+            for s in settings.sites
+            if s.vendor_folder and (folder := Folder.parse(s.vendor_folder)).host not in skipped
+        )
+
+    def holds(self, url: str) -> bool:
+        return any(folder.holds(url) for _, folder in self._sites)
+
+    def _folder_for(self, url: str) -> Folder | None:
+        """The folder of the site ``url`` belongs to; for a vendor host's robots.txt, any folder on that host."""
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        for hosts, folder in self._sites:
+            if host in hosts or folder.holds(url):
+                return folder
+        if parts.path == "/robots.txt":
+            return next((f for _, f in self._sites if f.host == host), None)
+        return None
+
+    def clock(self, url: str) -> str:
+        """The address the pace is counted on: a site with a vendor folder and the vendor's host share one, so
+        the vendor is never asked sooner because a site's address led there."""
+        folder = self._folder_for(url)
+        return url if folder is None else f"https://{folder.host}/"
+
+    def reads(self, url: str) -> frozenset[str]:
+        """The hosts a load of ``url`` may ask: its own, and its site's vendor host."""
+        folder = self._folder_for(url)
+        return frozenset({urlsplit(url).hostname or ""} | ({folder.host} if folder else set()))
+
+    def narrow(self, url: str, hosts: frozenset[str], allow: Allow) -> tuple[frozenset[str], Allow, Allow]:
+        """``hosts``, ``allow`` and ``within`` (browser_fetch) for one load of ``url``: of the vendor hosts, only
+        the one of the site ``url`` belongs to, and on it only that site's folder and robots.txt. robots.txt
+        (``allow``) still decides inside the folder."""
+        if not self.hosts:
+            return hosts, allow, None
+        mine = self._folder_for(url)
+        hosts = (hosts - self.hosts) | ({mine.host} if mine else frozenset())
+        # Read now: a robots.txt asked for inside a load would start a browser within one.
+        if allow is not None and mine is not None and mine.host != urlsplit(url).hostname:
+            allow(f"https://{mine.host}/")
+
+        def permits(address: str) -> bool:
+            parts = urlsplit(address)
+            if (parts.hostname or "") not in self.hosts:
+                return True
+            return mine is not None and (
+                mine.holds(address) or (parts.hostname == mine.host and parts.path == "/robots.txt")
+            )
+
+        def gate(address: str) -> bool:
+            return permits(address) and (allow is None or allow(address))
+
+        return hosts, gate, permits
 
 
 def clean_address(href: str, base: str | None = None) -> str | None:
@@ -557,10 +692,10 @@ def scored_columns(screen: Screen) -> list[str]:
     ]  # fmt: skip
 
 
-def _for_a_person(link: Link) -> str:
-    """A data file on a host this job doesn't open, such as a county's file vendor: kept and marked."""
+def _for_a_person(link: Link, folders: VendorFolders) -> str:
+    """A data file on a host this job doesn't open, such as a file vendor no site names: kept and marked."""
     files = ("csv", "spreadsheet", "pdf", "archive", "data_service")
-    outside = not is_government_host(urlsplit(link.url).hostname or "")
+    outside = not (is_government_host(urlsplit(link.url).hostname or "") or folders.holds(link.url))
     return "a file on another host" if link.kind in files and outside else ""
 
 
@@ -602,9 +737,10 @@ def score(
     files = frozenset(r["page_url"] for r in discovery.read_csv(previous / FILE_LINKS_CSV))
     before = {r["url"]: r for r in discovery.read_csv(previous / SCORED_CSV)}
     columns = scored_columns(screen)
+    folders = VendorFolders.of(settings)
     rows = {
         url: asdict(link)
-        | {"pages": on_pages, "for_a_person": _for_a_person(link)}
+        | {"pages": on_pages, "for_a_person": _for_a_person(link, folders)}
         | {"rule": rule_for(link, on_pages, pages, settings, held, files)}
         for url, (link, on_pages) in sorted(links.items())
     }
@@ -691,6 +827,7 @@ def _counts(rows: Iterable[Mapping[str, Any]], asked: Asked) -> dict[str, int]:
         "waiting": len(wanted) - scored,
         "tokens": asked.tokens,
         "key refused": int((asked.stopped or "").startswith(discovery.REFUSED_KEY)),
+        "out of credit": int((asked.stopped or "").startswith(discovery.OUT_OF_CREDIT)),
     }
 
 
@@ -757,7 +894,8 @@ def _required(folder: Path) -> Settings:
 
 
 def score_command(root: Path, settings: Path, previous: Path, out: Path) -> int:
-    """``link-score``: counts only are printed. 1 when the settings can't be used or the key was refused."""
+    """``link-score``: counts only are printed. 1 when the settings can't be used, the key was refused or the
+    screen's account is out of credit."""
     with private_settings.quiet_logs():
         try:
             counts = score(
@@ -771,7 +909,15 @@ def score_command(root: Path, settings: Path, previous: Path, out: Path) -> int:
             print(f"::error::the scoring stopped on {private_settings.where(e)}.", file=sys.stderr)
             return 1
     refused = counts.pop("key refused")
+    broke = counts.pop("out of credit")
     print("; ".join(f"{k}: {v}" for k, v in counts.items()))
+    if broke:
+        print(
+            f"::error::{discovery.OUT_OF_CREDIT}: nothing more was sent, and every link not scored waits for the "
+            "next run.",
+            file=sys.stderr,
+        )
+        return 1
     if refused:
         print(f"::error::{discovery.REFUSED_KEY}.", file=sys.stderr)
         return 1

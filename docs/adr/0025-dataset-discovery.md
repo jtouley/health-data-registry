@@ -137,7 +137,17 @@ want to go after every single county and every major city that has data in Michi
 from the links that it thinks might be valuable." How this is built is #1295's choice: the scan follows every page
 of each site in its private settings, and a government site the screen rates as Michigan public health joins on its
 own, with robots.txt obeyed. Health departments and cities whose own domain isn't under a government suffix are
-added to `registry.GOVERNMENT_DOMAINS`, each named. Files on a vendor's host are not fetched: government hosts only.
+added to `registry.GOVERNMENT_DOMAINS`, each named. Files on a vendor's host are not fetched: government hosts only
+(changed on 30 Dec 2026, below).
 
 This widens hard rule 6's narrow exception for finding data: a found file, on a government host, is fetched to see
 what it is.
+
+## Amendment note, 30 Dec 2026: a site's folder on its website vendor's host
+
+The first real run could not open the sites of governments whose `robots.txt` is redirected to their website
+vendor's host. The maintainer wants those public pages readable. A site in the private settings may now name the one
+folder it owns there (`vendor_folder`: a host and a path prefix). Only that folder, and the host's `robots.txt`, may
+be opened there, on a host under one of the vendor domains the private settings list, for that site only, in its crawl job and in the trial pull, at one 10-second pace shared with the
+site, with `robots.txt` obeyed. The vendor's host is not a government host (`registry.is_government_host` doesn't
+change), so nothing else opens on it, and a source on one still needs a catalogued host and a reviewed contract.

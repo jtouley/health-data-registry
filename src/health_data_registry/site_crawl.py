@@ -48,6 +48,7 @@ CREATE INDEX IF NOT EXISTS seen_page ON seen(page_url);
 CREATE TABLE IF NOT EXISTS sites(site TEXT PRIMARY KEY, start TEXT, joined_on TEXT, refused_on TEXT);
 CREATE TABLE IF NOT EXISTS patterns(pattern TEXT PRIMARY KEY, site TEXT, queued INTEGER, set_aside INTEGER);
 CREATE TABLE IF NOT EXISTS for_person(host TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS elsewhere(site TEXT PRIMARY KEY, settings TEXT);
 CREATE TABLE IF NOT EXISTS counted(site TEXT, day TEXT, opened INTEGER, PRIMARY KEY(site, day));
 CREATE TABLE IF NOT EXISTS part_group(name TEXT PRIMARY KEY, opened INTEGER DEFAULT 0);
 """
@@ -73,6 +74,7 @@ _TAKE_SITE: Final = (
     "INSERT OR REPLACE INTO patterns SELECT * FROM part.patterns WHERE site = ?",
     "INSERT OR REPLACE INTO sites SELECT * FROM part.sites WHERE site = ?",
     "INSERT OR REPLACE INTO counted SELECT * FROM part.counted WHERE site = ?",
+    "INSERT OR REPLACE INTO elsewhere SELECT * FROM part.elsewhere WHERE site = ?",
 )
 
 
@@ -85,6 +87,21 @@ class Site:
     cap: int
     sitemap: str | None = None
     group: str = "main"
+    vendor: lf.Folder | None = None  # its folder on its website vendor's host
+
+    def owns(self, url: str) -> bool:
+        return (urlsplit(url).hostname or "") in self.hosts or (
+            self.vendor is not None and self.vendor.holds(url)
+        )
+
+    def reads(self) -> frozenset[str]:
+        """Every host a load for this site may ask."""
+        return self.hosts if self.vendor is None else self.hosts | {self.vendor.host}
+
+    def fingerprint(self) -> str:
+        """Of what decides where this site's pages may lead: another one and a start page is worth asking again."""
+        said = [sorted(self.hosts), self.start, self.vendor and [self.vendor.host, self.vendor.prefix]]
+        return hashlib.sha256(json.dumps(said).encode()).hexdigest()[:12]
 
 
 def pattern_of(url: str) -> str:
@@ -146,15 +163,19 @@ class Inventory:
         for s in self.settings.sites:
             hosts = frozenset(h for x in (s.host, *s.aliases) for h in lf.variants(x) if self._may_open(h))
             if hosts:
-                out[s.host] = Site(s.host, hosts, tuple(s.start), tuple(s.health), s.cap, s.sitemap, s.group)
+                vendor = lf.Folder.parse(s.vendor_folder) if s.vendor_folder else None
+                if vendor is not None and vendor.host in self.scan.skip_hosts:
+                    vendor = None
+                out[s.host] = Site(
+                    s.host, hosts, tuple(s.start), tuple(s.health), s.cap, s.sitemap, s.group, vendor
+                )
         return out
 
     def _site_of(self, url: str) -> Site | None:
-        host = urlsplit(url).hostname or ""
-        return next((s for s in self.sites.values() if host in s.hosts), None)
+        return next((s for s in self.sites.values() if s.owns(url)), None)
 
     def hosts(self) -> frozenset[str]:
-        return frozenset(h for s in self.sites.values() for h in s.hosts)
+        return frozenset(h for s in self.sites.values() for h in s.reads())
 
     def _may_join(self, host: str) -> bool:
         """Whether today's settings let this host be a joined site: asked again for one already joined."""
@@ -330,6 +351,13 @@ class Inventory:
             "AND (lastmod IS NULL OR state IN ('failed', 'closed by robots.txt'))",
             (before,),
         )
+        # A start page that led to another host is asked again once the site's settings change.
+        asked = dict(self.db.execute("SELECT site, settings FROM elsewhere").fetchall())
+        self.db.executemany(
+            "UPDATE pages SET state = 'queued', opened_on = NULL, reason = NULL "
+            "WHERE site = ? AND state = 'failed' AND instr(reason, ?) = 1",
+            [(n, ELSEWHERE) for n, s in self.sites.items() if asked.get(n) != s.fingerprint()],
+        )
         # A page the last run couldn't reach is asked again in this one.
         self.db.execute(
             "UPDATE pages SET state = 'queued' WHERE state = 'unreachable' AND opened_on < ?", (self.today,)
@@ -369,7 +397,7 @@ class Inventory:
         clicked = lf.clicked(body, url) if is_page else frozenset()
         for link in lf.links_on(body, url, self.scan, self.today) if is_page else []:
             self.add(link)
-            own = site is not None and urlsplit(link.url).hostname in site.hosts
+            own = site is not None and site.owns(link.url)
             follow = own and link.kind == "page" and link.url in clicked
             if site is not None and follow and link.url.startswith("https://"):
                 self.queue(site, link.url, link.text)
@@ -521,7 +549,7 @@ class Inventory:
         self, run: ds.PageRun, sites: list[Site], taken: Counter[str], backlog: bool
     ) -> tuple[Site, str] | None:
         """The site furthest behind its share that has a page waiting, and that page."""
-        waiting = [s for s in sites if taken[s.name] < s.cap and not s.hosts & run.stopped]
+        waiting = [s for s in sites if taken[s.name] < s.cap and not s.reads() & run.stopped]
         for site in sorted(waiting, key=lambda s: (taken[s.name] + 1) / s.cap):
             if (url := self._next(site.name, backlog)) is not None:
                 return site, url
@@ -554,7 +582,7 @@ class Inventory:
         if (
             body is None and run.last_code == "host_stopped"
         ):  # another job's refusal: the page keeps its place
-            run.stopped.add(urlsplit(url).hostname or "")
+            run.stopped.add(run.last_host)
             return True
         if body is None:
             self._not_opened(run, site, url)
@@ -595,6 +623,7 @@ class Inventory:
         reason = "closed by robots.txt" if closed else run.failures[-1].reason
         if run.last_code == "redirect_refused" and url in site.start and "never opens" not in reason:
             reason = f"{ELSEWHERE}: {reason}"
+            self.db.execute("INSERT OR REPLACE INTO elsewhere VALUES (?, ?)", (site.name, site.fingerprint()))
         self.db.execute(
             "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
             (
@@ -604,7 +633,7 @@ class Inventory:
                 url,
             ),
         )
-        if urlsplit(url).hostname in run.stopped:  # a refusal: the site waits
+        if site.reads() & run.stopped:  # a refusal, the site's own or its vendor's: the site waits
             self.db.execute(
                 "INSERT INTO sites(site, refused_on) VALUES (?, ?) ON CONFLICT(site) DO UPDATE SET "
                 "refused_on = excluded.refused_on",
@@ -652,6 +681,32 @@ class Inventory:
             "day": self.today, "never_opened": never, "sites": sites, "patterns_set_aside": patterns,
             "hosts_for_a_person": [h for (h,) in self.db.execute("SELECT host FROM for_person ORDER BY host")],
         }  # fmt: skip
+
+    def not_opened(self) -> Counter[str]:
+        """The sites no page of which could be opened, counted by why. The reasons are fixed words: no site is
+        named. A site not asked yet isn't counted."""
+        why: Counter[str] = Counter()
+        # A configured site with no host this job may open was left out altogether.
+        if left_out := sum(s.host not in self.sites for s in self.settings.sites):
+            why["not a government host"] = left_out
+        for name in self.sites:
+            rows = self.db.execute(
+                "SELECT state, COALESCE(reason, '') FROM pages WHERE site = ?", (name,)
+            ).fetchall()
+            states = {state for state, _ in rows}
+            if states & {"opened", "file"}:
+                continue
+            if self._refused_lately(name):
+                why["refused us"] += 1
+            elif "closed by robots.txt" in states:
+                why["closed by robots.txt"] += 1
+            elif any(reason.startswith(ELSEWHERE) for _, reason in rows):
+                why["start page on another host"] += 1
+            elif "unreachable" in states:
+                why["no answer or a server error"] += 1
+            elif "failed" in states:
+                why["start page failed to load"] += 1
+        return why
 
     def write_coverage(self, out: Path) -> None:
         ds.write_text(out / lf.COVERAGE, json.dumps(self.coverage(), indent=1) + "\n")

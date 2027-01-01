@@ -135,8 +135,10 @@ class FetchRefused(Exception):
         retry_after: float | None = None,
         final: bool = False,
         sent: bool = True,
+        host: str | None = None,
     ) -> None:
         super().__init__(message)
+        self.host = host  # who refused, when a redirect may have led off the host that was asked
         self.code = code
         self.message = message
         self.status = status
@@ -160,6 +162,7 @@ def refuse_stopped(host: str) -> None:
             "host_stopped",
             f"{STOPPED}: nothing is asked of {host} until {until}. This is recorded and not worked around.",
             final=True,
+            host=host,
         )
 
 

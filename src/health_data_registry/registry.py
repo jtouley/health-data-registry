@@ -440,6 +440,7 @@ GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "cityofnovi.org",  # Novi: 45175 Ten Mile Road
     "cityoftaylor.com",  # Taylor: 23555 Goddard Road
     "kentwood.us",  # Kentwood: its mayor's office pages
+    "mijackson.org",  # Jackson County: www.co.jackson.mi.us redirects here, to its "Official Website" (seen 30 Dec 2026)
 )
 
 

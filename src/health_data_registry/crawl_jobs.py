@@ -15,7 +15,7 @@ import os
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import partial
@@ -67,16 +67,21 @@ def matrix(settings: lf.Settings) -> dict[str, str]:
 def _catalogued_are_shared(settings: lf.Settings, catalogued: frozenset[str]) -> None:
     """A site on a host a catalogued source is read from must be in the shared group: one reader per host."""
     for site in settings.sites:
-        hosts = frozenset().union(*(lf.variants(h) for h in (site.host, *site.aliases)))
+        vendor = (lf.Folder.parse(site.vendor_folder).host,) if site.vendor_folder else ()
+        hosts = frozenset().union(*(lf.variants(h) for h in (site.host, *site.aliases, *vendor)))
         if site.group != settings.shared_group and hosts & catalogued:
             raise ds.ScanError("a site on a catalogued source's host must be in the shared crawl group")
 
 
 class SitePace(Pace):
-    """One pace for a site, under ``www.`` or its bare host."""
+    """One pace for a site, under ``www.`` or its bare host, and its vendor's host when it has a folder there."""
+
+    def __init__(self, seconds: float, folders: lf.VendorFolders | None = None, **how: Any) -> None:
+        super().__init__(seconds, **how)  # Pace's sleep and clock
+        self.folders = folders or lf.VendorFolders()
 
     def wait(self, url: str) -> None:
-        super().wait(lf.bare(url))
+        super().wait(lf.bare(self.folders.clock(url)))  # a vendor's www. and bare host share it
 
 
 def _nothing_asked(url: str, hosts: frozenset[str]) -> bytes:
@@ -125,7 +130,7 @@ def keeping_refusals[T](
             return get(url, hosts)
         except FetchRefused as e:
             if ds.is_refusal(e):
-                record_refusal(stops, urlsplit(url).hostname or "", e.status)
+                record_refusal(stops, e.host or urlsplit(url).hostname or "", e.status)
             raise
 
     return one
@@ -162,6 +167,7 @@ def crawl_part(
 
     run = ds.PageRun(scan, inventory.hosts(), pace, robots, ds.Checkpoint(), save, clock=clock)
     run.stop_at = clock() + min(minutes, MAX_MINUTES) * 60
+    run.in_folder = lf.VendorFolders.of(settings, scan.skip_hosts).holds
     name = group_name(settings, number)
     save(run)
     # A host resting after any job's refusal isn't asked, and a host scheduled jobs read is left to the shared
@@ -206,12 +212,20 @@ def merge_parts(
             merged += 1
     inventory.write_coverage(out)
     links = inventory.link_count()
+    why = inventory.not_opened()
     inventory.close()
     records = ds.merge_index(
         ds.read_index_csv(previous / ds.INDEX_CSV), found, today=today, registry=registry, config=scan
     )
     ds.write_index(out, records, ds.read_failures(previous / ds.INDEX_FAILURES))
+    print(not_opened_line(why))
     return {"parts merged": merged, "links on record": links, "dashboards on record": len(records)}
+
+
+def not_opened_line(why: Mapping[str, int]) -> str:
+    """One public line: how many sites couldn't be opened, and why, never which."""
+    said = ", ".join(f"{reason}: {count}" for reason, count in sorted(why.items()))
+    return f"sites not opened: {sum(why.values())}" + (f" ({said})" if said else "")
 
 
 # ------------------------------------------------------------------------------------------------- the commands
@@ -243,7 +257,9 @@ def _crawl(root: Path, a: Any) -> str:
     if a.replay and not a.pages:
         raise ds.ScanError("--replay needs --pages, the folder of kept pages")
     settings, scan = settings_in(a.settings)
-    pace = SitePace(scan.pace_s, sleep=lambda s: None) if a.replay else SitePace(scan.pace_s)
+    folders = lf.VendorFolders.of(settings, scan.skip_hosts)
+    sleep = (lambda s: None) if a.replay else time.sleep
+    pace = SitePace(scan.pace_s, folders=folders, sleep=sleep)
     # The hosts of the settings' sites and of those that joined.
     with tempfile.TemporaryDirectory() as scratch:  # writes nothing under --out, which may start empty
         probe = Inventory(
@@ -255,12 +271,13 @@ def _crawl(root: Path, a: Any) -> str:
     # going through a site.
     robots = None
     if not a.replay:
-        robots = ds.robots_for(allowed, frozenset(), ds.browser_fetch_page(allowed, rendered=False), pace)
+        read = ds.browser_fetch_page(allowed, rendered=False, folders=folders)
+        robots = ds.robots_for(allowed, frozenset(), read, pace)
     fetch: ds.FetchPage
     if robots is None:
         fetch = _nothing_asked  # a replay has no fetcher at all
     else:
-        fetch = ds.browser_fetch_page(allowed, allow=robots.allowed, keep_page=True)
+        fetch = ds.browser_fetch_page(allowed, allow=robots.allowed, keep_page=True, folders=folders)
     if a.pages:
         fetch = keeping_pages(fetch, a.pages)
     os.environ[STOPS_ENV] = str(a.hosts)

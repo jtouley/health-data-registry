@@ -26,7 +26,7 @@ from health_data_registry import discovery, link_drafts, private_settings
 from health_data_registry import link_finder as lf
 from health_data_registry.access import STOPS_ENV, stopped_until
 from health_data_registry.crawl import REFUSALS
-from health_data_registry.crawl_jobs import keeping_refusals, record_refusal, settings_in
+from health_data_registry.crawl_jobs import SitePace, keeping_refusals, record_refusal, settings_in
 from health_data_registry.fetch import FetchResult
 from health_data_registry.link_profile import Profile, Table, file_links, profile
 from health_data_registry.registry import is_government_host
@@ -64,21 +64,25 @@ def candidates(previous: Path, cutoff: float) -> list[dict[str, str]]:
     return sorted(rows, key=lambda r: (-lf.as_score(r.get(lf.SCORE)), r["url"]))
 
 
-def _why_not(row: Mapping[str, str], scan: ds.Config) -> str:
+def _why_not(row: Mapping[str, str], scan: ds.Config, folders: lf.VendorFolders) -> str:
     """Why this link is recorded without a fetch; empty when it is fetched."""
     host = urlsplit(row["url"]).hostname or ""
     if why := _NOT_FETCHED.get(row.get("kind", "")):
         return why
-    if host in scan.skip_hosts or not is_government_host(host):
+    if host in scan.skip_hosts or not (is_government_host(host) or folders.holds(row["url"])):
         return "not a government host this job may open"
     return ""
 
 
-def browser_get(max_bytes: int, allow: Callable[[str], bool] | None) -> Get:
+def browser_get(
+    max_bytes: int, allow: Callable[[str], bool] | None, folders: lf.VendorFolders | None = None
+) -> Get:
     def get(url: str, hosts: frozenset[str]) -> FetchResult:
         from health_data_registry.browser_fetch import browser_fetch
 
-        return browser_fetch(url, allowed_hosts=hosts, max_bytes=max_bytes, allow=allow).page
+        reach, gate, within = (folders or lf.VendorFolders()).narrow(url, hosts, allow)
+        got = browser_fetch(url, allowed_hosts=reach, max_bytes=max_bytes, allow=gate, within=within)
+        return got.page
 
     return get
 
@@ -168,8 +172,9 @@ def _queue(
         return [], [r for r in rows if r["url"] in reserved]
     done: list[dict[str, Any]] = []
     queue: list[dict[str, str]] = []
+    folders = lf.VendorFolders.of(settings, scan.skip_hosts)
     for row in candidates(previous, settings.trial.cutoff):
-        if why := _why_not(row, scan):
+        if why := _why_not(row, scan, folders):
             done.append({"url": row["url"], "status": "not fetched", "tried_at": today, "note": why})
         elif len(queue) < settings.trial.max_per_run:
             queue.append(row)
@@ -206,6 +211,8 @@ def trial(
     hosts = frozenset(urlsplit(r["url"]).hostname or "" for r in queue)
     run = ds.PageRun(scan, hosts, pace, robots, ds.Checkpoint())
     run.stop_at = run.clock() + MAX_MINUTES * 60
+    folders = lf.VendorFolders.of(settings, scan.skip_hosts)
+    run.in_folder = folders.holds
     fetch = keeping_refusals(get, stops)
     held = {r["url"] for r in queue}
     before = [r for r in discovery.read_csv(previous / TRIALS_CSV) if r["url"] not in held]
@@ -221,8 +228,9 @@ def trial(
         if run.clock() >= run.stop_at:
             break
         url = row["url"]
-        # A host another job was refused by isn't asked, and its link keeps its turn.
-        if stopped_until(urlsplit(url).hostname or "", root=stops) or not run.may_open(url):
+        # A host that refused isn't asked, and its link keeps its turn: nor the vendor a site's link may lead to.
+        reads = folders.reads(url)
+        if any(stopped_until(h, root=stops) for h in reads) or reads & run.stopped or not run.may_open(url):
             continue
         # Written before the fetch: a run that dies here has still had this link's one turn.
         line = {"url": url, "status": "tried", "tried_at": today}
@@ -255,18 +263,24 @@ def _run(settings: Path, previous: Path, out: Path, hosts: Path) -> dict[str, in
     if links is None:
         raise ds.ScanError(f"there is no {private_settings.LINK_FINDER} in the settings folder")
     scan = ds.load_config(settings / private_settings.DASHBOARD_SCAN)
-    pace = Pace(scan.pace_s)
+    folders = lf.VendorFolders.of(links, scan.skip_hosts)
+    pace = SitePace(scan.pace_s, folders=folders)
     today = datetime.now(UTC).date().isoformat()
     # The hosts of the links this run takes, those --reserve already listed in trials.csv included.
     wanted = frozenset(urlsplit(r["url"]).hostname or "" for r in _queue(previous, links, scan, today)[1])
-    wanted = frozenset(h for h in wanted if is_government_host(h) and h not in scan.skip_hosts)
+    wanted = frozenset(
+        h for h in wanted if (is_government_host(h) or h in folders.hosts) and h not in scan.skip_hosts
+    )
     # robots.txt is obeyed: a found file is not a reviewed source.
-    robots = ds.robots_for(wanted, frozenset(), ds.browser_fetch_page(wanted, rendered=False), pace)
+    # A site's address may lead into its vendor folder, so that host's robots.txt is readable too.
+    reach = wanted | folders.hosts
+    read = ds.browser_fetch_page(reach, rendered=False, folders=folders)
+    robots = ds.robots_for(reach, frozenset(), read, pace)
     os.environ[STOPS_ENV] = str(hosts)
     REFUSALS.set(partial(record_refusal, hosts))  # a refused robots.txt is recorded too
     return trial(
         previous, out, links, scan, stops=hosts, robots=robots, pace=pace,
-        get=browser_get(links.trial.max_bytes, robots.allowed), today=today,
+        get=browser_get(links.trial.max_bytes, robots.allowed, folders), today=today,
     )  # fmt: skip
 
 

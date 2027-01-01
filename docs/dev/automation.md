@@ -571,7 +571,14 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    - **A day's cap** is counted per site on its own, so no tidy, requeue or restart lowers it.
    - **A server error or timeout** is asked again twice in the same run, 5 and 10 minutes later, then in the next run.
    - **Redirects** are judged before they are followed: the page's own redirect off its hosts refuses the page; an
-     image's or script's is dropped and the page kept; `http` on an allowed host is asked for by `https`.
+     image's or script's is dropped and the page kept; `http` on an allowed host is asked for by `https`. A start page
+     that led to another host, or outside a vendor folder, is asked again once that site's settings change.
+   - **Vendor folders:** some governments' sites keep their files, `robots.txt` included, on their website vendor's
+     host. A site's `vendor_folder` (`host/folder/`) opens that folder for that site only, in its job: nothing else on
+     the vendor's host but its `robots.txt`, which is obeyed. The site and the vendor's host share one 10-second pace,
+     and the trial pull has the same allowance. A vendor's host is never a government host. The folder's host must be under one of the settings' `vendor_domains`,
+     never an IP address or a single word, and the folder is below the host's root. A refusal from the vendor rests
+     the vendor's host, and with it the sites that keep files there.
    - **Changes:** a page a sitemap redates is opened again; any other after `recheck_days`.
    - **Refused:** a refusal from any phase goes to the jobs' shared record of refusals, so nothing asks that host
      again for 7 days, a 429 included; a crawled site shows it in its coverage and the others go on.
@@ -581,7 +588,7 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    - **New sites** (`join`): a government host a health page links to, that the screen rates a Michigan public
      health site, joins on its own, a few a run and no more than `max_joined` in all. Hosts ending as `never` lists
      don't join, and one added there after joining is left. Other hosts go to a list for a person. A data file on a
-     host the job doesn't open, such as a county's file vendor, is marked for a person in `scored.csv`.
+     host the job doesn't open, such as a file vendor no site names, is marked for a person in `scored.csv`.
    - **Schedule:** Mondays, and daily while there are pages never opened. A small `due` job decides that without
      taking a place in `publisher-reads`. On those other days the scan opens only health pages never opened and no
      Tableau tab, and the crawl jobs only pages never opened. An address that can't be read is counted as
@@ -594,10 +601,12 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    host, the page itself or an image, or navigation (on more than a set share of the pages read). The rest go to
    the automated screen ADR 0025 names, several links a request, with their text, heading, page title and address
    only. An answer is asked again only when the model or the questions change. The score is a suggestion for a
-   reviewer (hard rule 9).
+   reviewer (hard rule 9). An account out of credit (status 402) stops the screen at the first such answer and fails
+   the job; every link not scored waits for the next run. The merged inventory is already saved by then, so the
+   crawl goes on from it whatever the score job does.
 3. **Trial pull** (`link_trial.py`, the `trial` job, in `publisher-reads`). The best new links at or above the
    cut-off, up to the cap, are each fetched once ever, with the scan's browser fetcher, robots.txt policy and pace,
-   on government hosts only and up to the size cap. A refusal stops the host and is recorded for every job that
+   on government hosts and the sites' vendor folders only, and up to the size cap. A refusal stops the host and is recorded for every job that
    reads it. The file is read by what its bytes are (CSV, TSV, xlsx, ruled PDF tables, HTML tables, JSON records)
    and profiled: columns, rows, blanks, periods, places and marks. The row guard reads each table under its header and
    under each leading row taken as one, so a title can't hide it. A file is called population-level only when all
@@ -617,15 +626,17 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
   `latest/coverage.json` (per site: pages known, opened, left, failed, set aside, refused, and links by kind),
   `latest/scored.csv` (each link once, with the rule that set it aside or its score), `latest/trials.csv`,
   `latest/file_links.csv` (links inside pulled files), `parts/` (the crawl jobs' parts, until merged), `files/`, `trials/` (one report a file) and `drafts/`. The
-  log gives counts only. A site is done when its coverage shows nothing left.
+  log gives counts only. The `merge` job's line "sites not opened" counts, by reason, the sites no page of which
+  could be opened. A site is done when its coverage shows nothing left.
 - **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
   `nav_min_pages`, `skip_link_hosts`; `sites` (each `host`, `aliases`, `start`, `sitemap` (a name in
-  `dashboard_scan.yaml`), `health` path prefixes, `cap`), `max_pages_per_run`, `recheck_days`, `query_cap`,
+  `dashboard_scan.yaml`), `health` path prefixes, `cap`, and optionally `vendor_folder`), `max_pages_per_run`, `recheck_days`, `query_cap`,
   `number_cap`, `health_words`, `last_words`, `first_words` (optional), `shared_group` (each site and `join` also name a `group`); `join` (`score`, `max_new_per_run`, `max_joined`, `cap`, `suffixes`, `never`);
   `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
   `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,
   `michigan_health`); `trial` (`cutoff`,
-  `max_per_run`, `max_bytes`); and optionally `known_links`, report addresses found by hand.
+  `max_per_run`, `max_bytes`); and optionally `vendor_domains` (needed for any `vendor_folder`) and `known_links`,
+  report addresses found by hand.
 - **Reports found by hand:** with `known_links`, each `link-score` run prints how many the recorded links hold and
   how many score at or above the trial cutoff, and keeps one row per address in `latest/known.csv`.
 - **How good the score is:** run by hand, with the screen's key as `GEMINI_API_KEY`:
@@ -661,7 +672,8 @@ nothing is loaded.
   waits come out of the same `screen.max_run_minutes` as the screen; `run.json`'s `listing_wait_seconds` and a log
   line say how long they took. With neither key, a busy page fails the listing at once.
 - **Failures:** a portal whose listing fails keeps its rows from the last run, and the others go on. A run with no
-  key, a screen that stopped early or a listing cut short shows a warning and a summary line. A refused key or a
+  key, a screen that stopped early (an account out of credit stops it at the first such answer) or a listing cut
+  short shows a warning and a summary line. A refused key or a
   failed listing fails the run after its upload, and **report-failed** opens the issue "Dataset discovery needs
   attention" (or comments on the open one).
 

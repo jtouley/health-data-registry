@@ -46,6 +46,7 @@ from health_data_registry.registry import is_government_host, load_yaml
 from health_data_registry.sitemaps import PACE_S, BrowserRobots, Pace, Page
 
 if TYPE_CHECKING:
+    from health_data_registry.link_finder import VendorFolders
     from health_data_registry.site_crawl import Inventory
 
 _KEYS: Final = frozenset(
@@ -543,8 +544,11 @@ class PageRun:
     last_code: str | None = None  # the last failure's refusal code, when it was a refusal
     last_status: int | None = None
     last_final: bool = False  # the failure will not change however often it is asked
+    last_host: str = ""  # who the last failure came from: after a redirect, not always the host asked
     stop_at: float = 0.0
     links: Inventory | None = None
+    # An address on another host that may be opened all the same: one in a site's vendor folder.
+    in_folder: Callable[[str], bool] = lambda url: False
 
     def __post_init__(self) -> None:
         self.stop_at = self.clock() + MAX_RUN_S
@@ -565,7 +569,7 @@ class PageRun:
             urlsplit(url).scheme != "https"
             or host not in self.allowed_hosts
             or host in self.config.skip_hosts
-            or not is_government_host(host)
+            or not (is_government_host(host) or self.in_folder(url))
         ):
             reason = f"{host} is not a host this scan may open"
         else:
@@ -579,11 +583,12 @@ class PageRun:
         self.last_code = getattr(err, "code", None)
         self.last_status = getattr(err, "status", None)
         self.last_final = bool(getattr(err, "final", False))
+        self.last_host = getattr(err, "host", None) or _host(url)
         self.failures.append(PageFailure(url, reason))
         self.checkpoint.failed.pop(url, None)  # to the back of the line
         self.checkpoint.failed[url] = reason
         if is_refusal(err):
-            self.stopped.add(_host(url))
+            self.stopped.add(self.last_host)
         self.saved()
 
     def load(self, url: str, ask: str, fetch: Callable[[str, frozenset[str]], Any]) -> Any:
@@ -665,10 +670,12 @@ def browser_fetch_page(
     rendered: bool = True,
     allow: Callable[[str], bool] | None = None,
     keep_page: bool = False,
+    folders: VendorFolders | None = None,
 ) -> FetchPage:
     """Open one page with browser_fetch: honest user agent, host allowlist, no other client. ``rendered`` gives
     the document after its scripts ran, so a dashboard a script adds is seen; ``allow`` is robots.txt, asked for
-    each of the page's own requests."""
+    each of the page's own requests; ``folders`` are the link settings' vendor folders, each opened for its own
+    site only."""
 
     from health_data_registry.link_finder import openable
 
@@ -680,13 +687,17 @@ def browser_fetch_page(
         ):  # read now: a robots.txt asked for inside a load would start a browser within one
             for host in sorted(hosts - {_host(url)}):
                 allow(f"https://{host}/")
+        reach, gate, within = hosts or allowed_hosts, allow, None
+        if folders is not None:
+            reach, gate, within = folders.narrow(url, reach, gate)
         got = browser_fetch(
             url,
-            allowed_hosts=hosts or allowed_hosts,
+            allowed_hosts=reach,
             rendered=rendered,
-            allow=allow,
+            allow=gate,
             keep_page_on_stray=keep_page,
             opens=openable if keep_page else None,
+            within=within,
         )
         if keep_page and got.page.final_url != url:  # the link finder reads links against it
             return Landed(got.page.content, got.page.final_url)
@@ -725,8 +736,16 @@ def robots_for(
     that host."""
 
     def read(url: str) -> tuple[bytes, datetime]:
+        from health_data_registry.crawl import REFUSALS
+
         pace.wait(url)
-        return fetch(url, allowed_hosts), datetime.now(UTC)
+        try:
+            return fetch(url, allowed_hosts), datetime.now(UTC)
+        except FetchRefused as e:
+            # A refused robots.txt is for every job to know, like a refused page (crawl.REFUSALS).
+            if is_refusal(e) and (told := REFUSALS.get()) is not None:
+                told(e.host or _host(url), e.status)
+            raise
 
     return BrowserRobots(
         allowed_hosts,

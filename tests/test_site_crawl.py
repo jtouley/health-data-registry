@@ -18,6 +18,7 @@ import yaml
 from health_data_registry import crawl_jobs
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import link_finder as lf
+from health_data_registry.access import stopped_until
 from health_data_registry.crawl import REFUSALS
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.site_crawl import Inventory, pattern_of
@@ -584,3 +585,86 @@ def test_a_page_is_counted_before_it_is_asked_for(tmp_path: Path) -> None:
         _crawl_pages(tmp_path, killed)
     with sqlite3.connect(tmp_path / "run" / lf.INVENTORY) as db:
         assert db.execute("SELECT opened FROM counted").fetchall() == [(1,)]
+
+
+# ------------------------------------------------------------------------------------------------ vendor folders
+
+C = "https://health.example.mi.us"
+VENDOR = "https://cms.example.com/sites/county"
+
+
+def _vendor_links() -> dict[str, Any]:
+    doc = _settings(join=None)
+    doc["sites"] = [
+        {"host": "health.example.mi.us", "start": [f"{C}/"], "cap": 20,
+         "vendor_folder": "cms.example.com/sites/county/"}
+    ]  # fmt: skip
+    doc["vendor_domains"] = ["example.com"]
+    return doc
+
+
+def test_a_vendor_folders_pages_are_the_sites_own_and_the_rest_of_the_host_is_not(tmp_path: Path) -> None:
+    pages = {f"{C}/": _page(f"{VENDOR}/data", "https://cms.example.com/sites/other/data")}
+    opened, out, _ = _run(tmp_path, pages, _vendor_links())
+    assert f"{VENDOR}/data" in opened and not any("/sites/other/" in u for u in opened)
+    assert _coverage(out)["sites"]["health.example.mi.us"]["opened"] == 2
+
+
+def test_a_start_page_that_led_elsewhere_is_asked_again_only_when_the_settings_change(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def moved(url: str) -> None:
+        if url.startswith(C):
+            raise FetchRefused("redirect_refused", "sent elsewhere")
+
+    links = _vendor_links()
+    _, out, _ = _run(tmp_path, {}, links, gate=moved)
+    said = capsys.readouterr().out
+    assert "sites not opened: 1 (start page on another host: 1)" in said
+    assert "example" not in said.split("sites not opened")[1].splitlines()[0]
+    opened, out, _ = _run(tmp_path, {}, links, previous=out, day=27, gate=moved)
+    assert f"{C}/" not in opened
+    links["sites"][0]["aliases"] = ["new.example.mi.us"]
+    opened, out, _ = _run(tmp_path, {}, links, previous=out, day=28)
+    assert f"{C}/" in opened
+    assert "sites not opened: 0\n" in capsys.readouterr().out
+
+
+def test_a_vendors_refusal_rests_the_vendor_and_not_the_government_host(tmp_path: Path) -> None:
+    def refused(url: str) -> None:
+        if url.startswith(C):
+            raise FetchRefused("blocked", "refused", status=403, host="cms.example.com")
+
+    _, out, _ = _run(tmp_path, {}, _vendor_links(), gate=refused)
+    assert stopped_until("cms.example.com", root=tmp_path / "stops")
+    assert not stopped_until("health.example.mi.us", root=tmp_path / "stops")
+    assert _coverage(out)["sites"]["health.example.mi.us"]["refused"]
+
+
+def test_a_failed_scoring_step_leaves_the_crawl_to_go_on(tmp_path: Path) -> None:
+    links = _settings(join=None, max_pages_per_run=2)
+    first, out, _ = _run(tmp_path, SITE_A, links)
+    inventory = (out / lf.INVENTORY).read_bytes()
+
+    def broke(url: str, body: bytes, headers: Any) -> bytes:
+        raise FetchRefused("http_error", "payment required", status=402)
+
+    config = crawl_jobs.settings_in(tmp_path / "settings")[0]
+    lf.score(out, tmp_path / "scores", config, "k", [], post=broke)
+    assert (out / lf.INVENTORY).read_bytes() == inventory
+    # The scores are uploaded beside the merged inventory, as the workflow does.
+    (out / lf.SCORED_CSV).write_bytes((tmp_path / "scores" / lf.SCORED_CSV).read_bytes())
+    again, later, _ = _run(tmp_path, SITE_A, links, previous=out, day=27)
+    assert again and not set(again) & set(first)
+    assert _coverage(later)["sites"]["www.example.gov"]["opened"] == len(first) + len(again)
+
+
+def test_the_merge_says_how_many_sites_were_not_opened_and_names_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def down(url: str) -> None:
+        raise FetchRefused("http_error", "down", status=404)
+
+    _run(tmp_path, SITE_A, _settings(join=None), gate=down)
+    line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith("sites not opened"))
+    assert line == "sites not opened: 1 (start page failed to load: 1)"
