@@ -37,6 +37,7 @@ series:
   label: Congenital syphilis, reported cases (WHO)
   metric: congenital_syphilis_reported_cases
   measure: cases
+  per_live_births: true
   location_dimension: place
   time_dimension: year
 condition_synonyms:

@@ -23,7 +23,7 @@ from typing import Any, Final
 
 import duckdb
 
-from health_data_registry import build_manifest, openalex_harvest, private
+from health_data_registry import build_manifest, openalex_harvest, openalex_sample, private
 from health_data_registry.registry import Dataset, Registry
 
 PIN: Final = "openalex-pin.json"
@@ -127,9 +127,15 @@ def build(
     columns, rows = _read(target / DATABASE, mart)
     if not rows:
         raise MartRefused(f"{mart} has no row, so it isn't saved over the last copy")
-    return _save(
-        lake, ds, mart, columns, rows, pinned=pinned, build_id=build_id, now=now or datetime.now(UTC)
-    )
+    now = now or datetime.now(UTC)
+    said = _save(lake, ds, mart, columns, rows, pinned=pinned, build_id=build_id, now=now)
+    try:
+        said += openalex_sample.draw(registry, lake, ds, target / DATABASE, pinned=pinned, now=now)
+    except (
+        Exception
+    ) as e:  # any failure: the lookup and the mart are done, and the pairs only measure the rule
+        said.append(f"::warning::{ds.id}: the pairs to judge couldn't be drawn ({type(e).__name__})")
+    return said
 
 
 def _save(
@@ -180,6 +186,7 @@ def keep(registry: Registry, lake: Path, ds: Dataset, api: Any, *, code: Mapping
 
     kept_live.restore(api, lake, ds)
     said = build(registry, lake, ds, code=code)
-    (registry.root / "transform" / DATABASE).unlink(missing_ok=True)
+    (registry.root / "transform" / "target" / DATABASE).unlink(missing_ok=True)
     kept_live.upload(api, lake, ds)
+    openalex_sample.send(api, lake, ds)
     return said

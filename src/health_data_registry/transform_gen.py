@@ -4459,7 +4459,12 @@ def follow_on_models(ds: Dataset) -> dict[Path, str]:
         "description": "Each later work of a held abstract's first author, scored against the abstract (ADR 0032). "
         "A candidate is not a confirmed follow-on paper, and no candidate means none found in OpenAlex as of the "
         "date asked, not that the abstract was never published.",
-        "config": {"contract": {"enforced": True}, "tags": ["intermediate", PRIVATE_TAG]},
+        # A table: the follow-on mart and the sample read it, and a view would pair and score every work again.
+        "config": {
+            "materialized": "table",
+            "contract": {"enforced": True},
+            "tags": ["intermediate", PRIVATE_TAG],
+        },
         "meta": {"contract": ds.entry.contract, "primary_key": keys},
         "data_tests": [
             {"one_row_per_key": {"name": f"{name}_one_row_per_pair", "arguments": {"columns": keys}}}
