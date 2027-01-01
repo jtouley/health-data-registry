@@ -31,6 +31,8 @@ def test_each_call_gets_its_own_copy_and_a_change_to_one_never_reaches_the_next(
     assert first is not second and first.datasets.keys() == second.datasets.keys()
     some = next(iter(first.datasets))
     assert first.datasets[some] is not second.datasets[some]
+    assert first.datasets[some].contract.raw is not second.datasets[some].contract.raw
+    assert first.datasets[some].contract.raw == second.datasets[some].contract.raw
     del first.datasets[some]
     assert some in load_registry(REPO).datasets
 
@@ -72,7 +74,7 @@ class _Session:
 def test_the_kept_registry_is_checked_at_the_end_of_the_run_on_one_process_and_under_xdist() -> None:
     key = ("a test entry",)
     kept = load_registry(REPO)
-    registry_cache._registries[key] = (kept, registry_cache._digest(kept), [])
+    registry_cache._registries[key] = (kept, registry_cache._Snapshot(kept), [])
     try:
         alone = _Session(_Config())
         registry_cache.pytest_sessionfinish(alone, 0)  # unchanged: passes
@@ -205,6 +207,9 @@ def test_nothing_is_cached_under_mutmut() -> None:
 def test_model_contracts_come_back_as_a_new_copy_and_another_root_is_read_from_disk(tmp_path: Path) -> None:
     first, second = tg.model_contracts(REPO), tg.model_contracts(REPO)
     assert first == second and first is not second and first[0][1] is not second[0][1]
+    first[0][1].raw["schema"].clear()
+    assert first[0][1].raw != second[0][1].raw
+    assert tg.model_contracts(REPO)[0][1].raw == second[0][1].raw
     first.clear()
     assert tg.model_contracts(REPO) == second
     (tmp_path / tg.MODEL_CONTRACTS).mkdir(parents=True)

@@ -7,7 +7,8 @@ schema it writes. This plugin reads each once per worker and hands every caller 
 
 - **A fresh copy each time.** The cache keeps the loaded registry and hands every caller a deep copy of it, so a
   test that changes what it was given changes only its own copy. The generated files come back as a new dict each
-  time, and the model contracts as a new deep copy. The kept registry's digest (its pickled bytes) is taken when it is loaded, and the run fails at the end if a
+  time, and the model contracts as a new deep copy. The worker snapshots the kept registry when it loads,
+  and compares it with those same bytes at the end. The run fails if a
   test changed the kept registry through an object its copy shares with it. Under pytest-xdist each worker reports
   its result to the controller, which fails the run.
 - **Only the checkout, only unpatched.** A call is cached only for the checkout's own root, read with the same
@@ -47,6 +48,21 @@ import health_data_registry
 from health_data_registry import golive, live, transform_gen
 from health_data_registry import registry as registry_mod
 
+
+class _Snapshot[T]:
+    """Serialize once per worker. Restoring a private copy avoids walking the whole tree in Python on every hit."""
+
+    def __init__(self, value: T) -> None:
+        self._data = pickle.dumps(value)
+
+    def fresh(self) -> T:
+        # Only this worker's own dumps above. No files, external bytes or other workers' snapshots.
+        return pickle.loads(self._data)  # noqa: S301
+
+    def matches(self, value: T) -> bool:
+        return pickle.dumps(value) == self._data
+
+
 REPO = Path(__file__).resolve().parents[1]
 # The suite's own autouse patches (tests/conftest.py), which every test carries; anything else bypasses the cache.
 AUTOUSE_PATCHES = frozenset(
@@ -69,9 +85,11 @@ _real_assess = golive.assess
 # The go-live functions conftest patches for each test, as they are before any patch: a module or session fixture is
 # set up before that patch, so what it loads is the real gate's registry.
 _REAL_GATE = {(mod, name): getattr(mod, name) for mod, name in AUTOUSE_PATCHES if mod is golive}
-_registries: dict[tuple[Any, ...], tuple[registry_mod.Registry, str, list[logging.LogRecord]]] = {}
+_registries: dict[
+    tuple[Any, ...], tuple[registry_mod.Registry, _Snapshot[registry_mod.Registry], list[logging.LogRecord]]
+] = {}
 _generated: dict[tuple[Any, ...], dict[Path, str]] = {}
-_model_contracts: dict[Path, list[Any]] = {}
+_model_contracts: dict[Path, _Snapshot[list[Any]]] = {}
 _node_problems: list[str] = []
 stats = {
     "registry_hits": 0,
@@ -171,14 +189,13 @@ def _wrap_load(real: Callable[..., registry_mod.Registry]) -> Callable[..., regi
             # Kept as a copy too: what a real load returns can share objects with registry.py's own lru caches
             # (the condition-matching config, for one), which later real loads hand out and fill in lazily.
             kept = copy.deepcopy(reg)
-            _registries[key] = (kept, _digest(kept), recorder.records)
+            _registries[key] = (kept, _Snapshot(kept), recorder.records)
             stats["registry_loads"] += 1
         else:
             for record in _registries[key][2]:
                 logging.getLogger(record.name).handle(record)
             stats["registry_hits"] += 1
-        fresh: registry_mod.Registry = copy.deepcopy(_registries[key][0])
-        return fresh
+        return _registries[key][1].fresh()
 
     return load_registry
 
@@ -212,12 +229,11 @@ def _wrap_model_contracts(real: Callable[[Path], list[Any]]) -> Callable[[Path],
         if not ENABLED or not _patches_allow_caching(_current[0]) or root.resolve() != REPO:
             return real(root)
         if REPO not in _model_contracts:
-            _model_contracts[REPO] = real(root)
+            _model_contracts[REPO] = _Snapshot(real(root))
             stats["model_contracts_runs"] += 1
         else:
             stats["model_contracts_hits"] += 1
-        fresh: list[Any] = copy.deepcopy(_model_contracts[REPO])
-        return fresh
+        return _model_contracts[REPO].fresh()
 
     return model_contracts
 
@@ -267,8 +283,8 @@ def problems() -> list[str]:
         f"A test changed the kept registry for {key} instead of only its own copy. Look for a test that changes "
         "something its copy shares with the kept registry (an object deepcopy doesn't copy, or a module-level "
         "value the registry points to), and copy that object before changing it."
-        for key, (reg, digest, _records) in _registries.items()
-        if _digest(reg) != digest
+        for key, (reg, snapshot, _records) in _registries.items()
+        if not snapshot.matches(reg)
     ]
 
 
