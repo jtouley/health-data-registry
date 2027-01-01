@@ -204,6 +204,7 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with: &id004
+  - patient navigation
   - navigation
   - navigator
 - condition: HIV
@@ -233,6 +234,7 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with: &id005
+  - peer support
   - peer
   - support group
 - condition: HIV
@@ -262,6 +264,7 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with: &id006
+  - dental care
   - dental
   - dentist
 - condition: HIV
@@ -351,6 +354,9 @@ series:
   time_dimension: year
   asked_with: &id009
   - domestic violence services
+  - domestic violence
+  never_alone: &id015
+  - domestic violence
 - condition: HIV
   label: 'Adults with diagnosed HIV: needed but did not receive domestic violence services, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
   metric: needed_not_received
@@ -360,6 +366,7 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with: *id009
+  never_alone: *id015
 - condition: HIV
   label: 'Adults with diagnosed HIV: needed but did not receive domestic violence services, of those who needed it (2021 and 2022 cycles) (%), United States (CDC Medical Monitoring Project)'
   metric: needed_not_received_among_need
@@ -369,6 +376,7 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with: *id009
+  never_alone: *id015
 - condition: HIV
   label: 'Adults with diagnosed HIV: received interpreter services (2015-2017 reports) in the past 12 months (%), United States (CDC Medical Monitoring Project)'
   metric: received_service
@@ -378,6 +386,7 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with: &id010
+  - interpreter services
   - interpreter
 - condition: HIV
   label: 'Adults with diagnosed HIV: needed but did not receive interpreter services (2015-2017 reports), of all adults with HIV (%), United States (CDC Medical Monitoring Project)'
@@ -427,6 +436,7 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with: &id012
+  - transportation assistance
   - transportation
 - condition: HIV
   label: 'Adults with diagnosed HIV: needed but did not receive transportation assistance, of all adults with HIV (%), United States (CDC Medical Monitoring Project)'

@@ -1088,6 +1088,18 @@ def table_only_sources(registry: Registry, condition: str) -> list[str]:
     ]
 
 
+def _asked_beside(ds: Dataset, s: Series, condition: str, words: set[str], said: set[str]) -> tuple[str, str]:
+    """The condition and the question that reach a series left out for its words. A question that is only the
+    series' own words ("homelessness") is asked beside the condition's name, never beside itself: "HIV
+    homelessness", in the words asked where they open the series, else in the series' first."""
+    if words <= said:
+        return s.condition, f"{s.condition} {s.asked_with[0]}"
+    if said <= _gate_words(s) | ds.matching.connectors:
+        opens = any(set(norm_label(w).split()) <= said for w in s.asked_with)
+        return s.condition, f"{s.condition} {condition if opens else s.asked_with[0]}"
+    return condition, f"{condition} {s.asked_with[0]}"
+
+
 def gated_hints(
     registry: Registry, condition: str, source_id: str | None = None, measure: str | None = None
 ) -> list[str]:
@@ -1099,8 +1111,7 @@ def gated_hints(
         # The words to use: the condition asked plus the series' word, or, when the words asked are already its
         # word ("vaccination"), the series' own condition with it ("COVID-19 vaccination").
         words = set(norm_label(s.asked_with[0]).split())
-        base = s.condition if words <= said else condition
-        ask = f"{base} {s.asked_with[0]}"
+        base, ask = _asked_beside(ds, s, condition, words, said)
         ask = _hint_wording(registry, ds, s, base, ask, measure, source_id)
         # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
         # name it (an earlier edition's).
@@ -1267,6 +1278,16 @@ def other_sources(
         return []
     found = _found_elsewhere(registry, condition, source_id, locations, **ask)
     return _closest([(d, s) for _, d, s in found], locations)[:6]
+
+
+def _elsewhere_or_left_out(
+    registry: Registry, condition: str, source_id: str | None, locations: Sequence[str], **ask: Any
+) -> list[str]:
+    """What a question that matched no row is pointed to: other_sources, else the series left out for its words."""
+    return (
+        other_sources(registry, condition, source_id, locations, **ask)
+        or gated_hints(registry, condition, source_id, ask.get("measure"))[:6]
+    )
 
 
 def _split_by(ds: Dataset, s: Series, kind: str) -> Breakdown | None:
@@ -6753,7 +6774,7 @@ def get_series(
             ][:8],  # fmt: skip
         )
     if not rows and ran and not refused:
-        others = other_sources(
+        others = _elsewhere_or_left_out(
             registry, condition, source_id, locations, measure=measure, years=(year_start, year_end)
         )
         return matched_nothing(
@@ -6762,7 +6783,10 @@ def get_series(
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
     if not rows and not ran:
-        return nothing_read(columns, notes)
+        # A figure left out for the question's words may be one that can be read ("viral suppression").
+        return nothing_read(
+            columns, notes + offered_note(gated_hints(registry, condition, source_id, measure), source_id)
+        )
     if placeless:
         notes.append(
             "Also served, as one figure for a whole area rather than by place, so not in this table (ask again "

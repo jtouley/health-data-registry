@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from health_data_registry import tools
-from tests.fixture_lake_helpers import fixture_records, passing, rule_statuses, series
+from tests.fixture_lake_helpers import fixture_records, passing, registry, rule_statuses, series
 
 DS = "cdc_mmp_services"
 
@@ -35,10 +35,26 @@ def test_each_measure_of_a_service_reads_its_own_yes_row(tmp_path: Path, asked: 
     assert [(r["year"], r["value"]) for r in got] == [(2022, value)]
 
 
-def test_a_question_that_names_only_the_service_is_offered_all_three(tmp_path: Path) -> None:
-    engine = passing(tmp_path, DS)
-    out = tools.get_series(engine.registry, engine, condition="HIV dental care", source_id=DS, fmt="json")
-    assert isinstance(out, dict) and len(out["nearest_served"]) >= 3
+@pytest.mark.parametrize(
+    ("asked", "service"),
+    [
+        ("HIV dental care", "Dental care"),
+        ("HIV dental", "Dental care"),
+        ("HIV patient navigation", "Patient navigation services"),
+        ("HIV domestic violence", "Domestic violence services"),
+    ],
+)
+def test_the_short_words_for_a_service_name_its_three_measures(asked: str, service: str) -> None:
+    got = [s.filters["service"] for ds, s in tools.series_for(registry(), asked) if ds.id == DS]
+    assert got == [service] * 3
+
+
+@pytest.mark.parametrize(
+    ("asked", "ask"), [("dental care", "HIV dental care"), ("domestic violence", "HIV domestic violence")]
+)
+def test_a_service_named_without_hiv_is_pointed_onwards(asked: str, ask: str) -> None:
+    assert tools.series_for(registry(), asked) == []
+    assert any(f"ask for '{ask}'" in line for line in tools.gated_hints(registry(), asked))
 
 
 @pytest.mark.parametrize(
