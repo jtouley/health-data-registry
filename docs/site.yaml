@@ -286,6 +286,18 @@ news:
     text: >-
       If you added this tool to Claude as a connector, figures from WHO and from the Michigan and Detroit dashboards now come from a copy saved ahead of time, so you don’t wait on their websites. The answer gives the date of the copy. If there is no copy yet, it says so and links the publisher’s page.
     ask: How many measles cases did WHO report for Nigeria in 2023?
+  - version: 0.1.10
+    month: January 2027
+    title: HIV care over time, and needs not met
+    text: >-
+      For US adults with diagnosed HIV, see how viral suppression, major depression and food insecurity changed from 2015 to 2022, and unstable housing from 2018. You can also ask what share needed a service, such as dental care, and did not get it. These are national figures from CDC’s Medical Monitoring Project.
+    ask: What share of US adults with diagnosed HIV needed dental care but did not get it in 2022?
+  - version: 0.1.10
+    month: January 2027
+    title: More from Detroit’s health dashboards
+    text: >-
+      Ask for the Detroit Health Department’s yearly rates of new HIV diagnoses and HIV deaths, and its yearly gonorrhea and hepatitis B figures, for Detroit beside Michigan. For COVID-19, flu and RSV, you can now ask about hospitalizations as well as emergency visits.
+    ask: How have new HIV diagnosis rates changed in Detroit compared with Michigan?
   - version: 0.1.9
     month: December 2026
     title: Flu vaccine effectiveness by season
