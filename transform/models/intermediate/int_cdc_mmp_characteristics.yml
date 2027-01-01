@@ -611,7 +611,7 @@ models:
   - name: heading_printed
     data_type: varchar
     description: CDC's own header words over the outcome's three columns, in reading order, footnote letters included.
-      'outcome' and 'measure' are this registry's names for it, not CDC's.
+      'outcome' and 'item' are this registry's names for the column set and the headline answer, not CDC's.
     meta:
       logical_type: string
       physical_type: VARCHAR

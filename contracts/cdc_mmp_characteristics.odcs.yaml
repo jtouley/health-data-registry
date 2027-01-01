@@ -9,10 +9,15 @@ description:
   purpose: 'CDC''s Medical Monitoring Project item tables for U.S. adults with diagnosed HIV, 2015 to 2022: who they are,
     their care and treatment, health and behaviors.'
   usage: Ask a headline item by its series, or read any item by table_number, row_group and row_label. The percentage and
-    interval are CDC's weighted estimates; the count is unweighted respondents.
-  limitations: National only, all adults together. Items are worded and defined differently between reports. Not every item
-    is printed in every cycle.
+    interval are CDC's weighted estimates; the count is unweighted respondents. A Total row is all respondents and sits
+    beside the answers. Table 5 prints each answer for all adults and for sexually active adults.
+  limitations: 'National estimates of adults with diagnosed HIV. Table 5 also prints sexually active adults. 2023 and 2024
+    (Excel tables) and the 2009-2014 cycles are not loaded. Items are worded and defined differently between reports. Not
+    every item is printed in every cycle.'
   authoritativeDefinitions: &id001
+  - type: canonicalUrl
+    url: https://www.cdc.gov/hiv-data/mmp/behavioral-clinical-characteristics-pwh.html
+    description: CDC's MMP data release page
   - type: businessDefinition
     url: https://stacks.cdc.gov/view/cdc/94012
     description: '2015 cycle report: its item tables, their notes and the methods section'
@@ -39,7 +44,9 @@ description:
     description: '2022 cycle report: its item tables, their notes and the methods section'
 context:
   instructions: Use for what share of adults with diagnosed HIV have a characteristic, got a service of care or report a behavior.
-    For splits by gender, age, race/ethnicity or sexual orientation use cdc_mmp_by_group; for needs for services use cdc_mmp_services.
+    One row is one printed answer under one item of one table in one cycle. Table 5 prints each answer for all adults and
+    for sexually active adults. For splits by gender, age, race/ethnicity or sexual orientation use cdc_mmp_by_group; for
+    needs for services use cdc_mmp_services.
   constraints:
   - id: count-is-not-cases
     constraint: Do not read unweighted_count as a number of people with HIV, and do not work a percentage or rate out from
@@ -67,10 +74,25 @@ context:
     authoritativeDefinitions:
     - type: businessDefinition
       url: https://stacks.cdc.gov/view/cdc/159149
+  - id: answers-are-not-added
+    constraint: Do not add the answers under one heading. Each answer is its own percentage.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+  - id: total-is-not-added
+    constraint: Do not add a Total row to the answers it totals.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+  - id: bases-are-not-mixed
+    constraint: Do not mix All adults with Sexually active adults. Table 5 prints both, and they are different populations.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
   verifiedStatements:
   - question: What share of adults with HIV smoke cigarettes?
-  - question: How common is major depression among adults with HIV?
-  - question: What share of adults with HIV had a flu shot in 2022?
+  - question: How common is major depression, on the DSM-IV heading, among adults with HIV?
+  - question: What share of adults with HIV had a flu shot in the past 12 months in the 2022 cycle?
 servers:
 - id: stacks_cdc_gov
   server: stacks.cdc.gov
@@ -84,7 +106,7 @@ schema:
   physicalType: table
   logicalType: object
   description: One row per printed answer, item, column set and cycle, as Tables 2-8, 10-15, 20 and 21 print them.
-  dataGranularityDescription: cycle_year x table_number x outcome x row_number
+  dataGranularityDescription: cycle_year x table_number x outcome x group_heading x row_group x row_label
   authoritativeDefinitions: *id001
   customProperties:
   - property: totalRows
@@ -195,7 +217,7 @@ schema:
     - property: sourceField
       value: table_number
     primaryKey: true
-    primaryKeyPosition: 3
+    primaryKeyPosition: 2
   - name: outcome
     physicalType: VARCHAR
     logicalType: string
@@ -208,7 +230,7 @@ schema:
     - property: sourceField
       value: outcome
     primaryKey: true
-    primaryKeyPosition: 4
+    primaryKeyPosition: 3
   - name: row_number
     physicalType: BIGINT
     logicalType: integer
@@ -219,8 +241,6 @@ schema:
       value: attribute
     - property: sourceField
       value: row_number
-    primaryKey: true
-    primaryKeyPosition: 2
   - name: group_heading
     physicalType: VARCHAR
     logicalType: string
@@ -234,6 +254,8 @@ schema:
       value: group_heading
     - property: mayBeEmpty
       value: true
+    primaryKey: true
+    primaryKeyPosition: 4
   - name: row_group
     physicalType: VARCHAR
     logicalType: string
@@ -246,6 +268,8 @@ schema:
       value: row_group
     - property: mayBeEmpty
       value: true
+    primaryKey: true
+    primaryKeyPosition: 5
   - name: row_label
     physicalType: VARCHAR
     logicalType: string
@@ -257,6 +281,8 @@ schema:
       value: attribute
     - property: sourceField
       value: row_label
+    primaryKey: true
+    primaryKeyPosition: 6
   - name: item
     physicalType: VARCHAR
     logicalType: string
@@ -580,7 +606,7 @@ schema:
     logicalType: string
     required: false
     description: CDC's own header words over the outcome's three columns, in reading order, footnote letters included. 'outcome'
-      and 'measure' are this registry's names for it, not CDC's.
+      and 'item' are this registry's names for the column set and the headline answer, not CDC's.
     customProperties:
     - property: role
       value: attribute

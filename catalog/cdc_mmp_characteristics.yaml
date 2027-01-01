@@ -1,6 +1,6 @@
 id: cdc_mmp_characteristics
 title: Medical Monitoring Project (adults with diagnosed HIV), characteristics, care and behaviors
-summary: "CDC's Medical Monitoring Project, 2015-2022 cycles, all adults with diagnosed HIV: demographics, housing and income, HIV stage and viral suppression, care and ART, STI testing, emergency and hospital use, depression and anxiety, smoking, alcohol and drug use, partner violence and prevention services."
+summary: "CDC's Medical Monitoring Project, 2015-2022 cycles, adults with diagnosed HIV: demographics, housing and income, HIV stage and viral suppression, care and ART, STI testing, emergency and hospital use, depression and anxiety, smoking, alcohol and drug use, partner violence and prevention services. Table 5 also prints sexually active adults."
 agency: CDC
 publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention
 level: federal
@@ -1091,13 +1091,15 @@ source:
             then: prescribed_art_past_12_months
           - when:
               table_number: Table 4
-              row_group: Received influenza vaccination, past 12 months
+              # The 2021 report's fi ligature is stored as a null byte.
+              row_group: "Received in(?:fl|\\x00)uenza vaccination, past 12 months"
               row_label: 'Yes'
             then: influenza_vaccination_past_12_months
           - when:
               table_number: Table 3
               row_group: Sustained viral suppression
-              row_label: 'Yes'
+              # 2022 prints a space before 200; the earlier cycles do not.
+              row_label: 'All viral load measurements documented undetectable or < ?200 copies/mL'
             then: sustained_viral_suppression
           - when:
               table_number: Table 5
@@ -1139,8 +1141,9 @@ source:
               interval_text: '[^*]+(\*)'
             from: interval_text
             then: \1
+          # These tables print an em dash for a withheld cell. No loaded page of the eight reports prints a short dash.
           - when:
-              estimate_text: ([—–])
+              estimate_text: (—)
             from: estimate_text
             then: \1
           interval_low:
@@ -1159,7 +1162,7 @@ status: draft
 hosting: public
 codebook_url: https://stacks.cdc.gov/view/cdc/159149
 caveats:
-  - "All adults 18 and over with diagnosed HIV together (CDC's Medical Monitoring Project): these tables are not split by gender, age, race/ethnicity or sexual orientation; cdc_mmp_by_group splits some outcomes."
+  - "Adults 18 and over with diagnosed HIV (CDC's Medical Monitoring Project). These tables are not split by gender, age, race/ethnicity or sexual orientation; cdc_mmp_by_group splits some outcomes. Table 5 also prints sexually active adults."
   - "Not the general population, and not people whose HIV is undiagnosed. Each cycle runs June to May; the year shown is the year the cycle began."
   - "CDC words and defines items differently between reports (smoking, depression, anxiety, gender, employment among them): compare years only after reading each report's wording, kept in row_group and row_label."
   - "CDC's 'No.' is the unweighted count of respondents, not a number of people with HIV. A dash means CDC withheld an unstable estimate; '*' means read it with caution. Suppression rules differ between reports."

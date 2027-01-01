@@ -4467,8 +4467,8 @@ sources:
     - name: heading_printed
       data_type: varchar
       description: Publisher field heading_printed, as text; read into heading_printed (CDC's own header words over
-        the outcome's three columns, in reading order, footnote letters included. 'outcome' and 'measure' are this
-        registry's names for it, not CDC's.)
+        the outcome's three columns, in reading order, footnote letters included. 'outcome' and 'item' are this
+        registry's names for the column set and the headline answer, not CDC's.)
     - name: interval_text
       data_type: varchar
       description: Publisher field interval_text, as text; read into interval_text (The interval cell exactly as

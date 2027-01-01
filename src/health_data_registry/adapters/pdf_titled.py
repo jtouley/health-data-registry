@@ -318,7 +318,7 @@ def _stream(pages: Sequence[PageGeometry], spec: TitledSpec) -> list[Line]:
     margin = next(w.x0 for w in caption if w.text == spec.table.split()[0]) - _MARGIN
     out = []
     for i, (n, line) in enumerate(lines[starts[0] :]):
-        # the caption itself is never furniture: a later page repeats it, and that line is
+        # The first caption starts the table. A later page repeats it, and that repeated line is dropped as furniture.
         if i and spec.furniture and spec.furniture.fullmatch(_text(line)):
             continue
         if kept := [w for w in line if w.x0 >= margin]:

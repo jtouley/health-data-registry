@@ -120,7 +120,6 @@ series:
   asked_with:
   - binge
   - binge drinking
-  - alcohol
 - condition: HIV
   label: 'Adults with diagnosed HIV: use of any noninjection drugs in the past 12 months (%), United States (CDC Medical Monitoring Project)'
   metric: item_percent

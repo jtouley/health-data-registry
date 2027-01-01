@@ -15,9 +15,11 @@ models:
     contract_version: 0.1.0
     primary_key: &id001
     - cycle_year
-    - row_number
     - table_number
     - outcome
+    - group_heading
+    - row_group
+    - row_label
     conformed_dimensions:
       place:
         column: place_key
@@ -29,7 +31,7 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_cdc_mmp_characteristics_one_row_per_cycle_year_row_number_table_number_outcome
+      name: fct_cdc_mmp_characteristics_one_row_per_cycle_year_table_number_outcome_group_heading_row_group_row_label
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -387,7 +389,7 @@ models:
   - name: heading_printed
     data_type: varchar
     description: CDC's own header words over the outcome's three columns, in reading order, footnote letters included.
-      'outcome' and 'measure' are this registry's names for it, not CDC's.
+      'outcome' and 'item' are this registry's names for the column set and the headline answer, not CDC's.
     meta:
       logical_type: string
       physical_type: VARCHAR
