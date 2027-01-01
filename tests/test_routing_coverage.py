@@ -193,11 +193,12 @@ def test_a_long_question_is_read_in_linear_time(catalogue: Registry) -> None:
     import time
 
     def seconds(q: str) -> float:
-        t = time.process_time()
+        t = time.thread_time()
         out = _json(tools.suggest_datasets(catalogue, q, fmt="json"))
         assert out.get("refused") != "question_too_long"
-        return time.process_time() - t
+        return time.thread_time() - t
 
+    seconds("A'" * 25_000)  # one-time costs, so they don't inflate the first shape's small time
     for unit in ("A'", "in A'", "abstract became ", "a-", "-"):
         short, long = ((unit * (n // len(unit) + 1))[:n] for n in (50_000, 200_000))
         small, big = seconds(short), seconds(long)
