@@ -87,6 +87,7 @@ def _pages_with(provenances: list[dict[str, str]], taken: list[int]) -> Any:
                 layout={},
                 provenance=prov,
                 records=RECORDS,
+                held=(),
             )
 
     return pages
