@@ -12327,7 +12327,7 @@ sources:
     - name: period
       data_type: varchar
       description: 'Publisher field period, as text: read for what the row''s labels stand for, and kept as sent
-        (label_columns), into zip_period (The period the ZIP map''s title states for its figures, such as 2025-2026.
+        (label_columns), into map_period (The period the ZIP map''s title states for its figures, such as 2025-2026.
         Empty on the other charts.)'
     - name: view
       data_type: varchar

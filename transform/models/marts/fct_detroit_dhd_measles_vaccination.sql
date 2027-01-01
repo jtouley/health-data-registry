@@ -11,7 +11,7 @@ select
   "coverage" as "coverage",
   "coverage_flag" as "coverage_flag",
   "coverage_printed" as "coverage_printed",
-  "zip_period" as "zip_period",
+  "map_period" as "map_period",
   "is_total_row" as "is_total_row",
   case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
   "_snapshot_id" as "snapshot_id",

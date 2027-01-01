@@ -2742,10 +2742,10 @@ datasets:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_version: 0.4.0
     # what the live read of detroit_dhd_measles_vaccination runs
-    contract_sha256: b0fee8d91cd4dfd14a969746b062ecfeb940700b27165d8ff0addef6ec012a72
+    contract_sha256: 8d5f559e12f3f81f07c24af9d29fabf47c745a4e1e4c327074b9bbe9e42b87a2
     mart_contract: contracts/models/fct_detroit_dhd_measles_vaccination.odcs.yaml
-    mart_contract_sha256: c79aa1ed221e92f1d342b81b3b7c7ef5b5d389e1b7c8489125d0de8e7fb3f80a
-    staging_steps_sha256: 042ade4de2ca83692d2cf9b36649df6aba99ecd3c32763ff83990cc765fe31eb
+    mart_contract_sha256: e1a41eb23a20289b00e1eb9df016d285457e6075a9afe1c58cdc34a5ad9d264f
+    staging_steps_sha256: 0aec4d8b7079a5254a519b5a501831edf0cc1e892a43fe16345b846ae4fc9e46
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -2777,10 +2777,10 @@ datasets:
           nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("coverage_shown"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("coverage_shown") END AS DOUBLE), 'inf'), '-inf') AS "coverage",
           "coverage_mark" AS "coverage_flag",
           "Measure Values (alias)" AS "coverage_printed",
-          "zip_period" AS "zip_period",
+          "map_period" AS "map_period",
           "_snapshot_id",
           "_raw_sha256"
-        from (SELECT *, CASE WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Zip)$') AND regexp_matches(coalesce("Measure Values (alias)", ''), '^(?:((?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?))\s*%)$') THEN regexp_extract(coalesce("Measure Values (alias)", ''), '^(?:((?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?))\s*%)$', 1) WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Age|Series by Age|MMR by Year)$') AND regexp_matches(coalesce("Measure Values", ''), '^(?:(.+))$') THEN regexp_extract(coalesce("Measure Values", ''), '^(?:(.+))$', 1) ELSE NULL END AS "coverage_shown", CASE WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Zip)$') AND regexp_matches(coalesce("Measure Values (alias)", ''), '^(?:(<5%|>95%|\*|N/A))$') THEN regexp_extract(coalesce("Measure Values (alias)", ''), '^(?:(<5%|>95%|\*|N/A))$', 1) WHEN regexp_matches(coalesce("Measure Values flag", ''), '^(?:(.+))$') THEN regexp_extract(coalesce("Measure Values flag", ''), '^(?:(.+))$', 1) ELSE NULL END AS "coverage_mark", CASE WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Zip)$') AND regexp_matches(coalesce("period", ''), '^(?:(.+))$') THEN regexp_extract(coalesce("period", ''), '^(?:(.+))$', 1) ELSE NULL END AS "zip_period" FROM "_live_raw_detroit_dhd_measles_vaccination")
+        from (SELECT *, CASE WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Zip)$') AND regexp_matches(coalesce("Measure Values (alias)", ''), '^(?:((?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?))\s*%)$') THEN regexp_extract(coalesce("Measure Values (alias)", ''), '^(?:((?:100(?:\.0+)?|[0-9]{1,2}(?:\.[0-9]+)?))\s*%)$', 1) WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Age|Series by Age|MMR by Year)$') AND regexp_matches(coalesce("Measure Values", ''), '^(?:(.+))$') THEN regexp_extract(coalesce("Measure Values", ''), '^(?:(.+))$', 1) ELSE NULL END AS "coverage_shown", CASE WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Zip)$') AND regexp_matches(coalesce("Measure Values (alias)", ''), '^(?:(<5%|>95%|\*|N/A))$') THEN regexp_extract(coalesce("Measure Values (alias)", ''), '^(?:(<5%|>95%|\*|N/A))$', 1) WHEN regexp_matches(coalesce("Measure Values flag", ''), '^(?:(.+))$') THEN regexp_extract(coalesce("Measure Values flag", ''), '^(?:(.+))$', 1) ELSE NULL END AS "coverage_mark", CASE WHEN regexp_matches(coalesce("worksheet", ''), '^(?:MMR by Zip)$') AND regexp_matches(coalesce("period", ''), '^(?:(.+))$') THEN regexp_extract(coalesce("period", ''), '^(?:(.+))$', 1) ELSE NULL END AS "map_period" FROM "_live_raw_detroit_dhd_measles_vaccination")
     - name: int_detroit_dhd_measles_vaccination
       dbt_model: transform/models/intermediate/int_detroit_dhd_measles_vaccination.sql
       materialized: view
@@ -2808,7 +2808,7 @@ datasets:
           "coverage" as "coverage",
           "coverage_flag" as "coverage_flag",
           "coverage_printed" as "coverage_printed",
-          "zip_period" as "zip_period",
+          "map_period" as "map_period",
           "is_total_row" as "is_total_row",
           case when "coverage" is not null then 'published' when nullif(trim(cast("coverage_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "coverage_flag" || ''' in its place, a code the contract quotes no meaning for' end as "coverage_status",
           "_snapshot_id" as "snapshot_id",

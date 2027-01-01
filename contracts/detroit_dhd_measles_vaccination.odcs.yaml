@@ -37,7 +37,7 @@ schema:
       - id: series-is-not-mmr
         constraint: "Do not give a childhood or adolescent series figure as MMR coverage."
       - id: year-only-on-yearly
-        constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year, except on a ZIP map row, whose zip_period is the period the map's title states."
+        constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year, except on a ZIP map row, whose map_period is the period the map's title states."
       - id: zip-is-part
         constraint: "Do not give a ZIP code's coverage as Detroit's, or add or average ZIP figures into one."
       - id: zip-missing
@@ -185,7 +185,7 @@ schema:
     - property: mayBeEmpty
       value: true
       description: Only the map's rows carry it.
-  - name: zip_period
+  - name: map_period
     physicalType: VARCHAR
     logicalType: string
     required: false
@@ -194,7 +194,7 @@ schema:
     - property: role
       value: dimension
     - property: sourceField
-      value: zip_period
+      value: map_period
     - property: mayBeEmpty
       value: true
       description: Only the map's rows carry it.
@@ -249,7 +249,7 @@ schema:
     severity: error
     type: sql
     description: Every MMR by Zip row says the period the map's title states.
-    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND zip_period IS NULL
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND map_period IS NULL
     mustBe: 0
   - id: zip_map_has_zip_code
     dimension: completeness

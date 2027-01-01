@@ -112,7 +112,7 @@ models:
   - odcs_check:
       name: detroit_dhd_measles_vaccination_zip_map_has_period
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND zip_period IS NULL
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND map_period IS NULL
         condition: measured = 0
       config:
         severity: error
@@ -257,13 +257,13 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: zip_period
+  - name: map_period
     data_type: varchar
     description: The period the ZIP map's title states for its figures, such as 2025-2026. Empty on the other charts.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: zip_period
+      source_field: map_period
       unit: null
       codes: []
       missing_codes: []

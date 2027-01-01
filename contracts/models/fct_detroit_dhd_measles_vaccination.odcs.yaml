@@ -114,7 +114,7 @@ schema:
       value: attribute
     - property: sourceField
       value: coverage_printed
-  - name: zip_period
+  - name: map_period
     physicalType: VARCHAR
     logicalType: string
     required: false
@@ -123,7 +123,7 @@ schema:
     - property: role
       value: dimension
     - property: sourceField
-      value: zip_period
+      value: map_period
   - name: is_total_row
     physicalType: BOOLEAN
     logicalType: boolean

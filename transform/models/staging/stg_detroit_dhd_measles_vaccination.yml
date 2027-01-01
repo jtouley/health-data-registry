@@ -110,13 +110,13 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: zip_period
+  - name: map_period
     data_type: varchar
     description: The period the ZIP map's title states for its figures, such as 2025-2026. Empty on the other charts.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: zip_period
+      source_field: map_period
       unit: null
       codes: []
       missing_codes: []

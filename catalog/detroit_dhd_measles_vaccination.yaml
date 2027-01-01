@@ -59,7 +59,7 @@ source:
           coverage_mark:
             - {when: {worksheet: "MMR by Zip", "Measure Values (alias)": "(<5%|>95%|\\*|N/A)"}, from: "Measure Values (alias)", then: "\\1"}
             - {when: {"Measure Values flag": "(.+)"}, from: "Measure Values flag", then: "\\1"}
-          zip_period:
+          map_period:
             - {when: {worksheet: "MMR by Zip", period: "(.+)"}, from: period, then: "\\1"}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
 caveats:

@@ -19,8 +19,8 @@ dimensions:
   non_additive: true
   non_additive_reason: each ZIP code's coverage is its own
   description: ZIP code on the MMR by Zip map.
-- name: zip_period
-  column: zip_period
+- name: map_period
+  column: map_period
   type: time
   grain: season
   non_additive: false
@@ -75,7 +75,7 @@ series:
   measure: percent
   location_dimension: zip_code
   place_coverage: ZIP codes on the Detroit Health Department's map
-  time_dimension: zip_period
+  time_dimension: map_period
   asked_with:
   - vaccination
   - coverage
@@ -93,4 +93,4 @@ series:
   - vaccination by ZIP code
   place_coverage: City of Detroit (as the Detroit Health Department reports it), one row per ZIP code on its map
   place_is: Detroit
-  time_dimension: zip_period
+  time_dimension: map_period
