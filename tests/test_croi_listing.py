@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -26,7 +27,9 @@ import pytest
 from health_data_registry import access, checkpoint, listing, private, private_listing, tools
 from health_data_registry import crawl as crawl_mod
 from health_data_registry import fetch as fetch_mod
+from health_data_registry.access import in_scope
 from health_data_registry.adapters import html, html_table
+from health_data_registry.listing import ListingState
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from tests.croi_pages import (
@@ -1283,3 +1286,161 @@ def test_a_held_copy_answers_while_its_store_cannot_be_reached_but_not_when_it_i
     else:
         with pytest.raises(QueryRefused, match="not now"):
             eng.select(INDEX, count)
+
+
+def test_a_listing_ordered_differently_each_time_is_complete_once_its_walks_show_every_item(
+    tmp_path: Path, catalogue: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    site = Site(13)
+    site.pages[listing_url(2)] = listing_html(
+        [0, 1, 10], 13
+    )  # two items of page 1 again, so 11 and 12 are missed
+    year = crawl(catalogue, tmp_path, site).years[0]
+    assert (year.complete, year.code, year.crawled) == (False, "crawl_incomplete", 11)
+    assert "13 results but 11 item pages were read" in (year.stopped or "")
+    site.pages[listing_url(1)] = listing_html([11, 12, 0, 1, 2, 3, 4, 5, 6, 7], 13)
+    site.calls.clear()
+    assert crawl(
+        catalogue, tmp_path, site
+    ).finished  # 8, 9 and 10 were shown by the first walk and still count
+    assert site.calls == [listing_url(1), page_url(11), page_url(12)]  # no page read twice, no page 2 needed
+    assert stores(tmp_path) == reference[13]
+
+
+def test_links_from_walks_that_add_up_to_more_than_the_total_are_not_complete(
+    tmp_path: Path, catalogue: Registry, clock: Clock
+) -> None:
+    site = Site(13)
+    site.pages[listing_url(2)] = listing_html([0, 10, 11], 13)  # 12 is missed
+    assert not crawl(catalogue, tmp_path, site).finished
+    # One item is withdrawn and one added: the total stays 13, and the walks together now show 14.
+    for i in (12, 13):
+        site.pages[page_url(i)] = abstract_html(i)
+    site.pages[listing_url(1)] = listing_html([12, 13, *range(1, 9)], 13)
+    year = crawl(catalogue, tmp_path, site).years[0]
+    assert not year.complete and year.code == "crawl_incomplete"
+    site.pages[listing_url(2)] = listing_html([9, 10, 11], 13)
+    assert crawl(
+        catalogue, tmp_path, site
+    ).finished  # a fresh count: the withdrawn item is no part of the year
+    ck = ListingState(private_listing.crawl_root(tmp_path), INDEX).load(str(YEAR), 1)
+    assert len(ck.listed_done()) == 13 and page_url(0) not in ck.listed_done()
+
+
+def test_an_address_with_greek_letters_is_read(tmp_path: Path, catalogue: Registry, clock: Clock) -> None:
+    written = f"{BASE}/abstract/ifn-%ce%b1-and-nf-%ce%bab-%c2%b5g/"  # as a listing writes it
+    asked = f"{BASE}/abstract/ifn-%CE%B1-and-nf-%CE%BAb-%C2%B5g/"  # as it is asked for and kept
+    site = Site(3)
+    site.pages[listing_url(1)] = site.pages[listing_url(1)].replace(page_url(2).encode(), written.encode())
+    site.pages[asked] = abstract_html(2)
+    assert crawl(catalogue, tmp_path, site).finished
+    assert asked in site.calls
+    ck = ListingState(private_listing.crawl_root(tmp_path), INDEX).load(str(YEAR), 1)
+    assert asked in ck.listed_done()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"{BASE}/abstract/a-%D0%B1/",  # a Cyrillic letter
+        f"{BASE}/abstract/a%20b/",
+        f"{BASE}/abstract/a%2F%CE%B1/",  # a second folder
+        f"{BASE}/abstract/%CE%B1.pdf",
+        f"{BASE}/wp-content/%CE%B1/",
+        "https://example.org/abstract/%CE%B1/",
+    ],
+)
+def test_greek_letters_widen_nothing_else(catalogue: Registry, url: str) -> None:
+    source = catalogue.get(INDEX).entry.source
+    assert in_scope(source, f"{BASE}/abstract/%CE%B1-%CF%89/")
+    assert not in_scope(source, url)
+
+
+# One listed page (5) answers 404; the first walk's second page repeats two items, so 11 and 12 aren't shown.
+def gone_and_short(tmp_path: Path, catalogue: Registry) -> Site:
+    site = Site(13)
+    site.pages[page_url(5)] = 404
+    site.pages[listing_url(2)] = listing_html([0, 1, 10], 13)
+    assert not crawl(catalogue, tmp_path, site).finished
+    return site
+
+
+def listed(tmp_path: Path) -> set[str]:
+    ck = ListingState(private_listing.crawl_root(tmp_path), INDEX).load(str(YEAR), 1)
+    return set(ck.listed_done())
+
+
+def test_a_gone_page_the_listing_dropped_never_stops_the_listing_being_walked(
+    tmp_path: Path, catalogue: Registry, clock: Clock
+) -> None:
+    site = gone_and_short(tmp_path, catalogue)
+    site.pages[listing_url(1)] = listing_html([0, 1, 2, 3, 4, 6, 7, 8, 9, 10], 12)  # the dead link is dropped
+    site.pages[listing_url(2)] = listing_html([0, 11], 12)  # 12 isn't shown yet
+    assert not crawl(catalogue, tmp_path, site).finished
+    site.pages[listing_url(2)] = listing_html([11, 12], 12)
+    assert crawl(catalogue, tmp_path, site).finished
+    assert page_url(12) in listed(tmp_path)
+
+
+@pytest.mark.parametrize("added", [[11, 12, 13], [11, 12, 13, 14]])
+def test_links_past_the_total_beside_a_gone_page_start_the_count_over(
+    tmp_path: Path, catalogue: Registry, clock: Clock, added: list[int]
+) -> None:
+    site = gone_and_short(tmp_path, catalogue)
+    for i in added:
+        site.pages[page_url(i)] = abstract_html(i)
+    # Item 0 is withdrawn and others added: with the gone page, the walks now show more links than the total.
+    site.pages[listing_url(1)] = listing_html([*added, 1, 2, 3, 4, 6, 7, 8][:10], 13)
+    assert not crawl(catalogue, tmp_path, site).finished
+    site.pages[listing_url(1)] = listing_html([*range(1, 11)], 13)
+    site.pages[listing_url(2)] = listing_html([11, 12, 13], 13)
+    assert crawl(catalogue, tmp_path, site).finished  # a fresh count, from the listing asked again
+    assert listed(tmp_path) == {page_url(i) for i in range(1, 14) if i != 5}
+
+
+def test_a_changed_total_is_noticed_when_only_gone_pages_are_left(
+    tmp_path: Path, catalogue: Registry, clock: Clock
+) -> None:
+    site = Site(1)
+    site.pages[page_url(0)] = 404
+    assert not crawl(catalogue, tmp_path, site).finished  # nothing read: the year isn't complete
+    site.pages[listing_url(1)] = listing_html([0, 1], 2)
+    site.pages[page_url(1)] = abstract_html(1)
+    assert crawl(catalogue, tmp_path, site).finished
+    assert listed(tmp_path) == {page_url(1)}
+
+
+def as_before_the_settings_changed(catalogue: Registry) -> Registry:
+    """The catalogue with CROI's listing as it was before it declared an unstable order and a wider address."""
+    old: dict[str, Any] = {
+        "stable_order": True,
+        "url_template": "https://{host}/search-abstracts/page/{page}/?aa=&at=&an=&sn=&kw=&yr={year}&st=&q=1",
+        "item_path_pattern": "/abstract/(?:[0-9]+-([0-9]{4})(?:-[a-z0-9]+)?|[a-z0-9][a-z0-9-]*)/",
+    }
+    datasets = dict(catalogue.datasets)
+    for sid in (INDEX, TEXT):
+        entry = datasets[sid].entry
+        cfg = entry.source.config()
+        table = cfg.model_copy(update={"listing": cfg.listing.model_copy(update=old)})
+        source = entry.source.model_copy(
+            update={"html_table": table, "scope_paths": ["/abstract/[a-z0-9][a-z0-9-]*/"]}
+        )
+        datasets[sid] = replace(datasets[sid], entry=entry.model_copy(update={"source": source}))
+    return replace(catalogue, datasets=datasets)
+
+
+def test_changed_listing_settings_keep_an_unfinished_years_saved_pages(
+    tmp_path: Path, catalogue: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    before = as_before_the_settings_changed(catalogue)
+    site = Site(13)
+    old_url = listing_url(1).replace("?aa&at&an&sn&kw&", "?aa=&at=&an=&sn=&kw=&").replace("&st&", "&st=&")
+    site.pages[old_url] = site.pages[listing_url(1)]
+    site.pages[old_url.replace("/page/1/", "/page/2/")] = listing_html([0, 1, 10], 13)
+    assert not crawl(before, tmp_path, site).finished  # unfinished: 11 saved pages, 11 and 12 not shown
+    saved = held_so_far(tmp_path)
+    assert saved == 11
+    site.calls.clear()
+    assert crawl(catalogue, tmp_path, site).finished
+    assert [u for u in site.calls if "/abstract/" in u] == [page_url(11), page_url(12)]
+    assert stores(tmp_path) == reference[13]

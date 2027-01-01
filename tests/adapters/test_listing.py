@@ -435,13 +435,15 @@ def test_a_listed_item_that_is_gone_leaves_the_crawl_incomplete(tmp_path: Path) 
     ):
         run(listing_entry(), s, tmp_path, clock)
     s.calls.clear()
-    with pytest.raises(CrawlIncomplete):  # still gone: only that page is asked for, not the whole listing
+    with pytest.raises(
+        CrawlIncomplete
+    ):  # still gone: the total and that page are asked for, not the whole listing
         run(listing_entry(), s, tmp_path, clock)
-    assert s.calls == [item("b")]
+    assert s.calls == [search(1), item("b")]
     s.pages[item("b")] = item_html("b")  # back again: the next run reads it and completes
     s.calls.clear()
     assert len(run(listing_entry(), s, tmp_path, clock)) == 3
-    assert s.calls == [item("b")]
+    assert s.calls == [search(1), item("b")]
 
 
 def test_a_partition_that_cannot_finish_does_not_hold_back_the_others(tmp_path: Path) -> None:
