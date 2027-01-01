@@ -973,7 +973,8 @@ touches `contracts/`, `covenant.yaml`, `tools/covenant/` or the workflow itself 
 outputs to the job summary, and warns where they differ. It is advisory: the job passes or fails on covenant's
 verdict, "CI result" doesn't need it, and `contract_check` stays the gate until the two are shown to agree.
 `covenant.yaml` is there for reading and checking only; a new custom property in a contract goes on its
-`custom_properties` list. covenant is locked on its own in `tools/covenant/`, at one full commit. PyPI's `covenant`
+`custom_properties` list. covenant is locked on its own, at one full commit: a uv script and its lock in `tools/covenant/`, not a
+`pyproject.toml`, which the [Trusted gate](#the-trusted-gate) refuses below the root. PyPI's `covenant`
 is someone else's project, so never install that.
 
 The two are not equivalent. Known differences:
@@ -985,10 +986,8 @@ The two are not equivalent. Known differences:
   configuration changes alone, and hub-served rules.
 - covenant refuses every contract deletion and rename; `contract_check` only some.
 
-To run it locally, with its environment outside the checkout (a `.venv` inside `tools/` would be read by the
-code checks):
+To run it locally:
 
 ```bash
-UV_PROJECT_ENVIRONMENT="$HOME/.cache/hdr-covenant" uv run --locked --project tools/covenant \
-  covenant versions --base origin/main
+uv run --locked --script tools/covenant/covenant_versions.py versions --base origin/main
 ```

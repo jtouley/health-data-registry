@@ -48,9 +48,9 @@ jobs:
           echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
       - name: Install dependencies (locked)
         run: uv sync --locked
-      # Its own lock and its own environment, outside the checkout, so neither check sees the other's.
+      # Its own lock and its own environment, in uv's cache, so neither check sees the other's.
       - name: Install covenant (locked)
-        run: UV_PROJECT_ENVIRONMENT="${RUNNER_TEMP}/covenant-venv" uv sync --locked --project tools/covenant
+        run: uv sync --locked --script tools/covenant/covenant_versions.py
       # Both checkers print contract text, which is untrusted: it goes to files first, reaches the log only while
       # workflow commands are stopped, and reaches the summary only as an indented code block.
       - name: Both checks, side by side
@@ -60,8 +60,8 @@ jobs:
           logs="${RUNNER_TEMP}/verdicts"
           mkdir -p "${logs}"
           covenant_code=0
-          UV_PROJECT_ENVIRONMENT="${RUNNER_TEMP}/covenant-venv" uv run --no-sync --project tools/covenant \
-            covenant versions --base "${MERGE_BASE}" > "${logs}/covenant.log" 2>&1 || covenant_code=$?
+          uv run --locked --script tools/covenant/covenant_versions.py \
+            versions --base "${MERGE_BASE}" > "${logs}/covenant.log" 2>&1 || covenant_code=$?
           ours_code=0
           uv run --no-sync python -m health_data_registry.contract_check --base "${MERGE_BASE}" \
             > "${logs}/ours.log" 2>&1 || ours_code=$?
