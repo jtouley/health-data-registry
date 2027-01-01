@@ -320,6 +320,45 @@ def test_publisher_fields_lists_the_catalogued_worksheets_fields() -> None:
     }
 
 
+# Tableau's own field for several measures on one chart is captioned "Measure Values", with no aggregation in
+# the name; it appears twice here, beside the "Measure Names" labels (one of which looks like a marker)
+MEASURES = {
+    "vizDataColumns": [
+        col("Measure Names", "cstring", [0], [0]),
+        col("Measure Values", "real", [0], [1]),
+        col("Measure Values", "real", [0], [2]),
+    ],
+    "paneColumnsList": [pane(([], [0, 1]), ([0, 1], [-3, -4]), ([2, 1], []))],
+}
+MEASURES_DATA: dict[str, list[Any]] = {"real": [1.5, 2.5, 3.5], "cstring": ["< 20", "All", "<6", "2.5"]}
+
+
+def test_measure_values_is_read_as_an_aggregated_field() -> None:
+    first, second = tb.read_worksheets(boot({"S": MEASURES}, MEASURES_DATA))["S"].records
+    assert first == {
+        "Measure Names (alias)": "< 20",  # a label, never a suppressed count
+        "Measure Values": None,
+        "Measure Values (alias)": None,
+        "Measure Values flag": "<6",
+        "Measure Values #2": 3.5,
+    }
+    assert second["Measure Values"] == 2.5 and "Measure Values flag" not in second
+
+
+@pytest.mark.parametrize("field", ["Measure Values", "Measure Values (alias)", "Measure Values #2 (alias)"])
+def test_every_form_of_measure_values_is_flagged(field: str) -> None:
+    base = field.removesuffix(" (alias)")
+    got = tb._flag_suppressed({base: 4, field: "<16"})
+    assert got[base] is None and got[field] is None and got[base + " flag"] == "<16"
+
+
+def test_the_measure_values_flag_is_served_before_any_marker_appears() -> None:
+    hashed = tb.read_worksheets(boot({"S": MEASURES}, MEASURES_DATA))["S"].layout_hash
+    plain: dict[str, list[Any]] = {"real": [1.5, 2.5, 3.5], "cstring": ["< 20", "All", "1.5", "2.5"]}
+    served = publisher_fields(entry({"S": hashed}), serve(boot({"S": MEASURES}, plain)))
+    assert {f for f in served if f.endswith(" flag")} == {"Measure Values flag", "Measure Values #2 flag"}
+
+
 def test_view_url_never_names_a_workbook_file() -> None:
     url = tb.view_url(entry({"TByear": YEARLY_HASH}), "TB")
     assert url.startswith("https://dash.example.gov/views/Toy/TB?") and ".twb" not in url

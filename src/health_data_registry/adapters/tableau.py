@@ -43,12 +43,15 @@ from health_data_registry.registry import CatalogEntry, TableauView
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
 # Tableau names an aggregated field after its aggregation: "SUM(Cases)", "AGG(Count Suppressed)", "CNT(Id)".
-# Only those carry counts, so only they are read for suppression markers; a dimension label such as the age
-# band "< 20" is a label, never a suppressed count.
-AGGREGATED: Final = re.compile(r"^[A-Z]+\(")
-# The aggregations that make a number of a group (not a date part such as YEAR(...) or MDY(...)): the fields whose
-# flag the drift check lists as served before any marker has appeared.
-COUNTING: Final = re.compile(r"^(SUM|AGG|CNT|CNTD|COUNT|COUNTD|AVG|MEDIAN|MIN|MAX)\(")
+# Its own field for several measures on one chart is captioned "Measure Values", with no aggregation in the name
+# (its display text and numbered repeats have the usual suffixes). Only these carry counts or figures, so only
+# they are read for suppression markers; a dimension label such as the age band "< 20" (or any of "Measure
+# Names") is a label, never a suppressed count.
+_MEASURE_VALUES: Final = r"Measure Values( #\d+)?( \(alias\))?$"
+AGGREGATED: Final = re.compile(rf"^([A-Z]+\(|{_MEASURE_VALUES})")
+# The aggregations that make a number of a group (not a date part such as YEAR(...) or MDY(...)), and "Measure
+# Values": the fields whose flag the drift check lists as served before any marker has appeared.
+COUNTING: Final = re.compile(rf"^((SUM|AGG|CNT|CNTD|COUNT|COUNTD|AVG|MEDIAN|MIN|MAX)\(|{_MEASURE_VALUES})")
 NULL_MARKER: Final = "%null%"
 # What a marker field holds when its figure is shown: a plain number, with grouping commas or a percent sign.
 SHOWN_FIGURE: Final = re.compile(r"\s*-?(?=\.?\d)(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?\s*%?\s*")
