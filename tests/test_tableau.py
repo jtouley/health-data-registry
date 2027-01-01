@@ -6,6 +6,7 @@ import hashlib
 import json
 from typing import Any
 
+import duckdb
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -16,9 +17,10 @@ from health_data_registry.adapters import Page, pages, publisher_fields
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.fetch import FetchRefused
-from health_data_registry.registry import CatalogEntry, TableauView
+from health_data_registry.live import LiveProvenance, load_live
+from health_data_registry.registry import CatalogEntry, TableauView, load_registry
 from health_data_registry.store import RawFetch
-from tests.tableau_helpers import DATA, boot, col, entry, pane, raw
+from tests.tableau_helpers import DATA, as_synthetic, boot, col, entry, pane, raw
 
 YEARLY = {
     "vizDataColumns": [
@@ -318,6 +320,76 @@ def test_publisher_fields_lists_the_catalogued_worksheets_fields() -> None:
         "SUM(Cases) flag",
         "SUM(Rate) flag",
     }
+
+
+# Tableau's own field for several measures on one chart is captioned "Measure Values", with no aggregation in
+# the name; it appears twice here, beside the "Measure Names" labels (one of which looks like a marker)
+MEASURES = {
+    "vizDataColumns": [
+        col("Measure Names", "cstring", [0], [0]),
+        col("Measure Values", "real", [0], [1]),
+        col("Measure Values", "real", [0], [2]),
+    ],
+    "paneColumnsList": [pane(([], [0, 1]), ([0, 1], [-3, -4]), ([2, 1], []))],
+}
+MEASURES_DATA: dict[str, list[Any]] = {"real": [1.5, 2.5, 3.5], "cstring": ["< 20", "All", "<6", "2.5"]}
+
+
+def test_measure_values_is_read_as_an_aggregated_field() -> None:
+    first, second = tb.read_worksheets(boot({"S": MEASURES}, MEASURES_DATA))["S"].records
+    assert first == {
+        "Measure Names (alias)": "< 20",  # a label, never a suppressed count
+        "Measure Values": None,
+        "Measure Values (alias)": None,
+        "Measure Values flag": "<6",
+        "Measure Values #2": 3.5,
+    }
+    assert second["Measure Values"] == 2.5 and "Measure Values flag" not in second
+
+
+@pytest.mark.parametrize("field", ["Measure Values", "Measure Values (alias)", "Measure Values #2 (alias)"])
+def test_every_form_of_measure_values_is_flagged(field: str) -> None:
+    base = field.removesuffix(" (alias)")
+    got = tb._flag_suppressed({base: 4, field: "<16"})
+    assert got[base] is None and got[field] is None and got[base + " flag"] == "<16"
+
+
+def test_the_measure_values_flag_is_served_before_any_marker_appears() -> None:
+    hashed = tb.read_worksheets(boot({"S": MEASURES}, MEASURES_DATA))["S"].layout_hash
+    plain: dict[str, list[Any]] = {"real": [1.5, 2.5, 3.5], "cstring": ["< 20", "All", "1.5", "2.5"]}
+    served = publisher_fields(entry({"S": hashed}), serve(boot({"S": MEASURES}, plain)))
+    assert {f for f in served if f.endswith(" flag")} == {"Measure Values flag", "Measure Values #2 flag"}
+
+
+def test_a_marked_measure_values_cell_reaches_the_contracts_flag_column() -> None:
+    sheet = {
+        "vizDataColumns": [
+            col("Measure Names", "cstring", [0], [0]),
+            col("DAY(Week Ending)", "cstring", [0], [1]),
+            col("Measure Values", "real", [0], [2]),
+        ],
+        # the second mark has no value (the %null% marker) and the text "<16"
+        "paneColumnsList": [pane(([], [0, 1]), ([2, 2], []), ([0, -6], [-4, -5]))],
+    }
+    data: dict[str, list[Any]] = {
+        "real": [10.0],
+        "cstring": ["COVID-19", "Influenza", "2026-01-03 00:00:00", "10.0%", "<16", "%null%"],
+    }
+    body = boot({"S Sum": sheet}, data)
+    ds = as_synthetic(load_registry().get("mdhhs_resp_ed_overall"), body)
+    wanted = [c.source_field for c in ds.contract.columns]
+    (page,) = tb.pages(ds.entry, serve(body), fields=wanted)
+    records = [
+        {k: None if v is None else str(v) for k, v in r.items()} for r in page.records
+    ]  # as a live read
+    con = duckdb.connect(":memory:")
+    staged = load_live(con, ds, records, provenance=LiveProvenance("live-toy", ("a" * 64,)))
+    assert con.execute(f"SELECT share, share_flag, share_shown FROM {ds.id} ORDER BY illness").fetchall() == [
+        (10.0, None, "10.0%"),
+        (None, "<16", None),
+    ]
+    status = {r["test"]: r["status"] for r in staged.quality.as_dict()["results"]}
+    assert status["empty_figure_only_where_flagged"] == status["no_figure_beside_its_mark"] == "pass"
 
 
 def test_view_url_never_names_a_workbook_file() -> None:

@@ -41,7 +41,10 @@ def test_a_bar_under_every_yearly_figure_is_said(toddler_bar: float, teen_bar: f
 
 @pytest.mark.parametrize(("second", "status"), [(0.75, "pass"), (0.5, "warn")])
 def test_shares_of_an_illness_that_do_not_add_up_are_said(second: float, status: str) -> None:
-    rows = [("Diagnoses by Age", "RSV", 0.25), ("Diagnoses by Age", "RSV", second)]
-    columns = "worksheet VARCHAR, diagnosis VARCHAR, share DOUBLE"
+    group = ("Diagnoses by Age", "RSV")
+    visits = [(*group, "Emergency department visits", "2025-2026", share) for share in (0.25, second)]
+    # Another visit type and season, each adding up on its own, never counts toward the first group.
+    admitted = [(*group, "Hospitalizations", "2024-2025", share) for share in (0.25, 0.75)]
+    columns = "worksheet VARCHAR, diagnosis VARCHAR, visit_type VARCHAR, season VARCHAR, share DOUBLE"
     source, rule = "detroit_dhd_resp_ed_demographics", "shares_add_to_one"
-    assert outcome(source, rule, columns, rows) == status
+    assert outcome(source, rule, columns, visits + admitted) == status

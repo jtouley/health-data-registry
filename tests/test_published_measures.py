@@ -211,10 +211,10 @@ def test_a_share_of_one_is_said_as_a_percent_only_once_its_unit_is_settled(
     assert tools.in_percent("proportion (0-1)", 0.5, 0.4, 0.6) == "= 50% (40 to 60)"
     assert tools.in_percent("proportion (0-1)", 0.0002, points=True) == "= 0.02 percentage points"
     assert tools.in_percent("percent", 4.2) == "" and tools.in_percent("proportion (0-1)", None) == ""
-    # Detroit's unit is still a question for the maintainer in its contract, so no percent is worked out (hard rule 1).
+    # Detroit's emergency visit shares are served as the percent the page prints, so no percent is worked out again.
     ds = real[0].get("detroit_dhd_resp_ed_weekly")
     unit = published.unit(ds, ds.semantic.series[0])
-    assert unit.startswith("fraction") and tools.in_percent(unit, 0.0042) == ""
+    assert unit.startswith("percent (0 to 100)") and tools.in_percent(unit, 0.42) == ""
 
 
 def test_a_two_digit_span_end_crosses_the_century() -> None:
