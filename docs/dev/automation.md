@@ -273,7 +273,10 @@ Each run:
    counts for it has been saved. CROI orders its listing differently from one request to the next, so one walk of a
    year's listing shows only part of it; the catalog says so (`stable_order: false`), and the items every walk has
    shown are counted together until they equal the listing's total. A year can take several walks, over several
-   slices; no saved abstract page is asked for again. Until then, a slice that ends on its request budget, its time limit, a publisher
+   slices; no saved abstract page is asked for again. The count can't see two changes made while the total stays the
+   same: one abstract withdrawn and another added between walks, or one listed again at a new address. Such a year can
+   be complete while it lacks an abstract and keeps one no longer listed, so recheck a year CROI is known to have
+   changed. Until then, a slice that ends on its request budget, its time limit, a publisher
    error or a block stores the abstracts saved so far, with no further request, marked not complete and with the
    listing's total (`listing_total`); each later slice replaces that copy with a fuller one. It never replaces a
    complete year or a fuller copy, dbt never reads it, and answers say how much of the year it is. Nothing is

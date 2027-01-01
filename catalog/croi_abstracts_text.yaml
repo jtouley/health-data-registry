@@ -45,8 +45,9 @@ source:
   # outside this scope, so they are linked (poster_url) and never fetched.
   # An address holds the title's words, Greek letters included (the site writes them percent-encoded, and paths are
   # matched decoded): listing pages saved to 1 Jan 2027 used α, β and κ, and no other letter outside a-z. The whole
-  # lower-case Greek alphabet is allowed, since most of 2023 and 2024's listings weren't read yet.
-  scope_paths: ["/abstract/[a-z0-9α-ω][a-z0-9α-ω-]*/"]
+  # lower-case Greek alphabet and the micro sign (µ, not the Greek μ) are allowed, since most of 2023 and 2024's
+  # listings weren't read yet.
+  scope_paths: ["/abstract/[a-z0-9α-ωµ][a-z0-9α-ωµ-]*/"]
   # One crawl builds both private stores: croi_abstracts_index and croi_abstracts_text share this block exactly
   # (private_listing.group). Structure read 24 Nov 2026: 10 results a listing page, "1277 Results" above them; on
   # each abstract page the heading "<number> - <title>", the body in the article's entry-content, and a sidebar of
@@ -65,7 +66,7 @@ source:
       # one walk of 2022 showed about 770 of its 936, all walks together showed 936).
       stable_order: false
       item_link_selector: "div#abstract-search-results-list div.post-entry-content h3.entry-title a"
-      item_path_pattern: "/abstract/(?:[0-9]+-([0-9]{4})(?:-[a-z0-9]+)?|[a-z0-9α-ω][a-z0-9α-ω-]*)/"
+      item_path_pattern: "/abstract/(?:[0-9]+-([0-9]{4})(?:-[a-z0-9]+)?|[a-z0-9α-ωµ][a-z0-9α-ωµ-]*)/"
       item_year_group: 1  # <number>-<year> must be of the listing's own year; a title address carries none
       # The number is the sidebar's "Abstract Number". Where the heading starts with that number and a dash, the
       # title is what follows; otherwise the whole heading is the title, so "HIV-1 - ..." is never cut.

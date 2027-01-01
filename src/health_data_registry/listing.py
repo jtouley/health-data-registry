@@ -16,12 +16,16 @@ so it is built to stop and resume without losing or repeating work, and to build
 - **Complete or nothing.** A partition is complete when every item its listing lists is saved, and they equal the
   listing's own total, whether or not every page parses. Where the catalog says the listing's order isn't stable
   (``stable_order: false``), one walk's pages overlap and miss items, so the items the listing has shown are added
-  up across walks until they equal the total; they start over when the total moves, or when they pass it. A
+  up across walks until they equal the total; they start over when the total moves, or when they pass it (gone
+  pages the listing still shows counted with them). Two changes can't be told from the count, and such a year can be
+  complete while it lacks a listed item and keeps one no longer listed: one item withdrawn and another added between
+  walks, and one item listed again at a new address, each with the total unchanged. A
   crawl that ends short (interrupted, or the listing and its items disagree) builds no snapshot: it stops with
   ``CrawlIncomplete``, its checkpoints kept, and the next run resumes where it stopped. Only ``--max-rows`` builds
   a snapshot of part of a crawl, and that snapshot is marked partial. Every partition is crawled before the run
   says it is incomplete, and listed items the publisher says are gone (404, 410) are recorded, named in that
-  message and asked for again on the next run, without walking the listing again.
+  message and asked for again on the next run. While only those are missing, that run checks the listing's total (one request)
+  and walks the listing again only when it has changed.
 - **Gone items, private stores (#161).** A private-store partition whose only shortfall is items answered 404 or
   410 is complete with what it has: the gone ones stay on the checkpoint, its runner records them beside the year,
   and each later run checks the listing's total, then asks for just those pages. A timeout, a 5xx or a refusal is not gone, and a partition with no
@@ -407,16 +411,38 @@ def _walk_ended(cfg: ListingConfig, ck: Checkpoint, items: list[ListingItem], to
     return not cfg.stable_order and len(ck.listed_done()) + len(missing_items(ck)) >= total
 
 
+def _passed_total(cfg: ListingConfig, ck: Checkpoint) -> bool:
+    """Whether walks added together show more links than the listing's total: it dropped one, which isn't known."""
+    return not cfg.stable_order and len(ck.listed_done()) + len(missing_items(ck)) > (ck.total or 0)
+
+
+def _short_of_total(entry: Any, cfg: ListingConfig, ck: Checkpoint) -> bool:
+    """Whether a partition whose walk has ended can't be counted complete."""
+    if _passed_total(cfg, ck):
+        return True
+    found, total = len(ck.listed_done()), ck.total or 0
+    # A private store records what is missing beside the year, so it takes the year with what it has (#161).
+    short_by_gone = entry.tier == "private" and 0 < found < total <= found + len(missing_items(ck))
+    return found != ck.total and not short_by_gone
+
+
+def _only_gone_left(ck: Checkpoint) -> bool:
+    """Whether the walk showed every item and only gone ones are missing."""
+    gone = missing_items(ck)
+    return ck.listing_done and bool(gone) and len(ck.listed_done()) + len(gone) >= (ck.total or 0)
+
+
 def _end_short(entry: Any, cfg: ListingConfig, state: ListingState, ck: Checkpoint) -> str:
     """Leave a partition that ended short of its listing's total for the next run, and say why."""
     found, expected = len(ck.listed_done()), ck.total
-    if not (ck.gone and found + len(ck.gone) >= (expected or 0)):
+    passed = _passed_total(cfg, ck)
+    gone = missing_items(ck)
+    if passed or not _only_gone_left(ck):
         # Walk the listing again next run. Where its order isn't stable, what it has shown still counts, unless
-        # that is more than it lists now: then it dropped something, and which one isn't known.
-        again = _walk_again if not cfg.stable_order and found <= (expected or 0) else _restart_walk
+        # that is more than it lists now.
+        again = _restart_walk if passed or cfg.stable_order else _walk_again
         again(cfg, ck)
     state.save(ck)
-    gone = sorted(ck.gone)
     named = (
         f"; the publisher says {len(gone)} listed item page{'s are' if len(gone) > 1 else ' is'} gone: "
         + ", ".join(redact_url(u) for u in gone[:5])
@@ -424,11 +450,13 @@ def _end_short(entry: Any, cfg: ListingConfig, state: ListingState, ck: Checkpoi
         if gone
         else ""
     )
-    order = (
-        ""
-        if cfg.stable_order
-        else " (the site lists them in a different order each time, so each walk of the listing adds to these)"
-    )
+    order = ""
+    if passed:
+        order = " (together with any gone, more than it lists now, so the count starts again)"
+    elif not cfg.stable_order:
+        order = (
+            " (the site lists them in a different order each time, so each walk of the listing adds to these)"
+        )
     return (
         f"{entry.id}: the {ck.partition} listing shows {expected} results but {found} item pages were read"
         f"{order}{named}"
@@ -449,9 +477,9 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
     def left() -> int | None:
         return None if budget is None else budget - len(ck.done)
 
-    if ck.complete and read.max_rows is None:
-        # A finished partition is checked against its listing once a run (one request): items added since, or a
-        # changed total, open it again; its items already read are kept.
+    if (ck.complete or _only_gone_left(ck)) and read.max_rows is None:
+        # A finished partition, or one waiting only for gone pages, is checked against its listing once a run (one
+        # request): items added since, or a changed total, open it again; its items already read are kept.
         first = get(url_of(cfg.first_page))
         write_raw(state.lake, [first])
         total, _items = listing_page(entry, cfg, first.content, url_of(cfg.first_page))
@@ -459,13 +487,12 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
             ck.total = total
             _restart_walk(cfg, ck)
             state.save(ck)
-        elif ck.gone:
+        elif ck.complete and ck.gone:
             _ask_gone(read, cfg, state, get, ck, year)  # stored without them: ask for just those pages
     if ck.complete:
         return left(), None
     # The walk found every item; only items that were gone are missing: ask for those again, not the listing.
-    only_gone = ck.listing_done and ck.gone and len(ck.done) + len(ck.gone) >= (ck.total or 0)
-    if only_gone and not _ask_gone(read, cfg, state, get, ck, year, budget):
+    if _only_gone_left(ck) and not _ask_gone(read, cfg, state, get, ck, year, budget):
         return 0, None
     pages_read = resets = 0
     while not ck.listing_done:
@@ -517,11 +544,7 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
             raise LayoutError(f"{entry.id}: the {ck.partition} listing ran past {cfg.max_pages} pages")
     if budget is not None and len(ck.done) >= budget:
         return 0, None
-    # A private store records what is missing beside the year, so it takes the year with what it has (#161).
-    short_by_gone = entry.tier == "private" and 0 < len(ck.listed_done()) < (ck.total or 0) <= len(
-        ck.listed_done()
-    ) + len(missing_items(ck))
-    if len(ck.listed_done()) != ck.total and not short_by_gone:
+    if _short_of_total(entry, cfg, ck):
         return left(), _end_short(entry, cfg, state, ck)
     ck.gone = {url: ck.gone[url] for url in missing_items(ck)}  # one the listing dropped is missing no more
     ck.complete = True

@@ -1327,8 +1327,8 @@ def test_links_from_walks_that_add_up_to_more_than_the_total_are_not_complete(
 
 
 def test_an_address_with_greek_letters_is_read(tmp_path: Path, catalogue: Registry, clock: Clock) -> None:
-    written = f"{BASE}/abstract/ifn-%ce%b1-and-nf-%ce%bab/"  # as a listing writes it
-    asked = f"{BASE}/abstract/ifn-%CE%B1-and-nf-%CE%BAb/"  # as it is asked for and kept
+    written = f"{BASE}/abstract/ifn-%ce%b1-and-nf-%ce%bab-%c2%b5g/"  # as a listing writes it
+    asked = f"{BASE}/abstract/ifn-%CE%B1-and-nf-%CE%BAb-%C2%B5g/"  # as it is asked for and kept
     site = Site(3)
     site.pages[listing_url(1)] = site.pages[listing_url(1)].replace(page_url(2).encode(), written.encode())
     site.pages[asked] = abstract_html(2)
@@ -1353,3 +1353,57 @@ def test_greek_letters_widen_nothing_else(catalogue: Registry, url: str) -> None
     source = catalogue.get(INDEX).entry.source
     assert in_scope(source, f"{BASE}/abstract/%CE%B1-%CF%89/")
     assert not in_scope(source, url)
+
+
+# One listed page (5) answers 404; the first walk's second page repeats two items, so 11 and 12 aren't shown.
+def gone_and_short(tmp_path: Path, catalogue: Registry) -> Site:
+    site = Site(13)
+    site.pages[page_url(5)] = 404
+    site.pages[listing_url(2)] = listing_html([0, 1, 10], 13)
+    assert not crawl(catalogue, tmp_path, site).finished
+    return site
+
+
+def listed(tmp_path: Path) -> set[str]:
+    ck = ListingState(private_listing.crawl_root(tmp_path), INDEX).load(str(YEAR), 1)
+    return set(ck.listed_done())
+
+
+def test_a_gone_page_the_listing_dropped_never_stops_the_listing_being_walked(
+    tmp_path: Path, catalogue: Registry, clock: Clock
+) -> None:
+    site = gone_and_short(tmp_path, catalogue)
+    site.pages[listing_url(1)] = listing_html([0, 1, 2, 3, 4, 6, 7, 8, 9, 10], 12)  # the dead link is dropped
+    site.pages[listing_url(2)] = listing_html([0, 11], 12)  # 12 isn't shown yet
+    assert not crawl(catalogue, tmp_path, site).finished
+    site.pages[listing_url(2)] = listing_html([11, 12], 12)
+    assert crawl(catalogue, tmp_path, site).finished
+    assert page_url(12) in listed(tmp_path)
+
+
+@pytest.mark.parametrize("added", [[11, 12, 13], [11, 12, 13, 14]])
+def test_links_past_the_total_beside_a_gone_page_start_the_count_over(
+    tmp_path: Path, catalogue: Registry, clock: Clock, added: list[int]
+) -> None:
+    site = gone_and_short(tmp_path, catalogue)
+    for i in added:
+        site.pages[page_url(i)] = abstract_html(i)
+    # Item 0 is withdrawn and others added: with the gone page, the walks now show more links than the total.
+    site.pages[listing_url(1)] = listing_html([*added, 1, 2, 3, 4, 6, 7, 8][:10], 13)
+    assert not crawl(catalogue, tmp_path, site).finished
+    site.pages[listing_url(1)] = listing_html([*range(1, 11)], 13)
+    site.pages[listing_url(2)] = listing_html([11, 12, 13], 13)
+    assert crawl(catalogue, tmp_path, site).finished  # a fresh count, from the listing asked again
+    assert listed(tmp_path) == {page_url(i) for i in range(1, 14) if i != 5}
+
+
+def test_a_changed_total_is_noticed_when_only_gone_pages_are_left(
+    tmp_path: Path, catalogue: Registry, clock: Clock
+) -> None:
+    site = Site(1)
+    site.pages[page_url(0)] = 404
+    assert not crawl(catalogue, tmp_path, site).finished  # nothing read: the year isn't complete
+    site.pages[listing_url(1)] = listing_html([0, 1], 2)
+    site.pages[page_url(1)] = abstract_html(1)
+    assert crawl(catalogue, tmp_path, site).finished
+    assert listed(tmp_path) == {page_url(1)}
