@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1407,3 +1408,39 @@ def test_a_changed_total_is_noticed_when_only_gone_pages_are_left(
     site.pages[page_url(1)] = abstract_html(1)
     assert crawl(catalogue, tmp_path, site).finished
     assert listed(tmp_path) == {page_url(1)}
+
+
+def as_before_the_settings_changed(catalogue: Registry) -> Registry:
+    """The catalogue with CROI's listing as it was before it declared an unstable order and a wider address."""
+    old: dict[str, Any] = {
+        "stable_order": True,
+        "url_template": "https://{host}/search-abstracts/page/{page}/?aa=&at=&an=&sn=&kw=&yr={year}&st=&q=1",
+        "item_path_pattern": "/abstract/(?:[0-9]+-([0-9]{4})(?:-[a-z0-9]+)?|[a-z0-9][a-z0-9-]*)/",
+    }
+    datasets = dict(catalogue.datasets)
+    for sid in (INDEX, TEXT):
+        entry = datasets[sid].entry
+        cfg = entry.source.config()
+        table = cfg.model_copy(update={"listing": cfg.listing.model_copy(update=old)})
+        source = entry.source.model_copy(
+            update={"html_table": table, "scope_paths": ["/abstract/[a-z0-9][a-z0-9-]*/"]}
+        )
+        datasets[sid] = replace(datasets[sid], entry=entry.model_copy(update={"source": source}))
+    return replace(catalogue, datasets=datasets)
+
+
+def test_changed_listing_settings_keep_an_unfinished_years_saved_pages(
+    tmp_path: Path, catalogue: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    before = as_before_the_settings_changed(catalogue)
+    site = Site(13)
+    old_url = listing_url(1).replace("?aa&at&an&sn&kw&", "?aa=&at=&an=&sn=&kw=&").replace("&st&", "&st=&")
+    site.pages[old_url] = site.pages[listing_url(1)]
+    site.pages[old_url.replace("/page/1/", "/page/2/")] = listing_html([0, 1, 10], 13)
+    assert not crawl(before, tmp_path, site).finished  # unfinished: 11 saved pages, 11 and 12 not shown
+    saved = held_so_far(tmp_path)
+    assert saved == 11
+    site.calls.clear()
+    assert crawl(catalogue, tmp_path, site).finished
+    assert [u for u in site.calls if "/abstract/" in u] == [page_url(11), page_url(12)]
+    assert stores(tmp_path) == reference[13]
