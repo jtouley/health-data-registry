@@ -1,15 +1,12 @@
 """Hard rule 15 for every stored source: the raw records dbt reads hold each value exactly as the publisher sent it.
 
 One test per stored source, from its synthetic transform fixture (tests/fixtures/transform/raw_records), so a new
-source needs only its fixture, never a test file of its own (#1001) or a line in a list; the guard below names a
-stored source that has none. The per-source tests that only
-repeated this check run here too, on their own hand-written records; per-source tests that also check a source's
-own absent values or labels stay in their files.
+source needs only its fixture, never a test file of its own (#1001, #1358) or a line in a list; the guard below names
+a stored source that has none.
 """
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from typing import Any
@@ -21,25 +18,6 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch, without_whole_load
 from tests.raw_layer_helpers import FIXTURES, NOT_LOADABLE_FROM_FIXTURE, REPO, STORED
-
-# The per-source test files whose raw-layer test was only this check, on their own records.
-SOURCE_TESTS = (
-    "cdc_abcs_meningococcal",
-    "cdc_adult_vax_coverage",
-    "cdc_beam_report",
-    "cdc_covid_adult_coverage",
-    "cdc_covid_variants",
-    "cdc_fluvaxview_coverage",
-    "cdc_fluview_ilinet",
-    "cdc_haicviz_candidemia",
-    "cdc_nors_outbreaks",
-    "cdc_nrevss_positivity",
-    "cdc_nssp_ed_trajectories",
-    "cdc_nssp_lab_positivity",
-    "cdc_nwss_wval",
-    "cdc_rsv_adult_coverage",
-    "nchs_resp_deaths_pct",
-)
 
 
 def _kept(
@@ -77,15 +55,8 @@ def test_a_stored_source_s_raw_layer_keeps_its_fixture_as_sent(tmp_path: Path, d
     _assert_kept_as_sent(records, _kept(tmp_path, load_registry(REPO), dataset_id, records))
 
 
-@pytest.mark.parametrize("name", SOURCE_TESTS)
-def test_a_source_test_s_own_records_are_kept_as_sent(tmp_path: Path, name: str) -> None:
-    module = importlib.import_module(f"tests.test_source_{name}")
-    _assert_kept_as_sent(module.RECORDS, _kept(tmp_path, load_registry(REPO), module.DS, module.RECORDS))
-
-
 def test_every_stored_source_has_a_fixture() -> None:
     with_fixture = {p.name for p in FIXTURES.iterdir() if p.is_dir()}
     missing = sorted(set(STORED) - with_fixture)
     assert not missing, f"stored sources with no synthetic fixture in {FIXTURES}: {missing}"
     assert set(NOT_LOADABLE_FROM_FIXTURE) <= {ds.id for ds in tg.stored(load_registry(REPO))}
-    assert len(SOURCE_TESTS) == len(set(SOURCE_TESTS))
