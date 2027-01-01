@@ -68,6 +68,13 @@ def place(text: str) -> Place | None:
     return loaded.by_key.get(key)
 
 
+# A legislative district named by its chamber and number, at the end of the words ("Senate District 23", "House
+# District #12"). Its number is the district's own, never a state's FIPS code (23 is also Maine's).
+_DISTRICT_NUMBER = re.compile(
+    r"\b(?:senate|house|legislative)\s+district\s+(?:(?:no\.?|number)\s*)?#?\s*\d+\W*$", re.IGNORECASE
+)
+
+
 def containing_state(text: str) -> Place | None:
     """The state a smaller place is written in ("Travis County, Texas", "Travis County TX"), or None.
 
@@ -80,7 +87,8 @@ def containing_state(text: str) -> Place | None:
     parts = [p.strip() for p in raw.split(",") if p.strip()]
     candidates = [parts[-1]] if len(parts) > 1 else []
     words = raw.replace(",", " ").split()
-    candidates += [" ".join(words[-n:]) for n in (3, 2, 1) if len(words) > n]
+    if not _DISTRICT_NUMBER.search(raw):
+        candidates += [" ".join(words[-n:]) for n in (3, 2, 1) if len(words) > n]
     for c in candidates:
         p = place(c)
         if p is not None and p.level == "state":
@@ -490,6 +498,14 @@ def _names_only(asked: str, state: Place) -> bool:
         {"washington"} if state.postal == "DC" else set()
     )
     return set(re.findall(r"[a-z]+", str(asked).lower().replace(".", ""))) <= own | _WHOLE_STATE_WORDS
+
+
+def city_written_with_state(text: str) -> str | None:
+    """The key of a city written with its own state ("Detroit, Michigan", "Detroit, MI"), or None. key_for reads
+    such words as the state, to say what holds them; this says they may also name the city itself."""
+    head, comma, tail = str(text).partition(",")
+    city, state = key_for(head), key_for(tail)
+    return city if comma and city and is_city(city) and state and within(state, city) else None
 
 
 def key_for(text: str) -> str | None:

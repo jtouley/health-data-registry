@@ -4,32 +4,23 @@ mdhhs_house_district_immunization) through the real catalog and tools, read from
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import analysis, private, tools
+from health_data_registry import analysis, geo, tools
 from health_data_registry.adapters.tableau import view_url
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
-from tests.adapters.helpers import fetch_of
+from tests.district_helpers import HOUSE, MMR, SENATE, district_engine
 from tests.mdhhs_pdf_helpers import ROOT, fixture_records, quality_of
-
-SENATE, HOUSE = "mdhhs_senate_district_immunization", "mdhhs_house_district_immunization"
-MMR = "Measles, Mumps, and Rubella (MMR) Vaccination"
 
 
 @pytest.fixture(scope="module")
 def districts(tmp_path_factory: pytest.TempPathFactory) -> Engine:
-    reg, lake = load_registry(ROOT), tmp_path_factory.mktemp("lake")
-    for source in (SENATE, HOUSE):
-        records = [
-            {k: v for k, v in r.items() if not k.startswith("hdr_")} for r in fixture_records(source)
-        ]  # the store adds the read dates itself
-        private.write_history(
-            lake, reg.get(source), records, [fetch_of("https://example.invalid/made-up", b"made up")]
-        )
-    return Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    return district_engine(tmp_path_factory.mktemp("lake"))
 
 
 def _asked(eng: Engine, condition: str, location: str) -> dict[str, Any]:
@@ -114,10 +105,14 @@ def test_the_two_chambers_read_every_vaccine_and_status() -> None:
 def test_a_district_question_that_names_the_state_is_not_turned_away(
     districts: Engine, question: str
 ) -> None:
-    out = tools.suggest_datasets(districts.registry, question, engine=districts, fmt="json")
+    verdicts = _district_verdicts(districts, question)
+    assert "yes" in verdicts and "no" not in verdicts
+
+
+def _district_verdicts(eng: Engine, question: str) -> list[str]:
+    out = tools.suggest_datasets(eng.registry, question, engine=eng, fmt="json")
     assert isinstance(out, dict)
-    verdicts = {r[0]: r[1] for r in out["rows"] if r[0] in (SENATE, HOUSE)}
-    assert "yes" in verdicts.values() and "no" not in verdicts.values()
+    return [r[1] for r in out["rows"] if r[0] in (SENATE, HOUSE)]
 
 
 def test_a_senate_answer_names_only_the_senate_dashboard(districts: Engine) -> None:
@@ -150,3 +145,63 @@ def test_a_senate_rate_or_comparison_cites_only_the_senate_dashboard(districts: 
         named = [n for n in out["notes"] if n.startswith("Name the source")]
         assert len(named) == 1 and "Senate district" in named[0]
         assert not [n for n in out["notes"] if "is published as" in n and "House" in n]
+
+
+def test_with_nothing_in_the_store_a_district_is_not_called_uncovered(tmp_path: Path) -> None:
+    empty = Engine(registry=load_registry(ROOT), lake=tmp_path, hub=None, fetch_at_run_time=False)
+    out = _asked(empty, MMR, "Senate District 3")
+    assert not out["rows"] and out.get("refused") == ["source_unreadable"]
+    assert "don't cover" not in str(out)
+
+
+@pytest.mark.parametrize("question", ["MMR coverage in Senate District 3", "MMR in House District 12"])
+def test_a_district_question_without_the_state_is_not_turned_away(districts: Engine, question: str) -> None:
+    verdicts = _district_verdicts(districts, question)
+    assert verdicts and "no" not in verdicts
+
+
+@pytest.mark.parametrize("read", [tools.get_series, tools.get_aligned_with_gbd])
+@pytest.mark.parametrize("written", ["{} District {}", "Michigan {} District {}", "{} District {:02d}"])
+def test_every_district_asked_in_one_list_is_answered(
+    districts: Engine, monkeypatch: pytest.MonkeyPatch, read: Callable[..., Any], written: str
+) -> None:
+    """Many district numbers are also a state's FIPS code (23 is Maine's): none is read as that state, and one
+    district never costs the others their figures."""
+    monkeypatch.setenv("HDR_PAGE_CHARS", "10000000")  # one page, so every row is in this answer
+    # 26 is Michigan's own code, so a list holding it was read even before the fix: it is asked apart.
+    every = [("Senate", n) for n in range(1, 39) if n != 26] + [
+        ("House", n) for n in range(1, 111) if n != 26
+    ]
+    places = [written.format(chamber, n) for chamber, n in every]
+    out = read(districts.registry, districts, condition=MMR, locations=places, fmt="json")
+    place = next(c for c in ("location", "location_as_published") if c in out["columns"])
+    got = {row[out["columns"].index(place)] for row in out["rows"]}
+    assert got == {f"{chamber} District {n}" for chamber, n in every}
+
+
+@pytest.mark.parametrize("written", ["{} District {}", "Michigan {} District {}", "{} District {:02d}"])
+def test_no_district_asked_alone_is_left_unread(written: str) -> None:
+    reg = load_registry(ROOT)
+    for source, chamber, count in ((SENATE, "Senate", 38), (HOUSE, "House", 110)):
+        asked = [written.format(chamber, n) for n in range(1, count + 1)]
+        assert [a for a in asked if tools.not_read_live(reg.get(source), [a])] == []
+
+
+@pytest.mark.parametrize("asked", ["House District #12", "Senate District No. 23", "senate district 23."])
+def test_a_district_number_is_not_a_state_code_however_it_is_written(asked: str) -> None:
+    assert geo.key_for(asked) is None
+
+
+@pytest.mark.parametrize(
+    ("asked", "key"),
+    [
+        ("23", "US-23"),
+        ("Travis County 48", "US-48"),
+        ("Wayne County, Michigan", "US-26"),
+        ("Wayne County MI", "US-26"),
+        ("Senate District 23, Michigan", "US-26"),
+        ("Ward 12", "US-12"),
+    ],
+)
+def test_codes_and_county_names_outside_a_district_number_resolve_as_before(asked: str, key: str) -> None:
+    assert geo.key_for(asked) == key

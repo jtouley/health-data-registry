@@ -6999,7 +6999,8 @@ def not_read_live(ds: Dataset, locations: Sequence[str]) -> str | None:
     if ds.entry.tier not in ("live", "private") or not locations:
         return None
     cov = coverage.declared_coverage(ds)
-    held = [cov.holds(k) for loc in locations if (k := geo.key_for(loc)) is not None]
+    keys = [k for loc in locations for k in (geo.key_for(loc), geo.city_written_with_state(loc)) if k]
+    held = [cov.holds(k) for k in keys]
     if not held or any(h is not False for h in held):
         return None
     return f"{ds.id} was not read for {_listed(list(locations), 'or')}: it covers {cov.place_words} only."
