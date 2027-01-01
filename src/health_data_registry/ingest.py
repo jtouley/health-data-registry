@@ -256,7 +256,7 @@ def _taken(
                 repo_id=repo_id, repo_type="dataset", operations=operations, commit_message="ingest"
             )
             return True
-        except Exception as e:  # noqa: BLE001 - only a passing Hub error is tried again, anything else raises
+        except Exception as e:  # only a passing Hub error is tried again, anything else raises
             wait = _commit_wait(e, waits[0] if waits else 0)
             # A commit too big to finish in time fails every time, so once the waits are spent it is sent in
             # halves. That can't help a rate limit or a single file.
