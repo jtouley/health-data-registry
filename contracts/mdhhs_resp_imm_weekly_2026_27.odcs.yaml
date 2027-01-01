@@ -1,0 +1,414 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_imm_weekly_2026_27
+name: Michigan respiratory immunization coverage by county, age and week, 2026-27 (MDHHS season workbook)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Weekly 2026-27 immunization doses and coverage by county, age group and race and ethnicity for influenza, COVID-19
+    and RSV, from MDHHS's season workbook.
+  usage: Read one vaccine, place and group for a week. Read from this source's private copy, never published.
+  limitations: Groups under 50 people or 10 vaccinated are not shown; adult reporting to the registry is not required.
+context:
+  instructions: Weekly 2026-27 immunization doses and coverage by county, age group and race and ethnicity for influenza,
+    COVID-19 and RSV, from MDHHS's season workbook.
+servers:
+- id: michigan_gov
+  server: www.michigan.gov
+  type: custom
+  location: https://www.michigan.gov/mdhhs/keep-mi-healthy/infectious-diseases/seasonal-respiratory-viruses/respiratory-disease-reports
+  description: MDHHS's flu dashboard page links the file; it is found by its link text and read with a browser, every value
+    kept as sent.
+schema:
+- name: mdhhs_resp_imm_weekly_2026_27
+  physicalName: mdhhs_resp_imm_weekly_2026_27
+  physicalType: table
+  logicalType: object
+  description: One row per line of MDHHS's workbook sheets.
+  dataGranularityDescription: sheet and line
+  context:
+    instructions: 'Filter to one vaccine, place, demographic_type and demographic. Coverage is a running figure: read the
+      latest week of a season.'
+    constraints:
+    - id: no-averaging
+      constraint: Do not add or average percents across groups or weeks.
+    - id: running-figure
+      constraint: Do not call a week's coverage that week's vaccinations. It is the season so far.
+    - id: share-not-coverage
+      constraint: Do not call the race and ethnicity proportion coverage. It is the share of doses.
+    - id: empty-is-hidden
+      constraint: Do not read an empty cell as zero. MDHHS does not show small groups.
+    verifiedStatements:
+    - question: How did influenza immunization coverage in Washtenaw County rise through 2026-27?
+    - question: Which county had the lowest COVID-19 immunization coverage by the end of 2026-27?
+  customProperties:
+  - property: conformedDimensions
+    description: Michigan counties by name, and Detroit. 'No County' is not a county.
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Michigan:
+            key: US-26
+            level: state
+          Detroit:
+            key: US-26163/detroit
+            level: city
+  - property: totalRows
+    value: demographic_type = 'Total'
+    description: Total lines hold every age; never add them to their groups.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    description: The file is of influenza vaccination; no condition column.
+    value:
+      caseDefinition: null
+      caseStatus: null
+      condition: null
+      organismResistance: null
+      period: week_ending
+      provisionalFlag: null
+  quality:
+  - id: one_row_per_sheet_line
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per sheet line.'
+    query: SELECT COUNT(*) FROM (SELECT sheet_name, row_number FROM {object} GROUP BY ALL HAVING COUNT(*) > 1) AS t
+    mustBe: 0
+  - id: one_figure_per_group_and_week
+    dimension: uniqueness
+    severity: warn
+    type: sql
+    description: One line per vaccine, place, group and week.
+    query: SELECT COUNT(*) FROM (SELECT vaccine, place, demographic_type, demographic, week_ending FROM {object} GROUP BY
+      ALL HAVING COUNT(*) > 1) AS t
+    mustBe: 0
+  - id: counts_not_negative
+    dimension: conformity
+    severity: error
+    type: sql
+    description: Counts and percents are never negative.
+    query: SELECT COUNT(*) FROM {object} WHERE coalesce(doses, 0) < 0 OR coalesce(cumulative, 0) < 0 OR coalesce(coverage,
+      0) < 0
+    mustBe: 0
+  - id: some_coverage_read
+    dimension: completeness
+    severity: error
+    type: sql
+    description: At least one row holds a population.
+    query: SELECT COUNT(population) FROM {object}
+    mustBeGreaterThan: 0
+  - id: every_line_has_a_week_date
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: Each line has its week-ending date.
+    query: SELECT COUNT(*) FROM {object} WHERE week_ending IS NULL
+    mustBe: 0
+  properties:
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sheet_name
+    description: The workbook sheet the line is on.
+    logicalType: string
+    name: sheet_name
+    physicalType: VARCHAR
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_number
+    description: The line's row in its sheet, from 2.
+    logicalType: integer
+    name: row_number
+    physicalType: BIGINT
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: season_file
+    description: The text of the link MDHHS's page gives the file the row was read from.
+    logicalType: string
+    name: season_file
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Season
+    - property: mayBeEmpty
+      value: true
+    description: The season as printed; empty on RSV for adults, which has none.
+    logicalType: string
+    name: season
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Vaccine_Type
+    description: Influenza, COVID-19, RSV-Infant or RSV-50+, as printed.
+    logicalType: string
+    name: vaccine
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Geography_Type
+    description: Statewide or County.
+    logicalType: string
+    name: geography_type
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place
+    description: Michigan, the county, Detroit or No County.
+    logicalType: string
+    name: place
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Geography
+    description: The place as printed.
+    logicalType: string
+    name: geography_printed
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Demographic_Type
+    - property: mayBeEmpty
+      value: true
+    description: AgeGroup, RaceEthnicity or Total, as printed; may be empty.
+    logicalType: string
+    name: demographic_type
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: demographic
+    description: The age group, race and ethnicity group or Total, as printed.
+    logicalType: string
+    name: demographic
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: week_starting
+    description: The date in the workbook's Week_Start_Date cell.
+    logicalType: date
+    name: week_starting
+    physicalType: DATE
+    required: false
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: week_ending
+    description: The week-ending date, from the workbook's Week_End_Date cell.
+    logicalType: date
+    name: week_ending
+    physicalType: DATE
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Disease_Week
+    description: The week of the season as printed.
+    logicalType: integer
+    name: disease_week
+    physicalType: BIGINT
+    required: false
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Population
+    - property: measureMeaning
+      value:
+        is: the US 2020 Census estimate for the group
+        isNot: a count of vaccinated people
+    description: The population MDHHS divides by; empty where MDHHS does not show the group.
+    logicalType: integer
+    name: population
+    physicalType: BIGINT
+    required: false
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Doses
+    - property: measureMeaning
+      value:
+        is: doses reported to MCIR in the week
+        isNot: people vaccinated
+    description: Doses in the week; empty where MDHHS does not show the group.
+    logicalType: integer
+    name: doses
+    physicalType: BIGINT
+    required: false
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Cumulative
+    - property: measureMeaning
+      value:
+        is: the running total the workbook gives for the season so far
+        isNot: a week of its own
+    description: Running total for the season, as printed.
+    logicalType: integer
+    name: cumulative
+    physicalType: BIGINT
+    required: false
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Cumulative_Cvg
+    - property: measureMeaning
+      value:
+        is: the percent of the group's population vaccinated so far
+        isNot: a survey estimate
+    description: Percent of the population vaccinated so far in the season, as printed.
+    logicalType: number
+    name: coverage
+    physicalType: DOUBLE
+    required: false
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Proportion
+    - property: measureMeaning
+      value:
+        is: the group's share of doses
+        isNot: the group's coverage
+    description: Percent of doses in the race and ethnicity group, as printed, instead of coverage.
+    logicalType: number
+    name: race_share
+    physicalType: DOUBLE
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: demographic_type2
+    description: A second grouping the workbook leaves as the text Null.
+    logicalType: string
+    name: demographic_type2
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: demographic2
+    description: The second grouping value; the text Null.
+    logicalType: string
+    name: demographic2
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Week_End_Date
+    description: The workbook's Week_End_Date cell as stored (a day number).
+    logicalType: string
+    name: data_as_of_week_end
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Week_Start_Date
+    description: The workbook's Week_Start_Date cell as stored (a day number).
+    logicalType: string
+    name: week_start_printed
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+    description: The file's address (metadata the adapter adds).
+    logicalType: string
+    name: document_url
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+    description: The sha256 fingerprint of the file's bytes (metadata the adapter adds).
+    logicalType: string
+    name: document_sha256
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+    description: When the file was fetched, in UTC (metadata the adapter adds).
+    logicalType: timestamp
+    name: document_retrieved_at
+    physicalType: TIMESTAMP
+    required: true
+slaProperties:
+- property: frequency
+  value: 1
+  unit: y
+  driver: analytics
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer asked on 26 December
+    2026 for everything on MDHHS's Immunization Data and Statistics page, kept privately and never published (#1278)
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), under michigan.gov's terms (https://www.michigan.gov/som/footer/policies),
+    which forbid copying without the State's written permission.
+- property: unreliableRule
+  value:
+    kind: none
+    description: MDHHS states no rule for unreliable figures in this file.
+- property: openQuestions
+  value:
+  - What is demographic_type2 for?
