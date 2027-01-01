@@ -23,6 +23,7 @@ from tests.compare_publications_helpers import (
     _serve_with_annual,
     _table,
 )
+from tests.registry_helpers import copy_datasets
 from tests.release_blockers_helpers import CLIN, LEGIO, _lake, rows
 from tests.smoke.fixtures import CENSUS, NNDSS, ROOT, nndss
 
@@ -392,11 +393,7 @@ def test_a_condition_no_finalized_table_declares_says_so(tmp_path: Path) -> None
 
 def _copy_publication_inputs(root: Path) -> None:
     """Copy both ends of the link and the population dataset that _lake loads alongside them."""
-    for dataset in (NNDSS, ANNUAL, CENSUS):
-        for folder, suffix in (("catalog", "yaml"), ("contracts", "odcs.yaml"), ("semantic", "yaml")):
-            path = Path(folder) / f"{dataset}.{suffix}"
-            (root / folder).mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / path, root / path)
+    copy_datasets(root, NNDSS, ANNUAL, CENSUS)
 
 
 def test_the_finalized_link_is_checked_when_the_registry_loads(tmp_path: Path) -> None:
