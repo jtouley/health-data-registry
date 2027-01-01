@@ -26,6 +26,7 @@ import pytest
 from health_data_registry import access, checkpoint, listing, private, private_listing, tools
 from health_data_registry import crawl as crawl_mod
 from health_data_registry import fetch as fetch_mod
+from health_data_registry.access import in_scope
 from health_data_registry.adapters import html, html_table
 from health_data_registry.listing import ListingState
 from health_data_registry.query import Engine, QueryRefused
@@ -1323,3 +1324,32 @@ def test_links_from_walks_that_add_up_to_more_than_the_total_are_not_complete(
     ).finished  # a fresh count: the withdrawn item is no part of the year
     ck = ListingState(private_listing.crawl_root(tmp_path), INDEX).load(str(YEAR), 1)
     assert len(ck.listed_done()) == 13 and page_url(0) not in ck.listed_done()
+
+
+def test_an_address_with_greek_letters_is_read(tmp_path: Path, catalogue: Registry, clock: Clock) -> None:
+    written = f"{BASE}/abstract/ifn-%ce%b1-and-nf-%ce%bab/"  # as a listing writes it
+    asked = f"{BASE}/abstract/ifn-%CE%B1-and-nf-%CE%BAb/"  # as it is asked for and kept
+    site = Site(3)
+    site.pages[listing_url(1)] = site.pages[listing_url(1)].replace(page_url(2).encode(), written.encode())
+    site.pages[asked] = abstract_html(2)
+    assert crawl(catalogue, tmp_path, site).finished
+    assert asked in site.calls
+    ck = ListingState(private_listing.crawl_root(tmp_path), INDEX).load(str(YEAR), 1)
+    assert asked in ck.listed_done()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"{BASE}/abstract/a-%D0%B1/",  # a Cyrillic letter
+        f"{BASE}/abstract/a%20b/",
+        f"{BASE}/abstract/a%2F%CE%B1/",  # a second folder
+        f"{BASE}/abstract/%CE%B1.pdf",
+        f"{BASE}/wp-content/%CE%B1/",
+        "https://example.org/abstract/%CE%B1/",
+    ],
+)
+def test_greek_letters_widen_nothing_else(catalogue: Registry, url: str) -> None:
+    source = catalogue.get(INDEX).entry.source
+    assert in_scope(source, f"{BASE}/abstract/%CE%B1-%CF%89/")
+    assert not in_scope(source, url)
