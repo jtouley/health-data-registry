@@ -889,6 +889,8 @@ DASHBOARDS = (
     "detroit_dhd_resp_ed_weekly",
     "detroit_dhd_resp_immunization",
     "mdhhs_measles_county",
+    "mdhhs_house_district_immunization",
+    "mdhhs_senate_district_immunization",
 )
 
 

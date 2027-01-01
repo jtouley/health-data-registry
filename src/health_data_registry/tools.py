@@ -498,6 +498,7 @@ def _haystack(ds: Dataset) -> set[str]:
 _GEOGRAPHY_WORDS = {
     "surveillance_sites": "pooled surveillance sites (such as CDC's Emerging Infections Program)",
     "sewershed": "wastewater sampling sites (each the area draining to one sewage plant)",
+    "legislative_district": "state legislative districts (each named by its chamber and number)",
     "hospital": "single hospitals (where the building is, not where its patients live)",
 }
 
@@ -2990,6 +2991,23 @@ def _blank(text: str, phrase: str) -> tuple[bool, str]:
     return bool(re.search(pat, text)), re.sub(pat, " ", text)
 
 
+def _named_levels(said: set[str], states: list[str], nation: list[str], elsewhere: list[str]) -> set[str]:
+    """The place levels a question's named places ask for. A state named beside a legislative district says which
+    state's district, not that a state figure is asked."""
+    named = {"state": bool(states) and "legislative_district" not in said, "nation": bool(nation)}
+    named["country"] = bool(elsewhere)
+    return {level for level, asked in named.items() if asked}
+
+
+def _district_levels(registry: Registry, text: str, levels: set[str]) -> set[str]:
+    """``levels``, and for a question about a legislative district, that level in place of the state's: the state
+    named with it says whose district it is."""
+    words = registry.words.geography_words.get("legislative_district")
+    if not words or not coverage.phrase_pattern(words).search(text):
+        return levels
+    return (levels - {"state"}) | {"legislative_district"}
+
+
 def read_question(registry: Registry, question: str) -> Question:
     from health_data_registry.research_tags import PLACE_NAMES
 
@@ -3017,12 +3035,7 @@ def read_question(registry: Registry, question: str) -> Question:
             hit, text = _blank(text, w)
             if hit:
                 levels.add(level)
-    if states:
-        levels.add("state")
-    if nation:
-        levels.add("nation")
-    if elsewhere:
-        levels.add("country")
+    levels |= _named_levels(levels, states, nation, elsewhere)
     ranks_causes = False
     for phrase in sorted(qw.cause_ranking_phrases, key=len, reverse=True):
         hit, text = _blank(text, phrase)
@@ -3833,6 +3846,7 @@ def suggest_datasets(
     if re.search(r"\bwho regions?\b", low):  # a WHO region is its own level, not a US (HHS) region
         levels.discard("region")
         levels.add("who_region")
+    levels = _district_levels(registry, low, levels)
     years = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
     y0, y1 = (min(years), max(years)) if years else (None, None)
     # A rate asked in other words ("how common", "per 100k"): its words ask for a rate, never name a condition (#925).
@@ -5055,11 +5069,22 @@ def _place_of(col: Column, text: str) -> geo.Place | None:
 def _only_state(ds: Dataset) -> geo.Place | None:
     """The one US state a source declares it covers, alone or with places inside it (contract conformedDimensions),
     or None."""
-    keys = {p.key for p in ds.contract.conformed_places if p.key}
+    places = ds.contract.conformed_places
+    keys = {p.key for p in places if p.key}
+    # A legislative district has no key of its own: it counts for the state it is declared inside.
+    keys |= {p.parent for p in places if p.level == "legislative_district" and p.parent}
     whole = min(keys, key=len, default="")
     inside = bool(whole) and all(k.startswith(whole) for k in keys)
     state = geo.place(whole.removeprefix("US-")) if inside else None
     return state if state is not None and state.level == "state" else None
+
+
+def _district_words(said: str, state: geo.Place) -> str:
+    """A legislative district's words without the state's own name or "state" before them, and without a leading
+    zero on its number: "Michigan's State Senate District 03" is "senate district 3". Other words are unchanged."""
+    owner = rf"(?:(?:{norm_label(state.name)}(?: s)?|{state.postal.lower()}|state) )+"
+    said = re.sub(rf"^{owner}(?=(?:senate|house) district \d)", "", said)
+    return re.sub(r"^((?:senate|house) district )0+(?=\d)", r"\1", said)
 
 
 def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], str]:
@@ -5079,7 +5104,8 @@ def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], 
             text = head
         territory = geo.territory_name(text)
         asked = names.get(norm_label(text)) or names.get(norm_label(territory or ""))
-        return norm_label(col.canonical_label(asked) if asked else territory or col.canonical_label(text))
+        said = norm_label(col.canonical_label(asked) if asked else territory or col.canonical_label(text))
+        return _district_words(said, within) if within is not None else said
 
     return key
 
@@ -6656,7 +6682,8 @@ def get_series(
                 next_step=None if any(available.values()) else "Ask again without that subgroup.",
                 available=available,
                 # The figures left out for the question's words come first: one may be published for the group.
-                nearest_served=[*hints, *split_notes][:8],
+                # Lines that name a group to ask for come before "isn't shown" ones, so the cap never drops them.
+                nearest_served=[*hints, *sorted(split_notes, key=lambda n: "so it isn't shown" in n)][:8],
                 served_elsewhere=other_sources(
                     registry,
                     condition,
