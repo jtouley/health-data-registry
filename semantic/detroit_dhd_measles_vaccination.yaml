@@ -95,6 +95,8 @@ series:
   place_is: Detroit
   time_dimension: map_period
   asked_with:
+  # The first words are how a question pointed to this series asks for it (named_by).
+  - coverage by ZIP code
   - vaccination
   - coverage
   - immunization
