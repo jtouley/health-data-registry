@@ -1,0 +1,349 @@
+id: cdc_mmp_trends
+title: Medical Monitoring Project (adults with diagnosed HIV), trends by cycle year
+summary: "CDC's Medical Monitoring Project trend tables: viral suppression, ART, unstable housing, unemployment, food insecurity, mental health need, self-rated health and HIV stigma by cycle year 2015-2022, with priority populations including transgender women, as CDC's 2022 report prints them."
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+years: {start: 2015, end: 2022}
+geography: [nation]
+shape: rate_table
+grain: "One row is one outcome for one population (all adults or a priority population) in one cycle year, as a trend table of CDC's 2022 report prints it: an unweighted count, a weighted percentage or median score, and its 95% interval."
+refresh: irregular
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Behavioral and Clinical Characteristics of Persons with Diagnosed HIV Infection, Medical Monitoring Project, United States, 2022 Cycle (June 2022-May 2023). HIV Surveillance Special Report 36. CDC Stacks (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: pdf_table
+  host: stacks.cdc.gov
+  dataset: mmp-surveillance-special-report-36-trend-tables
+  landing_url: https://stacks.cdc.gov/view/cdc/159149
+  api_url: https://stacks.cdc.gov/view/cdc/159149
+  government_host: true
+  scope_paths:
+    - "/view/cdc/[0-9]+"
+    - "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+  pdf_table:
+    index_link_pattern: "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+    max_documents: 1
+    layout: long
+    max_pdf_bytes: 30000000
+    max_pdf_pages: 100
+    item_pages:
+      - https://stacks.cdc.gov/view/cdc/159149
+    table:
+      cells: titled
+      titled:
+        headings: "Cycle year"
+        label_below: "MSM[a-z]?"
+        tables:
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [41]
+            table: Table 9b
+            title: "Antiretroviral therapy (ART) prescription"
+            rows: 8
+            last_row: "2022"
+            blocks:
+              -
+                - {name: "Prescription of ART", estimate: "percent", interval: "95% CI"}
+                - {name: "ART dose adherence", estimate: "percent", interval: "95% CI"}
+                - {name: "Sustained viral suppression", estimate: "percent", interval: "95% CI"}
+                - {name: "Geometric mean CD4 count", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [57]
+            table: Table 23
+            title: "Good or better self-rated health"
+            rows: 9
+            first_row: "Overall"
+            last_row: "Transgender womenh"
+            blocks:
+              -
+                - {name: "2018", estimate: "percent", interval: "95% CI"}
+                - {name: "2019", estimate: "percent", interval: "95% CI"}
+                - {name: "2020", estimate: "percent", interval: "95% CI"}
+                - {name: "2021", estimate: "percent", interval: "95% CI"}
+                - {name: "2022", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [58]
+            table: Table 24
+            title: "Unmet needs for mental health services"
+            rows: 18
+            first_row: "Overall"
+            last_row: "Transgender womenh"
+            blocks:
+              -
+                - {name: "2015", estimate: "percent", interval: "95% CI"}
+                - {name: "2016", estimate: "percent", interval: "95% CI"}
+                - {name: "2017", estimate: "percent", interval: "95% CI"}
+                - {name: "2018", estimate: "percent", interval: "95% CI"}
+              -
+                - {name: "2019", estimate: "percent", interval: "95% CI"}
+                - {name: "2020", estimate: "percent", interval: "95% CI"}
+                - {name: "2021", estimate: "percent", interval: "95% CI"}
+                - {name: "2022", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [59]
+            table: Table 25
+            title: "Unstable housing or homelessness"
+            rows: 9
+            first_row: "Overall"
+            last_row: "Transgender womenh"
+            blocks:
+              -
+                - {name: "2018", estimate: "percent", interval: "95% CI"}
+                - {name: "2019", estimate: "percent", interval: "95% CI"}
+                - {name: "2020", estimate: "percent", interval: "95% CI"}
+                - {name: "2021", estimate: "percent", interval: "95% CI"}
+                - {name: "2022", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [60]
+            table: Table 26
+            title: "Unemployment status"
+            rows: 18
+            first_row: "Overall"
+            last_row: "Transgender womenh"
+            blocks:
+              -
+                - {name: "2015", estimate: "percent", interval: "95% CI"}
+                - {name: "2016", estimate: "percent", interval: "95% CI"}
+                - {name: "2017", estimate: "percent", interval: "95% CI"}
+                - {name: "2018", estimate: "percent", interval: "95% CI"}
+              -
+                - {name: "2019", estimate: "percent", interval: "95% CI"}
+                - {name: "2020", estimate: "percent", interval: "95% CI"}
+                - {name: "2021", estimate: "percent", interval: "95% CI"}
+                - {name: "2022", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [61]
+            table: Table 27
+            title: "Hunger or food insecurity"
+            rows: 18
+            first_row: "Overall"
+            last_row: "Transgender womenh"
+            blocks:
+              -
+                - {name: "2015", estimate: "percent", interval: "95% CI"}
+                - {name: "2016", estimate: "percent", interval: "95% CI"}
+                - {name: "2017", estimate: "percent", interval: "95% CI"}
+                - {name: "2018", estimate: "percent", interval: "95% CI"}
+              -
+                - {name: "2019", estimate: "percent", interval: "95% CI"}
+                - {name: "2020", estimate: "percent", interval: "95% CI"}
+                - {name: "2021", estimate: "percent", interval: "95% CI"}
+                - {name: "2022", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [62]
+            table: Table 28
+            title: "Median HIV stigma scores"
+            rows: 9
+            first_row: "Overall"
+            last_row: "Transgender womenh"
+            blocks:
+              -
+                - {name: "2018", estimate: "median", interval: "95% CI", estimate_header: "%"}
+                - {name: "2019", estimate: "median", interval: "95% CI", estimate_header: "%"}
+                - {name: "2020", estimate: "median", interval: "95% CI", estimate_header: "%"}
+                - {name: "2021", estimate: "median", interval: "95% CI", estimate_header: "%"}
+                - {name: "2022", estimate: "median", interval: "95% CI", estimate_header: "%"}
+  extensions:
+    - name: printed_line
+      hook: parse
+      args:
+        fields:
+          report_cycle: ".*((?:19|20)[0-9][0-9] Cycle \\(June (?:19|20)[0-9][0-9]–May (?:19|20)[0-9][0-9]\\)).*"
+    - name: label_columns
+      hook: staging
+      args:
+        columns:
+          measure:
+          - when:
+              table_number: Table 9b
+              outcome: Prescription of ART
+            then: art_prescription
+          - when:
+              table_number: Table 9b
+              outcome: ART dose adherence
+            then: art_dose_adherence
+          - when:
+              table_number: Table 9b
+              outcome: Sustained viral suppression
+            then: sustained_viral_suppression
+          - when:
+              table_number: Table 9b
+              outcome: Geometric mean CD4 count
+            then: cd4_200_or_more
+          - when:
+              table_number: Table 23
+            then: good_self_rated_health
+          - when:
+              table_number: Table 24
+            then: unmet_need_mental_health
+          - when:
+              table_number: Table 25
+            then: unstable_housing_or_homelessness
+          - when:
+              table_number: Table 26
+            then: unemployment
+          - when:
+              table_number: Table 27
+            then: food_insecurity
+          - when:
+              table_number: Table 28
+            then: stigma_past_12_months
+          cycle_year:
+          - when:
+              table_number: Table 9b
+              row_label: (20[0-9][0-9])
+            from: row_label
+            then: \1
+          - when:
+              table_number: Table 2[3-8]
+              outcome: (20[0-9][0-9])
+            from: outcome
+            then: \1
+          population:
+          - when: &id001
+              table_number: Table 9b
+              row_label: 20[0-9][0-9]
+            then: Total
+          - when: &id002
+              table_number: Table 2[3-8]
+              row_label: Overall
+            then: Total
+          - when: &id003
+              table_number: Table 2[3-8]
+              row_label: '(All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when: &id004
+              table_number: Table 2[3-8]
+              row_label: Persons aged 18[-–]24 years[a-z]?
+            then: Persons aged 18–24 years
+          - when:
+              table_number: Table 2[3-8]
+              row_label: '(Transgender women)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          gender:
+          - when: *id001
+            then: All
+          - when: *id002
+            then: All
+          - when:
+              table_number: Table 2[3-8]
+              row_label: '(?:All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women)(?: ?[a-z](?:,[a-z])*)?|Persons
+                aged 18[-–]24 years[a-z]?'
+            then: All
+          - when:
+              table_number: Table 2[3-8]
+              row_label: '(Transgender women)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          priority_population:
+          - when: *id001
+            then: All
+          - when: *id002
+            then: All
+          - when:
+              table_number: Table 2[3-8]
+              row_label: 'Transgender women(?: ?[a-z](?:,[a-z])*)?'
+            then: All
+          - when: *id003
+            from: row_label
+            then: \1
+          - when: *id004
+            then: All
+          sexual_orientation:
+          - when: *id001
+            then: All
+          - when: *id002
+            then: All
+          - when:
+              table_number: Table 2[3-8]
+              row_label: '(?:All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women)(?: ?[a-z](?:,[a-z])*)?|Persons
+                aged 18[-–]24 years[a-z]?|Transgender women(?: ?[a-z](?:,[a-z])*)?'
+            then: All
+          race_ethnicity:
+          - when: *id001
+            then: All
+          - when: *id002
+            then: All
+          - when:
+              table_number: Table 2[3-8]
+              row_label: '(?:All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women)(?: ?[a-z](?:,[a-z])*)?|Persons
+                aged 18[-–]24 years[a-z]?|Transgender women(?: ?[a-z](?:,[a-z])*)?'
+            then: All
+          age_group:
+          - when:
+              table_number: Table 2[3-8]
+              row_label: Persons aged 18[-–]24 years[a-z]?
+            then: 18–24
+          - when: *id001
+            then: All
+          - when: *id002
+            then: All
+          - when:
+              table_number: Table 2[3-8]
+              row_label: '(?:All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women)(?: ?[a-z](?:,[a-z])*)?|Transgender women(?: ?[a-z](?:,[a-z])*)?'
+            then: All
+          geography:
+          - when:
+              table_number: Table .*
+            then: United States
+          estimate_number:
+          - when:
+              estimate_text: ([0-9]+(?:\.[0-9]+)?)\*?
+            from: estimate_text
+            then: \1
+          estimate_mark:
+          - when:
+              estimate_text: '[0-9.]+(\*)'
+            from: estimate_text
+            then: \1
+          - when:
+              interval_text: '[^*]+(\*)'
+            from: interval_text
+            then: \1
+          - when:
+              estimate_text: ([—–])
+            from: estimate_text
+            then: \1
+          interval_low:
+          - when:
+              interval_text: ([0-9]+(?:\.[0-9]+)?)–([0-9]+(?:\.[0-9]+)?)\*?
+            from: interval_text
+            then: \1
+          interval_high:
+          - when:
+              interval_text: ([0-9]+(?:\.[0-9]+)?)–([0-9]+(?:\.[0-9]+)?)\*?
+            from: interval_text
+            then: \2
+contract: contracts/cdc_mmp_trends.odcs.yaml
+semantic_model: semantic/cdc_mmp_trends.yaml
+status: draft
+hosting: public
+codebook_url: https://stacks.cdc.gov/view/cdc/159149
+caveats:
+  - "Adults 18 and over with diagnosed HIV only (CDC's Medical Monitoring Project): not the general population, and not people whose HIV is undiagnosed."
+  - "Each cycle runs June to May; the year shown is the year the cycle began."
+  - "These are the trend tables of CDC's 2022 report, which restate earlier cycles under one definition. A cycle's own report (cdc_mmp_by_group) may print another figure for the same year: both are kept."
+  - "CDC's 'No.' is the unweighted count of respondents, not a number of people with HIV. A dash means CDC withheld an unstable estimate; '*' means read it with caution."
+  - "Priority populations overlap each other and are never added. Transgender women is the only gender group these tables print."
+  - "Also printed here, by priority population: all MSM, Black/African American MSM, Hispanic/Latino MSM, American Indian/Alaska Native MSM, persons who inject drugs and Black/African American cisgender women. A tool's race or sex filter does not read them; query_sql does, by the column population."
+gbd:
+  location_column: geography
+  causes:
+    - {condition: "HIV", cause: "HIV/AIDS", pathogen: null}
+conditions:
+  dimension: null
+  source: "Every table is of adults with diagnosed HIV infection (the report's title: 'Persons with Diagnosed HIV Infection')."
+  labels:
+    - "HIV"
+  aliases: []

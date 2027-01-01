@@ -4249,6 +4249,21 @@ def breakdown_words(kind: str) -> str:
     return "race and ethnicity" if kind == BREAKDOWN_RACE_ETHNICITY else kind.replace("_", " ")
 
 
+class UnreadGroup(_Strict):
+    """A group a source's rows hold that get_series has no way to ask for (CDC's priority populations: neither a
+    sex, an age group nor a race or ethnicity). A question asking by one of ``asked_as`` is told the source holds
+    it and the query_sql call that reads it, never that nobody publishes it."""
+
+    dimension: str
+    value: str  # the group as the source's rows name it
+    asked_as: list[str] = Field(min_length=1)  # the publisher's own words for it, and their short forms
+
+    @field_validator("asked_as")
+    @classmethod
+    def _asked_as_words(cls, v: list[str]) -> list[str]:
+        return _check_asked_with(v)
+
+
 class Breakdown(_Strict):
     """A subgroup the publisher splits its figures by (sex, age group, race and ethnicity), declared once per model so
     get_series can answer "in women", "in people 65 and older" or "in Hispanic adults" from the publisher's own
@@ -4435,6 +4450,7 @@ class SemanticModel(_Strict):
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
     breakdowns: list[Breakdown] = Field(default_factory=list)
+    unread_groups: list[UnreadGroup] = Field(default_factory=list)
     # Groupings the publisher prints for two kinds at once (sex and age group), read when both are asked.
     combined_breakdowns: list[CombinedBreakdown] = Field(default_factory=list)
     # The keys this model shares with other models (Entity): at most one primary entity, its own.

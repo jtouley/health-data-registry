@@ -133,6 +133,22 @@ def test_words_left_of_the_captions_margin_are_not_the_tables() -> None:
     assert parse_titled([page(words)], spec())[0].label == "Cisgender meng"
 
 
+def test_rows_with_no_section_heading_start_at_the_declared_row_and_end_at_the_declared_one() -> None:
+    words = [
+        *head(caption="Table 9. Made-up outcome, 2019"),
+        *said("2015 2016", 90, COUNT_X - 20),
+        *said("2018", 112),
+        *figures(112, "1", "1.0", "0.5–1.5"),
+        *said("2019", 124),
+        *figures(124, "2", "2.0", "1.5–2.5"),
+        *said("Notes about the table", 140),
+    ]
+    rows = parse_titled([page(words)], spec(first_row="2018", last_row="2019", rows=2))
+    assert [(r.section, r.label, r.unplaced) for r in rows] == [("", "2018", []), ("", "2019", [])]
+    with pytest.raises(PdfLayoutError, match="no '2017' row"):
+        parse_titled([page(words)], spec(first_row="2017", last_row="2019", rows=2))
+
+
 @pytest.mark.parametrize(
     ("over", "why"),
     [

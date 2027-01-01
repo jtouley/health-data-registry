@@ -82,6 +82,7 @@ from health_data_registry.registry import (
     spelling_key,
 )
 from health_data_registry.sql_quoting import quote_ident as _q
+from health_data_registry.sql_quoting import quote_literal
 from health_data_registry.store import UNCONFIRMED_NOTE, Manifest
 
 Fmt = Literal["csv", "json"]
@@ -6423,10 +6424,52 @@ def _none_for(
 ) -> str:
     """No rows for the group asked. A source with series of single groups may hold this one in its table with no
     series reading it, so then it is our series that are said to be missing, never the publisher's figure."""
-    ask = {"condition": condition, "measure": measure, "source_id": source_id}
+    ask = _asked_of(condition, measure, source_id)
     if _holds_own_groups(registry, ask):
         return f"get_series has no series of '{condition}' for {said}"
     return f"No source that reports '{condition}' publishes it for {said}"
+
+
+def _no_group_rows(
+    registry: Registry,
+    reporting: Sequence[tuple[Dataset, Series]],
+    ask: Mapping[str, Any],
+    asked: Mapping[str, str],
+    available: Mapping[str, Any],
+) -> str:
+    """What get_series says when it has no rows for the group asked: that a source holds it and how to read it,
+    else that none publishes it."""
+    condition = ask["condition"]
+    said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
+    if held := _held_unread(reporting, condition, said, asked):
+        return held
+    listed = " (the groups each one publishes are listed below)." if any(available.values()) else "."
+    return _none_for(registry, condition, ask["measure"], ask["source_id"], said) + listed
+
+
+def _asked_of(condition: str, measure: str | None, source_id: str | None) -> dict[str, Any]:
+    return {"condition": condition, "measure": measure, "source_id": source_id}
+
+
+def _held_unread(
+    matches: Sequence[tuple[Dataset, Series]], condition: str, said: str, asked: Mapping[str, str]
+) -> str:
+    """What the sources reporting the condition hold for a group asked but get_series can't read
+    (SemanticModel.unread_groups): each group by name, with the query_sql call that reads its rows; "" when
+    none holds it."""
+    wanted = {norm_label(v) for v in asked.values()}
+    out = []
+    for ds in {ds.id: ds for ds, _ in matches}.values():
+        held = [g for g in ds.semantic.unread_groups if wanted & {norm_label(w) for w in g.asked_as}]
+        for dimension in dict.fromkeys(g.dimension for g in held):
+            values = [g.value for g in held if g.dimension == dimension]
+            listed = ", ".join(quote_literal(v) for v in values)
+            sql = _sql(
+                "SELECT * FROM", ds.id, "WHERE", ds.semantic.dimension(dimension).column, f"IN ({listed})"
+            )
+            out.append(f'{ds.id} has rows for {", ".join(repr(v) for v in values)}: query_sql("{sql}").')
+    lead = f"get_series can't read '{condition}' for {said} yet, but it is held here. "
+    return lead + " ".join(out) if out else ""
 
 
 def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -6601,12 +6644,13 @@ def get_series(
     matches, grouped, groups = every_group(registry, engine, matches, named)
     notes += grouped
     if asked:
+        reporting = matches
         matches, split_notes, available = with_groups(registry, engine, matches, asked)
         if not matches:
-            said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
-                _none_for(registry, condition, measure, source_id, said)
-                + (" (the groups each one publishes are listed below)." if any(available.values()) else "."),
+                _no_group_rows(
+                    registry, reporting, _asked_of(condition, measure, source_id), asked, available
+                ),
                 fmt,
                 refused="no_breakdown",
                 next_step=None if any(available.values()) else "Ask again without that subgroup.",
