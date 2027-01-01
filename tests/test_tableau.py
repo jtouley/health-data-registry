@@ -6,6 +6,7 @@ import hashlib
 import json
 from typing import Any
 
+import duckdb
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -16,9 +17,10 @@ from health_data_registry.adapters import Page, pages, publisher_fields
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.fetch import FetchRefused
-from health_data_registry.registry import CatalogEntry, TableauView
+from health_data_registry.live import LiveProvenance, load_live
+from health_data_registry.registry import CatalogEntry, TableauView, load_registry
 from health_data_registry.store import RawFetch
-from tests.tableau_helpers import DATA, boot, col, entry, pane, raw
+from tests.tableau_helpers import DATA, as_synthetic, boot, col, entry, pane, raw
 
 YEARLY = {
     "vizDataColumns": [
@@ -357,6 +359,37 @@ def test_the_measure_values_flag_is_served_before_any_marker_appears() -> None:
     plain: dict[str, list[Any]] = {"real": [1.5, 2.5, 3.5], "cstring": ["< 20", "All", "1.5", "2.5"]}
     served = publisher_fields(entry({"S": hashed}), serve(boot({"S": MEASURES}, plain)))
     assert {f for f in served if f.endswith(" flag")} == {"Measure Values flag", "Measure Values #2 flag"}
+
+
+def test_a_marked_measure_values_cell_reaches_the_contracts_flag_column() -> None:
+    sheet = {
+        "vizDataColumns": [
+            col("Measure Names", "cstring", [0], [0]),
+            col("DAY(Week Ending)", "cstring", [0], [1]),
+            col("Measure Values", "real", [0], [2]),
+        ],
+        # the second mark has no value (the %null% marker) and the text "<16"
+        "paneColumnsList": [pane(([], [0, 1]), ([2, 2], []), ([0, -6], [-4, -5]))],
+    }
+    data: dict[str, list[Any]] = {
+        "real": [10.0],
+        "cstring": ["COVID-19", "Influenza", "2026-01-03 00:00:00", "10.0%", "<16", "%null%"],
+    }
+    body = boot({"S Sum": sheet}, data)
+    ds = as_synthetic(load_registry().get("mdhhs_resp_ed_overall"), body)
+    wanted = [c.source_field for c in ds.contract.columns]
+    (page,) = tb.pages(ds.entry, serve(body), fields=wanted)
+    records = [
+        {k: None if v is None else str(v) for k, v in r.items()} for r in page.records
+    ]  # as a live read
+    con = duckdb.connect(":memory:")
+    staged = load_live(con, ds, records, provenance=LiveProvenance("live-toy", ("a" * 64,)))
+    assert con.execute(f"SELECT share, share_flag, share_shown FROM {ds.id} ORDER BY illness").fetchall() == [
+        (10.0, None, "10.0%"),
+        (None, "<16", None),
+    ]
+    status = {r["test"]: r["status"] for r in staged.quality.as_dict()["results"]}
+    assert status["empty_figure_only_where_flagged"] == status["no_figure_beside_its_mark"] == "pass"
 
 
 def test_view_url_never_names_a_workbook_file() -> None:
