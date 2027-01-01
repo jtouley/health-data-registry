@@ -46,6 +46,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   source never covers is said to be outside it.
 - A scheduled job loads a missing copy within a day, and a new release's copies are read before the server
   switches to it.
+- In `find_prior_work`, doxy-PEP is tagged with sexually transmitted infections rather than HIV prevention, a search
+  for doxy-PEP looks for those words and not every STI abstract, and antimicrobial stewardship is a condition tag.
 
 ### Fixed
 
@@ -66,6 +68,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 - Asking `get_series` for a group CDC's Medical Monitoring Project prints but the tool cannot yet ask for (men who
   have sex with men, people who inject drugs, and others) names the source and group and gives the `query_sql` call
   that reads it, instead of saying no source publishes it.
+- A question that says "among", such as Tdap vaccination coverage among adults, finds its series instead of finding
+  none.
 
 ## [0.1.9] - 2026-12-30
 

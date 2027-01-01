@@ -259,31 +259,32 @@ news:
     month: January 2027
     title: Rates for young children
     text: >-
-      A rate for a count of young children, such as invasive Haemophilus influenzae under 5, uses the Census population of that age.
+      Ask for a rate in young children, such as invasive Haemophilus influenzae under 5. For a state or the United States from 2020 to 2025, it is worked out per 100,000 children of that age.
     ask: What was Michigan’s rate of invasive Haemophilus influenzae type b in children under 5 in 2023?
   - version: 0.1.10
     month: January 2027
     title: Rates per live births
     text: >-
-      When a publisher’s rate per 100,000 live births is in this collection, that figure is the answer. Otherwise the answer is the count, and it says why there is no rate.
+      For congenital syphilis and other infections counted per live births, you get the publisher’s own rate per 100,000 live births where this tool has it. Where it doesn’t, you get the count and the reason there is no rate.
     ask: What was Michigan’s congenital syphilis rate in 2023?
   - version: 0.1.10
     month: January 2027
     title: Papers beyond this collection
-    topic: abstracts
+    topic: gbd-pubmed
     text: >-
-      The answer suggests a search you can run with Claude’s OpenAlex connector or at openalex.org. Leave patient details out of that search.
+      When you ask what has been published, the answer also gives you a search to run in OpenAlex, a free index of research papers, for papers beyond those held here. Run it at openalex.org, or through its connector if you have added it to Claude. Leave patient details out of that search.
     ask: What has been published on Candida auris treatment since 2020?
   - version: 0.1.10
     month: January 2027
-    title: Questions that say “among”
-    text: Ask for coverage among adults, or another group. A question such as Tdap coverage among adults in Michigan finds that coverage.
+    title: Ask for coverage “among adults”
+    text: >-
+      You can now say “among adults” in your question, as in Tdap vaccination coverage among adults in Michigan, and the adult figures come up.
     ask: What was Tdap vaccination coverage among adults in Michigan?
   - version: 0.1.10
     month: January 2027
     title: No waiting on publishers’ websites
     text: >-
-      With the Claude connector, figures from WHO and from Michigan and Detroit dashboards come from a saved copy, and the answer says when it was read. Where a copy isn’t loaded yet, the answer says so and links the publisher’s page.
+      If you added this tool to Claude as a connector, figures from WHO and from the Michigan and Detroit dashboards now come from a copy saved ahead of time, so you don’t wait on their websites. The answer gives the date of the copy. If there is no copy yet, it says so and links the publisher’s page.
     ask: How many measles cases did WHO report for Nigeria in 2023?
   - version: 0.1.9
     month: December 2026
