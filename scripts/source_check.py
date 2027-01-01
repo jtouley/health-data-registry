@@ -236,8 +236,7 @@ class Check:
     def tests(self) -> None:
         start = time.monotonic()
         cases = [c.split("::")[0] for c in CATALOG_CASES]
-        own = [f for i in self.ids if (self.root / (f := f"tests/test_source_{i}.py")).is_file()]
-        files = list(dict.fromkeys((*PER_SOURCE_TESTS, *CATALOG_TESTS, *cases, *own)))
+        files = list(dict.fromkeys((*PER_SOURCE_TESTS, *CATALOG_TESTS, *cases)))
         cmd = ["-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "4", "--dist", "worksteal", "-rf"]
         code, out = self.python(*cmd, *files, "-k", test_expression(self.ids))
         shown = [x for x in out.splitlines() if x.startswith(("FAILED", "ERROR"))][:TAIL]

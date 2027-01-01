@@ -5,9 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import duckdb
-
-from health_data_registry import quality, tools
+from health_data_registry import tools
 from tests.fixture_lake_helpers import built, registry
 from tests.integration import _live
 
@@ -18,29 +16,6 @@ def live_slice(dataset_id: str, order: str) -> tuple[Any, Any, Any, Any, Any]:
     meta = _live.get_json(cat, f"https://{cat['source']['host']}/api/views/{cat['source']['dataset']}.json")
     query = {"$query": f"SELECT * ORDER BY {order} LIMIT 60"}
     return cat, con, sem, _live.get_json(cat, _live.with_query(cat["source"]["api_url"], query)), meta
-
-
-def check_rule_fails(
-    dataset_id: str,
-    columns: str,
-    good: list[tuple[object, ...]],
-    bad: list[tuple[object, ...]],
-    rule: str,
-    status: str,
-) -> None:
-    """Every rule passes on the good rows, and `rule` gives `status` once the bad rows are added."""
-    con = duckdb.connect()
-    con.execute(f"CREATE TABLE t ({columns})")
-    rules = quality.rules_for(registry().get(dataset_id).contract)
-    insert = f"INSERT INTO t VALUES ({', '.join('?' for _ in good[0])})"
-    con.executemany(insert, good)
-    before = quality.run_rules(con, "t", rules)
-    assert not before.rule_errors
-    assert {r["status"] for r in before.results} == {"pass"}, before.results
-    con.executemany(insert, bad)
-    after = quality.run_rules(con, "t", rules)
-    assert not after.rule_errors
-    assert {r["test"]: r["status"] for r in after.results}[rule] == status
 
 
 def series_values(

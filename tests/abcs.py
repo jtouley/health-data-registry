@@ -9,7 +9,7 @@ from typing import Any
 
 import duckdb
 
-from health_data_registry import quality, tools
+from health_data_registry import quality
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
@@ -37,15 +37,6 @@ def places(out: Any) -> set[str]:
     assert isinstance(out, dict) and out.get("rows"), out
     at = out["columns"].index("location")
     return {r[at] for r in out["rows"]}
-
-
-def check_us_reads_the_nation(reg: Registry, eng: Engine, ds_id: str, bug: str) -> None:
-    """A question for the United States reads CDC's national estimates (the counts), never a surveillance-area
-    rate, and a state is still declined."""
-    ask = {"condition": bug, "source_id": ds_id, "fmt": "json"}
-    assert places(tools.get_series(reg, eng, locations=["United States"], **ask)) == {NATION}
-    michigan = tools.get_series(reg, eng, locations=["Michigan"], **ask)
-    assert isinstance(michigan, dict) and "rows" not in michigan, michigan
 
 
 def typed(records: list[dict[str, Any]]) -> duckdb.DuckDBPyConnection:
