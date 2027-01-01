@@ -111,19 +111,20 @@ def test_a_raised_footnote_letter_and_a_label_finished_below_stay_with_their_row
     assert rows[1].cells == ["0", None, None]
 
 
-def test_a_table_runs_on_to_the_next_page_past_its_repeated_header_and_page_furniture() -> None:
+def test_a_table_runs_on_past_a_repeated_caption_header_and_page_furniture() -> None:
     first = [*head(), *said("Gender", 100), *said("Male", 112), *figures(112, "1", "1.0", "0.5–1.5")]
     second = [
-        *said("2/29/24, 12:44 PM Tables", 10),
-        word("No.d", COUNT_X - 24, 30),
-        word("%e", ESTIMATE_X - 12, 30),
-        word("CIf", INTERVAL_X - 18, 30),
-        *said("Total", 50),
-        *figures(50, "1", "1.0", "0.5–1.5"),
+        *said("Table 9. Made-up outcome", 8),
+        *said("2/29/24, 12:44 PM Tables", 18),
+        word("No.d", COUNT_X - 24, 36),
+        word("%e", ESTIMATE_X - 12, 36),
+        word("CIf", INTERVAL_X - 18, 36),
+        *said("Total", 56),
+        *figures(56, "1", "1.0", "0.5–1.5"),
     ]
     rows = parse_titled(
         [page(first), page(second, 2)],
-        spec(pages=(1, 2), furniture=compile_pattern(r"\d+/\d+/\d+, .*"), rows=2),
+        spec(pages=(1, 2), furniture=compile_pattern(r"\d+/\d+/\d+, .*|Table [0-9]+\. .*"), rows=2),
     )
     assert [(r.label, r.page) for r in rows] == [("Male", 1), ("Total", 2)]
 
@@ -147,6 +148,34 @@ def test_rows_with_no_section_heading_start_at_the_declared_row_and_end_at_the_d
     assert [(r.section, r.label, r.unplaced) for r in rows] == [("", "2018", []), ("", "2019", [])]
     with pytest.raises(PdfLayoutError, match="no '2017' row"):
         parse_titled([page(words)], spec(first_row="2017", last_row="2019", rows=2))
+
+
+def test_a_heading_with_numbers_is_a_heading_and_a_heading_over_headings_is_kept_on_its_rows() -> None:
+    words = [
+        *head(),
+        *said("Reasons for waiting", 100),
+        *said("Money problems, past", 112),
+        word("12", COUNT_X - 12, 112),
+        word("months", COUNT_X + 8, 112),
+        *said("Yes", 124),
+        *figures(124, "1", "1.0", "0.5–1.5"),
+        *said("Total", 136),
+        *figures(136, "1", "1.0", "0.5–1.5"),
+    ]
+    given = spec(
+        headings=compile_pattern("Money problems, past 12 months"),
+        groups=compile_pattern("Reasons for waiting"),
+        rows=2,
+    )
+    first, total = parse_titled([page(words)], given)
+    assert (first.group, first.section, first.label, first.cells, first.unplaced) == (
+        "Reasons for waiting",
+        "Money problems, past 12 months",
+        "Yes",
+        ["1", "1.0", "0.5–1.5"],
+        [],
+    )
+    assert total.group == ""
 
 
 @pytest.mark.parametrize(

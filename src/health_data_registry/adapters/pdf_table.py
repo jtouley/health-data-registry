@@ -304,6 +304,7 @@ def _titled_spec(declared: PdfTitled, t: PdfTitledTable) -> TitledSpec:
         last_row=t.last_row,
         headings=compile_pattern(declared.headings),
         furniture=compile_pattern(declared.furniture) if declared.furniture else None,
+        groups=compile_pattern(declared.groups) if declared.groups else None,
         label_below=compile_pattern(declared.label_below) if declared.label_below else None,
     )
 
@@ -342,8 +343,9 @@ def _read_titled(
     for t in tables:
         for row in parse_titled(geometry, _titled_spec(declared, t)):
             for said in _titled_rows(t, row, len(out)):
-                out.append({**dict(zip(TITLED_FIELDS, said, strict=True)), **facts})
-    fields = [*TITLED_FIELDS, *facts]
+                nested = {} if declared.groups is None else {"group_heading": row.group or None}
+                out.append({**dict(zip(TITLED_FIELDS, said, strict=True)), **nested, **facts})
+    fields = [*TITLED_FIELDS, *([] if declared.groups is None else ["group_heading"]), *facts]
     return Document(records=out, table=GuardTable(url or "report", fields, out))
 
 

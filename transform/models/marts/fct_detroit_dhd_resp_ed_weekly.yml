@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: fct_detroit_dhd_resp_ed_weekly
-    contract_version: 0.3.0
+    contract_version: 0.5.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -88,9 +88,8 @@ models:
         name: fct_detroit_dhd_resp_ed_weekly_week_ending_not_null
   - name: share_of_ed_visits
     data_type: double
-    description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
-      exactly as the chart''s data carry it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent
-      of All ED Visits'' (so 0.0042 would show as 0.42%). Never recomputed.'
+    description: 'The share of all visits of the row''s visit type in the week that were diagnosed with this illness,
+      exactly as the chart''s data carry it: a fraction (0.0042 is 0.42%). Never recomputed.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -133,6 +132,50 @@ models:
       logical_type: date
       physical_type: DATE
       source_field: revised_after
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: visit_type
+    data_type: varchar
+    description: 'Which visits the share is of, from the chart''s axis title: ''Emergency department visits'' or
+      ''Hospitalizations''. A read stored before the title was kept was of emergency department visits.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_visit_type_not_null
+  - name: axis_title
+    data_type: varchar
+    description: The chart's axis title, which names the base of the share.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: axis_title
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The dashboard's season the row was read under, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: season
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: percent
+    data_type: double
+    description: The share as the percent the dashboard's page prints (times 100).
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent
       unit: null
       codes: []
       missing_codes: []
@@ -180,6 +223,33 @@ models:
     data_tests:
     - not_null:
         name: fct_detroit_dhd_resp_ed_weekly_share_of_ed_visits_status_not_null
+  - name: percent_status
+    data_type: varchar
+    description: 'Whether percent was read in this row: ''published'' where the share was, else why not.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s share for this row is empty'
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_percent_status_not_null
+    - accepted_values:
+        name: fct_detroit_dhd_resp_ed_weekly_percent_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: the publisher''''s share for this row is empty'''
+          quote: false
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint. The answer''s
