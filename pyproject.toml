@@ -23,7 +23,7 @@ dependencies = [
     # Linear-time matching for catalogued patterns that run over publisher pages (no catastrophic backtracking).
     # Capped below 1.1.20261208, which ships CPython 3.13 macOS wheels for macOS 15 and later only, so installing it on
     # macOS 13 or 14 would build it from source.
-    "google-re2>=1.1,<1.1.20261208",
+    "google-re2>=1.1,<1.1.20261209",
     "huggingface-hub>=1.0,<3",
     # `validate` checks the contracts against the vendored ODCS schema (odcs_schema.py). mcp installs it too.
     "jsonschema>=4.23,<5",
