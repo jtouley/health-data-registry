@@ -346,11 +346,14 @@ def test_a_file_with_no_edition_marker_is_asked_for_only_if_it_changed(
     assert private.partitions(crawl_jobs.lake(3), sources.get(FIRST)) == ["all"]
 
 
-def test_a_scheduled_run_after_a_whole_pass_asks_nothing(crawl_jobs: Jobs, site: Publisher) -> None:
+def test_a_scheduled_run_after_a_whole_pass_asks_nothing(
+    crawl_jobs: Jobs, site: Publisher, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert crawl_jobs.run(1, scheduled=True) == 0
+    assert "::notice title=Partial read::" not in capsys.readouterr().out  # a whole read is a pull
     site.asked.clear()
     assert crawl_jobs.run(2, scheduled=True) == 0
-    assert site.asked == []
+    assert site.asked == [] and "::notice title=Partial read::" in capsys.readouterr().out
 
 
 def test_a_new_release_looks_again_without_asking_for_the_files_it_holds(

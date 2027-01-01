@@ -61,7 +61,7 @@ def test_a_copy_that_is_all_read_is_not_asked_for_again(
     catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
     scheduled: bool,
 ) -> None:  # fmt: skip
-    """The daily look for missing parts runs scheduled: a store that is all there is asked nothing and is no pull."""
+    """A store that is all there is asked nothing, and is no pull: the daily look or the fill after a deploy."""
     monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "someone")
     config = ingestion(catalogue.root)
     assert config is not None
@@ -72,7 +72,7 @@ def test_a_copy_that_is_all_read_is_not_asked_for_again(
     )
     assert ingest.ingest(job, api=_Hub()) == 0
     assert site.calls == []
-    assert (f"::notice title={ingest.PARTIAL_TITLE}::" in capsys.readouterr().out) is scheduled
+    assert f"::notice title={ingest.PARTIAL_TITLE}::" in capsys.readouterr().out
 
 
 def _step(name: str, job: str, step_id: str) -> dict[str, Any]:

@@ -691,7 +691,7 @@ def _refused_already(job: Job) -> str | None:
 
 
 # Titles of the annotations the weekly crawl report reads (scripts/crawl_slo.py): a job that passed without reading
-# its source whole, and (retries.REFUSED_TITLE) a refusal, which the hourly retry leaves alone.
+# its source whole (part of it, or nothing), and (retries.REFUSED_TITLE) a refusal, which the hourly retry leaves alone.
 PARTIAL_TITLE: Final = "Partial read"
 
 
@@ -720,7 +720,7 @@ def _ended_before_asking(job: Job, held: Storage | None, host: HostState) -> int
     left alone after a refusal. None: go on."""
     if job.unread and held is not None and not private.unread_partitions(job.lake, job.ds):
         note = f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"
-        _say([_partial(note) if job.scheduled else note])  # a day's look for missing parts is no pull
+        _say([_partial(note)])  # no pull, whether the daily look or the fill after a deploy
         return 0
     host.restore()  # after the source's state, whose copy of the pace is older
     job.host = host
@@ -949,7 +949,8 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
     if not dashboard and private.keeps_raw(job.ds) and job.host is not None:
         files = Files(job.lake, job.ds)
         if job.scheduled and (on := files.settled()) is not None:
-            return Run(True, [f"everything was read on {on}, so no read is due yet; nothing was fetched"])
+            note = f"everything was read on {on}, so no read is due yet; nothing was fetched"
+            return Run(True, [_partial(note)])
         get = ListedFirst(job.ds, get, crawl.wrap(polite, replay=False), files, job.host)
     summary = fill(job.lake, job.ds, get, if_due=job.ds.entry.history is not None and job.scheduled)
     if keeper is not None and summary.not_due is None:  # the pictures wait until the rows are stored (_pages)
@@ -960,7 +961,8 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
 def _fill_outcome(job: Job, summary: Any, files: Files | None) -> Run:
     """What one fill came to: what to say, and whether it is finished or failed."""
     if summary.not_due is not None:
-        return Run(True, [f"last read {summary.not_due}, so no read is due yet; nothing was fetched"])
+        note = f"last read {summary.not_due}, so no read is due yet; nothing was fetched"
+        return Run(True, [_partial(note)])
     said = [f"{len(summary.written)} partitions stored, {summary.rows} records"]
     said += [f"::warning::{job.ds.id}: {w}" for w in summary.warnings]
     if summary.failed is not None:
