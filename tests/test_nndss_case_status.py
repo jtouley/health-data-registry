@@ -4,7 +4,6 @@ answer spanning the change says so instead of bridging it. Synthetic rows only (
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +13,7 @@ import yaml
 from health_data_registry import analysis, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, load_registry
+from tests.registry_helpers import copy_datasets
 from tests.release_blockers_helpers import CLIN, LEGIO, _lake, rows
 from tests.smoke.fixtures import ROOT, nndss
 
@@ -114,13 +114,12 @@ def test_the_trend_is_split_at_the_dated_definition() -> None:
 # ------------------------------------------------------------------------- the registry is strict on the declaration
 
 
-def _with(tmp_path: Path, value: Any) -> None:
-    for d in ("catalog", "contracts", "semantic"):
-        shutil.copytree(ROOT / d, tmp_path / d)
+def _edit_property(tmp_path: Path, name: str, value: Any) -> None:
+    copy_datasets(tmp_path, "cdc_nndss_weekly")
     path = tmp_path / "contracts" / "cdc_nndss_weekly.odcs.yaml"
     doc = yaml.safe_load(path.read_text())
     for prop in doc["customProperties"]:
-        if prop["property"] == "caseStatusByCondition":
+        if prop["property"] == name:
             prop["value"] = value
     path.write_text(yaml.safe_dump(doc, sort_keys=False))
 
@@ -148,7 +147,7 @@ def _with(tmp_path: Path, value: Any) -> None:
     ],
 )
 def test_validate_refuses_a_bad_declaration(tmp_path: Path, value: Any, match: str) -> None:
-    _with(tmp_path, value)
+    _edit_property(tmp_path, "caseStatusByCondition", value)
     with pytest.raises(RegistryError, match=match):
         load_registry(tmp_path)
 
@@ -218,13 +217,6 @@ def test_the_gbd_answer_says_what_a_place_counts(served: tuple[Registry, Engine]
 )
 def test_validate_refuses_a_bad_case_definition(tmp_path: Path, value: Any, match: str) -> None:
     """code-review 3: a bad caseDefinitions entry fails when the contract loads, not inside an answer."""
-    for d in ("catalog", "contracts", "semantic"):
-        shutil.copytree(ROOT / d, tmp_path / d)
-    path = tmp_path / "contracts" / "cdc_nndss_weekly.odcs.yaml"
-    doc = yaml.safe_load(path.read_text())
-    for prop in doc["customProperties"]:
-        if prop["property"] == "caseDefinitions":
-            prop["value"] = value
-    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    _edit_property(tmp_path, "caseDefinitions", value)
     with pytest.raises(RegistryError, match=match):
         load_registry(tmp_path)

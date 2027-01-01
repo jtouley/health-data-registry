@@ -23,8 +23,9 @@ from tests.compare_publications_helpers import (
     _serve_with_annual,
     _table,
 )
+from tests.registry_helpers import copy_datasets
 from tests.release_blockers_helpers import CLIN, LEGIO, _lake, rows
-from tests.smoke.fixtures import ROOT, nndss
+from tests.smoke.fixtures import CENSUS, NNDSS, ROOT, nndss
 
 
 def _ask(served: tuple[Registry, Engine], **kw: Any) -> dict[str, Any]:
@@ -390,15 +391,17 @@ def test_a_condition_no_finalized_table_declares_says_so(tmp_path: Path) -> None
     assert ohio["final_state"] == "no finalized table for this condition in the registry"
 
 
-def test_the_finalized_link_is_checked_when_the_registry_loads(tmp_path: Path) -> None:
-    import shutil
+def _copy_publication_inputs(root: Path) -> None:
+    """Copy both ends of the link and the population dataset that _lake loads alongside them."""
+    copy_datasets(root, NNDSS, ANNUAL, CENSUS)
 
+
+def test_the_finalized_link_is_checked_when_the_registry_loads(tmp_path: Path) -> None:
     import yaml
 
     from health_data_registry.registry import RegistryError
 
-    for d in ("catalog", "contracts", "semantic"):
-        shutil.copytree(ROOT / d, tmp_path / d)
+    _copy_publication_inputs(tmp_path)
     path = tmp_path / "semantic" / f"{ANNUAL}.yaml"
     doc = yaml.safe_load(path.read_text())
     doc["metrics"][0]["finalizes"]["labels"][0]["finalized"] = "Candida auris, clinical (not a header)"
@@ -443,14 +446,11 @@ def test_an_area_printed_twice_in_the_finalized_table_is_not_compared(tmp_path: 
     ],
 )
 def test_a_bad_finalizes_declaration_is_refused_at_load(tmp_path: Path, change: Any, match: str) -> None:
-    import shutil
-
     import yaml
 
     from health_data_registry.registry import RegistryError
 
-    for d in ("catalog", "contracts", "semantic"):
-        shutil.copytree(ROOT / d, tmp_path / d)
+    _copy_publication_inputs(tmp_path)
     path = tmp_path / "semantic" / f"{ANNUAL}.yaml"
     doc = yaml.safe_load(path.read_text())
     change(doc["metrics"][0])
@@ -502,8 +502,9 @@ def _headed_table(year: int, week: int, *names: str) -> list[dict[str, Any]]:
 def _out_of_order_2023_week_12(tmp_path: Path, listed: bool = True) -> tuple[Registry, Engine, int]:
     """The registry with 2023 week 12 declared out of heading order, serving that table (alphabetical) beside
     ordered ones; also how many rows it serves. `listed=False` leaves the declaration out."""
-    for folder in ("catalog", "contracts", "semantic"):
-        shutil.copytree(ROOT / folder, tmp_path / "reg" / folder)
+    _copy_publication_inputs(tmp_path / "reg")
+    # The weekly mart contracts determine place_level, including which declaration wins.
+    shutil.copytree(ROOT / "contracts/models", tmp_path / "reg/contracts/models")
     path = tmp_path / "reg" / "contracts" / "cdc_nndss_weekly.odcs.yaml"
     declared = "value: {heading: location2, orderBy: sort_order, within: [year, week, label], " + (
         "outOfOrder: [{year: 2023, week: 12}]}" if listed else "}"

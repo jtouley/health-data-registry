@@ -44,7 +44,6 @@ def report(table: str, michigan: str) -> bytes:
 def refreshed(lake: Path, monkeypatch: pytest.MonkeyPatch, *michigan: str) -> Manifest:
     """One stored load of the annual tables: a made-up report per value, each printing Michigan's row."""
     pages = PAGES[: len(michigan)]
-    monkeypatch.setattr(pdf_table, "item_pages", lambda _entry, _cfg: pages)
     site: dict[str, bytes] = {}
     for n, (page, value) in enumerate(zip(pages, michigan, strict=True), 1):
         pdf = f"{page}/cdc_{n}_DS1.pdf"
@@ -54,7 +53,11 @@ def refreshed(lake: Path, monkeypatch: pytest.MonkeyPatch, *michigan: str) -> Ma
     def get(url: str) -> RawFetch:
         return RawFetch(url, site[url], hashlib.sha256(site[url]).hexdigest(), datetime.now(UTC))
 
-    return crawl.refresh_dataset(registry().get(ANNUAL), lake, get)
+    ds = registry().get(ANNUAL)
+    # Only the refresh needs fake page discovery. Later reads use the unpatched registry.
+    with monkeypatch.context() as patch:
+        patch.setattr(pdf_table, "item_pages", lambda _entry, _cfg: pages)
+        return crawl.refresh_dataset(ds, lake, get)
 
 
 def michigan_answer(lake: Path) -> tuple[list[object], list[str]]:

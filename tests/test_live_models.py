@@ -46,13 +46,12 @@ FIXTURES = REPO / "tests" / "fixtures" / "transform" / "raw_records"
 # Which sources run their models in memory comes from the catalog alone: a licence that forbids redistribution, and
 # either no private store (read live) or a private store of records (private_store: records, CatalogEntry
 # .models_in_memory). No dataset id is written here.
-LIVE = tuple(
-    sorted(
-        ds.id
-        for ds in load_registry(REPO)
-        if not ds.entry.licence.redistribution and ds.entry.models_in_memory
-    )
-)
+LIVE_TIERS = {
+    ds.id: ds.entry.tier
+    for ds in load_registry(REPO)
+    if not ds.entry.licence.redistribution and ds.entry.models_in_memory
+}
+LIVE = tuple(sorted(LIVE_TIERS))
 
 
 def _records(dataset_id: str) -> list[dict[str, Any]]:
@@ -73,11 +72,25 @@ def test_the_live_only_sources_are_the_ones_read_live(reg: Registry) -> None:
     assert not {ds.id for ds in tg.stored(reg)} & set(LIVE)
 
 
+@pytest.fixture(scope="module")
+def live_layer_files(reg: Registry) -> dict[Path, str]:
+    """All source cases read the same generated SQL and schemas."""
+    return tg.generate(reg)
+
+
+@pytest.fixture(scope="module")
+def raw_live_flags(live_layer_files: dict[Path, str]) -> dict[str, bool]:
+    tables = load_yaml(live_layer_files[tg.SOURCES_FILE])["sources"][0]["tables"]
+    return {t["name"]: t["meta"]["live_only"] for t in tables}
+
+
 @pytest.mark.parametrize("dataset_id", LIVE)
-def test_each_live_only_source_has_three_layers_off_on_the_lake(reg: Registry, dataset_id: str) -> None:
-    files = tg.generate(reg)
+def test_each_live_only_source_has_three_layers_off_on_the_lake(
+    reg: Registry, dataset_id: str, live_layer_files: dict[Path, str], raw_live_flags: dict[str, bool]
+) -> None:
+    files = live_layer_files
     ds = reg.get(dataset_id)
-    models = tg.live_model_files(reg, ds)
+    models = tg.live_model_files(reg, ds, _contracts())
     assert [p.parent.name for p, _m in models] == ["staging", "intermediate", "marts"]
     for path, materialized in models:
         assert (
@@ -87,12 +100,11 @@ def test_each_live_only_source_has_three_layers_off_on_the_lake(reg: Registry, d
         assert tg.LIVE_TAG in model["config"]["tags"]
         assert model["config"].get("materialized", materialized) == materialized
     # The mart is generated from its model contract, reading int_<id> (contracts/models).
-    _contract_path, mart = tg.live_mart(reg, ds)
+    _contract_path, mart = tg.live_mart(reg, ds, _contracts())
     assert tg.mart_source(mart) == dataset_id
     assert f"{{{{ ref('int_{dataset_id}') }}}}" in files[models[-1][0]]
-    raw = {t["name"]: t for t in load_yaml(files[tg.SOURCES_FILE])["sources"][0]["tables"]}
-    assert raw[dataset_id]["meta"]["live_only"] is True
-    assert all(raw[ds.id]["meta"]["live_only"] is False for ds in tg.stored(reg))  # written on every source
+    assert raw_live_flags[dataset_id] is True
+    assert all(raw_live_flags[ds.id] is False for ds in tg.stored(reg))  # written on every source
 
 
 def test_stored_models_are_not_tagged_live_only(reg: Registry) -> None:
@@ -192,7 +204,7 @@ def test_a_live_model_may_use_only_relations_and_its_config(reg: Registry) -> No
 def test_compiled_differences_names_a_missing_or_changed_model(reg: Registry, tmp_path: Path) -> None:
     files = tg.generate(reg)
     compiled = tmp_path / "compiled" / "health_data_registry"
-    contracts = tg.model_contracts(REPO)
+    contracts = _contracts()
     for ds in tg.live_only(reg):
         for model, _m in tg.live_model_files(reg, ds, contracts):
             sql = files[model].replace(tg.LIVE_CONFIG, "")
@@ -269,7 +281,7 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
     status says 'published' exactly where its measure has a number and, under a flag the source contract explains,
     what the flag means."""
     ds = reg.get(dataset_id)
-    _path, contract = tg.live_mart(reg, ds)
+    _path, contract = tg.live_mart(reg, ds, _contracts())
     props = {str(p["name"]): tg._custom_props(p) for p in tg._mart_properties(contract)}
     records = _records(dataset_id)
     eng = _engine(reg, tmp_path / "lake", dataset_id, records)
@@ -315,10 +327,9 @@ def test_answers_come_from_the_mart_with_flags_meanings_and_provenance(
     assert eng.manifests[dataset_id].quality is not None  # the contract's rules ran on this read
 
 
-def test_the_fixtures_exercise_a_flagged_empty_measure() -> None:
+def test_the_fixtures_exercise_a_flagged_empty_measure(reg: Registry) -> None:
     """At least one live-only fixture has a measure left empty under a flag the contract explains, so the check
     above judges a meaning and not only 'published'."""
-    reg = load_registry(REPO)
     found = False
     for dataset_id in LIVE:
         ds = reg.get(dataset_id)
@@ -482,7 +493,7 @@ def test_the_compiled_models_name_the_exact_contract_texts(reg: Registry, datase
     ds = reg.get(dataset_id)
     found = compiled_models()[dataset_id]
     source = hashlib.sha256((REPO / ds.entry.contract).read_bytes()).hexdigest()
-    mart_path, _mart = tg.live_mart(reg, ds)
+    mart_path, _mart = tg.live_mart(reg, ds, _contracts())
     mart = hashlib.sha256((REPO / mart_path).read_bytes()).hexdigest()
     assert found["contract_sha256"] == source == ds.contract_sha256
     assert found["mart_contract"] == mart_path.as_posix() == f"contracts/models/fct_{dataset_id}.odcs.yaml"
@@ -499,9 +510,7 @@ def _stale(monkeypatch: pytest.MonkeyPatch, dataset_id: str, key: str = "mart_co
 
 
 # One source of each kind whose models run in memory: read live, and from a private store of records.
-ONE_OF_EACH = tuple(
-    next(i for i in LIVE if load_registry().get(i).entry.tier == tier) for tier in ("live", "private")
-)
+ONE_OF_EACH = tuple(next(i for i in LIVE if LIVE_TIERS[i] == tier) for tier in ("live", "private"))
 
 
 @pytest.mark.parametrize("dataset_id", ONE_OF_EACH)
@@ -990,7 +999,7 @@ def test_a_mart_column_a_source_declares_may_be_empty_gets_no_filled_warning(reg
     """A flag the source contract declares mayBeEmpty (empty wherever its count is published), and the meaning
     intermediate derives from it, are expected empty on a clean read: the mart's schema gives them no not-all-empty
     warning, as the source's own fill-rate check gives none, so a clean live read carries no false caveat."""
-    contracts = tg.model_contracts(REPO)
+    contracts = _contracts()
     for dataset_id in LIVE:
         ds = reg.get(dataset_id)
         _path, contract = tg.live_mart(reg, ds, contracts)
@@ -1004,7 +1013,9 @@ def test_a_mart_column_a_source_declares_may_be_empty_gets_no_filled_warning(reg
             }:
                 assert c.name in inherited
     detroit = reg.get("detroit_dhd_epi_annual")
-    assert {"cases_flag", "cases_flag_meaning"} <= tg.mart_may_be_empty(tg.live_mart(reg, detroit)[1], reg)
+    assert {"cases_flag", "cases_flag_meaning"} <= tg.mart_may_be_empty(
+        tg.live_mart(reg, detroit, contracts)[1], reg
+    )
 
 
 def test_a_derived_or_re_sourced_mart_column_keeps_its_warning_under_a_may_be_empty_name(
@@ -1080,7 +1091,7 @@ def test_a_one_level_per_place_test_without_its_columns_stops_make_contracts() -
 def test_a_flag_column_gets_no_filled_warning_as_the_fill_rate_check_gives_none(reg: Registry) -> None:
     """A flag column (flagFor) is empty wherever its count is published, so the source's fill-rate check skips it
     and the mart's schema gives it no not-all-empty warning either; a clean live read carries no false caveat."""
-    contracts = tg.model_contracts(REPO)
+    contracts = _contracts()
     for dataset_id in LIVE:
         ds = reg.get(dataset_id)
         mart = tg.live_mart(reg, ds, contracts)[1]
