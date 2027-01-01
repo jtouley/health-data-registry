@@ -2,13 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_zip
 name: COVID-19 cases and rates by Detroit ZIP code
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
   purpose: ZIP-level COVID-19 counts and rates from the public COVID dashboard.
-  usage: Read one ZIP. Never add rates. The as-of date has no year and is not used as a period. Read live;
-    never stored.
+  usage: Read one ZIP. Never add rates. The as-of date has no year and is not used as a period. Never published.
   limitations: The Timestamp worksheet is not read because its date has no year.
   authoritativeDefinitions:
   - type: canonicalUrl

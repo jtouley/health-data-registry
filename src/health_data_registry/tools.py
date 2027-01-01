@@ -40,6 +40,7 @@ from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.publisher_advice import Figures, Read, advice_notes, same_figure_notes
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
+    HASHES_IN_ROWS,
     NO_FLAG,
     PART_COUNT_PERIODS,
     SQL_NEXT_STEP,
@@ -81,7 +82,8 @@ from health_data_registry.registry import (
     spelling_key,
 )
 from health_data_registry.sql_quoting import quote_ident as _q
-from health_data_registry.store import UNCONFIRMED_NOTE
+from health_data_registry.sql_quoting import quote_literal
+from health_data_registry.store import UNCONFIRMED_NOTE, Manifest
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -515,11 +517,30 @@ def _years_overlap(ds: Dataset, start: int | None, end: int | None) -> bool:
     return not ((start is not None and start > hi) or (end is not None and end < y.start))
 
 
+def _look_up(engine: Engine | None, datasets: Iterable[Dataset]) -> None:
+    """Before sources are listed: what their saved copies' manifests say (Engine.look_up)."""
+    if engine is not None:
+        engine.look_up(list(datasets))
+
+
+def _open_saved(engine: Engine | None, ds: Dataset) -> None:
+    """Before a source is described: its saved copy, loaded (Engine.open_saved)."""
+    if engine is not None:
+        engine.open_saved(ds.id)
+
+
 def _freshness(engine: Engine | None, ds: Dataset) -> str:
     if engine is None:
         return ""
     m = engine.held_manifest(ds.id)
-    return m.retrieved_at[:10] if m else "not fetched yet"
+    return _dated(m, m.retrieved_at[:10]) if m else "not fetched yet"
+
+
+def _dated(m: Manifest, date: str) -> str:
+    """A copy's read date as a listing says it: "not stated" where the copy doesn't record one, and "part of it"
+    where only part of a privately kept source is held."""
+    said = date or "not stated"
+    return f"{said} (part of it)" if m.origin == "private" and m.partial else said
 
 
 # source_name is how an answer names the source; citation (APA 7, with source_url and retrieved_at) is given only
@@ -543,7 +564,7 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
     return {
         "source_name": source_name(ds),
         "source_url": cite_url(ds),
-        "retrieved_at": str(m.retrieved_at)[:19] if m else "not fetched yet",
+        "retrieved_at": _dated(m, str(m.retrieved_at)[:19]) if m else "not fetched yet",
         "citation": apa_citation(ds, str(m.retrieved_at) if m else ""),
         "licence": f"{ds.entry.licence.plain_name} ({ds.entry.licence.terms_url})",
         "audit_raw_sha256": sha if hashes else (_no_hash(m) if m else "not fetched yet"),
@@ -567,6 +588,8 @@ def _no_hash(m: Any) -> str:
     """What to say when a manifest lists no raw file hash: only a live read has none by design (hard rule 8)."""
     if m.origin == "publisher":
         return "read live, not stored"
+    if HASHES_IN_ROWS in m.notes:
+        return HASHES_IN_ROWS
     return "missing: this stored copy lists no raw file hash; run the Something's wrong helper"
 
 
@@ -1997,7 +2020,7 @@ def _retrieved_at(engine: Engine | None, ds: Dataset) -> str:
     if engine is None:
         return ""
     m = engine.held_manifest(ds.id)
-    return str(m.retrieved_at)[:19] if m else "not fetched yet"
+    return _dated(m, str(m.retrieved_at)[:19]) if m else "not fetched yet"
 
 
 def _audit_short(ds: Dataset, engine: Engine | None) -> tuple[str, str, str]:
@@ -2055,6 +2078,9 @@ def list_sources(
         if condition and ds.id not in serving:
             continue
         listed.append(ds)
+    _look_up(engine, listed)
+    for ds in listed:
+        e = ds.entry
         rows.append(
             [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _retrieved_at(engine, ds),
              cite_url(ds),
@@ -2110,12 +2136,11 @@ def search_datasets(
         reason = ("mentions " + ", ".join(hits) + "; " if hits else "") + e.grain
         if COVARIATE in e.research_areas:  # never a topic of its own (hard rule 11, ADR 0019)
             reason = f"{COVARIATE_NOTE}; {reason}"
-        ranked.append(
-            (len(hits), e.id, [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), reason,
-                               *provenance_fields(ds, engine).values()])
-        )  # fmt: skip
+        ranked.append((len(hits), e.id, [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), reason]))
     ranked.sort(key=lambda t: (-t[0], t[1]))
-    rows = [r for _, _, r in ranked[: max(1, min(limit, 20))]]
+    top = ranked[: max(1, min(limit, 20))]
+    _look_up(engine, (registry.get(i) for _, i, _ in top))
+    rows = [[*r, *provenance_fields(registry.get(i), engine).values()] for _, i, r in top]
     if not rows:
         return message(
             f"No dataset matched '{topic}'" + (" with those filters" if id_area or geography else "") + ".",
@@ -2261,6 +2286,7 @@ def describe_dataset(
             return refusal(err, fmt)
         ds = by_name[0]
     e, c, s = ds.entry, ds.contract, ds.semantic
+    _open_saved(engine, ds)
     counts = [
         f"{m.name}: {m.kind}"
         + (
@@ -2889,6 +2915,7 @@ def _suggest_literature(
     then the hand-off to the fellow's PubMed and OpenAlex connectors for published papers."""
     y0, y1 = (min(years), max(years)) if years else (None, None)
     rows: list[list[Any]] = []
+    _look_up(engine, registry)
     for ds in registry:
         can, why, supports = _literature_row(ds, meetings, y0, y1)
         rows.append([ds.entry.id, can, why, supports, *provenance_fields(ds, engine).values()])
@@ -3897,6 +3924,7 @@ def suggest_datasets(
     kinds = _kinds_asked(registry, low)
     asked_ages = asked_age_groups(registry, low)
     implied |= _figure_kind_words(registry, asked_ages)
+    _look_up(engine, registry)
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -5642,6 +5670,8 @@ def _failure_note(ds: Dataset, e: Exception) -> str:
     step = getattr(e, "next_step", None) or (next_step_for(e.code) if isinstance(e, QueryRefused) else None)
     text = plain(e)
     tail = f" {NEXT_STEP_HEADING} {step}" if step and step != DEFAULT_NEXT_STEP and step not in text else ""
+    if isinstance(e, QueryRefused) and e.code == "not_loaded":  # nothing went wrong to speak of
+        return f"{ds.id}: {ds.entry.title} also reports this. {text}{tail}"
     return f"{ds.id}: {ds.entry.title} also reports this, but couldn't be read: {text}{tail}"
 
 
@@ -6394,10 +6424,52 @@ def _none_for(
 ) -> str:
     """No rows for the group asked. A source with series of single groups may hold this one in its table with no
     series reading it, so then it is our series that are said to be missing, never the publisher's figure."""
-    ask = {"condition": condition, "measure": measure, "source_id": source_id}
+    ask = _asked_of(condition, measure, source_id)
     if _holds_own_groups(registry, ask):
         return f"get_series has no series of '{condition}' for {said}"
     return f"No source that reports '{condition}' publishes it for {said}"
+
+
+def _no_group_rows(
+    registry: Registry,
+    reporting: Sequence[tuple[Dataset, Series]],
+    ask: Mapping[str, Any],
+    asked: Mapping[str, str],
+    available: Mapping[str, Any],
+) -> str:
+    """What get_series says when it has no rows for the group asked: that a source holds it and how to read it,
+    else that none publishes it."""
+    condition = ask["condition"]
+    said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
+    if held := _held_unread(reporting, condition, said, asked):
+        return held
+    listed = " (the groups each one publishes are listed below)." if any(available.values()) else "."
+    return _none_for(registry, condition, ask["measure"], ask["source_id"], said) + listed
+
+
+def _asked_of(condition: str, measure: str | None, source_id: str | None) -> dict[str, Any]:
+    return {"condition": condition, "measure": measure, "source_id": source_id}
+
+
+def _held_unread(
+    matches: Sequence[tuple[Dataset, Series]], condition: str, said: str, asked: Mapping[str, str]
+) -> str:
+    """What the sources reporting the condition hold for a group asked but get_series can't read
+    (SemanticModel.unread_groups): each group by name, with the query_sql call that reads its rows; "" when
+    none holds it."""
+    wanted = {norm_label(v) for v in asked.values()}
+    out = []
+    for ds in {ds.id: ds for ds, _ in matches}.values():
+        held = [g for g in ds.semantic.unread_groups if wanted & {norm_label(w) for w in g.asked_as}]
+        for dimension in dict.fromkeys(g.dimension for g in held):
+            values = [g.value for g in held if g.dimension == dimension]
+            listed = ", ".join(quote_literal(v) for v in values)
+            sql = _sql(
+                "SELECT * FROM", ds.id, "WHERE", ds.semantic.dimension(dimension).column, f"IN ({listed})"
+            )
+            out.append(f'{ds.id} has rows for {", ".join(repr(v) for v in values)}: query_sql("{sql}").')
+    lead = f"get_series can't read '{condition}' for {said} yet, but it is held here. "
+    return lead + " ".join(out) if out else ""
 
 
 def _nearest_asks(registry: Registry, ask: Mapping[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -6572,12 +6644,13 @@ def get_series(
     matches, grouped, groups = every_group(registry, engine, matches, named)
     notes += grouped
     if asked:
+        reporting = matches
         matches, split_notes, available = with_groups(registry, engine, matches, asked)
         if not matches:
-            said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
-                _none_for(registry, condition, measure, source_id, said)
-                + (" (the groups each one publishes are listed below)." if any(available.values()) else "."),
+                _no_group_rows(
+                    registry, reporting, _asked_of(condition, measure, source_id), asked, available
+                ),
                 fmt,
                 refused="no_breakdown",
                 next_step=None if any(available.values()) else "Ask again without that subgroup.",
@@ -6783,7 +6856,7 @@ NOTHING_READ: dict[str, list[str]] = {
     ],
 }
 # What happened, said as a note of its own before that step.
-NOTHING_READ_NOTE = "None of the sources that report it could be read here, so no numbers are shown."
+NOTHING_READ_NOTE = "No figures from the sources that report it are available here, so no numbers are shown."
 
 
 def nothing_read(columns: list[str], notes: list[str]) -> Result:

@@ -53,3 +53,8 @@ src/health_data_registry/kept_live.py :: except Exception as e:  # noqa: BLE001 
 # request changes nothing but docs. On any other event, and whenever the docs-only check gives no answer, they run.
 .github/workflows/ci.yml :: if: ${{ !cancelled() && needs.docs.outputs.code != 'false' }}
 .github/workflows/ci.yml :: if: needs.docs.outputs.code != 'false'
+# A saved copy that can't be downloaded is no copy, and one source a listing can't look at never fails the listing
+# for the others: each is logged without its details.
+src/health_data_registry/kept_live.py :: except Exception as e:  # noqa: BLE001 - no copy to be had
+src/health_data_registry/query.py :: except Exception:  # noqa: BLE001 - a listing never fails for a copy it can't look at
+src/health_data_registry/query.py :: except Exception:  # noqa: BLE001 - as above

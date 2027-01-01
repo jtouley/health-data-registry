@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_hbsag_under5.odcs.yaml
     contract_id: who_gho_hbsag_under5
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     primary_key: []
   columns:
   - name: id

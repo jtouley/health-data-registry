@@ -21,6 +21,7 @@ class _Manifest:
     contract_version: str = "0.1.0"
     release_ref: str | None = None
     origin: str = "lake"
+    notes: list[str] = field(default_factory=list)
 
 
 class _FetchedEngine:
@@ -36,6 +37,9 @@ class _FetchedEngine:
 
     def held_manifest(self, source_id: str) -> _Manifest | None:
         return self.manifests.get(source_id)
+
+    def look_up(self, datasets: Any) -> None:
+        return None
 
     def provenance(self, source_id: str) -> dict[str, str]:
         return {"data_from": f"the local lake, {source_id}"}

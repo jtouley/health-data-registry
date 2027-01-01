@@ -152,7 +152,7 @@ Something isn't working. What I see: [what i see]
 Match it to these known problems and give me the fix one step at a time, checking with me after each:
 
 1. The tool isn't in my chat: tools added during a chat only appear in a new chat; start a new chat.
-2. It says the open data hub could not be reached: the hub didn't answer just then. Check my internet connection and try again in a few minutes, or ask a WHO question, which is read live from WHO.
+2. It says the open data hub could not be reached: the hub didn't answer just then. Check my internet connection and try again in a few minutes, or ask a WHO question, which doesn't use the hub.
 3. It says the open data hub has no published release yet: the hub this tool is set to read has never published any data, so trying again in a few minutes won't help. Nothing was guessed. Ask a WHO question meanwhile, and tell whoever installed it or report it on GitHub.
 4. It says a place or year isn't covered: run describe_dataset to see what is covered.
 5. It refused a query: the message says why; ask the same question in plain words instead.

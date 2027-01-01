@@ -70,7 +70,7 @@ ends green with a notice and does nothing. Each starts working on its next run a
 
 1. **plan** lists the sources whose catalog entry says `hosting: public`. That field defaults to `private`,
    and `hosting: public` is refused for a licence that doesn't allow redistribution. WHO GHO and other
-   restricted sources are never fetched here; the server reads them live.
+   restricted sources are never fetched here; `keep-live.yml` reads them.
 2. **fetch** runs one job per source, shown as `Host group (<host>) / Fetch (<source>)`, with `fail-fast: false`, so one
    broken publisher doesn't stop the others. `plan` groups the sources by host (a Socrata source is a group of its
    own, since many share one API portal) and `fetch` calls `fetch-sources.yml` once per group, which runs the
@@ -344,8 +344,8 @@ manifest. A changed one is written beside the earlier ones, which are never rewr
 shows them are stored, with each page's sha256; raw answers aren't kept. A read that lacks a worksheet the newest
 stored read has (or, for `latest_read` and `every_read`, has fewer rows in one) stores nothing and fails the job. A
 data check the new read fails on its own is reported as a warning, and the read is stored. When no stored read can be
-used (no store, not reached, or every read left out), the server reads the dashboard live for that answer, without
-the history. A refused token or a store that isn't private refuses instead. A running server reads a dashboard's
+used (no store, not reached, or every read left out), the hosted server says its figures aren't loaded yet, and a
+local install reads the dashboard live for that answer, without the history. A refused token or a store that isn't private refuses instead. A running server reads a dashboard's
 store again after an hour.
 
 After the read, the same run rebuilds the marts over that source's stored
@@ -360,7 +360,7 @@ request of its own).
 
 ### Saved tables of live sources (`keep-live.yml`)
 
-Daily at 08:41 UTC and after each Space deploy (`deploy-space.yml` starts it), one job per source read live, one at
+Daily at 08:41 UTC, and before and after each Space deploy (`deploy-space.yml` starts it), one job per source read live, one at
 a time (several share a publisher host), and one run at a time. The jobs run the code of the release the hosted
 server runs, not main: a copy is read only under the contract and compiled models it was built with. The plan job
 asks the server's `/healthz` for its version (after a deploy it waits until that is the new one) and reads nothing
@@ -368,14 +368,25 @@ unless the tag's commit is on main; the workflow itself runs from main. A source
 so removing one stops its reads at once; any other change to how a source is read, its pace included, applies from
 the next release. To stop all reads now, disable the workflow. The browser image is main's, so after a Playwright
 bump on main, sources read in a browser fail here until the next release. The workflow's commands, variable names
-and tool pins are main's too, so a change to one of them must keep working with the released code. Each runs
+and tool pins are main's too, so a change to one of them must keep working with the released code. Before the
+Space switches to a new release, `deploy-space.yml` starts a run with `ahead`, which takes the newest release tag
+(no other is accepted) instead of asking `/healthz` and reads what has no copy that release reads, so the new server
+has its copies from its first question; the served server passes those newer copies over. The deploy goes on if that
+run fails, with a warning in its summary. Only the switch itself takes turns between deploys, so a run by hand or a
+rollback goes straight through, and a pushed tag that one or a newer tag has overtaken is not deployed. GitHub keeps
+one waiting run per concurrency group and drops the one before it, so the schedule's own run waits in another group
+and reads nothing: it starts a read only when none is waiting.
+Each run also writes each source's index (`index.manifest.json`): the newest copy of each contract text and
+compiled models, with its read date. A listing and an answer both pick from it. Where a source has none yet, the
+server looks at the newest few copies only (`control_plane/saved_copies.yaml`). Each runs
 `health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
 it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
 `control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
 its intermediate and mart tables, never the raw response, in the source's folder of one private dataset
 (`saved-live-tables` in the private naming); unchanged figures add no copy. Only from `main`. The job creates that
 dataset private on its first run if its token may, else it fails naming it. The hosted server answers from the
-newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's note of 25 Dec 2026).
+newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's notes of 25 and 30 Dec 2026), and reads no
+publisher itself.
 
 ### OpenAlex lookups (`crawl-openalex.yml`)
 
@@ -420,12 +431,13 @@ code of the release the hosted server runs, not main: a copy saved for a contrac
 not be read. A source main no longer lists is not read; any other change to how a source is read applies from the
 next release. After each Space deploy (`deploy-space.yml` starts it, with the release's tag) the job waits for the
 server to run that release, and reads a source only when its stored copy has a partition that release doesn't read,
-or lacks one (`ingest --unread`). A fill after a deploy that fails opens an issue. Sources are filled one at a time,
-and one run at a time. A question about a place
-the store doesn't hold yet, or any place when the store can't be reached, is read live for that answer only and
-says so; with no live read possible, the answer says so and points to the publisher's own tables. The monthly fill runs at
-night in US time, and the fill after a deploy at whatever hour that is; the hosted server's rare live reads of the same host (a missing place, or MDHHS's measles
-dashboard) are paced in that server's memory, not by the fill, so the two can overlap.
+or lacks one (`ingest --unread`). The same `--unread` run happens every day at 07:43 UTC, so a missing part loads
+within a day and a store that is all there asks its publisher nothing. On both, an `unread` job first lists the
+stores with such a part from their manifests (in the `crawl` environment, outside `publisher-reads`), and only
+those are queued. A fill after a deploy that fails opens an
+issue. Sources are filled one at a time,
+and one run at a time. On a local install, a question about a place the store doesn't hold yet is read live for
+that answer only and says so; the hosted server says the figures aren't loaded yet.
 
 **One reader per host.** The fill's jobs run one at a time, in the concurrency group `publisher-reads`. It is shared
 with the other jobs that read the same sites: the sitemap, dashboard-scan, document-watch and live-check jobs. No

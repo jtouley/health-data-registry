@@ -150,6 +150,28 @@ def jobs(registry: Registry, kind: str, *, scheduled: bool = False) -> list[str]
     return sorted(found)
 
 
+def unread_jobs(registry: Registry, lake: Path, names: Sequence[str]) -> list[str]:
+    """Those of these private-store jobs with a part no answer could use, told from the stores' manifests alone."""
+    return [n for n in names if any(_unread(lake, s) for s in members(registry, dataset(registry, n)))]
+
+
+def _unread(lake: Path, ds: Dataset) -> bool:
+    from huggingface_hub.errors import HfHubHTTPError
+
+    from health_data_registry.private_fill import parts
+
+    try:
+        got = private.read_summary(lake, ds)
+    except (HfHubHTTPError, OSError, ValueError, private.PrivateRefused):
+        return True  # not created yet or not reached: the job itself says which
+    if got is None:
+        return True
+    if ds.entry.history is not None:  # dated reads, not one partition per declared part
+        return False
+    have = {str(m.get("partition")) for m in got.manifests}
+    return any(p.name not in have for p in parts(ds))
+
+
 @dataclass
 class Storage:
     """One source's private datasets: its stores (one per member) and its crawl state."""
@@ -571,7 +593,8 @@ def _ended_before_asking(job: Job, held: Storage | None, host: HostState) -> int
     """The run's exit code when nothing is to be asked: a stored copy that is all read (--unread), or a host still
     left alone after a refusal. None: go on."""
     if job.unread and held is not None and not private.unread_partitions(job.lake, job.ds):
-        _say([f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"])
+        note = f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"
+        _say([_partial(note) if job.scheduled else note])  # a day's look for missing parts is no pull
         return 0
     host.restore()  # after the source's state, whose copy of the pace is older
     job.host = host

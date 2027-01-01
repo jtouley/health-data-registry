@@ -39,6 +39,9 @@ on:
     - cron: "13 9 21 * *"
     - cron: "13 9 22 * *"
     - cron: "13 9 23 * *"
+    # Every day, 07:43 UTC (03:43 Eastern): only a store with a part no answer could use is read (--unread), so one
+    # that is all there is asked nothing, and a missing one loads within a day instead of at the month's run.
+    - cron: "43 7 * * *"
   workflow_dispatch:
     inputs:
       release:
@@ -87,6 +90,17 @@ jobs:
           url=$(python3 -I -c 'import tomllib
           print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["health-data-registry"]["HDR_PUBLIC_URL"])')
           tag=""
+          # Ahead of a deploy the release is named, and the server doesn't run it yet.
+          # Only the newest release is read this way, so an older one's code is never given the token.
+          if [ "${AHEAD:-}" = "true" ]; then
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
+              | sed -n 's|^refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' | sort -V | tail -n 1)
+            if [ "$WANTED" != "$newest" ]; then
+              echo "::error::${WANTED:-no release} is not the newest release. Nothing read."
+              exit 1
+            fi
+            tag="$WANTED"; TRIES=0
+          fi
           for try in $(seq 1 "$TRIES"); do
             version=$(curl -sS --max-time 60 "${url%/mcp}/healthz" | jq -r '.version // empty') || version=""
             if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { [ -z "$WANTED" ] || [ "v$version" = "$WANTED" ]; }; then
@@ -108,7 +122,7 @@ jobs:
             exit 1
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "::notice::Saving copies with the code of $tag, which the hosted server runs."
+          echo "::notice::Saving copies with the code of $tag, the release the server runs or is about to."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.commit }}
@@ -141,10 +155,73 @@ jobs:
           jq -cn --argjson main "$MAIN" --argjson released "${released#sources=}" \
             '"sources=" + ($released - ($released - $main) | tojson)' -r >> "$GITHUB_OUTPUT"
 
+  # For the daily run and the one after a deploy: only stores with a part no answer could use, told from their
+  # manifests here, outside the publishers' turn, so nothing queues for it when there is nothing to read.
+  unread:
+    name: Keep the stores with an unread part
+    needs: plan
+    if: >-
+      needs.plan.outputs.sources != '[]' && github.ref == 'refs/heads/main'
+      && (inputs.release || github.event.schedule == '43 7 * * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360 # GitHub's own maximum for a job
+    environment: crawl # reads the private datasets' manifests
+    outputs:
+      sources: ${{ steps.unread.outputs.sources }}
+    steps:
+      # This job reads the private manifests. It checks out main, then switches only to a full commit
+      # that is on main: the commit plan named is checked again here, not taken from the job output alone.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the release plan checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The release commit plan named is not a commit. Nothing read."
+            exit 1
+          fi
+          # This code reads the private manifests, so it must be main's own history, not only a tag.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$COMMIT" --jq .status)
+          if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
+            echo "::error::The commit plan named is not on main. Nothing read."
+            exit 1
+          fi
+          git fetch --no-tags --depth=1 origin "$COMMIT"
+          git checkout --detach "$COMMIT"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: List the stores with an unread part
+        id: unread
+        env:
+          LISTED: ${{ needs.plan.outputs.sources }}
+          HDR_PRIVATE_HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: |
+          set -euo pipefail
+          # A release without this leaves the whole list, and each job reads only what it lacks, as before.
+          help=$(uv run --no-sync health-data-registry ingest-jobs --help)
+          case "$help" in *--unread*) ;; *) exit 0 ;; esac
+          unread=$(uv run --no-sync health-data-registry ingest-jobs fill --scheduled --unread)
+          jq -cn --argjson listed "$LISTED" --argjson unread "${unread#sources=}" \
+            '"sources=" + ($listed - ($listed - $unread) | tojson)' -r >> "$GITHUB_OUTPUT"
+
   fill:
     name: Fill ${{ matrix.source }}
-    needs: plan
-    if: needs.plan.outputs.sources != '[]'   # GitHub refuses an empty matrix
+    needs: [plan, unread]
+    # GitHub refuses an empty matrix. `unread` is skipped on the monthly days, and a failed one leaves the whole list.
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && (needs.unread.outputs.sources || needs.plan.outputs.sources) != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     container:
@@ -157,7 +234,7 @@ jobs:
       fail-fast: false
       max-parallel: 1 # several sources share a host and each job paces only itself, so one at a time
       matrix:
-        source: ${{ fromJSON(needs.plan.outputs.sources) }}
+        source: ${{ fromJSON(needs.unread.outputs.sources || needs.plan.outputs.sources) }}
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
       HF_HUB_DISABLE_TELEMETRY: "1"
@@ -192,7 +269,7 @@ jobs:
         env:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
-          UNREAD: ${{ inputs.release && '--unread' || '' }}
+          UNREAD: ${{ (inputs.release || github.event.schedule == '43 7 * * *') && '--unread' || '' }}
           DUE: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
         run: uv run --no-sync health-data-registry ingest "$SOURCE" ${UNREAD:+"$UNREAD"} ${DUE:+"$DUE"} ${KEEP:+"$KEEP"}
 

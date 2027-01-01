@@ -1205,7 +1205,7 @@ class RateRow:
 # others give. Any other refusal (too many rows, a contract rule this server can't read) is about the question or
 # the contract, so it is the answer's own refusal, with its own next step; any other error is never hidden.
 SOURCE_UNAVAILABLE = frozenset({
-    "publisher_unreachable", "publisher_bad_table", "live_models_stale", "quality_not_run", "no_snapshot", "lake_unverified",
+    "not_loaded", "not_covered", "publisher_unreachable", "publisher_bad_table", "live_models_stale", "quality_not_run", "no_snapshot", "lake_unverified",
     "private_store_refused", "private_store_token_refused", "private_store_unavailable", "private_store_left_out",
     "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
@@ -1220,6 +1220,11 @@ def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
     # is printed after it, as tools._failure_note does; a code's generic step is already in the message's words.
     step = e.next_step if e.next_step != next_step_for(e.code) and e.next_step not in text else ""
     tail = f" {NEXT_STEP_HEADING} {step}" if step else ""
+    if e.code in (
+        "not_loaded",
+        "not_covered",
+    ):  # its own sentence says it all: nothing went wrong to speak of
+        return f"{title} isn't in this answer. {text}{tail}" if answered else f"{title}: {text}{tail}"
     if not answered:
         return f"{title} couldn't be read just now: {text}{tail}"
     return f"{title} was left out of this answer because it couldn't be read just now: {text}{tail}"

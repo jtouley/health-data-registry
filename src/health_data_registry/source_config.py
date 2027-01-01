@@ -1541,6 +1541,10 @@ class PdfTitledTable(Strict):
     title: str = Field(min_length=1)
     blocks: list[list[PdfTitledOutcome]] = Field(min_length=1, max_length=6)
     rows: int = Field(ge=1, le=1_000)  # the rows the table prints, its blocks together
+    # Where no section heading heads a table's rows, what its first row's label starts with; and the label of the
+    # row that ends each block, as printed.
+    first_row: Annotated[str | None, LATER] = Field(default=None, min_length=1)
+    last_row: Annotated[str, LATER] = Field(default="Total", min_length=1)
 
     @field_validator("pages")
     @classmethod
@@ -1565,9 +1569,12 @@ class PdfTitled(Strict):
     headings: str
     label_below: str | None = None
     furniture: str | None = None
-    tables: list[PdfTitledTable] = Field(min_length=1, max_length=100)
+    # A heading over headings ("Reasons for never taking ART"): every row after it, up to the next or the table's last row,
+    # carries it too.
+    groups: Annotated[str | None, LATER] = None
+    tables: list[PdfTitledTable] = Field(min_length=1, max_length=200)
 
-    @field_validator("headings", "label_below", "furniture")
+    @field_validator("headings", "label_below", "furniture", "groups")
     @classmethod
     def _patterns(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)

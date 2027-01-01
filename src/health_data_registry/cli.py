@@ -243,7 +243,10 @@ def ingest_command(registry: Registry, a: argparse.Namespace) -> int:
     from health_data_registry import ingest
 
     if a.cmd == "ingest-jobs":
-        print(f"sources={json.dumps(ingest.jobs(registry, a.kind, scheduled=a.scheduled))}")
+        names = ingest.jobs(registry, a.kind, scheduled=a.scheduled)
+        if a.unread:
+            names = ingest.unread_jobs(registry, lake_root(), names)
+        print(f"sources={json.dumps(names)}")
         return 0
     return ingest.command(registry, lake_root(), a.dataset, years=a.years, scheduled=a.scheduled,
                           store=not a.no_store, max_requests=a.max_requests, unread=a.unread)  # fmt: skip
@@ -974,8 +977,10 @@ def choose_output_format(a: argparse.Namespace) -> int:
 def caps_report(a: argparse.Namespace) -> int:
     """The maintainer's report from the hosted server's log: per tool and source_id, how often a call read 5,000
     rows or more, how often its answer was over HDR_MAX_RESULT_CHARS and how often a read didn't finish. A source
-    near the top needs its marts aggregated further (the maintainer's decision of 12 Dec 2026)."""
+    near the top needs its marts aggregated further (the maintainer's decision of 12 Dec 2026). Then, per source_id,
+    how often it was asked for with no usable copy: the ones to load first."""
     from health_data_registry.hosted import caps_report as report
+    from health_data_registry.hosted import not_loaded_report
 
     if a.log is None:
         if sys.stdin.isatty():
@@ -985,18 +990,19 @@ def caps_report(a: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
-        hits = report(sys.stdin)
+        lines = list(sys.stdin)
     else:
         try:
             with a.log.open(encoding="utf-8", errors="replace") as f:
-                hits = report(f)
+                lines = list(f)
         except OSError as e:
             print(
                 f"Couldn't read {a.log}: {e.strerror or e}. Check the path, or pipe the log in on standard input.",
                 file=sys.stderr,
             )
             return 1
-    if not hits:
+    hits, unloaded = report(lines), not_loaded_report(lines)
+    if not hits and not unloaded:
         print(
             "This log has no 'answer shapes in the hour from' lines, so there is nothing to report. A server "
             "older than this command writes none; save the log of a newer server after at least one full hour.",
@@ -1006,6 +1012,10 @@ def caps_report(a: argparse.Namespace) -> int:
     print("tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers,failed_reads")
     for h in hits:
         print(f"{h.tool},{h.source},{h.calls},{h.many_rows},{h.very_large},{h.failed}")
+    if unloaded:
+        print("\nsource_id,asked_with_no_usable_copy")
+        for source, n in unloaded:
+            print(f"{source},{n}")
     return 0
 
 
@@ -1316,6 +1326,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     ij.add_argument("kind", choices=[*KINDS, KEEP])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
+    ij.add_argument(
+        "--unread", action="store_true", help="only private stores with a part no answer could use"
+    )
     hs = sub.add_parser("host-state", help="copy the recorded refusals, for a job that reads publishers")
     hs.add_argument("--to", required=True)
     km = sub.add_parser(

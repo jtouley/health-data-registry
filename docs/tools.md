@@ -83,10 +83,12 @@ for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the na
 - **Every number is labelled.** The `measure` column says whether it is a count, rate, percent or estimate, and
   `period_status`, on every row, says how final it is (provisional, a running total so far, incomplete, or what the
   publisher marks). See [Data conventions](data-conventions.md).
-- **Restricted sources are read live.** Sources whose terms don't allow anyone to host a copy (today, WHO) are
-  read from the publisher when you ask, and never republished. Where the registry has a private saved copy, the answer comes from it and says when it was
-  read and the period it runs through; otherwise the publisher is read when you ask. Each answer starts with
-  a line saying so, with WHO's terms and how to cite it.
+- **Restricted sources answer from a saved copy.** Sources whose terms don't allow anyone to host a public copy
+  (today, WHO, Michigan and others) are never republished. The hosted connector answers from the registry's private
+  saved copy, says when it was read and the period it runs through, and never reads the publisher while you wait.
+  Where no copy is loaded yet, it says so and gives the publisher's page. A copy of the tool on your own computer
+  has no access to the private copies, so it reads the publisher when you ask. Each answer starts with a line
+  saying which, with the terms and how to cite it.
 - **Computed numbers say so.** Rows from the analysis tools end with a `computed` column naming the method, so a
   rate or interval worked out here can't be mistaken for a published one.
 - **Structured output.** Every tool also takes `fmt="json"`, which returns the same columns, rows and notes as
@@ -760,7 +762,8 @@ The common ones:
 | "… are modelled estimates from the Global Burden of Disease study …" | DALYs, YLLs, YLDs and rankings of causes come from GBD, not from surveillance | Run the listed call with the IHME GBD connector |
 | "'…' matches more than one series …" | `compare_rates` needs the same series on both sides | Use the full name of one series |
 | "Population counts (Census) aren't loaded yet …" | `get_rate` has no denominator on this setup | Use `get_series`, or a published rate |
-| "… could not be reached to download …" | A restricted source (WHO) is fetched from the publisher, and the publisher's site didn't answer | Try again in a few minutes |
+| "… aren't loaded here yet" | The hosted connector has no usable copy of that source yet | Open the publisher's page named in the answer, or ask `suggest_datasets` for other sources |
+| "… could not be reached to download …" | On your own computer, a restricted source (WHO) is fetched from the publisher, and the publisher's site didn't answer | Try again in a few minutes |
 | "The hub release … has no file …" or "… does not list …" | The hub release the server reads from is incomplete | Try again later, or [open an issue](https://github.com/jtouley/health-data-registry/issues) |
 | "The abstract index doesn't hold …'s abstracts" | `find_prior_work`: that conference isn't indexed; the answer lists the ones that are | Ask for a conference listed, or search PubMed |
 | "The abstract index holds no abstracts for …" or "… holds no abstracts yet" | `find_prior_work`: those years aren't indexed, or the conference's store is empty; the answer lists the years it holds | Ask for years listed, or search PubMed |

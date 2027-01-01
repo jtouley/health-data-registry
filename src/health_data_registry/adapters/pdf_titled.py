@@ -9,8 +9,8 @@ page is read from where its words sit:
    the caption's margin (a report's running side heading) are not read.
 2. The caption starts with the declared table number and holds the declared title. The header band below it holds
    one "No." column per declared outcome and every word of the outcome's declared name.
-3. A table is one or more header blocks; each block's data starts at its first declared section heading and ends
-   at its "Total" row. A table may run over several declared pages, read as one.
+3. A table is one or more header blocks; each block's data starts at its first declared section heading (or its
+   declared first row, where nothing heads the rows) and ends at its last row ("Total", unless declared). A table may run over several declared pages, read as one.
 4. A value belongs to the column its center is nearest, among the columns the values themselves fall in. A row that
    leaves a cell blank keeps it blank.
 5. A line of words with no values is a section heading when it matches one, and otherwise the start of a label that
@@ -35,7 +35,7 @@ from itertools import pairwise
 from health_data_registry.adapters.pdf_tables import PageGeometry, PdfLayoutError, Word
 
 _VALUE = re.compile(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\*?|[—–]|\d+(?:\.\d+)?–(?:\d+(?:\.\d+)?)?\*?")
-_TOTAL = "Total"
+_WORDS = re.compile(r"[A-Za-z]{4}")
 _CAPTION_END = re.compile(r"(?<![0-9])(?:19|20)[0-9][0-9](?: \(cont\))?$")
 _COUNT_HEADER = "No."
 _BASELINE = 2.5  # points: words whose bottoms differ by less share a line
@@ -77,6 +77,13 @@ class TitledSpec:
     headings: re.Pattern[str]
     furniture: re.Pattern[str] | None = None
     label_below: re.Pattern[str] | None = None  # a line that finishes the label of the row above it
+    first_row: str | None = (
+        None  # where no section heading heads the rows: what the first row's label starts with
+    )
+    groups: re.Pattern[str] | None = (
+        None  # headings over headings: each lasts to the next one or the last row
+    )
+    last_row: str = "Total"  # the label of the row that ends each block, as printed
 
 
 @dataclass
@@ -89,6 +96,7 @@ class TitledRow:
     unplaced: list[str] = field(default_factory=list)  # what of the row couldn't be placed, as printed or why
     headed: tuple[str, ...] = ()  # each outcome's header words as printed over its columns
     misheaded: str | None = None  # why the table's columns can't be told apart by their headings
+    group: str = ""  # the declared group heading the row's heading sits under
 
 
 Line = tuple[int, list[Word]]  # (page number, its words)
@@ -108,6 +116,7 @@ class _Block:
     section: str = ""
     pending: str = ""
     totalled: bool = False
+    group: str = ""
     rows: list[TitledRow] = field(default_factory=list)
 
     def refuse(self, why: str) -> PdfLayoutError:
@@ -134,8 +143,11 @@ class _Block:
     def _split(self, line: Sequence[Word]) -> tuple[str, list[Word]]:
         label = " ".join(w.text for w in line if w.x0 < self.label_right)
         values = [w for w in line if w.x0 >= self.label_right]
-        if label and not any(_VALUE.fullmatch(w.text) for w in values):
-            return _text(line), []  # a heading that runs on under the value columns
+        # a heading that runs on under the value columns, whatever numbers its words hold ("past 12 months")
+        if self.spec.headings.fullmatch(_text(line)) or (
+            label and not any(_VALUE.fullmatch(w.text) for w in values)
+        ):
+            return _text(line), []
         return label, values
 
     def _row(self, page: int, label: str, cells: list[str | None], unplaced: list[str]) -> None:
@@ -146,11 +158,12 @@ class _Block:
             return
         if not label:
             unplaced = [*unplaced, "no label beside these values"]
-        if not self.section:
+        if not self.section and self.spec.first_row is None:
             unplaced = [*unplaced, "no section heading above this row"]
         self.pending = ""
-        self.totalled = label == _TOTAL
-        self.rows.append(TitledRow(page, self.block, self.section, label, cells, unplaced))
+        self.totalled = label == self.spec.last_row
+        group = "" if self.totalled else self.group
+        self.rows.append(TitledRow(page, self.block, self.section, label, cells, unplaced, group=group))
 
     def _repeated_header(self, line: Sequence[Word]) -> bool:
         """Is this one of the header's lines again, whole, where a table runs on to another page."""
@@ -166,6 +179,9 @@ class _Block:
             self.rows[-1].label = f"{self.rows[-1].label} {label}"
             return
         text = f"{self.pending} {label}".strip()
+        if self.spec.groups is not None and self.spec.groups.fullmatch(text):
+            self.group, self.section, self.pending = text, "", ""
+            return
         if self.spec.headings.fullmatch(text):
             self.section, self.pending = text, ""
         elif self.spec.headings.fullmatch(label):
@@ -301,8 +317,9 @@ def _stream(pages: Sequence[PageGeometry], spec: TitledSpec) -> list[Line]:
     caption = lines[starts[0]][1]
     margin = next(w.x0 for w in caption if w.text == spec.table.split()[0]) - _MARGIN
     out = []
-    for n, line in lines[starts[0] :]:
-        if spec.furniture and spec.furniture.fullmatch(_text(line)):
+    for i, (n, line) in enumerate(lines[starts[0] :]):
+        # The first caption starts the table. A later page repeats it, and that repeated line is dropped as furniture.
+        if i and spec.furniture and spec.furniture.fullmatch(_text(line)):
             continue
         if kept := [w for w in line if w.x0 >= margin]:
             out.append((n, kept))
@@ -356,26 +373,38 @@ def _misheading(spec: TitledSpec, outcomes: Sequence[Outcome], spans: Sequence[l
 def _headings(band: Sequence[Line], caption_x: float) -> list[list[Word]]:
     """A header band's lines of column headings: those below the caption, which ends with its year, and set in
     from the caption's own margin."""
-    ended = [i for i, (_, line) in enumerate(band) if _CAPTION_END.search(_text(line))]
+    # a caption's last line has words; a header line of years alone doesn't
+    ended = [
+        i
+        for i, (_, line) in enumerate(band)
+        if _CAPTION_END.search(_text(line)) and _WORDS.search(_text(line))
+    ]
     below = band[ended[-1] + 1 :] if ended else band
     return [line for _, line in below if line[0].x0 > caption_x + _LABEL_INDENT]
 
 
-def _first_heading(spec: TitledSpec, lines: Sequence[Line], start: int) -> int:
-    found = next((i for i in range(start, len(lines)) if spec.headings.fullmatch(_text(lines[i][1]))), None)
+def _first_line(spec: TitledSpec, lines: Sequence[Line], start: int) -> int:
+    """The line a block's rows start on: its first section heading, or its declared first row."""
+
+    def starts(text: str) -> bool:
+        if spec.first_row is None:
+            heads = (spec.headings, spec.groups)
+            return any(p is not None and p.fullmatch(text) for p in heads)
+        return text == spec.first_row or text.startswith(f"{spec.first_row} ")
+
+    found = next((i for i in range(start, len(lines)) if starts(_text(lines[i][1]))), None)
     if found is None:
-        raise PdfLayoutError(
-            f"{spec.table} (page {spec.pages[0]}): no declared section heading starts the rows"
-        )
+        what = "declared section heading" if spec.first_row is None else f"{spec.first_row!r} row"
+        raise PdfLayoutError(f"{spec.table} (page {spec.pages[0]}): no {what} starts the rows")
     return found
 
 
-def _last_row(spec: TitledSpec, lines: Sequence[Line], start: int) -> int:
-    """Where a block's "Total" row is: the block's columns come from its own values, the total row's among them."""
-    end = next((i for i in range(start, len(lines)) if lines[i][1][0].text == _TOTAL), None)
-    if end is None:
-        raise PdfLayoutError(f"{spec.table} (page {spec.pages[0]}): no {_TOTAL!r} row ends the rows")
-    return end
+def _last_row(spec: TitledSpec, lines: Sequence[Line], start: int, label_right: float) -> int:
+    """Where a block's last row is: the block's columns come from its own values, that row's among them."""
+    for i in range(start, len(lines)):
+        if " ".join(w.text for w in lines[i][1] if w.x0 < label_right) == spec.last_row:
+            return i
+    raise PdfLayoutError(f"{spec.table} (page {spec.pages[0]}): no {spec.last_row!r} row ends the rows")
 
 
 def _read_block(
@@ -383,16 +412,18 @@ def _read_block(
 ) -> tuple[list[TitledRow], str | None, int]:
     """One header block and the rows under it: its rows, why its headings don't match, and where it ends."""
     outcomes = spec.blocks[number]
-    first = _first_heading(spec, lines, at)
+    first = _first_line(spec, lines, at)
     band = lines[at:first]
     if number == 0 and _squeezed(spec.title) not in _squeezed(" ".join(_text(line) for _, line in band)):
         raise PdfLayoutError(f"page {spec.pages[0]}: {spec.table} is not titled {spec.title!r}")
     counts = _counts(spec, outcomes, band)
     label_right = counts[0].x0 - _LABEL_GAP
-    end = _last_row(spec, lines, first)
+    end = _last_row(spec, lines, first, label_right)
     values = [
         w
         for _, line in lines[first : end + 1]
+        # a section heading that runs on into the columns ("past 12 months") holds no values
+        if not spec.headings.fullmatch(_text(line))
         for w in line
         if w.x0 >= label_right and _VALUE.fullmatch(w.text)
     ]
@@ -406,7 +437,7 @@ def _read_block(
     while at < len(lines) and block.read(*lines[at]):
         at += 1
     if not block.totalled:
-        raise block.refuse(f"the rows stop before the {_TOTAL!r} row")
+        raise block.refuse(f"the rows stop before the {spec.last_row!r} row")
     for row in block.rows:
         row.headed = tuple(" ".join(words) for words in spans)
     return block.rows, _misheading(spec, outcomes, spans), at

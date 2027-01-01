@@ -25,6 +25,8 @@ they are served, it also counts, for each dataset a tool read:
 - roughly how long the answer was: under 1,000 characters, 1,000 to 10,000, 10,000 to 50,000, over 50,000, or
   very large.
 
+It also counts, by source name only, how often a source was asked for before its figures were loaded.
+
 Once an hour it writes these totals to its own log and starts again from zero: for example, 3 calls to get_rate
 in one hour that were refused for lack of population counts and took under a second each, or 2 calls to query_sql
 that read 5,000 rows or more from one dataset. None of these counts is tied to you, a session or a question. The
@@ -36,9 +38,9 @@ connection or session identifiers. The server's own log gives times only to the 
 the server, notes the time each log line arrives, and a few lines (a warning when the server is overloaded, for
 example) are written at the moment a call comes; none of them says which tool was called or what it was asked.
 
-**What it stores:** copies of public data files from the project's open data hub, so it doesn't download them
-again for every question. Data from WHO is read from WHO when asked, held in memory for a few minutes, and never
-written to disk.
+**What it stores:** copies of public data files from the project's open data hub, and of the project's private
+saved tables of restricted sources such as WHO, so it doesn't download them again for every question. It reads no
+publisher when you ask.
 
 **Never send patient information.** The tools take questions about populations: a condition, places and years.
 Don't put anything about a patient into a question.

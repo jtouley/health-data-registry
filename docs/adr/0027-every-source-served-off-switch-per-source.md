@@ -46,3 +46,11 @@ whatever their data was like.
   are read through a browser (three Detroit dashboards and Michigan's measles dashboard), so they answer only where
   the server's image has one.
 - A source with a problem can be turned off without a release: set the variable and restart the Space.
+
+## Note, 30 December 2026: no hosted read of a publisher
+
+The maintainer's decision of 30 December 2026 changes decision 1 and the first consequence above. The hosted server
+still serves every source, and reads none from its publisher during a question: public ones come from the hub
+release, live ones from their saved tables ([ADR 0009](0009-licences-decide-mirroring.md)'s note) and private-store
+ones from their store. Where there is no usable copy, the answer says the figures aren't loaded yet and names the
+publisher's page. A scheduled job loads it. The server's image no longer carries a browser.
