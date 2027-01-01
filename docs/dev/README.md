@@ -176,9 +176,9 @@ ordinary pre-commit hooks. The goal is that nothing red merges.
    PR. The PR's run is everything, with every test on Python 3.13 and the coverage floor (see [CI](#ci) below).
 3. **Red?** Fix it with a new commit on the same branch (the hooks run again) and push. Never rebase or force-push
    a PR branch. Fix-round commits and merges of main take the same path.
-4. **Merge only on a green "CI result"** for the PR's head commit, after the review round and the fix round.
+4. **Merge only on a green "CI result"** for the PR's head commit, after independent final review of that commit.
    The head may be behind main (the maintainer's decision of 11 Dec 2026), as long as the PR doesn't conflict with
-   main and whoever merges it (never its builder or fix-round agent) first checks the merged tree locally. In a
+   main and the orchestrator first checks the merged tree locally. In a
    scratch worktree of the PR's head, so that your own checkout is left alone, run:
 
    ```sh
