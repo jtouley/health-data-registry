@@ -265,14 +265,14 @@ news:
     month: January 2027
     title: Rates per live births
     text: >-
-      For congenital syphilis and other counts rated per live births, the answer is the rate per 100,000 live births. Where CDC publishes that rate, CDC’s figure is the answer.
+      When a publisher’s rate per 100,000 live births is in this collection, that figure is the answer. Otherwise the answer is the count, and it says why there is no rate.
     ask: What was Michigan’s congenital syphilis rate in 2023?
   - version: 0.1.10
     month: January 2027
     title: Papers beyond this collection
     topic: abstracts
     text: >-
-      When a question needs published papers, the answer includes a search of OpenAlex, a free index of papers, preprints and meeting abstracts, and a link to openalex.org. Leave patient details out of that search.
+      The answer suggests a search you can run with Claude’s OpenAlex connector or at openalex.org. Leave patient details out of that search.
     ask: What has been published on Candida auris treatment since 2020?
   - version: 0.1.10
     month: January 2027
