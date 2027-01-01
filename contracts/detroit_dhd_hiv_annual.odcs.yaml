@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_hiv_annual
 name: Detroit and Michigan yearly HIV new-diagnosis and death rates (Detroit Health Department)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -131,6 +131,16 @@ schema:
               is: "The rate per 100,000 population the tab's chart, 'Human Immunodeficiency Virus (HIV) Newly Diagnosed Case and Death Rates per 100,000 Population, by Year', plots for the row's line and year: newly diagnosed cases (Case Rate) or deaths (Death Rate). The tab says all numbers are preliminary and subject to change."
               isNot: "Not a count of cases or deaths, and not a rate of everyone living with HIV. The tab does not say whether a death counted is one caused by HIV."
             description: From the chart's title, its line names and the tab's footnote (read 2026-12-26). Shown with every answer that reads it.
+      - name: rate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "A suppression marker on the rate, exactly as shown; the reader makes this field only on a marked figure."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "Measure Values flag"}
+          - {property: mayBeEmpty, value: true, description: Written only on a suppressed mark.}
+          - {property: flagFor, value: rate}
       - name: read_date
         physicalType: DATE
         logicalType: date
@@ -170,6 +180,13 @@ schema:
         description: "Fill rate: at least one row carries a rate (every row did on 2026-12-26)."
         query: "SELECT COUNT(*) FROM {object} WHERE rate IS NOT NULL"
         mustBeGreaterThan: 0
+      - id: no_rate_beside_its_mark
+        dimension: consistency
+        severity: error
+        type: sql
+        description: "A marked figure is stored empty: no row holds both a rate and a mark for it."
+        query: "SELECT COUNT(*) FROM {object} WHERE rate IS NOT NULL AND rate_flag IS NOT NULL"
+        mustBe: 0
       - id: both_places_each_year
         dimension: coverage
         severity: warn

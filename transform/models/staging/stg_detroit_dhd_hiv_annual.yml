@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_hiv_annual.odcs.yaml
     contract_id: detroit_dhd_hiv_annual
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     primary_key: &id001
     - place_label
     - outcome
@@ -118,6 +118,17 @@ models:
       physical_type: DOUBLE
       source_field: Measure Values
       unit: per 100,000 population
+      codes: []
+      missing_codes: []
+  - name: rate_flag
+    data_type: varchar
+    description: A suppression marker on the rate, exactly as shown; the reader makes this field only on a marked
+      figure.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Measure Values flag
+      unit: null
       codes: []
       missing_codes: []
   - name: read_date

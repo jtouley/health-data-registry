@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_hiv_annual
 name: Fact - Detroit and Michigan yearly HIV new-diagnosis and death rates (Detroit Health Department)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -153,7 +153,22 @@ schema:
             column: rate
             filled: true
           then: published
+        - when:
+            column: rate_flag
+            filled: true
+          then: 'no number read: see rate_flag'
         otherwise: no number read from the publisher's cell
+  - name: rate_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: A suppression marker on the rate, exactly as shown; the reader makes this field only on a marked
+      figure.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: rate_flag
   - name: read_date
     physicalType: DATE
     logicalType: date

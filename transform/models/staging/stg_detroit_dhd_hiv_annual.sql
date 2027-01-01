@@ -14,6 +14,7 @@ select
   CASE WHEN trim("outcome") <> '' THEN "outcome" END AS "outcome",
   CASE WHEN regexp_full_match(trim("YEAR(Year)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("YEAR(Year)") AS BIGINT) WHEN regexp_full_match(trim("YEAR(Year)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("YEAR(Year)") AS DOUBLE) = trunc(TRY_CAST(trim("YEAR(Year)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("YEAR(Year)") AS DOUBLE) AS BIGINT) END END AS "year",
   nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("Measure Values"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("Measure Values") END AS DOUBLE), 'inf'), '-inf') AS "rate",
+  "Measure Values flag" AS "rate_flag",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
   "_snapshot_id",

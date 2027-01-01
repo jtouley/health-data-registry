@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_hiv_annual.odcs.yaml
     contract_id: detroit_dhd_hiv_annual
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_hiv_annual_has_rows
@@ -64,6 +64,18 @@ models:
           rule: some_rates_present
           contract: contracts/detroit_dhd_hiv_annual.odcs.yaml
           checks: 'Fill rate: at least one row carries a rate (every row did on 2026-12-26).'
+  - odcs_check:
+      name: detroit_dhd_hiv_annual_no_rate_beside_its_mark
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE rate IS NOT NULL AND rate_flag IS NOT NULL
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: no_rate_beside_its_mark
+          contract: contracts/detroit_dhd_hiv_annual.odcs.yaml
+          checks: 'A marked figure is stored empty: no row holds both a rate and a mark for it.'
   - odcs_check:
       name: detroit_dhd_hiv_annual_both_places_each_year
       arguments:
@@ -190,6 +202,17 @@ models:
       physical_type: DOUBLE
       source_field: Measure Values
       unit: per 100,000 population
+      codes: []
+      missing_codes: []
+  - name: rate_flag
+    data_type: varchar
+    description: A suppression marker on the rate, exactly as shown; the reader makes this field only on a marked
+      figure.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Measure Values flag
+      unit: null
       codes: []
       missing_codes: []
   - name: read_date

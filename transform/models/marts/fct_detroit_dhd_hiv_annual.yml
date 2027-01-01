@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_hiv_annual.odcs.yaml
     contract_id: fct_detroit_dhd_hiv_annual
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     primary_key: &id001
     - place_label
     - outcome
@@ -145,6 +145,10 @@ models:
             column: rate
             filled: true
           then: published
+        - when:
+            column: rate_flag
+            filled: true
+          then: 'no number read: see rate_flag'
         otherwise: no number read from the publisher's cell
     data_tests:
     - not_null:
@@ -154,8 +158,20 @@ models:
         arguments:
           values:
           - '''published'''
+          - '''no number read: see rate_flag'''
           - '''no number read from the publisher''''s cell'''
           quote: false
+  - name: rate_flag
+    data_type: varchar
+    description: A suppression marker on the rate, exactly as shown; the reader makes this field only on a marked
+      figure.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: rate_flag
+      unit: null
+      codes: []
+      missing_codes: []
   - name: read_date
     data_type: date
     description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.

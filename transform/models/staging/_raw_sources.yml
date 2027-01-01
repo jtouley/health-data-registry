@@ -12202,7 +12202,7 @@ sources:
       models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set (the
       var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_hiv_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -12211,6 +12211,7 @@ sources:
       source_fields:
       - Measure Names (alias)
       - Measure Values
+      - Measure Values flag
       - YEAR(Year)
       - hdr_read_date
       - hdr_revised_after
@@ -12226,6 +12227,10 @@ sources:
       data_type: varchar
       description: Publisher field Measure Values, as text; read into rate (The rate per 100,000 population the
         chart plots, as published and never recomputed.)
+    - name: Measure Values flag
+      data_type: varchar
+      description: Publisher field Measure Values flag, as text; read into rate_flag (A suppression marker on the
+        rate, exactly as shown; the reader makes this field only on a marked figure.)
     - name: YEAR(Year)
       data_type: varchar
       description: Publisher field YEAR(Year), as text; read into year (Calendar year of the chart's x-axis.)
