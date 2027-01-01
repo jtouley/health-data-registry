@@ -250,3 +250,6 @@ condition_synonyms:
   source: https://ndc.services.cdc.gov/conditions/pertussis/
   quote: Pertussis / Whooping Cough (Bordetella pertussis)
   note: Whooping cough is another name for pertussis.
+# Whom a count is limited to (#1288): congenital rubella is infection passed from mother to child, rated per live births.
+label_scopes:
+  "Congenital rubella": {per_live_births: true}

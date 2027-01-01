@@ -68,6 +68,14 @@ thresholds exist and every first author's walk is settled. The table is kept pri
 shape. It is never part of a hub release and doesn't go through the release gate. A failed build or test keeps the
 last copy and costs no data. Searches don't read it yet.
 
+## Measuring the thresholds
+
+Once every first author has been asked, the follow-on build draws candidate pairs from its own candidates table: up to
+`sample_per_group` from each group of shared title words by shared authors, those with another first author included.
+A judge reads the pairs without their scores. `openalex_sample.estimate` weights each by its group and gives the
+error rate and the miss rate, with and without pairs led by another first author, each with a 95% interval. Neither
+covers a paper the walks never found. A judgement measures the rule and is stored nowhere in the product.
+
 ## Consequences
 
 - A record is asked for again every `recheck_days`, so citation counts and retractions are up to that old.

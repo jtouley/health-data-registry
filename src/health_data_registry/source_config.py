@@ -1897,6 +1897,18 @@ class OpenAlexConfig(Strict):
     # How many years after an abstract's own year its first author's works are asked for.
     follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
     authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
+    # The pairs the match thresholds are measured on (openalex_sample.py): how many from each group of shared title
+    # words by shared authors, where both are cut into bands, and the draw's seed. No sample with 0.
+    sample_per_group: Annotated[int, LATER] = Field(default=0, ge=0, le=500)
+    sample_bands: Annotated[list[float], LATER] = Field(default_factory=list)
+    sample_seed: Annotated[int, LATER] = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _bands_are_cuts(self) -> OpenAlexConfig:
+        cuts = self.sample_bands
+        if any(not 0 < c < 1 for c in cuts) or sorted(set(cuts)) != cuts:
+            raise ValueError("sample_bands: cut points between 0 and 1, each larger than the one before")
+        return self
 
     @model_validator(mode="after")
     def _fills_or_is_filled(self) -> OpenAlexConfig:
