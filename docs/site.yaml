@@ -279,6 +279,12 @@ news:
     title: Questions that say “among”
     text: Ask for coverage among adults, or another group. A question such as Tdap coverage among adults in Michigan finds that coverage.
     ask: What was Tdap vaccination coverage among adults in Michigan?
+  - version: 0.1.10
+    month: January 2027
+    title: No waiting on publishers’ websites
+    text: >-
+      With the Claude connector, figures from WHO and from Michigan and Detroit dashboards come from a saved copy, and the answer says when it was read. Where a copy isn’t loaded yet, the answer says so and links the publisher’s page.
+    ask: How many measles cases did WHO report for Nigeria in 2023?
   - version: 0.1.9
     month: December 2026
     title: Flu vaccine effectiveness by season

@@ -23,11 +23,29 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   scores them as possible follow-on papers in the private tier. No answer shows a match yet.
 - The OpenAlex lookup job draws a dated, private sample of possible follow-on papers, from which the matching
   thresholds are measured with their error and miss rates.
+- CDC's Medical Monitoring Project item tables, 2015 to 2022 cycles (`cdc_mmp_characteristics`): demographics,
+  housing and income, care and treatment, STI testing, emergency and hospital use, depression and anxiety,
+  smoking, alcohol and drug use, partner violence and prevention services among adults with diagnosed HIV.
+- `pdf_table`'s titled mode keeps a declared heading over headings (`groups`) on the rows under it, and reads a
+  declared heading with numbers in it ("past 12 months") as a heading.
+- CDC's Medical Monitoring Project tables of met and unmet needs for services, 2015 to 2022 cycles
+  (`cdc_mmp_services`): the percentage of adults with diagnosed HIV who received, or needed but did not receive,
+  dental care, case management, mental health care, food, transportation, shelter or housing and other services.
+- CDC's Medical Monitoring Project trend tables for the 2018 to 2022 cycles, and by cycle year back to 2015
+  (`cdc_mmp_trends`): antiretroviral treatment, viral suppression, CD4 count, self-rated health, mental health,
+  housing, unemployment, food insecurity and stigma among adults with diagnosed HIV, overall and by population
+  group, as CDC's 2022 report printed them.
 
 ### Changed
 
 - The website's "What's new" entries for 0.1.9 say what you can now ask, each with a question to paste into Claude.
 - The website's "What's new" has its own page, linked at the top of every page.
+- The hosted connector never reads a publisher while you wait. It answers from the registry's saved copy, with the
+  date it was read. Where no copy is loaded yet it says so, gives the publisher's page and points to other sources.
+- A county whose pages aren't loaded yet is named, and statewide rows beside it are called statewide. A year a
+  source never covers is said to be outside it.
+- A scheduled job loads a missing copy within a day, and a new release's copies are read before the server
+  switches to it.
 
 ### Fixed
 
@@ -43,6 +61,11 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   all residents.
 - Counts rated per live births (congenital syphilis, perinatal hepatitis, congenital rubella and Zika) are no longer
   divided by all residents; where CDC publishes its own rate per live births, that rate is the answer.
+- `list_sources`, `search_datasets`, `suggest_datasets` and `describe_dataset` on the hosted connector give the read
+  date and provenance of a source's saved copy, instead of saying it has not been fetched.
+- Asking `get_series` for a group CDC's Medical Monitoring Project prints but the tool cannot yet ask for (men who
+  have sex with men, people who inject drugs, and others) names the source and group and gives the `query_sql` call
+  that reads it, instead of saying no source publishes it.
 
 ## [0.1.9] - 2026-12-30
 
