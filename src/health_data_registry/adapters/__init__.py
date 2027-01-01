@@ -64,6 +64,8 @@ class Page:
     rejected: tuple[dict[str, str], ...] = ()
     # Why the row guard reads this page as one row per person (field names, never a value); "" when it doesn't.
     person_level: str = ""
+    # The tables of this page held back by the row guard, named as a person reads them; their rows are left out.
+    held: tuple[str, ...] = ()
 
 
 def set_aside(text: str, reason: str) -> dict[str, str]:
@@ -239,11 +241,16 @@ def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[A
         return replace(page, person_level=str(e))
     if not held:
         return page
+    said_why = _held_said(page, held)
     aside = tuple(
-        set_aside(why, f"{said}: held back by the person-level row check")
-        for said, why in _held_said(page, held)
+        set_aside(why, f"{said}: held back by the person-level row check") for said, why in said_why
     )
-    return replace(page, records=records, rejected=page.rejected + aside)
+    # A field only the held tables carry is empty on the rows kept, not gone from the publisher's layout.
+    held_only = dict.fromkeys(k for r in page.records if _held_as(r) in held for k in r)
+    kept = [{**dict.fromkeys(held_only), **r} for r in records]
+    return replace(
+        page, records=kept, rejected=page.rejected + aside, held=tuple(said for said, _why in said_why)
+    )
 
 
 def _held_as(record: Mapping[str, Any]) -> str | None:

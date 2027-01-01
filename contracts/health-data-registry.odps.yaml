@@ -7,7 +7,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: health-data-registry-hub
 name: Open health data hub
-version: 0.1.0
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:

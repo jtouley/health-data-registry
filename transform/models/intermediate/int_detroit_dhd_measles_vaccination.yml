@@ -239,13 +239,19 @@ models:
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: What the chart or the map shows in place of a coverage, exactly as shown.
+    description: 'What the chart or the map shows in place of a coverage, exactly as shown. Codes (publisher''s
+      codebook): <5% = The map prints this in place of a percent.; >95% = The map prints this in place of a percent.;
+      * = The map prints this in place of a percent.; N/A = The map prints this in place of a percent..'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: coverage_mark
       unit: null
-      codes: []
+      codes:
+      - <5%
+      - '>95%'
+      - '*'
+      - N/A
       missing_codes: []
   - name: coverage_printed
     data_type: varchar
@@ -280,5 +286,11 @@ models:
     description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
       total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
       not from this column.'
+    meta:
+      derived_from_contract: true
+  - name: coverage_flag_meaning
+    data_type: varchar
+    description: What the publisher's coverage_flag code means, quoted from its codebook (the contract's codes);
+      empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

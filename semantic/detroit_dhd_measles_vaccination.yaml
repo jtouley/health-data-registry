@@ -94,3 +94,7 @@ series:
   place_coverage: City of Detroit (as the Detroit Health Department reports it), one row per ZIP code on its map
   place_is: Detroit
   time_dimension: map_period
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization

@@ -92,14 +92,32 @@ models:
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: What the chart or the map shows in place of a coverage, exactly as shown.
+    description: 'What the chart or the map shows in place of a coverage, exactly as shown. Codes (publisher''s
+      codebook): <5% = The map prints this in place of a percent.; >95% = The map prints this in place of a percent.;
+      * = The map prints this in place of a percent.; N/A = The map prints this in place of a percent..'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: coverage_mark
       unit: null
-      codes: []
+      codes:
+      - <5%
+      - '>95%'
+      - '*'
+      - N/A
       missing_codes: []
+    data_tests:
+    - accepted_values:
+        name: stg_detroit_dhd_measles_vaccination_coverage_flag_codes
+        arguments:
+          values:
+          - <5%
+          - '>95%'
+          - '*'
+          - N/A
+        config:
+          severity: warn
+          where: nullif(trim(coverage_flag), '') is not null
   - name: coverage_printed
     data_type: varchar
     description: The text the ZIP map prints for a ZIP code, as printed.

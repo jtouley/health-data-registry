@@ -172,6 +172,13 @@ schema:
       description: Written only where a mark stands in place of a figure.
     - property: flagFor
       value: coverage
+    - property: flagCodes
+      value:
+        "<5%": The map prints this in place of a percent.
+        ">95%": The map prints this in place of a percent.
+        "*": The map prints this in place of a percent.
+        "N/A": The map prints this in place of a percent.
+      description: Known codes, list may not be complete.
   - name: coverage_printed
     physicalType: VARCHAR
     logicalType: string

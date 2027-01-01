@@ -5,12 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import analysis, tools
 from health_data_registry.adapters import tableau
-from health_data_registry.registry import Registry
+from health_data_registry.live import LiveTable, fetch_live, live_provenance, load_live
+from health_data_registry.registry import Dataset, Registry
 from tests.michigan_models_helpers import engine
+from tests.tableau_helpers import as_synthetic, boot, col, pane, raw
 
 DS = "detroit_dhd_measles_vaccination"
 
@@ -57,3 +60,77 @@ def test_detroit_by_zip_code_answers_every_zip(catalogue: Registry, tmp_path: Pa
 def test_the_map_s_period_is_read_from_its_chart_title() -> None:
     title = {"visual": {"visualTitle": {"caption": "MMR Coverage by ZIP Code, 2031-2032"}}}
     assert list(tableau._dashboard_texts({"zones": {"1": title}})) == ["MMR Coverage by ZIP Code, 2031-2032"]
+
+
+@pytest.mark.parametrize("condition", ["measles", "MMR"])
+def test_a_bare_disease_name_never_reads_zip_coverage(
+    catalogue: Registry, tmp_path: Path, condition: str
+) -> None:
+    said = answered(catalogue, tmp_path, condition, locations=["Detroit"])
+    assert "48201" not in said and "61.5" not in said
+
+
+def test_a_marked_zip_code_says_what_the_map_printed(catalogue: Registry, tmp_path: Path) -> None:
+    said = answered(catalogue, tmp_path, "MMR coverage", locations=["48203"])
+    assert '""<5%""' in said and "cell for this row is empty" not in said
+    eng = engine(catalogue, tmp_path / "rate", DS, ROWS)
+    rate = str(analysis.get_rate(eng.registry, eng, condition="MMR coverage", year=2025, locations=["48203"]))
+    assert "publisher flag '<5%'" in rate and "suppressed or not published (not zero)" not in rate
+
+
+SHEETS = ("MMR by Age", "Series by Age", "MMR by Year", "MMR by Zip")
+
+
+def dashboard(printed: list[str]) -> bytes:
+    """A made-up Vaccinations tab: the three charts and a ZIP map printing ``printed``, one ZIP code each."""
+    n = len(printed)
+    codes = [f"4820{i + 1}" for i in range(n)]
+    data: dict[str, list[Any]] = {
+        "real": [0.7],
+        "integer": [2025],
+        "cstring": ["MMR (1 dose)", "70.0%", "19-35 months (1st dose)", *codes, *printed],
+    }
+
+    def sheet(columns: list[tuple[str, str]], indices: list[tuple[list[int], list[int]]]) -> dict[str, Any]:
+        cols = [col(name, kind, [0], [i]) for i, (name, kind) in enumerate(columns)]
+        return {"vizDataColumns": cols, "paneColumnsList": [pane(*indices)]}
+
+    chart = sheet([("Measure Names", "cstring"), ("Measure Values", "real")], [([], [-1]), ([0], [-2])])
+    year = sheet(
+        [("YEAR(Year)", "integer"), ("Measure Names", "cstring"), ("Measure Values", "real")],
+        [([0], []), ([], [-1]), ([0], [-2])],
+    )
+    zips = sheet(  # the real map names each ZIP code twice, which is what makes the row check read it
+        [("Zip Code", "cstring"), ("ATTR(Zip Code)", "cstring"), ("Measure Names", "cstring"),
+         ("Measure Values", "real")],
+        [
+            ([], [-(4 + i) for i in range(n)]),
+            ([], [-(4 + i) for i in range(n)]),
+            ([], [-3] * n),
+            ([], [-(4 + n + i) for i in range(n)]),
+        ],
+    )  # fmt: skip
+    sheets = dict(zip(SHEETS, (chart, chart, year, zips), strict=True))
+    return boot(sheets, data, titles=("MMR Coverage by ZIP Code, 2025-2026",))
+
+
+def live(catalogue: Registry, printed: list[str]) -> tuple[LiveTable, Dataset]:
+    body = dashboard(printed)
+    ds = as_synthetic(catalogue.get(DS), body)
+    return fetch_live(ds, lambda url: raw(url, body)), ds
+
+
+def test_a_map_held_by_the_row_check_is_said_and_the_charts_still_load(catalogue: Registry) -> None:
+    table, ds = live(catalogue, ["61.5%", "<10%"])
+    notes = " ".join(table.manifest.notes)
+    assert "Vaccinations/MMR by Zip table isn't included" in notes and ds.entry.source.landing_url in notes
+    con = duckdb.connect(":memory:")
+    load_live(con, ds, table.records, provenance=live_provenance(table.manifest))
+    got = con.execute(f"SELECT DISTINCT worksheet FROM {ds.id} ORDER BY 1").fetchall()
+    assert [w for (w,) in got] == ["MMR by Age", "MMR by Year", "Series by Age"]
+
+
+def test_a_map_that_reads_as_declared_is_not_held(catalogue: Registry) -> None:
+    table, _ds = live(catalogue, ["61.5%", "<5%"])
+    assert "isn't included" not in " ".join(table.manifest.notes)
+    assert {r["worksheet"] for r in table.records} == set(SHEETS)

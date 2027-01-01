@@ -3033,7 +3033,7 @@ datasets:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_version: 0.4.0
     # what the live read of detroit_dhd_measles_vaccination runs
-    contract_sha256: 8d5f559e12f3f81f07c24af9d29fabf47c745a4e1e4c327074b9bbe9e42b87a2
+    contract_sha256: ff14bbb1dbfa632a392854e5e5fdfe3273c56273675bd74d7fe0987319692959
     mart_contract: contracts/models/fct_detroit_dhd_measles_vaccination.odcs.yaml
     mart_contract_sha256: e1a41eb23a20289b00e1eb9df016d285457e6075a9afe1c58cdc34a5ad9d264f
     staging_steps_sha256: 0aec4d8b7079a5254a519b5a501831edf0cc1e892a43fe16345b846ae4fc9e46
@@ -3081,7 +3081,8 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          false AS "is_total_row"
+          false AS "is_total_row",
+          CASE trim("coverage_flag") WHEN '<5%' THEN 'The map prints this in place of a percent.' WHEN '>95%' THEN 'The map prints this in place of a percent.' WHEN '*' THEN 'The map prints this in place of a percent.' WHEN 'N/A' THEN 'The map prints this in place of a percent.' ELSE NULL END AS "coverage_flag_meaning"
         from "stg_detroit_dhd_measles_vaccination" as stg
     - name: fct_detroit_dhd_measles_vaccination
       dbt_model: transform/models/marts/fct_detroit_dhd_measles_vaccination.sql
