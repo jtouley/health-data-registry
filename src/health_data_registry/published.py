@@ -691,6 +691,7 @@ def either(
         # The count rows go along as a note, and so does how their source read the words asked.
         own = published([_count_rows_note(condition, out), *synonym_notes_in(out.notes, condition)])
         if isinstance(own, Result) and own.rows:
+            own.shown = None  # the note quotes the count rows, so their sources are cited too (hard rule 8)
             return own  # with nothing of the publisher's own to give, the count rows below stand
     if isinstance(out, Result):
         out.notes.append(also)
@@ -1121,8 +1122,11 @@ def _compare_unrepeated(
 
 
 def _one_side_only(label: str, missing: _Side) -> str:
+    # The group and week are what tell the two sides apart in a comparison of groups or of weeks.
+    who = " ".join(x for x in (missing.location, missing.group) if x)
+    week = f", MMWR week {missing.week}" if missing.week is not None else ""
     return (
-        f"'{label}': no comparison, because it has no figure for {missing.location} in {missing.year}. The figure "
+        f"'{label}': no comparison, because it has no figure for {who} in {missing.year}{week}. The figure "
         "for the other side is shown. Ask get_series to see which places and years it has."
     )
 
