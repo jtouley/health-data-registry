@@ -32,8 +32,10 @@ an outside service; the registry never does that.
    NLM's documented service for programs, and the government-host policy (ADR 0016 section 4) overrides the disallow
    and records it. The pace is that policy's 10 seconds between requests, far under NCBI's three a second. No `tool`,
    `email` or key is sent.
-6. **Small fetches.** Each row cites the request it was read from, so records are fetched 20 at a time: the address
-   stays short in an answer. A wider selection would raise `records_per_fetch`.
+6. **200 records a request.** The most EFetch is asked for, at the same pace, so a whole read takes few requests
+   (changed 26 Dec 2026; it was 20). Each row's `source_url` is still the request it was read from, kept in the store
+   and listed by `get_provenance`; an answer links each record by its own PubMed page instead. A `--years all` crawl
+   that stopped part way carries on without fetching the years it had stored whole.
 7. **Stored as sent** (ADR 0015). The store holds PubMed's own elements, inline markup kept and repeated or nested
    elements as JSON, plus metadata this registry adds (collection, year searched, word-rule tags, provenance). The
    `pubmed_record` staging step makes the readable columns on each read, the same SQL in the server and in dbt.

@@ -42,18 +42,20 @@ REASONS: dict[str, tuple[Relationship, str]] = {
     ),
     "period_incomplete": (
         "context_only",
-        "this figure is provisional or covers only part of {year}, and GBD's is for the whole year",
+        "this figure covers only part of {year}, or may, and GBD's is for the whole year",
     ),
+    "period_provisional": ("context_only", "this figure for {year} is provisional and may still change"),
     "broader_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers more than {condition}"),
     "narrower_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers less than {condition}"),
     "scope_undeclared": (
         "unresolved",
-        "GBD's {gbd_scope_name} isn't stated to count the same infections as {condition}",
+        "GBD's {gbd_scope_name} may not cover exactly the same cases",
     ),
     "measure_no_gbd_counterpart": ("context_only", "no GBD measure counts what this {measure} figure counts"),
     "measure_unsupported": (
         "context_only",
-        "GBD's pathogen lookup gives only {pathogen_measures}, not {gbd_measure}, so no pathogen lookup fits this row",
+        "GBD's pathogen lookup gives only {pathogen_measures}, not {gbd_measure}, so it has no counterpart for this "
+        "row",
     ),
     "measure_undeclared": ("unresolved", "no GBD measure is listed as matching this {measure} figure"),
     "partial_geography": ("context_only", "this row covers {area}; GBD models the whole place"),
@@ -70,12 +72,6 @@ REASONS: dict[str, tuple[Relationship, str]] = {
 
 # How a GBD measure code reads in a sentence.
 MEASURE_WORDS = {"dalys": "DALYs", "ylds": "YLDs", "ylls": "YLLs"}
-# scope_undeclared's words when GBD's name and the condition's are the same, where "counts the same infections as
-# itself" would read as a contradiction: what differs may be the case definition.
-SAME_NAME_SCOPE = (
-    "GBD's {gbd_scope_name} isn't stated to use the same case definition as these reported counts"
-)
-
 LEAD: dict[Relationship, str] = {
     "comparable_candidate": (
         "Possible GBD counterpart: the cause, measure, year and place match; check the case definition and "
@@ -92,6 +88,7 @@ class Relation:
     reasons: tuple[str, ...]
     note: str
     why: str = ""  # the reasons in plain words, without the lead
+    parts: tuple[str, ...] = ()  # the same, one for each of `reasons`
 
     @property
     def codes(self) -> str:
@@ -103,7 +100,7 @@ class Relation:
 class RowFacts:
     """What the policy needs to know about one observed row and the GBD crosswalk keyed to it."""
 
-    condition: str  # the series label, as the clinician reads it
+    condition: str  # the series' condition, never a data set's title
     measure: str  # the series measure (cases, deaths, rate, ...)
     year: int | None
     mapped: bool  # a catalog gbd.causes row names a GBD cause for this condition
@@ -119,7 +116,8 @@ class RowFacts:
     )
     unkeyed_area: str | None = None  # one figure for an area with no place breakdown (a nation, pooled sites)
     basis_unresolved: bool = False
-    period_incomplete: bool = False  # the row's status says its period is provisional or not the whole year
+    period_incomplete: bool = False  # the row's status says it covers only part of its period, or may
+    period_provisional: bool = False  # the row's status says the figure is provisional
     located: bool = True  # the place has a GBD location name
     gbd_last_year: int = 0
 
@@ -128,7 +126,9 @@ def _time_reasons(f: RowFacts) -> list[str]:
     """Why the row's year or period isn't the one GBD's figure is for. A year past GBD's last says only that."""
     if f.year is not None and f.year > f.gbd_last_year:
         return ["year_outside_coverage"]
-    return ["period_incomplete"] if f.period_incomplete else []
+    if f.period_incomplete:
+        return ["period_incomplete"]
+    return ["period_provisional"] if f.period_provisional else []
 
 
 def relate(f: RowFacts) -> Relation:
@@ -171,9 +171,6 @@ def relate(f: RowFacts) -> Relation:
         "area": f.partial_area or f.unkeyed_area or "",
         "pathogen_measures": ", ".join(MEASURE_WORDS.get(m, m) for m in f.pathogen_measures),
     }
-    same_name = bool(words["gbd_scope_name"]) and str(words["gbd_scope_name"]).lower() in f.condition.lower()
-    why = "; ".join(
-        (SAME_NAME_SCOPE if r == "scope_undeclared" and same_name else REASONS[r][1]).format(**words)
-        for r in reasons
-    )
-    return Relation(rel, reasons, f"{LEAD[rel]}: {why}." if why else f"{LEAD[rel]}.", why)
+    parts = tuple(REASONS[r][1].format(**words) for r in reasons)
+    why = "; ".join(parts)
+    return Relation(rel, reasons, f"{LEAD[rel]}: {why}." if why else f"{LEAD[rel]}.", why, parts)

@@ -88,89 +88,56 @@ def _annotations(name: str) -> types.ToolAnnotations:
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
 
+# Claude Code was seen to cut a server's instructions at 4,096 characters, so the whole text stays under 4,000
+# (tests/test_server.py) and the rules that change a number come first. What only one tool needs is in its description.
 INSTRUCTIONS = """\
-Observed infectious disease data from CDC, WHO and other public publishers, for clinician-researchers; modelled \
-burden (deaths, DALYs, YLLs, modelled incidence) is the IHME GBD connector's job. This server never calls GBD and \
-never says whether GBD or local data is right.
+Observed infectious disease data from CDC, WHO and other publishers. This server never calls GBD and never says \
+whether GBD or local data is right.
 
-━━━ TOOL ROUTING ━━━
-Intent → tool. Each tool's own description carries its arguments and caveats.
-  which sources could answer a question in plain words: suggest_datasets(question=...)
-  find sources on a topic, place level or years: search_datasets(topic=..., geography=..., year_start=...)
-  what one source holds, its condition labels and allowed filter values: describe_dataset(source_id) \
-(read condition_labels and dimension_values before filtering)
-  what is loaded and how fresh: list_sources(condition=..., geography_level=...)
-  counts or published values by place and year: get_series(condition=<a label from describe_dataset>, \
-locations=[...], year_start=..., year_end=..., source_id=...)
-  how common per 100,000 here: get_rate(condition=..., year=..., locations=[...])
-  higher here than there, or now than then: compare_rates(condition=..., location=..., year=..., \
-other_location=... | other_year=... | group_by=..., group=..., other_group=...; week=... for a weekly series, with other_week=... to compare two weeks)
-  is it rising, annual percent change: get_trend(condition=..., location=..., year_start=..., year_end=...)
-  does age explain a difference: age_adjust(condition=..., location=..., year=...)
-  is this week unusual: check_signal(condition=..., location=..., year=..., week=...)
-  did a year's figure change in the next year's table, by area: compare_publications(condition=..., year=..., \
-week=..., locations=[...])
-  observed rows keyed to GBD names, with the GBD connector call to run next: get_aligned_with_gbd(condition=..., \
-locations=[...])
-  where a number came from, with its citation and its audit record: get_provenance(source_id)
-  what the data can't tell you: list_caveats(source_id=..., condition=...)
-  published case reports and conference abstracts: find_prior_work(condition=..., dataset=..., years=...)
-  public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
-find_unloaded_data(topic=...)
-  which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
-contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
-value, never infer it from their description
-  last resort, only when no tool above fits: query_sql(sql=<one read-only SELECT>)
+━━━ RULES THAT CHANGE THE NUMBER ━━━
+Every number comes from a tool response, with its caveats. Do no arithmetic of your own: never add rows, round or \
+widen a range, work out a bound, lag, fraction or share, or give a code or number from memory. A total, change, \
+ratio or difference is given only when a tool returned it; when the doctor asks for one, call the tool that works \
+it out (get_rate, compare_rates, get_trend).
+"So far this year", "year to date": a running total read at ONE week, the latest; don't add weeks or running \
+totals yourself, and say this year's is provisional.
+Two condition labels (clinical and screening, confirmed and probable) are different series: keep them apart; a \
+figure across them carries the tool's note (C. auris screening is not incidence).
+Never add up rates, percents or estimates. Show a published figure with its caveat; never set it aside for \
+another, or call one right or safer. Where there is no interval, give the tool's reason.
+A broad term ("hepatitis") answered with clarify or "Close spellings": ask which condition is meant. Rows of a \
+chosen series are never hidden.
+Modelled burden (deaths, DALYs, YLLs) is the IHME GBD connector's: run the call in "IHME GBD connector call" \
+(suggested_gbd_call), under "Outside this registry" (outside_registry) or, when GBD was asked for, "GBD lookups" (gbd_context), \
+saying how its figure differs. Name only a GBD cause a response names.
 
-━━━ WORDS THAT CHANGE THE NUMBER ━━━
-  "so far this year", "year to date": a running total read at ONE week (the latest). Don't add weeks or running \
-totals together yourself: weekly counts undercount the year, and a tool that adds them says so.
-  "this year" for a running total is provisional; say so.
-  clinical vs screening, confirmed vs probable, or any two condition labels: different series; keep them apart, \
-and if a figure across them is asked for, give the tool's note with it (C. auris screening: screening detections, \
-not incidence).
-  rates, percents and estimates: don't add them up yourself; a tool that works out such a figure says what it \
-can't mean.
-  a county or city: pass it as a location; the place resolver matches it to the source's own place labels, and a \
-source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
-→ Texas).
-  a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-listed under "Outside this registry" (outside_registry in JSON), in the "IHME GBD connector call" column (suggested_gbd_call in JSON) or under "IHME \
-GBD connector call to run next"; name only a GBD cause a response names, never one of your own.
-  a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
-or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
-then ask for it by that name. Rows of a chosen series are never hidden.
-  a subgroup ("in women", "aged 65 and older", "in Hispanic adults"): pass sex, age_group or race_ethnicity to \
-get_series; the publisher's own subgroup rows come back where it publishes them, under its own labels (each \
-source names its race and ethnicity groups its own way; never treat one source's group as another's). For how \
-common it is in one group, pass the same to get_rate; to compare two groups, use compare_rates with group_by, \
-group and other_group.
+━━━ REPLIES ━━━
+The user is a doctor: plain words, one step at a time. Never ask for or accept patient information.
+Name each number's source as its "Name the source in your answer as:" line gives it. Give the citation (the \
+"Citation, give only when asked" line: APA 7 with publisher, data set, URL and retrieved date) only when the \
+doctor asks where the data came from or how to cite it. Audit records ("(audit record" lines, "Audit record:" \
+columns, audit_...) are the registry's: never put one in a reply, even when asked; say the exact data version is \
+kept in the registry's provenance log.
+
+━━━ TOOLS ━━━ (each description says what it answers)
+suggest_datasets() (run a plan it lists, in order), search_datasets(), list_sources(), describe_dataset() (read \
+before filtering); get_series(), get_rate(), compare_rates(), get_trend(), age_adjust(), check_signal(), \
+compare_publications(), get_aligned_with_gbd(); get_provenance(), list_caveats(); find_prior_work() (case \
+reports, abstracts), find_unloaded_data(), choose_output_format(); query_sql() is the last resort. \
+Pass a condition as describe_dataset labels it, and a county or city as a location.
+
+Papers beyond those held (treatment, outcomes, risk factors, was an abstract published): run the OpenAlex \
+connector call under "Outside this registry", else search_works with clinical terms; a plain count or rate needs \
+none. No OpenAlex tools: say once per chat what it adds (a free index of papers, preprints and meeting abstracts) \
+and how to turn it on (Settings, then Connectors, then OpenAlex; a free account), give the answer's openalex.org \
+link, and answer anyway. No patient details in searches. Never use its author-profile or curation tools.
 
 ━━━ WHEN A TOOL DECLINES ━━━
-  Follow its "What to do next:" (next_step in JSON). Each part comes under its own heading (the JSON key in \
-brackets): "Close spellings" (did_you_mean) are close spellings of what was asked: check one means what was meant \
-before using it. "Nearest served here" (nearest_served) is the closest thing served here, not the same thing: say \
-so. "Where else to find it" (served_elsewhere) names other sources here or the publisher's own page. \
-"Values that exist" (available) lists the values that do exist; "Columns in each source the query reads" \
-(available_columns) names the columns query_sql can use.
-
-  no source here: tell the doctor this registry has no data for it, name the publisher that collects this data \
-if you know it (saying the name comes from general knowledge, not from this registry), and don't present figures \
-from news reports or memory as surveillance data.
-
-The user is a doctor: plain words, one step at a time. Never ask for or accept patient information.
-Every number comes from a tool response, with its caveats. Do no arithmetic of your own: never add rows, round \
-or widen a range, work out a bound, a lag, a fraction or a share, or give a code or number from memory. A total, \
-change, ratio or difference is given only when a tool returned it; when the doctor asks for one, call the tool \
-that works it out (get_rate, compare_rates, get_trend and the others) and give it as worked out here. Name the \
-source of every number in plain words, the publisher and the data set, as its "Name the source in your answer \
-as:" line gives it. Give the citation (the "Citation, give only when asked" line: a finished APA 7 citation with \
-publisher, data set, URL and retrieved date) only when the doctor asks where the data came from or how to cite it. \
-The "Provenance for <source_id>: (audit record, never quote it in a reply)" line and every audit record column ("Audit record: ..." in CSV, audit_... in JSON: raw \
-file sha256, snapshot id, contract version, build id) are the registry's record: never put one in a reply, even \
-when asked; say the exact data version is kept in the registry's provenance log. Where a source gives no \
-interval, say so with the reason the tool gives. Show a published figure with its caveat; never set it aside for \
-another figure, and never call one figure the right or safer one.
+Follow "What to do next:" (next_step in JSON). "Close spellings" (did_you_mean): check one is what was meant. \
+"Nearest served here" (nearest_served) is not the same thing: say so. "Where else to find it" (served_elsewhere). \
+"Values that exist" (available). "Columns in each source the query reads" (available_columns).
+No source here: say this registry has no data for it, name the publisher that collects it if you know it (saying \
+that is general knowledge), and don't present figures from news reports or memory as surveillance data.
 """
 
 
@@ -426,7 +393,8 @@ def build_server(
 
     @tool
     def suggest_datasets(question: str, fmt: Fmt = "csv") -> Out:
-        """For a research question in plain words: which sources can answer it, which can't and why."""
+        """For a research question in plain words: which sources can answer it, which can't and why. For help planning
+        a study it may also put the calls to run, in order, ahead of the table."""
         return safe(
             "suggest_datasets", lambda: tools.suggest_datasets(reg, question, engine=eng, fmt=fmt), fmt
         )
@@ -454,7 +422,10 @@ def build_server(
         side by side, where the publisher splits it. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
-        reason for an empty value."""
+        reason for an empty value. A county or city is passed as a location and matched to the source's own place
+        labels; a source that stops at the state declines and names the nearest served here (for example
+        "Travis County, Texas": Texas). Each source names its race and ethnicity groups its own way: never treat
+        one source's group as another's."""
         return safe(
             "get_series",
             lambda: tools.get_series(
@@ -476,7 +447,8 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's
-        figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. This
+        figure could be its counterpart, plus the exact IHME GBD connector calls: on a row only where GBD's figure
+        could be its counterpart, else listed after the table as background, saying why. This
         server never calls GBD and never judges the two against each other."""
         return safe(
             "get_aligned_with_gbd",
@@ -863,7 +835,7 @@ def build_server(
         frozen_dataset, adjudicated); worked_examples (how many shown in full); needs_methods_section (true or
         false); conference (optional, e.g. IDWeek); weeks_to_deadline (weeks before that conference's deadline;
         ignored without a conference); priorities (from speed, citable_record, reach, effort, most important
-        first; reach is accepted but can't be scored yet)."""
+        first; reach is accepted but can't be scored yet). Never infer a value from their description."""
         return safe(
             "choose_output_format",
             lambda: format_choice.choose_output_format(

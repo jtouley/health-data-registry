@@ -21,7 +21,8 @@ run record and manifest from different dbt runs (their invocation_id must match)
 test: the expected set comes from the contracts (expected_from: every staging, intermediate and model-contract
 model, one named test per contract quality rule, and each generated dbt-expectations check), and each expected
 test must pass, or warn when its rule is warn-severity. A missing or unreadable artifact holds it too. Every pass
-is kept too (Build.passed), by test and rule, so the build record says which rules qualified the data.
+is kept too (Build.passed), by test and rule, so the build record says which rules qualified the data. A source
+the pin names as left out (HDR_LEFT_OUT) has no rows: what its own checks find is a warning, not a data failure.
 
 The build id is the hash of the build's pinned inputs (build_manifest.py, ADR 0017 section 2): every snapshot id
 and raw sha256 dbt read, the contracts, semantic models and dbt project files, the code commit and uv.lock, the
@@ -397,6 +398,7 @@ def read_build(
     if expected is not None:
         project = str((manifest.get("metadata") or {}).get("project_name") or "")
         _check_expected(expected, rows, nodes, project, model_errors, unjudged, failures)
+    _left_out_apart(failures, warnings, nodes, inputs)
     generated = str(meta.get("generated_at") or "")
     raw_args = results.get("args")
     args: Mapping[str, Any] = raw_args if isinstance(raw_args, Mapping) else {}
@@ -570,6 +572,32 @@ def _live_only_problems(nodes: Mapping[str, Any]) -> list[str]:
             "in a release (hard rule 10)"
         )
     return out
+
+
+def _contract_source(node: Mapping[str, Any]) -> str:
+    """The source whose contract a test's meta names; "" for a test that names none."""
+    meta = (node.get("config") or {}).get("meta") or node.get("meta") or {}
+    return Path(str(meta.get("contract", ""))).name.removesuffix(".odcs.yaml")
+
+
+def _left_out_apart(
+    failures: list[dict[str, Any]],
+    warnings: list[dict[str, Any]],
+    nodes: Mapping[str, Any],
+    inputs: Mapping[str, Any] | None,
+) -> None:
+    """Move the failed checks of a left-out source (the contract in the test's meta) to the warnings: the source is
+    not in the release. A check of our own SQL stays a failure."""
+    left = set(((inputs or {}).get("vars") or {}).get(bm.LEFT_OUT_ENV) or [])
+    theirs = {
+        str(node.get("name"))
+        for node in nodes.values()
+        if isinstance(node, Mapping) and _contract_source(node) in left
+    }
+    for f in [*failures]:
+        if f["test"] in theirs and not structural(f["test"], f.get("generic")):
+            failures.remove(f)
+            warnings.append(f)
 
 
 def _check_expected(

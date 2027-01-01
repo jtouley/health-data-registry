@@ -14,7 +14,8 @@ dataset: cdc_sti_annual
 # it no rate against the whole population. Every
 # figure is read from its one published cell: nothing is added across files, infections, sexes or stages.
 # 0.3.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
-version: 0.3.0
+# 0.4.0 (#1302): no GBD figure beside unknown duration or late syphilis (the maintainer's approval of 26 Dec 2026). Evidence: CDC's stage name.
+version: 0.4.0
 dimensions:
   - {name: data_file, column: data_file, type: categorical, non_additive: true, non_additive_reason: "each spreadsheet is a different table: counts by infection, rates by sex, or counts by stage for one sex", description: "The spreadsheet in CDC's zip the row was read from."}
   - {name: sti, column: sti, type: categorical, non_additive: true, non_additive_reason: "chlamydia, gonorrhea and syphilis are different infections; one person can have more than one, and primary and secondary syphilis is part of total syphilis", description: "Chlamydia, Gonorrhea, Total syphilis or Primary and secondary syphilis; empty in the stage files."}
@@ -127,6 +128,7 @@ series:
     measure: cases
     filters: {syphilis_stage: "Unknown duration or late", sex: "Female"}
     time_dimension: year
+    no_gbd_measure: "counts syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."
     place_is: "United States"
     place_coverage: "the United States (50 states and DC, CDC's national figure)"
     count_of_group: "Female"
@@ -157,6 +159,7 @@ series:
     measure: cases
     filters: {syphilis_stage: "Unknown duration or late", sex: "Male"}
     time_dimension: year
+    no_gbd_measure: "counts syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."
     place_is: "United States"
     place_coverage: "the United States (50 states and DC, CDC's national figure)"
     count_of_group: "Male"
@@ -181,3 +184,7 @@ breakdowns:
     metrics: {published_rates: published_rates}
     label: "{label}, {value}"
     source: "CDC's rate files, 'CT', 'GC' and 'PS Syphilis - Rates by Sex' (Sex: Men, Women, Total)"
+# Whom a count is limited to, where the publisher's label says so (#1288): ages, live births, or everyone
+# for a label that names ages or births and limits neither.
+label_scopes:
+  "Total syphilis": {everyone: true}

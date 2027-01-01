@@ -36,10 +36,8 @@ that one) is added to the default trust store. The generic ``HTTPS_PROXY`` and `
 variables are deliberately ignored, so a stray environment variable set by another tool can neither route
 production traffic nor widen the CAs trusted for a publisher (``SSL_CERT_FILE`` is read by OpenSSL itself
 for every TLS context, in or out of proxy mode). Proxy mode logs one
-warning per process saying that the address checks are advisory. Because of that, the hosted server
-(``serve --http``) refuses to start with ``HDR_HTTPS_PROXY`` set unless ``HDR_PROXY_ENFORCES_ALLOWLIST``,
-set to that proxy's ``host:port``, declares that it allows only the catalogued publisher hosts on public addresses
-(``hosted.check_egress``); the local CLI is unchanged.
+warning per process saying that the address checks are advisory. The hosted server (``serve --http``) never
+reads a publisher, so it doesn't use this.
 
 Failures raise :class:`FetchRefused` with a short machine ``code`` and a plain sentence; a run with nothing
 installed raises :class:`NotInstalled` before anything is sent.
@@ -135,8 +133,10 @@ class FetchRefused(Exception):
         retry_after: float | None = None,
         final: bool = False,
         sent: bool = True,
+        host: str | None = None,
     ) -> None:
         super().__init__(message)
+        self.host = host  # who refused, when a redirect may have led off the host that was asked
         self.code = code
         self.message = message
         self.status = status
@@ -160,6 +160,7 @@ def refuse_stopped(host: str) -> None:
             "host_stopped",
             f"{STOPPED}: nothing is asked of {host} until {until}. This is recorded and not worked around.",
             final=True,
+            host=host,
         )
 
 

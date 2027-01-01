@@ -125,9 +125,6 @@ class FillSummary:
     written: list[str] = field(default_factory=list)  # partitions stored by this run, in order
     rows: int = 0
     failed: str | None = None  # the partition that stopped the run, if one did
-    pending: list[str] = field(
-        default_factory=list
-    )  # partitions left for the next run: its files were used up
     unread: dict[str, str] = field(default_factory=dict)  # partitions whose page isn't as described, and why
     not_due: str | None = None  # a source with `history` last read too recently: that date; nothing was read
     reason: str | None = None
@@ -187,7 +184,6 @@ def _fill_part(
 ) -> bool:
     """Read, check and store one partition, and say in the summary how it went; False when the run stops at it."""
     from health_data_registry.adapters.errors import LayoutError
-    from health_data_registry.checkpoint import BatchFull
     from health_data_registry.fetch import FetchRefused
     from health_data_registry.staging import ContractLayoutRefused
 
@@ -195,9 +191,6 @@ def _fill_part(
         unread: list[str] = []
         records, fetches, person_level = _read_part(ds, get, fields, part, unread)
         why = _judged(ds, records, fetches, person_level, summary)
-    except BatchFull:  # the stored copy stays; a later part may still be read from files already saved
-        summary.pending.append(part.name)
-        return True
     except (LayoutError, ContractLayoutRefused) as e:  # this place's page only
         # A file's error can quote what its cells hold, and this job's log is public.
         said = "the files aren't laid out as the catalog describes" if _of_files(ds) else str(e)
@@ -211,8 +204,9 @@ def _fill_part(
         summary.failed, summary.reason = part.name, why
         return False
     if unread and _of_files(ds):  # names and reasons stay in the private copy's manifest: this log is public
+        parts = "linked file(s)" + (" or worksheet(s)" if any(", worksheet " in u for u in unread) else "")
         summary.warnings.append(
-            f"{len(unread)} linked file(s) couldn't be read as declared or were held back by the person-level "
+            f"{len(unread)} {parts} couldn't be read as declared or were held back by the person-level "
             "row check; the others were read."
         )
     _keep(lake, ds, part.name, records, fetches, person_level, summary, unread)
@@ -294,7 +288,7 @@ def _read_part(
     fetches: list[RawFetch] = []
     person_level = ""
     held: list[str] = []
-    for page in pages(ds.entry, get, fields=fields, scope=part.scope):
+    for page in pages(ds.entry, get, fields=fields, scope=part.scope, figures=ds.contract.area_figures):
         fetches.append(page.fetch)
         person_level = person_level or page.person_level
         unread += [r["reason"] for r in page.rejected]

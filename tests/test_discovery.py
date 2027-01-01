@@ -599,6 +599,13 @@ def test_a_screen_still_busy_after_every_retry_stops_screening(config: Config) -
     assert report.not_screened == 2
 
 
+def test_an_account_out_of_credit_stops_the_screen_after_one_request(config: Config) -> None:
+    screen = FakeScreen([fetch.FetchRefused("http_error", "payment required", status=402)])
+    _, _, report = _run(config, [_result("bbbb-0001"), _result("bbbb-0002")], screen=screen)
+    assert "out of credit" in (report.screen_stopped or "") and report.screen_errors == 0
+    assert report.not_screened == 2 and any("out of credit" in n for n in report.public_notes)
+
+
 def test_a_wait_past_the_runs_deadline_stops_the_screen(config: Config) -> None:
     busy = fetch.FetchRefused("http_error", "busy", status=429, retry_after=60.0)
     waits: list[float] = []

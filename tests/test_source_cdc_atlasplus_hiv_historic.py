@@ -161,12 +161,13 @@ def test_each_rule_fires_on_the_case_it_names() -> None:
 
 
 def test_deaths_aids_and_prevalence_suggest_no_gbd_measure() -> None:
-    """All-cause deaths among persons with HIV, AIDS classifications and prevalence are not what GBD's HIV/AIDS
+    """Diagnoses, all-cause deaths among persons with HIV, AIDS classifications and prevalence are not what GBD's HIV/AIDS
     deaths or incidence count, so get_aligned_with_gbd names the cause but suggests no call for them."""
     by_metric = {s.metric: s for s in load_registry(ROOT).get(DS).semantic.series}
     for m in ("hiv_deaths", "aids_deaths", "aids_classifications", "hiv_prevalence", "aids_prevalence"):
         assert by_metric[m].no_gbd_measure, m
-    assert by_metric["hiv_diagnoses"].no_gbd_measure is None
+    # A diagnosis is not a new infection, so no GBD figure counts it either (#1302, rule 1).
+    assert by_metric["hiv_diagnoses"].no_gbd_measure
 
 
 def test_the_caveats_say_a_computed_rate_would_understate() -> None:

@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import functools
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import ingest, private, private_fill, tools
+from health_data_registry import analysis, ingest, private, private_fill, tools
 from health_data_registry.adapters.errors import LayoutError
 from health_data_registry.adapters.https_file import read_records
 from health_data_registry.history import unchanged
@@ -20,12 +19,15 @@ from tests.mdhhs_immunization_helpers import (
     CARDS,
     ROOT,
     SCHOOLS,
+    Cells,
     all_counties,
     fill,
     filled,
     getter,
     school_row,
     site,
+    table,
+    workbook,
 )
 
 
@@ -98,15 +100,12 @@ def test_a_county_whose_report_card_cannot_be_read_is_named(tmp_path: Path) -> N
     assert "report file for Keweenaw was not read into this copy" in refused, refused
 
 
-def test_the_report_cards_are_read_in_batches_over_days(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The batched fill (ingest.py): files are asked for a few a day, held, and stored as one read once all are."""
+def test_the_report_cards_are_all_read_in_one_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fill (ingest.py): every file is asked for in one run, held, and stored as one read."""
     reg = load_registry(ROOT)
     ds = reg.get(CARDS)
     assert ingest.kind_of(ds) == "fill" and CARDS in ingest.jobs(reg, "fill", scheduled=True)
     assert ds.entry.source.fetching.version_params == ["rev"]
-    object.__setattr__(ds.entry.source.fetching, "files_per_run", 2)  # this test's own registry
     pages = site()
     asked: list[str] = []
     fetch = getter(pages)
@@ -116,26 +115,12 @@ def test_the_report_cards_are_read_in_batches_over_days(
         return fetch(url)
 
     monkeypatch.setattr(private_fill, "fill", functools.partial(private_fill.fill, sleep=lambda _s: None))
-    today = [datetime.now(UTC)]
-
-    class Day:
-        now = staticmethod(lambda tz=None: today[0])
-        fromisoformat = staticmethod(datetime.fromisoformat)
-
-    monkeypatch.setattr(ingest, "datetime", Day)
     found = ingestion(ROOT)
     assert found is not None
-    stored = []
-    for number in (1, 2):
-        monkeypatch.setenv("GITHUB_RUN_ID", str(number))
-        today[0] += timedelta(days=1)
-        asked.clear()
-        job = ingest.Job(reg, tmp_path, ds, found.crawl, scheduled=True, get=get)
-        assert ingest.ingest(job, api=None) == 0
-        stored.append((private.partitions(tmp_path, ds), [n.split("?")[0] for n in asked if ".xlsx" in n]))
-    (first, one), (second, two) = stored
-    assert not first and one == ["all.xlsx", "state.xlsx"]  # nothing half read is stored
-    assert second and two == ["Bay.xlsx"]  # the held files are not asked for again
+    job = ingest.Job(reg, tmp_path, ds, found.crawl, scheduled=True, get=get)
+    assert ingest.ingest(job, api=None) == 0
+    assert private.partitions(tmp_path, ds)
+    assert [n.split("?")[0] for n in asked if ".xlsx" in n] == ["all.xlsx", "state.xlsx", "Bay.xlsx"]
 
 
 def test_a_reread_that_differs_only_in_when_it_was_fetched_is_the_same_read() -> None:
@@ -229,3 +214,130 @@ def test_a_workbook_is_capped_over_all_its_sheets(cap: str, value: int) -> None:
     cfg = reg.datasets[CARDS].entry.source.config()
     with pytest.raises(LayoutError):
         read_records(reg.datasets[CARDS].entry, cfg.model_copy(update={cap: value}), all_counties(80.0))
+
+
+# The data review's cases for a file that prints no date: the row is dated the day it was read, and says so.
+WAIVERS = "which prints no date: the date shown is the day it was read"
+
+
+def _asked(engine: Engine, tool: Any, **more: Any) -> str:
+    return str(tool(engine.registry, engine, condition="School waivers", source_id=CARDS, **more))
+
+
+def test_an_undated_workbook_is_dated_the_day_it_was_read_and_says_so(tmp_path: Path) -> None:
+    engine = filled(tmp_path)
+    answer = _asked(engine, tools.get_series, locations=["Bay County"])
+    assert "Bay," in answer and ",4.5," in answer and WAIVERS in answer, answer
+    for year in (2019, 2030):  # no year we didn't read it: nothing is given for it without saying so
+        asked = _asked(engine, tools.get_series, locations=["Bay County"], year_start=year, year_end=year)
+        assert ",4.5," not in asked or "NOT EXACTLY WHAT WAS ASKED" in asked, asked
+        rate = _asked(engine, analysis.get_rate, locations=["Bay County"], year=year)
+        assert ",4.5," not in rate or "NOT EXACTLY WHAT WAS ASKED" in rate, rate
+
+
+def _with_sheets(sheets: dict[str, Cells]) -> dict[str, bytes]:
+    pages = site()
+    (url,) = [u for u in pages if u.endswith("all.xlsx?rev=1")]
+    pages[url] = all_counties(80.0, sheets)
+    return pages
+
+
+_GRADES = table(
+    [["cntyname", "waiv_K", "waiv_7", "waiv_O"], ["Bay", 4.5, 6.5, 8.5], ["Keweenaw", 50, 51, 52]]
+)
+
+
+def test_the_undated_waivers_still_compare_and_trend(tmp_path: Path) -> None:
+    fill(tmp_path, CARDS, getter(_with_sheets({"Schools": _GRADES})))
+    engine = Engine(load_registry(ROOT), tmp_path)
+    read = int(str(_rows(engine, f"SELECT DISTINCT year(read_date) FROM {CARDS}")[0][0]))
+    got = _asked(
+        engine, analysis.compare_rates, location="Bay County", other_location="Keweenaw County", year=read
+    )
+    for bay, keweenaw in (("4.5", "50"), ("6.5", "51"), ("8.5", "52")):  # each grade's two figures
+        assert bay in got and keweenaw in got, got
+    assert "4.5" in _asked(engine, analysis.get_rate, locations=["Bay County"], year=read)
+    trend = _asked(engine, analysis.get_trend, location="Bay County", year_start=2019, year_end=read)
+    assert "None to None" not in trend and "None:" not in trend, trend
+
+
+_BIRTH = table([["cntyname", "covgBirth", "Birth_Rank"], ["Bay", 80.5, 1], ["Alger", ".", "."]])
+
+
+@pytest.mark.parametrize(("sheet", "held"), [("Child_Covg", False), ("Another_Sheet", True)])
+def test_the_declared_birth_columns_are_read_on_their_own_sheet_only(
+    tmp_path: Path, sheet: str, held: bool
+) -> None:
+    summary = fill(tmp_path, CARDS, getter(_with_sheets({sheet: _BIRTH})))
+    assert ("person-level row check" in " ".join(summary.warnings)) is held, summary.warnings
+
+
+_HEAD = ["cntyname", "covgBirth", "Birth_Rank"]
+_ROWS: list[list[object]] = [["Bay", 80.5, 1], ["Alger", "<5", "*"]]
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        [_HEAD, *_ROWS, ["Keweenaw", "see note", 2]],  # a mark outside the list
+        [["Made-up title", "for the sheet"], _HEAD, *_ROWS],
+        [_HEAD, *_ROWS, ["A made-up note about these figures"]],
+        [["cntyname", "covgBirth ", "Birth_Rank"], *_ROWS],
+        [_HEAD, ["Bay", 80.5, 1, 45000]],  # a value under no header
+    ],
+)
+def test_a_worksheet_that_is_not_as_declared_is_held_alone(tmp_path: Path, cells: list[list[object]]) -> None:
+    summary = fill(tmp_path, CARDS, getter(_with_sheets({"Child_Covg": table(cells)})))
+    assert "or worksheet(s)" in " ".join(summary.warnings), summary.warnings
+    got = _rows(
+        Engine(load_registry(ROOT), tmp_path),
+        f"SELECT sheet_name, report FROM {CARDS} WHERE report <> 'state report card' GROUP BY ALL",
+    )
+    assert ["Schools", "all counties workbook"] in got and ["Bay", "county report card"] in got, got
+    assert not [r for r in got if r[0] == "Child_Covg"], got
+
+
+def test_a_declared_worksheet_keeps_its_usual_marks(tmp_path: Path) -> None:
+    summary = fill(tmp_path, CARDS, getter(_with_sheets({"Child_Covg": table([_HEAD, *_ROWS])})))
+    assert not summary.warnings, summary.warnings
+    got = _rows(
+        Engine(load_registry(ROOT), tmp_path),
+        f"SELECT published_value FROM {CARDS} WHERE sheet_name = 'Child_Covg' AND published_value = '<5'",
+    )
+    assert got == [["<5"]]
+
+
+def test_a_row_for_no_county_is_kept_and_is_not_a_place(tmp_path: Path) -> None:
+    rows = table([["cntyname", "covgflupeds"], ["Newaygo", 4], ["No County Listed", "."]])
+    fill(tmp_path, CARDS, getter(_with_sheets({"Flu_Covg": rows})))
+    got = _rows(
+        Engine(load_registry(ROOT), tmp_path),
+        f"SELECT published_value, place FROM {CARDS} WHERE sheet_name = 'Flu_Covg' AND sheet_column = 'A' "
+        "AND sheet_row <> '1' ORDER BY 1",
+    )
+    assert got == [["Newaygo", "Newaygo"], ["No County Listed", None]]
+
+
+def test_every_row_of_the_teen_block_says_who_it_is_about(tmp_path: Path) -> None:
+    pages = site()
+    (url,) = [u for u in pages if u.endswith("state.xlsx?rev=1")]
+    pages[url] = workbook(
+        {
+            "State Page 1": {
+                "A1": "Michigan's Statewide Quarterly Immunization Report Card",
+                "F3": "CURRENT DATA as of March 5, 2026",
+                "A31": "2+ MenACWY (17yrs)",
+                "B31": 41.5,
+                "D31": "1+ Tdap",
+                "E31": 71.5,
+            }
+        }
+    )
+    fill(tmp_path, CARDS, getter(pages))
+    got = _rows(
+        Engine(load_registry(ROOT), tmp_path),
+        f"SELECT measure, population_group FROM {CARDS} WHERE report = 'state report card' "
+        "AND statistic = 'percent' ORDER BY 1",
+    )
+    teens = "teens 13 through 17 years"
+    assert got == [["1+ Tdap (teens)", teens], ["2+ MenACWY (17 years)", teens]]

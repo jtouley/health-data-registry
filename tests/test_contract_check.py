@@ -36,6 +36,7 @@ ALONE: dict[PurePath, PurePath] = {
     contract_check.LIVE_CHECKS_CONFIG: contract_check.LIVE_CHECKS_CONFIG,
     contract_check.MUTATION_CONFIG: contract_check.MUTATION_CONFIG,
     contract_check.INGESTION_CONFIG: contract_check.INGESTION_CONFIG,
+    contract_check.MATCH_CONFIG: contract_check.MATCH_CONFIG,
 }
 
 

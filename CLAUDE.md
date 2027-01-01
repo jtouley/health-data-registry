@@ -1,5 +1,7 @@
 # Working in this repo
 
+@AGENTS.md
+
 health-data-registry (a working name; never put "GBD" in the project's name) is a read-only MCP server that answers
 clinician-researchers' plain questions about infectious disease with public, population-level data from CDC, WHO
 and other publishers. It works next to the IHME GBD and PubMed connectors and returns observed numbers keyed to GBD
@@ -82,7 +84,7 @@ of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only 
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
 machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL and the required check. Every CI run
-runs everything; main has no merge queue.
+runs everything, except that a docs-only pull request skips the dbt build and the tests; main has no merge queue.
 
 ### Review round
 
@@ -162,7 +164,7 @@ These hold for every change:
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, ingest <source>, ingest-jobs <kind>,
-                  discover, export-public --to,
+                  discover, link-score, link-trial, link-check, link-groups, link-crawl, link-merge, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit, host-state,
                   and one command per data and analysis tool
@@ -183,6 +185,8 @@ src/health_data_registry/
   publisher_advice.py  what a publisher advises against (comparing places or years, reading a trend), declared in the
                   semantic model (publisher_advice) and said once beside an analysis answer
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
+  search_words.py what may be read out of a question into another connector's search: declared names and listed
+                  clinical words, years, a first author's surname; never the question's sentence
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
   format_choice.py  choose_output_format: a repeatable choice between output formats from format_rubric.yaml (status
                   draft): every rule sourced, unknowns named, never a prediction of publication
@@ -236,7 +240,7 @@ src/health_data_registry/
   ingest.py       the one job behind every crawl and private fill (ADR 0029): job lists from the catalog,
                   restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit).
                   One reader per host: a private record of each host's pace and refusals that every such job reads,
-                  the listing page first, files in small batches (source.fetching in the catalog)
+                  the listing page first, then only the files not already held (source.fetching in the catalog)
   listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
                   and checkpoint last, a snapshot only when the crawl matches the listing's own total
   source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
@@ -276,6 +280,14 @@ src/health_data_registry/
                   through each portal's own catalog API, marks what the catalog holds, asks an automated screen
                   about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
                   dataset
+  link_finder.py  links off the dashboard scan's pages, scored by rules then the discovery screen (#1293, ADR 0025's
+                  note); on only with the private link_finder.yaml
+  site_crawl.py   every page of each site those settings name, keeping the private link inventory, coverage per site
+                  and newly joined sites
+  crawl_jobs.py   the crawl's jobs after the scan (one per group of sites, then a merge of their parts)
+  link_trial.py   one fetch of each of the best new links, kept privately with its profile (link_profile.py: tables,
+                  periods, places, flags, the row guard) and, when population-level, a draft catalog entry, contract
+                  and semantic model (link_drafts.py)
   discovered.py   find_unloaded_data's read side (ADR 0025): the discovery run and the Michigan source index, read
                   from a local copy or the private ops dataset (private only), with the person-level mark, currency
                   and the screen's suggestion labelled as such
@@ -299,11 +311,14 @@ src/health_data_registry/
   eutils_harvest.py
                   PubMed records by search term into a private store, a publication year at a time (ADR 0031,
                   adapters/eutils.py): the `ingest` harvest job runs it, never a question
+  openalex_harvest.py
+                  the OpenAlex works behind records other private stores hold, asked by DOI or PMID
+                  (ADR 0032): the `ingest` lookup job runs it, never a question
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; pdf_titled.py finds undrawn tables by their captions; reconcile.py checks printed totals as
                   metadata), tableau, doi, dashboard_export (flavour atlasplus: CDC AtlasPlus's declared POST, ADR 0023),
-                  eutils (NCBI E-utilities, ADR 0031);
+                  eutils (NCBI E-utilities, ADR 0031), openalex (ADR 0032);
                   adapters.pages runs every page through
                   the row guard; extensions/ holds the named, pure extensions a source opts in to by name
 catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators,
@@ -346,7 +361,7 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector calls: on a row only where GBD's figure could be its counterpart, else listed after the table as background, saying why. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
@@ -535,7 +550,9 @@ deployment-pipeline-design is a builder criterion. The two ODCS skills are here 
 Rules for every skill:
 
 - Read a skill's files before first use, as third-party code. Use it as review criteria only: never run its
-  scripts, installers or agent workflows, and skip any skill that needs an API key or a network install.
+  scripts, installers or agent workflows, and skip any skill that needs an API key or a network install. One
+  exception, even to "criteria only" (the maintainer's decision of 29 Dec 2026): a script in the maintainer's own
+  private jtouley/playbook may be run the way its skill says, after you read the version you will run.
 - Builders apply the matching skills while writing, not only at review, because a finding caught while writing
   costs no review.
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as

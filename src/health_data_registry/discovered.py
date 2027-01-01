@@ -22,7 +22,6 @@ Nothing here loads a dataset: adding one is still a reviewed catalog entry and c
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import json
 import logging
@@ -104,20 +103,13 @@ class Index:
 Downloader = private.Downloader
 
 
-def _read_csv(path: Path) -> list[dict[str, str]]:
-    if not path.is_file():
-        return []
-    with path.open(encoding="utf-8", newline="") as f:
-        return [dict(r) for r in csv.DictReader(f)]
-
-
 def _read_folder(folder: Path, where: str) -> Index | None:
     if not any((folder / f).is_file() for f in FILES):
         return None
     index = Index(
-        scored=_read_csv(folder / SCORED),
-        michigan=_read_csv(folder / MICHIGAN),
-        dashboards=_read_csv(folder / DASHBOARDS),
+        scored=discovery.read_csv(folder / SCORED),
+        michigan=discovery.read_csv(folder / MICHIGAN),
+        dashboards=discovery.read_csv(folder / DASHBOARDS),
         where=where,
     )
     cands = folder / CANDIDATES
