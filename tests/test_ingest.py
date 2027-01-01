@@ -290,8 +290,8 @@ def test_a_person_level_place_keeps_its_bytes_is_flagged_and_the_fill_goes_on(
 @pytest.mark.parametrize("workflow", ["crawl-doi.yml", "fill-private.yml"])
 def test_a_branch_run_holds_no_write_token(workflow: str) -> None:
     text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
-    (line,) = [x for x in text.splitlines() if "HF_TOKEN:" in x]
-    assert "github.ref == 'refs/heads/main' &&" in line
+    lines = [x for x in text.splitlines() if "HF_TOKEN:" in x]
+    assert lines and all("github.ref == 'refs/heads/main' &&" in x for x in lines)
 
 
 STORE = "jtouley/health-data-registry-private-idweek-abstracts"

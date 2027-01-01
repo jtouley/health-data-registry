@@ -130,6 +130,33 @@ def asking_years(start: Any, end: Any) -> Iterator[None]:
         _YEARS.reset(token)
 
 
+# Every span of years the current question names (year_start to year_end, year, other_year).
+_SPANS: ContextVar[tuple[tuple[int, int], ...]] = ContextVar("hdr_named_years", default=())
+
+
+def asked_year_spans() -> tuple[tuple[int, int], ...]:
+    return _SPANS.get()
+
+
+@contextmanager
+def naming_years(kwargs: Mapping[str, Any]) -> Iterator[None]:
+    start, end = kwargs.get("year_start"), kwargs.get("year_end")
+    spans = [(y, y) for k in ("year", "other_year") if isinstance(y := kwargs.get(k), int)]
+    if isinstance(start, int) or isinstance(end, int):
+        spans.append((start if isinstance(start, int) else 0, end if isinstance(end, int) else 9999))
+    token = _SPANS.set(tuple(spans))
+    try:
+        yield
+    finally:
+        _SPANS.reset(token)
+
+
+def always_places(ds: Dataset) -> list[str]:
+    """The places a source that declares a page per place reads with every question (its place set's `always`)."""
+    _, pset = _place_pages(ds)
+    return [] if pset is None else list(pset.always)
+
+
 def ask_by(ds: Dataset) -> Any:
     """The source's socrata.ask_by declaration (SocrataAskBy), or None."""
     return getattr(ds.entry.source.config(), "ask_by", None)
@@ -166,7 +193,8 @@ def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, 
                     places += list(v)  # asking drops a None or blank member
                 else:
                     raise TypeError(f"{name} names a place or a list of places, not {type(v).__name__}")
-            with asking(places), asking_years(kwargs.get("year_start"), kwargs.get("year_end")):
+            years = asking_years(kwargs.get("year_start"), kwargs.get("year_end"))
+            with asking(places), years, naming_years(kwargs):
                 return fn(*args, **kwargs)
 
         inner.__dict__["asks_places"] = params  # read by the test that every tool taking a place records it

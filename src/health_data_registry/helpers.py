@@ -484,7 +484,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
             ),
             Step(
                 "It says the open data hub could not be reached: the hub didn't answer just then. Check my internet "
-                "connection and try again in a few minutes, or ask a WHO question, which is read live from WHO."
+                "connection and try again in a few minutes, or ask a WHO question, which doesn't use the hub."
             ),
             Step(
                 "It says the open data hub has no published release yet: the hub this tool is set to read has "

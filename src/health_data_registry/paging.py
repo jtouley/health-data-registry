@@ -397,6 +397,16 @@ def _cited(used: list[tuple[Dataset, Manifest]], shown: set[str] | None) -> list
     return used if shown is None else [(ds, m) for ds, m in used if ds.id in shown]
 
 
+def _said_first(out: Out, notes: Sequence[str]) -> Out:
+    """A decline with `notes` ahead of its message."""
+    if not notes:
+        return out
+    said = " ".join(notes)
+    if isinstance(out, str):
+        return f"{said} {out}"
+    return {**out, "message": f"{said} {out['message']}"} if "message" in out else out
+
+
 def respond(
     tool: str,
     args: Mapping[str, Any],
@@ -427,9 +437,11 @@ def respond(
     except QueryRefused as e:
         return refusal(e, fmt)
     eng.touched.clear()
+    eng.call_notes.clear()
     res = body(eng)
+    first = list(eng.call_notes.values())  # places asked for that aren't loaded: said before anything else
     if not isinstance(res, Result):
-        return res
+        return _said_first(res, first)
     used = used_sources(eng)
     if given is not None:
         if {ds.id: (m.snapshot_id, m.release_ref) for ds, m in used} != given.versions:
@@ -439,7 +451,7 @@ def respond(
     token = pin_token(used, res.rows)
     # Provenance for the sources with something in the answer; the pin still covers every source read.
     cited = _cited(used, res.shown)
-    res.notes = list(dict.fromkeys([*res.notes, *provenance_lines(cited)]))
+    res.notes = list(dict.fromkeys([*first, *res.notes, *provenance_lines(cited)]))
     limit = budget if budget is not None else page_budget()
     # Measured with each Deferred line at its widest; the page sent to the clinician has it made (page 1 only).
     # Each render works on its own copy: rendering adds a Result's parts to its notes, which would otherwise carry a

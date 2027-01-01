@@ -119,7 +119,7 @@ minutes. You will type three commands into a **terminal**, the window
 where you type commands to your computer.
 
 There is no data to download. The tool reads CDC and Census data from the open health data hub when you ask, and
-WHO data live from WHO; every answer names the release or the date it came from. If the hub can't be reached,
+WHO data from WHO (the hosted connector answers from its saved copy); every answer names the release or the date it came from. If the hub can't be reached,
 or has no release to read, the tool says which, plainly, instead of answering.
 
 Prefer to be guided? Paste the [Walk me through an install](helpers.md#walk-me-through-an-install) helper into
@@ -273,7 +273,7 @@ Run the [Something's wrong](helpers.md#somethings-wrong) helper and describe wha
   Desktop fully and open it again. Claude Desktop's own logs are in `~/Library/Logs/Claude` (Mac) or
   `%APPDATA%\Claude\logs` (Windows); you can paste the last lines into a chat and ask Claude what they mean.
 - **An answer says the hub "could not be reached":** the open data hub didn't answer just then. Check your
-  internet connection and try again in a few minutes, or ask a WHO question, which is read live.
+  internet connection and try again in a few minutes, or ask a WHO question, which doesn't use the hub.
 - **An answer says the hub "has no published release yet":** the hub this tool is set to read has never published
   data, so trying again won't help. Nothing was guessed. Run the [Something's wrong](helpers.md#somethings-wrong)
   helper, and tell whoever installed it or [open an issue](https://github.com/jtouley/health-data-registry/issues).

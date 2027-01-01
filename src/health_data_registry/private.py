@@ -29,6 +29,7 @@ undeclared field (a poster PDF, a page's HTML) can never slip into a store.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import logging
@@ -677,6 +678,8 @@ def write_rows(
         "harvester_version": __version__,
         "store": "rows",
     }
+    if latest := max((str(r.get("retrieved_at") or "") for r in current.values()), default=""):
+        manifest["rows_retrieved_at"] = latest  # what a listing dates the store by, with no rows downloaded
     manifest |= _carried(before, search=search, shape=shape)
     tmp = folder / f".{partition}.jsonl.tmp"
     tmp.write_text(body, encoding="utf-8")
@@ -1167,6 +1170,68 @@ def _usable(ds: Dataset, got: PrivateRows | None) -> PrivateRows | None:
     return None
 
 
+def _hub_store(lake: Path, ds: Dataset) -> tuple[str, str, Path] | None:
+    """A source's hub dataset, the token that reads it and the local cache of it; None with no dataset to read."""
+    repo = hf_repo(ds.id)
+    token = os.environ.get(HF_TOKEN_ENV, "").strip()
+    return None if repo is None or not token else (repo, token, hub_cache(lake, ds.id))
+
+
+def read_summary(lake: Path, ds: Dataset) -> PrivateRows | None:
+    """What a source's private store holds, from its partition manifests alone: no rows, and nothing of the store is
+    downloaded but those manifests (for a listing of many sources). The partitions counted are the ones a read would
+    keep, so the version is the read's own; a read's own download is used while it is current, so a listing and an
+    answer name the same copy. None when there is no store to be had."""
+    require_private(ds)
+    folder = area(lake, ds.id)
+    if folder.is_dir() and any(folder.glob(f"*{MANIFEST_SUFFIX}")):
+        return _manifests_in(folder, ds)
+    if (hub := _hub_store(lake, ds)) is None:
+        return None
+    repo, token, cache = hub
+    held = cache.is_dir() and any(cache.glob(f"*{MANIFEST_SUFFIX}"))
+    if held and time.monotonic() - _hub_read_at.get(repo, -HUB_TTL_S) < HUB_TTL_S:
+        return _manifests_in(cache, ds, _hub_revision.get(repo))
+    try:
+        with tempfile.TemporaryDirectory() as tmp:  # owner-only, and gone when read
+            revision = download_private(repo, token, Path(tmp), [f"*{MANIFEST_SUFFIX}"])
+            return _manifests_in(Path(tmp), ds, revision)
+    except PrivateRefused:
+        raise
+    except Exception:
+        if not held:
+            raise
+        return _manifests_in(cache, ds, _hub_revision.get(repo))  # an earlier download is better than none
+
+
+def _history_kept(ds: Dataset, partition: str, found: dict[str, Any] | None, digest: str) -> str | None:
+    return "stored without its manifest" if found is None else _history_left_out(ds, found, digest)
+
+
+def _manifests_in(folder: Path, ds: Dataset, revision: str | None = None) -> PrivateRows | None:
+    keep: Keep
+    if ds.entry.history is None:
+        keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
+    else:
+        keep = functools.partial(_history_kept, ds)
+    kept = []
+    skipped = []
+    for path in sorted(
+        folder.glob(f"*{MANIFEST_SUFFIX}"), key=lambda p: f"{p.name.removesuffix(MANIFEST_SUFFIX)}.jsonl"
+    ):
+        partition = path.name.removesuffix(MANIFEST_SUFFIX)
+        found = read_manifest(folder, partition)
+        if found is None:
+            continue
+        if (why := keep(partition, found, str(found.get("sha256")))) is None:
+            kept.append(found)
+        else:
+            skipped.append((partition, why))
+    if not kept:
+        return None
+    return PrivateRows([], "hub", kept, revision, selection=selection_digest(ds.entry), skipped=skipped)
+
+
 def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) -> PrivateRows | None:
     """The source's private rows: local area first, then its private hub dataset; None when neither exists.
 
@@ -1176,11 +1241,9 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     local = area(lake, ds.id)
     if local.is_dir() and any(local.glob("*.jsonl")):
         return _usable(ds, _rows_in(local, ds, "local"))
-    repo = hf_repo(ds.id)
-    token = os.environ.get(HF_TOKEN_ENV, "").strip()
-    if repo is None or not token:
+    if (hub := _hub_store(lake, ds)) is None:
         return None
-    cache = hub_cache(lake, ds.id)
+    repo, token, cache = hub
     refused_key = (repo, hashlib.sha256(token.encode()).hexdigest())
     if (held := _hub_refused.get(refused_key)) is not None and time.monotonic() - held[0] < HUB_TTL_S:
         raise held[1]

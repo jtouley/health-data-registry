@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_leprosy_new_cases
 name: Number of new leprosy cases
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -31,7 +31,7 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator WHS3_45: the number of new leprosy cases reported by national programmes for the
-    year. One row is one place in one year. The figures are WHO''s, read live and never stored; give WHO''s terms
+    year. One row is one place in one year. The figures are WHO''s, never published by this registry; give WHO''s terms
     with them.'
   constraints:
   - id: who-terms

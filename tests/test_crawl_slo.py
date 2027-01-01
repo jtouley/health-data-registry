@@ -357,8 +357,13 @@ def test_the_crawls_read_their_sources_from_the_catalog(name: str, job: str, kin
     listing = flow["jobs"]["plan"]["steps"][-1]["run"]
     assert f"health-data-registry ingest-jobs {kind}" in listing
     # GitHub fails a job with an empty matrix: with nothing to run, the job is skipped.
-    assert flow["jobs"][job]["if"] == "needs.plan.outputs.sources != '[]'"
-    assert flow["jobs"][job]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
+    listed, guard = "needs.plan.outputs.sources", ""
+    if name == "fill-private.yml":  # `unread` narrows the list on the days it runs
+        listed = "needs.unread.outputs.sources || needs.plan.outputs.sources"
+        guard = "!cancelled() && needs.plan.result == 'success' && "
+    said = f"({listed})" if guard else listed
+    assert flow["jobs"][job]["if"] == f"{guard}{said} != '[]'"
+    assert flow["jobs"][job]["strategy"]["matrix"]["source"] == f"${{{{ fromJSON({listed}) }}}}"
 
 
 FILLS = {**CONFIG, "workflows": {"fill.yml": {"job": "Fill {source}", "due": "13 9 17 * *", "whole_only": True,
@@ -425,6 +430,8 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
     for name in (*config["workflows"], *config["checks"]):
         assert slo.last_due(name, AT) <= AT
     # A daily workflow resumes by itself, so it is never retried: CROI's slices, the dashboard reads and the
-    # OpenAlex lookups (listed here ahead of its crawl_slo entry, which changes in a pull request of its own).
+    # private fill, which looks each day for a part no answer could use, and OpenAlex lookups (listed here ahead of
+    # its crawl_slo entry, which changes in a pull request of its own).
     resumed = {w for w in config["workflows"] if slo.daily(w)}
-    assert {"crawl-croi.yml"} <= resumed <= {"crawl-croi.yml", "fill-dashboards.yml", "crawl-openalex.yml"}
+    daily = {"crawl-croi.yml", "fill-dashboards.yml", "fill-private.yml", "crawl-openalex.yml"}
+    assert {"crawl-croi.yml"} <= resumed <= daily

@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.4.2
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -215,7 +215,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.3.5
+      raw_contract_version: 0.3.6
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []
@@ -8293,7 +8293,7 @@ sources:
       each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
       var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nwss_h5.odcs.yaml
       load: snapshot
       load_key: []
@@ -8417,7 +8417,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nwss_measles.odcs.yaml
       load: snapshot
       load_key: []
@@ -8541,7 +8541,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nwss_mpox.odcs.yaml
       load: snapshot
       load_key: []
@@ -8775,7 +8775,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
       load: snapshot
       load_key: []
@@ -11008,7 +11008,7 @@ sources:
       hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.5.1
+      raw_contract_version: 0.5.2
       contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -11077,7 +11077,7 @@ sources:
       copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
       with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -11149,7 +11149,7 @@ sources:
       CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
       source whose models run in memory).'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -11300,7 +11300,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
       load: snapshot
       load_key: []
@@ -11353,7 +11353,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -11404,7 +11404,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
       load: snapshot
       load_key: []
@@ -11492,7 +11492,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
       load: snapshot
       load_key: []
@@ -11600,7 +11600,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
       load: snapshot
       load_key: []
@@ -11658,7 +11658,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_covid_zip.odcs.yaml
       load: snapshot
       load_key: []
@@ -11715,7 +11715,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_ehe.odcs.yaml
       load: snapshot
       load_key: []
@@ -11770,7 +11770,7 @@ sources:
       copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
       with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.6.0
+      raw_contract_version: 0.6.1
       contract: contracts/detroit_dhd_epi_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -11848,7 +11848,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_measles_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -11923,7 +11923,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
       load: snapshot
       load_key: []
@@ -11977,7 +11977,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -12033,7 +12033,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.5.1
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -12104,7 +12104,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
       load: snapshot
       load_key: []
@@ -12172,7 +12172,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_ryan_white.odcs.yaml
       load: snapshot
       load_key: []
@@ -13520,7 +13520,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
       load: snapshot
       load_key: []
@@ -13578,7 +13578,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.5
+      raw_contract_version: 0.1.6
       contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -13662,7 +13662,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.4
+      raw_contract_version: 0.1.5
       contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -13726,7 +13726,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.5
+      raw_contract_version: 0.1.6
       contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -13810,7 +13810,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.4
+      raw_contract_version: 0.1.5
       contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -13874,7 +13874,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.4
+      raw_contract_version: 0.1.5
       contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
       load: snapshot
       load_key: []
@@ -13974,7 +13974,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
       load: snapshot
       load_key: []
@@ -14075,7 +14075,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -14155,7 +14155,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
       load: snapshot
       load_key: []
@@ -14223,7 +14223,7 @@ sources:
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
       load: snapshot
       load_key: []
@@ -15645,7 +15645,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_amr_ecoli_3gc.odcs.yaml
       load: snapshot
       load_key: []
@@ -15723,7 +15723,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_amr_mrsa.odcs.yaml
       load: snapshot
       load_key: []
@@ -15801,7 +15801,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_art_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -15889,7 +15889,7 @@ sources:
       each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
       var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_congenital_syphilis_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -16021,7 +16021,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_diphtheria_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -16100,7 +16100,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_dtp3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -16179,7 +16179,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/who_gho_gonorrhoea_isolates_tested.odcs.yaml
       load: snapshot
       load_key: []
@@ -16270,7 +16270,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/who_gho_gonorrhoea_resistance.odcs.yaml
       load: snapshot
       load_key: []
@@ -16360,7 +16360,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/who_gho_hbsag_under5.odcs.yaml
       load: snapshot
       load_key: []
@@ -16458,7 +16458,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/who_gho_hbv_new_infections.odcs.yaml
       load: snapshot
       load_key: []
@@ -16553,7 +16553,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/who_gho_hcv_new_infections.odcs.yaml
       load: snapshot
       load_key: []
@@ -16648,7 +16648,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/who_gho_hepatitis_bc_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -16743,7 +16743,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_hepb3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -16822,7 +16822,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_hib3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -16997,7 +16997,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_hpv_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17076,7 +17076,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_leprosy_new_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -17155,7 +17155,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_malaria_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -17243,7 +17243,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_malaria_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -17329,7 +17329,7 @@ sources:
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_mcv1_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17408,7 +17408,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_mcv2_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17487,7 +17487,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_measles_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -17566,7 +17566,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_pcv_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17646,7 +17646,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_pertussis_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -17725,7 +17725,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_rabies_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -17803,7 +17803,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_rr_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -17889,7 +17889,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_rr_tb_testing_new.odcs.yaml
       load: snapshot
       load_key: []
@@ -17968,7 +17968,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_rr_tb_treatment_success.odcs.yaml
       load: snapshot
       load_key: []
@@ -18047,7 +18047,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_tb_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -18226,7 +18226,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -18313,7 +18313,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_yellow_fever_cases.odcs.yaml
       load: snapshot
       load_key: []
