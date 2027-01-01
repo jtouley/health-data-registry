@@ -4,32 +4,22 @@ mdhhs_house_district_immunization) through the real catalog and tools, read from
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import analysis, private, tools
+from health_data_registry import analysis, tools
 from health_data_registry.adapters.tableau import view_url
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
-from tests.adapters.helpers import fetch_of
+from tests.district_helpers import HOUSE, MMR, SENATE, district_engine
 from tests.mdhhs_pdf_helpers import ROOT, fixture_records, quality_of
-
-SENATE, HOUSE = "mdhhs_senate_district_immunization", "mdhhs_house_district_immunization"
-MMR = "Measles, Mumps, and Rubella (MMR) Vaccination"
 
 
 @pytest.fixture(scope="module")
 def districts(tmp_path_factory: pytest.TempPathFactory) -> Engine:
-    reg, lake = load_registry(ROOT), tmp_path_factory.mktemp("lake")
-    for source in (SENATE, HOUSE):
-        records = [
-            {k: v for k, v in r.items() if not k.startswith("hdr_")} for r in fixture_records(source)
-        ]  # the store adds the read dates itself
-        private.write_history(
-            lake, reg.get(source), records, [fetch_of("https://example.invalid/made-up", b"made up")]
-        )
-    return Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    return district_engine(tmp_path_factory.mktemp("lake"))
 
 
 def _asked(eng: Engine, condition: str, location: str) -> dict[str, Any]:
@@ -114,10 +104,14 @@ def test_the_two_chambers_read_every_vaccine_and_status() -> None:
 def test_a_district_question_that_names_the_state_is_not_turned_away(
     districts: Engine, question: str
 ) -> None:
-    out = tools.suggest_datasets(districts.registry, question, engine=districts, fmt="json")
+    verdicts = _district_verdicts(districts, question)
+    assert "yes" in verdicts and "no" not in verdicts
+
+
+def _district_verdicts(eng: Engine, question: str) -> list[str]:
+    out = tools.suggest_datasets(eng.registry, question, engine=eng, fmt="json")
     assert isinstance(out, dict)
-    verdicts = {r[0]: r[1] for r in out["rows"] if r[0] in (SENATE, HOUSE)}
-    assert "yes" in verdicts.values() and "no" not in verdicts.values()
+    return [r[1] for r in out["rows"] if r[0] in (SENATE, HOUSE)]
 
 
 def test_a_senate_answer_names_only_the_senate_dashboard(districts: Engine) -> None:
@@ -150,3 +144,16 @@ def test_a_senate_rate_or_comparison_cites_only_the_senate_dashboard(districts: 
         named = [n for n in out["notes"] if n.startswith("Name the source")]
         assert len(named) == 1 and "Senate district" in named[0]
         assert not [n for n in out["notes"] if "is published as" in n and "House" in n]
+
+
+def test_with_nothing_in_the_store_a_district_is_not_called_uncovered(tmp_path: Path) -> None:
+    empty = Engine(registry=load_registry(ROOT), lake=tmp_path, hub=None, fetch_at_run_time=False)
+    out = _asked(empty, MMR, "Senate District 3")
+    assert not out["rows"] and out.get("refused") == ["source_unreadable"]
+    assert "don't cover" not in str(out)
+
+
+@pytest.mark.parametrize("question", ["MMR coverage in Senate District 3", "MMR in House District 12"])
+def test_a_district_question_without_the_state_is_not_turned_away(districts: Engine, question: str) -> None:
+    verdicts = _district_verdicts(districts, question)
+    assert verdicts and "no" not in verdicts
