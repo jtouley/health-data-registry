@@ -8,6 +8,42 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.10] - 2027-01-01
+
+### Added
+
+- The OpenAlex lookup job builds a private table of citation counts and likely follow-on papers for the abstracts
+  and case reports held. No answer shows it yet.
+- `find_prior_work` and `suggest_datasets` give the exact call for Claude's OpenAlex connector when this collection's
+  abstracts and case reports don't cover a question, or to find the paper that followed a meeting abstract, with a
+  link to openalex.org for anyone without the connector.
+- A helper, **Find papers beyond this tool's collection**. The setup guide, README and website recommend connecting
+  OpenAlex beside PubMed.
+- The registry asks OpenAlex for the later works of the first author of each conference abstract it holds, and
+  scores them as possible follow-on papers in the private tier. No answer shows a match yet.
+- The OpenAlex lookup job draws a dated, private sample of possible follow-on papers, from which the matching
+  thresholds are measured with their error and miss rates.
+
+### Changed
+
+- The website's "What's new" entries for 0.1.9 say what you can now ask, each with a question to paste into Claude.
+- The website's "What's new" has its own page, linked at the top of every page.
+
+### Fixed
+
+- Coverage and rank columns named for birth (a birth dose) are read as figures about areas where a source's contract
+  declares them, instead of holding the file back as if they were birth dates.
+- A worksheet that no longer looks as the contract describes it is held back on its own; the rest of the file and
+  the other files still load.
+- A figure from a workbook that prints no date now says that its date is the day it was read.
+- A row that is for no county is no longer treated as a county.
+- The state report card's teen Tdap figure, which was left out before, is now given, and two figures now say which
+  age group they are about.
+- Rates for counts of young children are divided by the population of that age (under 1, 5, 15 or 18), not by
+  all residents.
+- Counts rated per live births (congenital syphilis, perinatal hepatitis, congenital rubella and Zika) are no longer
+  divided by all residents; where CDC publishes its own rate per live births, that rate is the answer.
+
 ## [0.1.9] - 2026-12-30
 
 ### Added
@@ -2687,7 +2723,8 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.10
 [0.1.9]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.9
 [0.1.8]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.8
 [0.1.7]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.7

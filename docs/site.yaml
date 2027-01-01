@@ -255,6 +255,30 @@ guide:
 # A release with nothing a doctor would notice adds "X.Y.Z": "why" under `nothing_new` (a new key if absent) instead.
 news_description: New infectious-disease data and features you can ask Claude about, newest first.
 news:
+  - version: 0.1.10
+    month: January 2027
+    title: Rates for young children
+    text: >-
+      A rate for a count of young children, such as invasive Haemophilus influenzae under 5, uses the Census population of that age.
+    ask: What was Michigan’s rate of invasive Haemophilus influenzae type b in children under 5 in 2023?
+  - version: 0.1.10
+    month: January 2027
+    title: Rates per live births
+    text: >-
+      For congenital syphilis and other counts rated per live births, the answer is the rate per 100,000 live births. Where CDC publishes that rate, CDC’s figure is the answer.
+    ask: What was Michigan’s congenital syphilis rate in 2023?
+  - version: 0.1.10
+    month: January 2027
+    title: Papers beyond this collection
+    topic: abstracts
+    text: >-
+      When a question needs published papers, the answer includes a search of OpenAlex, a free index of papers, preprints and meeting abstracts, and a link to openalex.org. Leave patient details out of that search.
+    ask: What has been published on Candida auris treatment since 2020?
+  - version: 0.1.10
+    month: January 2027
+    title: Questions that say “among”
+    text: Ask for coverage among adults, or another group. A question such as Tdap coverage among adults in Michigan finds that coverage.
+    ask: What was Tdap vaccination coverage among adults in Michigan?
   - version: 0.1.9
     month: December 2026
     title: Flu vaccine effectiveness by season
