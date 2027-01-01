@@ -3,9 +3,6 @@
   "fixture-dupes": [
     "_locks @ tests/adapters/test_listing.py",
     "_locks @ tests/test_croi_listing.py",
-    "built @ tests/test_cdc_nis_child_coverage.py",
-    "built @ tests/test_cdc_nis_teen_coverage.py",
-    "built @ tests/test_cdc_schoolvaxview_kindergarten.py",
     "config @ tests/test_discovered.py",
     "config @ tests/test_discovery.py",
     "eng @ tests/test_mcp_routing_fixes.py",
@@ -72,8 +69,6 @@
     "live @ tests/integration/test_live_nchs_resp_deaths_pct.py",
     "live @ tests/integration/test_live_who_gho_hiv_incidence.py",
     "live @ tests/integration/test_live_who_gho_tb_incidence.py",
-    "loaded @ tests/test_cdc_tb_age_race.py",
-    "loaded @ tests/test_cdc_tb_reporting_areas.py",
     "real @ tests/test_gbd_relationship.py",
     "real @ tests/test_published_measures.py",
     "real @ tests/test_real_contracts.py",
