@@ -690,13 +690,18 @@ def _refused_already(job: Job) -> str | None:
     )
 
 
-# Titles of the annotations the weekly crawl report reads (scripts/crawl_slo.py): a job that passed without reading
-# its source whole, and (retries.REFUSED_TITLE) a refusal, which the hourly retry leaves alone.
+# Titles of the annotations the weekly crawl report reads (scripts/crawl_slo.py): a job that passed having read only
+# part of its source, or nothing of it, and (retries.REFUSED_TITLE) a refusal, which the hourly retry leaves alone.
 PARTIAL_TITLE: Final = "Partial read"
+NOTHING_TITLE: Final = "Nothing read"
 
 
 def _partial(line: str) -> str:
     return f"::notice title={PARTIAL_TITLE}::{line}"
+
+
+def _nothing(line: str) -> str:
+    return f"::notice title={NOTHING_TITLE}::{line}"
 
 
 def _refusal_said() -> None:
@@ -720,7 +725,7 @@ def _ended_before_asking(job: Job, held: Storage | None, host: HostState) -> int
     left alone after a refusal. None: go on."""
     if job.unread and held is not None and not private.unread_partitions(job.lake, job.ds):
         note = f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"
-        _say([_partial(note) if job.scheduled else note])  # a day's look for missing parts is no pull
+        _say([_nothing(note)])  # no pull, whether the daily look or the fill after a deploy
         return 0
     host.restore()  # after the source's state, whose copy of the pace is older
     job.host = host
@@ -728,7 +733,7 @@ def _ended_before_asking(job: Job, held: Storage | None, host: HostState) -> int
         return None
     if job.scheduled and kind_of(job.ds) == "fill":
         # A later day of the month's fill: nothing is asked, so it is no new failure; the report counts it unread.
-        _say([_partial(said.removeprefix("FAIL "))])
+        _say([_nothing(said.removeprefix("FAIL "))])
         return 0
     _refusal_said()
     return _said_and_failed(said)
@@ -949,7 +954,8 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
     if not dashboard and private.keeps_raw(job.ds) and job.host is not None:
         files = Files(job.lake, job.ds)
         if job.scheduled and (on := files.settled()) is not None:
-            return Run(True, [f"everything was read on {on}, so no read is due yet; nothing was fetched"])
+            note = f"everything was read on {on}, so no read is due yet; nothing was fetched"
+            return Run(True, [_nothing(note)])
         get = ListedFirst(job.ds, get, crawl.wrap(polite, replay=False), files, job.host)
     summary = fill(job.lake, job.ds, get, if_due=job.ds.entry.history is not None and job.scheduled)
     if keeper is not None and summary.not_due is None:  # the pictures wait until the rows are stored (_pages)
@@ -1233,10 +1239,11 @@ def _say(lines: Sequence[str]) -> None:
 
 
 def _summary(lines: Sequence[str]) -> None:
-    """The run's lines on the workflow's job summary, so a run that stored nothing says so there."""
+    """The run's lines on the workflow's job summary, so a run that stored nothing says so there. A notice's
+    workflow command is for the log alone."""
     if (path := os.environ.get("GITHUB_STEP_SUMMARY")) and lines:
         with Path(path).open("a", encoding="utf-8") as fh:
-            fh.write("\n".join(lines) + "\n")
+            fh.write("\n".join(re.sub(r"^::notice title=[^:]*::", "", x) for x in lines) + "\n")
 
 
 def fetch_host_state(api: Any, to: Path) -> int:

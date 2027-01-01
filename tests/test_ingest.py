@@ -421,7 +421,9 @@ def test_a_stopped_fill_and_a_read_not_due_say_so(
     assert "stopped at partition p2: the layout changed" in capsys.readouterr().err
     _, marts = filled(monkeypatch, not_due="2026-12-20")
     assert ingest.ingest(job(catalogue, tmp_path, DASHBOARD, response, scheduled=True)) == 0
-    assert "last read 2026-12-20, so no read is due yet" in capsys.readouterr().out and marts == []
+    out = capsys.readouterr().out
+    assert "last read 2026-12-20, so no read is due yet" in out and marts == []
+    assert "::notice" not in out  # a dashboard not yet due is routine, and no part read
 
 
 def down(_url: str) -> RawFetch:

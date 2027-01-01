@@ -477,7 +477,9 @@ run that stops is carried on by the next, and a lost runner asks again only for 
 refusal stops the run at once. The schedule runs on the 17th and the six days after it, to carry on after a run that
 stopped or failed: a source read whole asks nothing on those days, and a host left
 alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th,
-where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`).
+where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`): a run that
+read part of a source, or nothing, is no pull. One that read nothing also never replaces the reason an earlier
+failed or part-read run gave.
 
 A source whose dated reads are of linked report files (`linked` with `history`) is filled here too, not by the
 dashboard job: its files are asked for in the same way, and a read is stored only once every file is held. A question

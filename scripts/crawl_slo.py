@@ -16,7 +16,8 @@ missed. What is measured is in control_plane/crawl_slo.yaml:
   run since the workflow was last due, counting only due times at least the grace ago. Last week's pull is never
   this week's. A workflow with several schedules names the one that starts its window (`due`); where a job can pass
   without reading its source whole (`whole_only`, the private fills: it says so, PARTIAL_TITLE), only a whole read
-  counts. Their jobs that GitHub dropped before they finished are listed.
+  counts. A job that read nothing (NOTHING_TITLE) is no pull, and its reason is given only where no run that tried
+  the source read part of it or failed. Their jobs that GitHub dropped before they finished are listed.
 - Every other scheduled source is a miss, with the reason the job itself gave (its error annotations).
 - The share of ok sources is met above the target. The error budget is the misses the target allows over the
   window's weekly reports; below 0 it is overspent.
@@ -56,6 +57,8 @@ REASON_CHARS = 300
 REFUSED_TITLE = "Publisher refused"
 # The title of the annotation of a job that passed without reading its source whole (ingest.PARTIAL_TITLE).
 PARTIAL_TITLE = "Partial read"
+# And of one that passed having read nothing (ingest.NOTHING_TITLE).
+NOTHING_TITLE = "Nothing read"
 NOTES_FLOW, NOTES_JOB, NOTES_TITLE = "refresh.yml", "Save the publishers' notes", "Publisher notes"
 
 
@@ -66,6 +69,7 @@ class Pull:
     ok: bool
     reason: str = ""
     url: str = ""
+    idle: bool = False  # the job passed having read nothing, so it says nothing either way
 
 
 def reader(repo: str, token: str) -> Get:
@@ -164,10 +168,10 @@ def finished(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in found if r["status"] == "completed"]
 
 
-def partly(get: Get, job: Mapping[str, Any]) -> str | None:
-    """What a job that passed said of not reading its source whole, or None."""
+def noted(get: Get, job: Mapping[str, Any], title: str) -> str | None:
+    """What a job that passed said under this title, or None."""
     notes = get(f"check-runs/{job['id']}/annotations")
-    return next((n["message"] for n in notes if n.get("title") == PARTIAL_TITLE), None)
+    return next((n["message"] for n in notes if n.get("title") == title), None)
 
 
 def _passed(
@@ -178,9 +182,27 @@ def _passed(
     run: Mapping[str, Any],
     job: Mapping[str, Any],
 ) -> Pull:
-    """A run whose jobs passed: a pull, unless the workflow counts whole reads only and the job said it read part."""
-    said = partly(get, job) if rule.get("whole_only") else None
-    return Pull(source, workflow, said is None, said or "", run["html_url"])
+    """A run whose jobs passed: a pull, unless the workflow counts whole reads only and the job said it read part,
+    or nothing."""
+    url = run["html_url"]
+    if rule.get("whole_only"):
+        if (said := noted(get, job, PARTIAL_TITLE)) is not None:
+            return Pull(source, workflow, False, said, url)
+        if (said := noted(get, job, NOTHING_TITLE)) is not None:
+            return Pull(source, workflow, False, said, url, idle=True)
+    return Pull(source, workflow, True, "", url)
+
+
+def _missed(get: Get, workflow: str, source: str, run: Mapping[str, Any], bad: str) -> Pull:
+    """A run one of whose jobs didn't pass, with the reason."""
+    job = jobs(get, run).get(bad)
+    if job is None:
+        reason = f'the run had no job "{bad}"'
+    elif job["conclusion"] == "skipped":
+        reason = f'"{bad}" was skipped, because an earlier job failed'
+    else:
+        reason = why(get, job)
+    return Pull(source, workflow, False, reason, run["html_url"])
 
 
 def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: list[dict[str, Any]]) -> Pull:
@@ -192,7 +214,7 @@ def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: l
     named = [rule["job"].format(source=source.removesuffix(rule.get("trim", "")))]
     named += [rule["also"]] if "also" in rule else []
     misses = []
-    part: Pull | None = None
+    short: list[Pull] = []  # runs that passed and were no pull, newest first
     for run in finished(found):
         done = jobs(get, run)
         bad = next((n for n in named if done.get(n, {}).get("conclusion") != "success"), None)
@@ -200,21 +222,16 @@ def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: l
             passed = _passed(get, workflow, rule, source, run, done[named[0]])
             if passed.ok:
                 return passed
-            part = part or passed
+            short.append(passed)
             continue
         misses.append((run, bad))
-    if part is not None:
+    if part := next((p for p in short if not p.idle), None):
         return part
     # A run that asked for other sources has no job for this one, so it says nothing about why it was missed.
-    run, bad = next(((r, b) for r, b in misses if named[0] in jobs(get, r)), misses[0])
-    job = jobs(get, run).get(bad)
-    if job is None:
-        reason = f'the run had no job "{bad}"'
-    elif job["conclusion"] == "skipped":
-        reason = f'"{bad}" was skipped, because an earlier job failed'
-    else:
-        reason = why(get, job)
-    return Pull(source, workflow, False, reason, run["html_url"])
+    tried = [(r, b) for r, b in misses if named[0] in jobs(get, r)]
+    if short and not tried:
+        return short[0]
+    return _missed(get, workflow, source, *(tried or misses)[0])
 
 
 def failed_jobs(get: Get, run: Mapping[str, Any]) -> set[str]:
