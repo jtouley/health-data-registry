@@ -5,6 +5,9 @@
 
 ### Fixed
 
-- "HIV dental care", "HIV patient navigation" and "HIV domestic violence" are answered, and "dental care" alone now
-  points to the HIV question instead of answering with figures for adults with HIV.
+- "HIV dental care", "HIV patient navigation" and "HIV domestic violence" are answered. "dental care", "patient
+  navigation", "interpreter services" and "transportation assistance" alone now point to the HIV question instead
+  of answering with figures for adults with HIV.
 - Asking "homelessness" or "viral suppression" alone now names the HIV question to ask instead.
+- The question suggested after a refusal now always reads the figure it names, in plain words, without a
+  database code or a doubled word.
