@@ -47,9 +47,14 @@ source:
   html_table:
     shape: listing
     listing:
-      url_template: "https://{host}/search-abstracts/page/{page}/?aa=&at=&an=&sn=&kw=&yr={year}&st=&q=1"
+      # The address as CROI's site itself writes it: asked with "aa=&at=&..." it answers 301 to this one, which cost
+      # a second paced request for every listing page (fetch logs, read 1 Jan 2027).
+      url_template: "https://{host}/search-abstracts/page/{page}/?aa&at&an&sn&kw&yr={year}&st&q=1"
       years: {first: 2022, last: 2026}  # the owner's rule: at least the five most recent conference years
       page_size: 10
+      # CROI's listing is ordered differently from request to request (listing pages saved 25 Dec 2026 to 1 Jan 2027:
+      # one walk of 2022 showed about 770 of its 936, all walks together showed 936).
+      stable_order: false
       item_link_selector: "div#abstract-search-results-list div.post-entry-content h3.entry-title a"
       item_path_pattern: "/abstract/(?:[0-9]+-([0-9]{4})(?:-[a-z0-9]+)?|[a-z0-9][a-z0-9-]*)/"
       item_year_group: 1  # <number>-<year> must be of the listing's own year; a title address carries none

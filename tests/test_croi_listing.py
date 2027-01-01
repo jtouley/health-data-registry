@@ -27,6 +27,7 @@ from health_data_registry import access, checkpoint, listing, private, private_l
 from health_data_registry import crawl as crawl_mod
 from health_data_registry import fetch as fetch_mod
 from health_data_registry.adapters import html, html_table
+from health_data_registry.listing import ListingState
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, load_registry
 from tests.croi_pages import (
@@ -1283,3 +1284,42 @@ def test_a_held_copy_answers_while_its_store_cannot_be_reached_but_not_when_it_i
     else:
         with pytest.raises(QueryRefused, match="not now"):
             eng.select(INDEX, count)
+
+
+def test_a_listing_ordered_differently_each_time_is_complete_once_its_walks_show_every_item(
+    tmp_path: Path, catalogue: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    site = Site(13)
+    site.pages[listing_url(2)] = listing_html(
+        [0, 1, 10], 13
+    )  # two items of page 1 again, so 11 and 12 are missed
+    year = crawl(catalogue, tmp_path, site).years[0]
+    assert (year.complete, year.code, year.crawled) == (False, "crawl_incomplete", 11)
+    assert "13 results but 11 item pages were read" in (year.stopped or "")
+    site.pages[listing_url(1)] = listing_html([11, 12, 0, 1, 2, 3, 4, 5, 6, 7], 13)
+    site.calls.clear()
+    assert crawl(
+        catalogue, tmp_path, site
+    ).finished  # 8, 9 and 10 were shown by the first walk and still count
+    assert site.calls == [listing_url(1), page_url(11), page_url(12)]  # no page read twice, no page 2 needed
+    assert stores(tmp_path) == reference[13]
+
+
+def test_links_from_walks_that_add_up_to_more_than_the_total_are_not_complete(
+    tmp_path: Path, catalogue: Registry, clock: Clock
+) -> None:
+    site = Site(13)
+    site.pages[listing_url(2)] = listing_html([0, 10, 11], 13)  # 12 is missed
+    assert not crawl(catalogue, tmp_path, site).finished
+    # One item is withdrawn and one added: the total stays 13, and the walks together now show 14.
+    for i in (12, 13):
+        site.pages[page_url(i)] = abstract_html(i)
+    site.pages[listing_url(1)] = listing_html([12, 13, *range(1, 9)], 13)
+    year = crawl(catalogue, tmp_path, site).years[0]
+    assert not year.complete and year.code == "crawl_incomplete"
+    site.pages[listing_url(2)] = listing_html([9, 10, 11], 13)
+    assert crawl(
+        catalogue, tmp_path, site
+    ).finished  # a fresh count: the withdrawn item is no part of the year
+    ck = ListingState(private_listing.crawl_root(tmp_path), INDEX).load(str(YEAR), 1)
+    assert len(ck.listed_done()) == 13 and page_url(0) not in ck.listed_done()

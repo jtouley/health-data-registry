@@ -270,7 +270,10 @@ Each run:
    checkpointed before anything is read from them. When the request budget is spent it stops between two requests, prints "this
    slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
    checkpoints. A year is stored as complete (its manifest says so) only when every abstract page CROI's listing
-   counts for it has been saved. Until then, a slice that ends on its request budget, its time limit, a publisher
+   counts for it has been saved. CROI orders its listing differently from one request to the next, so one walk of a
+   year's listing shows only part of it; the catalog says so (`stable_order: false`), and the items every walk has
+   shown are counted together until they equal the listing's total. A year can take several walks, over several
+   slices; no saved abstract page is asked for again. Until then, a slice that ends on its request budget, its time limit, a publisher
    error or a block stores the abstracts saved so far, with no further request, marked not complete and with the
    listing's total (`listing_total`); each later slice replaces that copy with a fuller one. It never replaces a
    complete year or a fuller copy, dbt never reads it, and answers say how much of the year it is. Nothing is

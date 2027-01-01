@@ -14,7 +14,9 @@ so it is built to stop and resume without losing or repeating work, and to build
   crawl, and a parsing fix reads the saved pages again with no new request. A reply that isn't the publisher's item
   page (a challenge, an error page) does stop it.
 - **Complete or nothing.** A partition is complete when every item its listing lists is saved, and they equal the
-  listing's own total, whether or not every page parses. A
+  listing's own total, whether or not every page parses. Where the catalog says the listing's order isn't stable
+  (``stable_order: false``), one walk's pages overlap and miss items, so the items the listing has shown are added
+  up across walks until they equal the total; they start over when the total moves, or when they pass it. A
   crawl that ends short (interrupted, or the listing and its items disagree) builds no snapshot: it stops with
   ``CrawlIncomplete``, its checkpoints kept, and the next run resumes where it stopped. Only ``--max-rows`` builds
   a snapshot of part of a crawl, and that snapshot is marked partial. Every partition is crawled before the run
@@ -117,7 +119,8 @@ class Checkpoint:
     # Listed items the publisher answered 404 or 410 for: URL -> {"status", "text", "year"}; asked for again on
     # every run, and named in the refusal, until they come back or a maintainer acts.
     gone: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # Item links the current walk of the listing has shown, in order (None: a walk begun before this was kept).
+    # Item links the current walk of the listing has shown, in order (None: a walk begun before this was kept); with
+    # ``stable_order: false``, every walk's since the links last started over.
     # An item saved by an earlier walk and no longer listed is kept but is no part of the partition.
     walked: list[str] | None = None
 
@@ -385,9 +388,51 @@ def missing_items(ck: Checkpoint) -> list[str]:
     return sorted(url for url in ck.gone if ck.walked is None or url in ck.walked)
 
 
-def _restart_walk(cfg: ListingConfig, ck: Checkpoint) -> None:
+def _walk_again(cfg: ListingConfig, ck: Checkpoint) -> None:
+    """Walk the listing again from its first page, keeping the links it has shown."""
     ck.listing_done, ck.complete, ck.listed, ck.next_page = False, False, 0, cfg.first_page
+
+
+def _restart_walk(cfg: ListingConfig, ck: Checkpoint) -> None:
+    """Walk again and forget the links shown: what the listing lists has changed."""
+    _walk_again(cfg, ck)
     ck.walked = []
+
+
+def _walk_ended(cfg: ListingConfig, ck: Checkpoint, items: list[ListingItem], total: int) -> bool:
+    """Whether the walk of the listing has nothing left to show, after the page that listed ``items``."""
+    if not items or len(items) < cfg.page_size or ck.listed >= total:
+        return True
+    # Where the order isn't stable: every item the total counts has been shown, so other pages only repeat them.
+    return not cfg.stable_order and len(ck.listed_done()) + len(missing_items(ck)) >= total
+
+
+def _end_short(entry: Any, cfg: ListingConfig, state: ListingState, ck: Checkpoint) -> str:
+    """Leave a partition that ended short of its listing's total for the next run, and say why."""
+    found, expected = len(ck.listed_done()), ck.total
+    if not (ck.gone and found + len(ck.gone) >= (expected or 0)):
+        # Walk the listing again next run. Where its order isn't stable, what it has shown still counts, unless
+        # that is more than it lists now: then it dropped something, and which one isn't known.
+        again = _walk_again if not cfg.stable_order and found <= (expected or 0) else _restart_walk
+        again(cfg, ck)
+    state.save(ck)
+    gone = sorted(ck.gone)
+    named = (
+        f"; the publisher says {len(gone)} listed item page{'s are' if len(gone) > 1 else ' is'} gone: "
+        + ", ".join(redact_url(u) for u in gone[:5])
+        + (" and more" if len(gone) > 5 else "")
+        if gone
+        else ""
+    )
+    order = (
+        ""
+        if cfg.stable_order
+        else " (the site lists them in a different order each time, so each walk of the listing adds to these)"
+    )
+    return (
+        f"{entry.id}: the {ck.partition} listing shows {expected} results but {found} item pages were read"
+        f"{order}{named}"
+    )
 
 
 def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: PacedGetter, ck: Checkpoint,
@@ -466,7 +511,7 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
         ck.listed += len(items)
         ck.next_page += 1
         pages_read += 1
-        ck.listing_done = not items or len(items) < cfg.page_size or ck.listed >= total
+        ck.listing_done = _walk_ended(cfg, ck, items, total)
         state.save(ck)
         if pages_read > cfg.max_pages:
             raise LayoutError(f"{entry.id}: the {ck.partition} listing ran past {cfg.max_pages} pages")
@@ -477,22 +522,7 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
         ck.listed_done()
     ) + len(missing_items(ck))
     if len(ck.listed_done()) != ck.total and not short_by_gone:
-        found, expected = len(ck.listed_done()), ck.total
-        if not (ck.gone and found + len(ck.gone) >= (expected or 0)):
-            _restart_walk(cfg, ck)  # walk the listing again next run
-        state.save(ck)
-        gone = sorted(ck.gone)
-        named = (
-            f"; the publisher says {len(gone)} listed item page{'s are' if len(gone) > 1 else ' is'} gone: "
-            + ", ".join(redact_url(u) for u in gone[:5])
-            + (" and more" if len(gone) > 5 else "")
-            if gone
-            else ""
-        )
-        return (
-            left(),
-            f"{entry.id}: the {ck.partition} listing shows {expected} results but {found} item pages were read{named}",
-        )
+        return left(), _end_short(entry, cfg, state, ck)
     ck.gone = {url: ck.gone[url] for url in missing_items(ck)}  # one the listing dropped is missing no more
     ck.complete = True
     state.save(ck)
