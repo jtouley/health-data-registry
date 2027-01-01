@@ -17,7 +17,7 @@ reviewer posted it, on the PR, and judge it against the code as it is, not as yo
 
 ## Scope
 
-The findings from `/code-review` and every area review are the scope. A review or comment posted later is handled
+The findings from the independent reviews are the scope. A review or comment posted later is handled
 the same way, fixed in the PR or noted in the PR as a nit, without a second review round, so don't review your own
 fixes as one.
 
@@ -30,7 +30,7 @@ fixes as one.
   hooks (never `--no-verify`) and carry the trailers.
 - Push each fix straight to the PR branch and wait for the PR's CI; a red run is fixed with the next commit.
 
-The round ends at green. Don't approve or merge the PR yourself: whoever ran the fix round never does (CLAUDE.md). If someone asked you for a report, give the PR
+Return fixes for independent final review. Playbook governs merging. If asked for a report, give the PR
 number, the final head SHA and the CI status.
 
 GitHub comments end with:
