@@ -3,7 +3,7 @@
 # and builds nothing here. A new custom property in a contract is added to custom_properties, in alphabetical order.
 version: 1
 name: health_data_registry
-contracts: ["contracts/*.odcs.yaml", "contracts/*/*.odcs.yaml"]
+contracts: ["contracts/**/*.odcs.yaml"]
 raw: {dir: null}
 layering: "off"
 layers:

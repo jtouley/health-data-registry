@@ -12,6 +12,13 @@ on:
       - covenant.yaml
       - "tools/covenant/**"
       - .github/workflows/covenant-versions.yml
+      # contract_check's own code and what it judges besides contracts, so a change to the gate is compared too.
+      - src/health_data_registry/contract_check.py
+      - src/health_data_registry/contract_changes.py
+      - src/health_data_registry/contract_history.py
+      - src/health_data_registry/decisions.py
+      - src/health_data_registry/registry.py
+      - "control_plane/**"
 
 permissions:
   contents: read
@@ -35,6 +42,8 @@ jobs:
         with:
           version: "0.11.32"
           python-version: "3.13"
+          # No shared cache: its key is the same as ci.yml's jobs', so what this job builds would reach theirs.
+          enable-cache: false
       # As ci.yml's Changes job computes it.
       - name: The merge base
         id: base
@@ -48,23 +57,31 @@ jobs:
           echo "merge_base=${merge_base}" >> "$GITHUB_OUTPUT"
       - name: Install dependencies (locked)
         run: uv sync --locked
-      # Its own lock and its own environment, in uv's cache, so neither check sees the other's.
-      - name: Install covenant (locked)
-        run: uv sync --locked --script tools/covenant/covenant_versions.py
-      # Both checkers print contract text, which is untrusted: it goes to files first, reaches the log only while
-      # workflow commands are stopped, and reaches the summary only as an indented code block.
-      - name: Both checks, side by side
+      # First, so nothing of covenant's is installed or run before the gate's own check has its verdict. Both
+      # checkers print contract text, which is untrusted: it goes to files, reaches the log only while workflow
+      # commands are stopped, and reaches the summary only as an indented code block.
+      - name: contract_check, before covenant is installed
+        id: ours
         env:
           MERGE_BASE: ${{ steps.base.outputs.merge_base }}
         run: |
+          mkdir -p "${RUNNER_TEMP}/verdicts"
+          code=0
+          uv run --no-sync python -m health_data_registry.contract_check --base "${MERGE_BASE}" \
+            > "${RUNNER_TEMP}/verdicts/ours.log" 2>&1 || code=$?
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+      # Its own lock and its own environment.
+      - name: Install covenant (locked)
+        run: uv sync --locked --script tools/covenant/covenant_versions.py
+      - name: covenant, and both verdicts side by side
+        env:
+          MERGE_BASE: ${{ steps.base.outputs.merge_base }}
+          OURS_CODE: ${{ steps.ours.outputs.code }}
+        run: |
           logs="${RUNNER_TEMP}/verdicts"
-          mkdir -p "${logs}"
           covenant_code=0
           uv run --locked --script tools/covenant/covenant_versions.py \
             versions --base "${MERGE_BASE}" > "${logs}/covenant.log" 2>&1 || covenant_code=$?
-          ours_code=0
-          uv run --no-sync python -m health_data_registry.contract_check --base "${MERGE_BASE}" \
-            > "${logs}/ours.log" 2>&1 || ours_code=$?
 
           # Exit 1 is both a refusal and a crash, so a verdict also needs the checker's own lines.
           verdict() { # exit code, log, the line that accepts, the start of a line that says it could not run
@@ -78,7 +95,7 @@ jobs:
           }
           covenant="$(verdict "${covenant_code}" "${logs}/covenant.log" \
             "every changed contract carries the version bump it needs" "covenant versions: |Stopped: ")"
-          ours="$(verdict "${ours_code}" "${logs}/ours.log" \
+          ours="$(verdict "${OURS_CODE}" "${logs}/ours.log" \
             "contract versions: every changed contract is bumped as its change class requires" \
             "contract versions: (the check could not run|no merge base)")"
 
@@ -91,23 +108,30 @@ jobs:
           printf '\n::%s::\n' "${stop}"
 
           # Every line indented, with no carriage return or other control byte, so nothing in it ends the block.
-          quoted() { head -c 200000 "$1" | tr '\r' '\n' | tr -d '\000-\010\013-\037\177' | sed 's/^/    /'; }
+          # Two blocks of 100000 bytes stay under the summary's 1 MiB even when every line is one byte.
+          quoted() {
+            head -c 100000 "$1" | tr '\r' '\n' | tr -d '\000-\010\013-\037\177' | sed 's/^/    /'
+            if [ "$(wc -c < "$1")" -gt 100000 ]; then
+              printf '\n\nOutput cut at 100000 bytes; the job log has all of it.\n'
+            fi
+          }
           {
             echo "## covenant versions beside contract_check"
             echo
             echo "Advisory: nothing waits for this job, and it passes or fails on covenant's verdict alone."
+            echo "A verdict is for the whole run: two refusals can be for different contracts or reasons, so read both."
             echo
             echo "| Check | Verdict | Exit code |"
             echo "|---|---|---|"
             echo "| covenant versions | ${covenant} | ${covenant_code} |"
-            echo "| contract_check (the gate) | ${ours} | ${ours_code} |"
+            echo "| contract_check (the gate) | ${ours} | ${OURS_CODE} |"
             printf '\n### covenant versions\n\n'
             quoted "${logs}/covenant.log"
             printf '\n### contract_check\n\n'
             quoted "${logs}/ours.log"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "covenant versions ${covenant} (exit ${covenant_code}); contract_check ${ours} (exit ${ours_code})."
+          echo "covenant versions ${covenant} (exit ${covenant_code}); contract_check ${ours} (exit ${OURS_CODE})."
           if [ "${covenant}" != "${ours}" ] || [ "${covenant}" = "did not judge" ]; then
             echo "::warning::The two contract checks differ or could not judge: covenant ${covenant}, contract_check ${ours}. See the job summary."
           fi

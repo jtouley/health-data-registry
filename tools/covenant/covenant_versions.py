@@ -29,7 +29,10 @@
 (.github/workflows/covenant-versions.yml). The arguments are covenant's, for example `versions --base origin/main`.
 
 PyPI's `covenant` is someone else's project: the distribution is `odcs-covenant`, taken from git at a full commit
-SHA (v0.5.0). To move it, change rev above and run `uv lock --script tools/covenant/covenant_versions.py`.
+SHA (v0.5.0). To move it, change rev above, copy `exclude-dependencies` and `build-constraint-dependencies` again from
+covenant's pyproject.toml at that commit, and run `uv lock --script tools/covenant/covenant_versions.py`. Nothing
+updates this lock by itself (Dependabot's uv entry covers the root project); `uv lock --upgrade --script
+tools/covenant/covenant_versions.py` refreshes the other packages.
 """
 
 from covenant.cli import entry
