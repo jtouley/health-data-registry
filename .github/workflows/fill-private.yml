@@ -169,10 +169,29 @@ jobs:
     outputs:
       sources: ${{ steps.unread.outputs.sources }}
     steps:
+      # This job reads the private manifests. It checks out main, then switches only to a full commit
+      # that is on main: the commit plan named is checked again here, not taken from the job output alone.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
+      - name: Take the release plan checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The release commit plan named is not a commit. Nothing read."
+            exit 1
+          fi
+          # This code reads the private manifests, so it must be main's own history, not only a tag.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$COMMIT" --jq .status)
+          if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
+            echo "::error::The commit plan named is not on main. Nothing read."
+            exit 1
+          fi
+          git fetch --no-tags --depth=1 origin "$COMMIT"
+          git checkout --detach "$COMMIT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.32"

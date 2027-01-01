@@ -7,7 +7,9 @@ Synthetic pages and records only; every store here is a temporary folder.
 from __future__ import annotations
 
 import json
+import os
 import runpy
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -154,5 +156,66 @@ def test_the_fill_looks_every_day_for_a_missing_part_and_a_deploy_waits_for_the_
     assert "concurrency" not in space["copies"]  # only the switch takes turns
     unread = workflow_jobs("fill-private.yml")["unread"]
     assert "concurrency" not in unread and "--unread" in unread["steps"][-1]["run"]
+    checkout = unread["steps"][0]
+    assert "actions/checkout" in checkout["uses"] and "ref" not in checkout.get("with", {})
+    take = unread["steps"][1]
+    assert take["name"] == "Take the release plan checked"
+    assert take["env"]["COMMIT"] == "${{ needs.plan.outputs.commit }}"
+    assert "compare/main..." in take["run"] and "git checkout --detach" in take["run"]
     assert step["continue-on-error"] is True and "-f ahead=true" in step["run"]
     assert space["copies"]["if"] == "github.event_name == 'push'"
+
+
+_RELEASE = "a" * 40
+
+
+def _take_release(tmp_path: Path, commit: str, status: str) -> tuple[int, str]:
+    """Run the unread job's check of the commit plan named, with stand-ins for gh and git."""
+    (step,) = [
+        s
+        for s in workflow_jobs("fill-private.yml")["unread"]["steps"]
+        if s.get("name") == "Take the release plan checked"
+    ]
+    for name, body in {
+        "gh": f'case "$2" in */compare/main...*) echo {status};; *) exit 1;; esac',
+        "git": f'echo "$@" >> "{tmp_path}/git.log"',
+    }.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (tmp_path / name).chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "GITHUB_REPOSITORY": "org/repo",
+        "COMMIT": commit,
+    }
+    done = subprocess.run(  # noqa: S603
+        ["bash", "-c", step["run"]],  # noqa: S607
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    log = (tmp_path / "git.log").read_text(encoding="utf-8") if (tmp_path / "git.log").exists() else ""
+    return done.returncode, log
+
+
+@pytest.mark.parametrize(
+    ("commit", "status", "taken"),
+    [
+        (_RELEASE, "behind", True),
+        (_RELEASE, "identical", True),
+        (_RELEASE, "diverged", False),
+        ("main", "behind", False),
+        ("a" * 39, "behind", False),
+    ],
+)
+def test_the_unread_job_runs_only_a_full_commit_that_is_on_main(
+    tmp_path: Path, commit: str, status: str, taken: bool
+) -> None:
+    code, log = _take_release(tmp_path, commit, status)
+    if taken:
+        assert code == 0
+        assert f"fetch --no-tags --depth=1 origin {commit}" in log
+        assert f"checkout --detach {commit}" in log
+    else:
+        assert code != 0 and log == ""
