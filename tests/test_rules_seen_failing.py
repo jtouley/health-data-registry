@@ -63,7 +63,7 @@ def _staged(dataset_id: str) -> duckdb.DuckDBPyConnection:
     """One connection per source holding `base`: the fixture's records typed by the contract, as stg_<id> does."""
     contract = _dataset(dataset_id).contract
     fields = sorted({c.source_field for c in contract.columns})
-    con = duckdb.connect()
+    con = duckdb.connect(config={"threads": 1, "async_threads": 1})  # cached: no idle threads per source
     con.execute("CREATE TABLE src (" + ", ".join(f"{tg._q(f)} VARCHAR" for f in fields) + ")")
     for r in _records(dataset_id):
         con.execute(
@@ -243,8 +243,15 @@ def test_the_unmapped_labels_queue_lists_only_unlisted_labels_once_per_source() 
         cond = reg.get(ds_id).entry.conditions
         column = reg.get(ds_id).semantic.dimension(str(cond.dimension)).column
         unlisted = f"not on {ds_id}'s list"
+        # int_<id> adds <column>_label where the column declares renames; neither value here is renamed.
+        label = (
+            f", v.c AS {tg._q(f'{column}_label')}"
+            if reg.get(ds_id).contract.column(column).renamed_labels
+            else ""
+        )
         con.execute(
-            f'CREATE TABLE "int_{ds_id}" AS SELECT * FROM (VALUES (?), (?), (NULL)) AS v({tg._q(column)})',
+            f'CREATE TABLE "int_{ds_id}" AS SELECT v.c AS {tg._q(column)}{label} '
+            "FROM (VALUES (?), (?), (NULL)) AS v(c)",
             [cond.labels[0], unlisted],
         )
         want.add((ds_id, unlisted, 1))

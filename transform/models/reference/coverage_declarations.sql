@@ -62,8 +62,14 @@ from (values
     -- mdhhs_senate_district_immunization
     , ('mdhhs_senate_district_immunization', 'US-26', cast('2024' as bigint), cast(null as bigint), 'full', 'not_stated', 'year', 'whole', cast(null as varchar), 'https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980/Immunizations', 'Structural, checked 26 December 2026: the Immunizations table has one row for each of the 38 Senate districts.', '0.1.0', '0.1.0', cast('2026-12-26' as date), cast('2024' as bigint), cast(null as bigint), 'legislative_district', cast(null as varchar))
     -- end of mdhhs_senate_district_immunization
+    -- openalex_lookups
+    , ('openalex_lookups', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.1', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    -- end of openalex_lookups
+    -- openalex_works
+    , ('openalex_works', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    -- end of openalex_works
     -- pubmed_case_reports
-    , ('pubmed_case_reports', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.2', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('pubmed_case_reports', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of pubmed_case_reports
     -- shea_abstracts
     , ('shea_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.1', cast(null as varchar), cast(null as date), cast('2020' as bigint), cast(null as bigint), 'world', cast(null as varchar))

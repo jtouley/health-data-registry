@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_indicators
 name: "AHEAD: Ending the HIV Epidemic indicators by state"
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -412,7 +412,7 @@ customProperties:
       - 'Viral suppression denominator: AHEAD''s viral suppression page describes people aged 13 and over diagnosed
         by the end of the previous year and alive at the end of the year, and its formula paragraph also says ''who
         had at least one viral load test in the last year''. Which applies to the ''Living diagnosed'' column?'
-      - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is read live from AHEAD per question and never stored or published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
+      - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is treated as restricted and never published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
       - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
       - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (228 on 2026-12-11). Neither the workbook's notes I to XIV nor AHEAD's data-methods pages (https://ahead.hiv.gov/about/methods/ and its sub-pages) say
         what they bound (read 2026-12-25). AHEAD's dashboard says its incidence and knowledge-of-status intervals

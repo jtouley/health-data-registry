@@ -4,7 +4,7 @@
   "harvester_version": "0.1.6",
   "partition": "year=2024",
   "rows": 2,
-  "sha256": "671f8b021d836b64b05e78885d57763f0fda4a6338726534cd6371b98434ccda",
+  "sha256": "97d723807bfe389a624a8f1021c9ee1d28931f8eaf19edadd322dbe9ee2539aa",
   "store": "rows",
   "written_at": "2026-12-25T04:13:14+00:00"
 }

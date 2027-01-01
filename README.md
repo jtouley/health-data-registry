@@ -97,6 +97,10 @@ You set this up once. You need a Claude account; there's nothing to download, an
    using the tool, allow it: it only reads public data. You'll see a table of yearly figures, then where the numbers
    came from; ask for the link and date. If the answer doesn't name a source such as CDC, add "using
    health-data-registry".
+6. Add PubMed and OpenAlex for published papers, under **Settings**, then **Connectors** (steps for
+   [PubMed](docs/setup.md#pubmed-and-biorxivmedrxiv-connectors) and [OpenAlex](docs/setup.md#openalex-connector)).
+   OpenAlex adds conference papers, preprints and who cited a paper. It needs a free account; keep patient details
+   out of searches.
 
 Stuck? The [setup guide](docs/setup.md) walks through every click, including what to do if your work account
 won't let you add a connector.
@@ -127,14 +131,14 @@ Ask for the link and you get the publisher's page; for this one, [CDC's weekly n
 data](https://data.cdc.gov/d/x9gk-5huc). If it works something out itself, like a rate per 100,000, it says so
 and shows how.
 
-## Use it with GBD and PubMed
+## Use it with GBD, PubMed and OpenAlex
 
 Each tool has its own job: IHME's GBD connector for modeled burden, this tool for reported and local numbers, and
-PubMed for papers. This tool labels its numbers with GBD's place and cause names and tells Claude which GBD
-question to ask next, so you can set the two side by side. It never says which number is "right".
+PubMed and OpenAlex for papers. This tool labels its numbers with GBD's place and cause names and tells Claude
+which GBD question to ask next, so you can set the two side by side. It never says which number is "right".
 
-- **Add the other two:** the [setup guide](docs/setup.md#ihme-gbd-connector) covers the IHME GBD and PubMed
-  connectors.
+- **Add the others:** the [setup guide](docs/setup.md#ihme-gbd-connector) covers the IHME GBD, PubMed and
+  OpenAlex connectors.
 - **Keep them in their lanes:** run the [Set up my Claude Project](docs/helpers.md#set-up-my-claude-project)
   helper, and it writes the rules into your Claude Project.
 
@@ -210,7 +214,7 @@ The server is a read-only MCP server. Claude picks the tools; nobody calls them 
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector calls: on a row only where GBD's figure could be its counterpart, else listed after the table as background, saying why. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |

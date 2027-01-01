@@ -46,6 +46,7 @@ TypeName = Literal[
     "doi",
     "dashboard_export",
     "eutils",
+    "openalex",
 ]
 TYPE_NAMES: Final[tuple[str, ...]] = get_args(TypeName)
 # The older ``portal:`` values, read for one release, and the type each one means.
@@ -96,6 +97,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "doi": frozenset({"staging"}),
     "dashboard_export": frozenset({"staging"}),
     "eutils": frozenset({"staging"}),
+    "openalex": frozenset({"staging"}),
 }
 
 
@@ -246,12 +248,9 @@ class SocrataAskBy(Strict):
 
 
 class Fetching(Strict):
-    """How a private-store job reads this source's publisher (ingest.py): in small batches, asking for nothing it
+    """How a private-store job reads this source's publisher (ingest.py): asking for nothing it
     already holds, and leaving the whole host alone after a refusal."""
 
-    # The most files (documents and spreadsheets) one run asks a host for, shared by the run's jobs on that host;
-    # the next run carries on. Pages aren't files.
-    files_per_run: int = cap(20, ceiling=200)
     # The least seconds between two requests. It can only slow a read: never under the 10 s of the access policy.
     file_gap_s: float = Field(default=10.0, ge=10.0, le=3_600.0, allow_inf_nan=False)
     # After a refusal (401, 403, 429 or a block page), how long no job asks that host for anything.
@@ -1455,6 +1454,24 @@ class HtmlTableConfig(Strict):
 GENERIC_HEADER_WORDS: Final[tuple[str, ...]] = ("Total", "Totals", "Average", "Group", "YTD")
 
 
+# What a pdf_table row read by ``cells: titled`` holds, each as printed but the two ``_type`` fields, which say what
+# the catalog declares the columns hold, and the page and row numbers (where on the report the value is).
+TITLED_FIELDS: Final[tuple[str, ...]] = (
+    "table_number",
+    "table_title",
+    "row_group",
+    "row_label",
+    "outcome",
+    "count_text",
+    "estimate_text",
+    "interval_text",
+    "estimate_type",
+    "interval_type",
+    "page_number",
+    "row_number",
+    "unplaced_text",
+    "heading_printed",
+)
 # What a pdf_table row read by ``cells: lines`` holds beside LONG_FIELDS, each as printed (adapters/pdf_lines.py): the
 # table's title, the heading above the block, the label the block's own is set in under, the block's label, the
 # line's measure, the note at the right, the page's footnotes, and (metadata) the page's number in the file and the
@@ -1501,6 +1518,65 @@ class PdfLines(Strict):
         return self
 
 
+class PdfTitledOutcome(Strict):
+    """One outcome of a titled table: its count, estimate and interval columns, left to right. ``name`` is the
+    outcome as the table's header prints it, without footnote letters; ``estimate`` and ``interval`` say what its
+    second and third columns hold."""
+
+    name: str = Field(min_length=1)
+    estimate: Literal["percent", "median"]  # said, never assumed: it changes what the number means
+    interval: Literal["95% CI", "Interquartile range"]
+    # A word the estimate column's header prints, only where the report heads it otherwise than its kind would (a
+    # median score under "Row %"), as the report's own text shows: a reviewed fact.
+    estimate_header: str | None = Field(default=None, min_length=1)
+
+
+class PdfTitledTable(Strict):
+    """One table of one report (a reviewed fact): the report's item page, the pages the table runs over, its number
+    as its caption prints it ("Table 22b"), words of its title, and the outcomes each header block holds."""
+
+    report: str
+    pages: list[int] = Field(min_length=1, max_length=10)
+    table: str = Field(pattern=r"^Table [0-9]+[a-z]?$")
+    title: str = Field(min_length=1)
+    blocks: list[list[PdfTitledOutcome]] = Field(min_length=1, max_length=6)
+    rows: int = Field(ge=1, le=1_000)  # the rows the table prints, its blocks together
+    # Where no section heading heads a table's rows, what its first row's label starts with; and the label of the
+    # row that ends each block, as printed.
+    first_row: Annotated[str | None, LATER] = Field(default=None, min_length=1)
+    last_row: Annotated[str, LATER] = Field(default="Total", min_length=1)
+
+    @field_validator("pages")
+    @classmethod
+    def _consecutive(cls, v: list[int]) -> list[int]:
+        if v[0] < 1 or v != list(range(v[0], v[0] + len(v))):
+            raise ValueError("a table's pages are consecutive page numbers from 1")
+        return v
+
+    @field_validator("blocks")
+    @classmethod
+    def _outcomes(cls, v: list[list[PdfTitledOutcome]]) -> list[list[PdfTitledOutcome]]:
+        if any(not block for block in v):
+            raise ValueError("each header block holds at least one outcome")
+        return v
+
+
+class PdfTitled(Strict):
+    """The reviewed facts of tables found by their captions (``cells: titled``, adapters/pdf_titled.py); each
+    pattern matches a whole line. ``headings`` head the rows under them; ``label_below`` finishes the label of the
+    row above; ``furniture`` is a print's own date line and address, not part of any table."""
+
+    headings: str
+    label_below: str | None = None
+    furniture: str | None = None
+    tables: list[PdfTitledTable] = Field(min_length=1, max_length=100)
+
+    @field_validator("headings", "label_below", "furniture")
+    @classmethod
+    def _patterns(cls, v: str | None) -> str | None:
+        return None if v is None else safe_pattern(v)
+
+
 class PdfTableSpec(Strict):
     """Where a PDF table's label columns are and what marks a suppressed cell (reviewed facts, hard rule 1).
 
@@ -1512,12 +1588,19 @@ class PdfTableSpec(Strict):
     ``header_separator``. A ruled table may have no group column (``group_header: null``); its rows are then
     grouped, for reconciliation only, by ``section_rows``: a row whose label matches heads the rows under it,
     up to the next such row (a region and its states).
+    ``titled``: nothing is drawn, and each table is found by its caption on a declared page (pdf_titled.py), each
+    row one group with a count, an estimate and its interval for each outcome; its rows are always long and hold
+    TITLED_FIELDS, and of the settings below none apply.
     ``lines``: nothing is drawn, and each place or group is a block of lines, one measure to a line, with the
     periods across (pdf_lines.parse_lines); what its lines look like is declared in ``lines``, its rows are always
     long and hold LINE_FIELDS, and of the settings below only ``suppression_marks`` applies."""
 
-    cells: Literal["geometry", "ruled", "lines"] = "geometry"
+    cells: Literal["geometry", "ruled", "lines", "titled"] = "geometry"
     lines: PdfLines | None = None
+    titled: Annotated[PdfTitled | None, LATER] = None
+    # titled only: don't read characters painted white (pdf_tables.read_pdf), per report item page: for a report
+    # that hides leftover text that way
+    skip_white_text: Annotated[list[str], LATER] = Field(default_factory=list)
     group_header: str | None = "Group"
     label_header: str = "Disease"
     suppression_marks: list[str] = Field(default_factory=lambda: ["*"])
@@ -1555,6 +1638,10 @@ class PdfTableSpec(Strict):
         unused = self.model_fields_set - {"cells", "lines", "suppression_marks"}
         if self.cells == "lines" and unused:
             raise ValueError(f"a table read by lines takes no {sorted(unused)[0]}")
+        if self.cells == "titled" and (
+            other := self.model_fields_set - {"cells", "titled", "skip_white_text"}
+        ):
+            raise ValueError(f"a table found by its caption takes no {sorted(other)[0]}")
         if self.cells == "geometry" and (
             self.group_header is None or self.section_rows is not None or self.header_separator is not None
         ):
@@ -1650,6 +1737,15 @@ class PdfTableConfig(Strict):
 
     def added_fields(self) -> list[str]:
         """The metadata this source's table adds to each row, which the contract must declare."""
+        if self.table.cells == "titled":
+            return [
+                "page_number",
+                "row_number",
+                "estimate_type",
+                "interval_type",
+                "unplaced_text",
+                "heading_printed",
+            ]
         return ["page_number", "row_number"] if self.table.cells == "lines" else []
 
     @field_validator("index_link_pattern")
@@ -1696,6 +1792,22 @@ class PdfTableConfig(Strict):
         return self
 
     @model_validator(mode="after")
+    def _by_titles(self) -> PdfTableConfig:
+        t = self.table
+        if t.cells != "titled":
+            if t.titled is not None or t.skip_white_text:
+                raise ValueError("table.titled and table.skip_white_text are for cells: titled")
+            return self
+        if t.titled is None or self.layout != "long" or self.reconcile is not None:
+            raise ValueError("cells: titled needs table.titled, layout: long and no reconcile block")
+        named = {x.report for x in t.titled.tables}
+        if named != set(self.item_pages):
+            raise ValueError("table.titled declares tables for exactly the item pages")
+        if unknown := sorted(set(t.skip_white_text) - named):
+            raise ValueError(f"table.skip_white_text names no item page: {', '.join(unknown)}")
+        return self
+
+    @model_validator(mode="after")
     def _by_lines(self) -> PdfTableConfig:
         if self.table.cells == "lines" and (self.layout != "long" or self.reconcile is not None):
             raise ValueError(
@@ -1736,6 +1848,9 @@ class EutilsConfig(Strict):
     # ESearch returns at most the first 9,999 PubMed ids of a search (read 25 Dec 2026), so a larger year is split.
     ids_per_search: int = cap(9999, ceiling=9999)
     records_per_fetch: int = cap(200, ceiling=200)
+    # Words in an answer that say PubMed couldn't answer just now: the job waits and sends the request again, and
+    # doesn't split the batch as it does for any other bad answer.
+    busy_phrases: Annotated[list[Annotated[str, Field(min_length=1)]], LATER] = Field(default_factory=list)
 
     @field_validator("term")
     @classmethod
@@ -1751,6 +1866,66 @@ class EutilsConfig(Strict):
         return v
 
 
+# The fields of a work a source may ask for. The abstract is not one, so no entry can ask for it (ADR 0032).
+OpenAlexField = Literal[
+    "id", "doi", "ids", "title", "type", "publication_date", "publication_year", "language", "authorships",
+    "is_authors_truncated", "biblio", "primary_location", "cited_by_count", "referenced_works", "is_retracted",
+    "is_pulled", "pull_notice_works", "updated_date",
+]  # fmt: skip
+
+
+class OpenAlexSeed(Strict):
+    """One store whose records are looked up in OpenAlex: the catalogued source that holds them, the column that
+    names each record and what kind of id it is."""
+
+    source: str = Field(pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    column: str = Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")
+    id: Literal["doi", "pmid"]
+    # Its records are meeting abstracts: their first authors' later works are looked up too.
+    follow_on: Annotated[bool, LATER] = False
+
+
+class OpenAlexConfig(Strict):
+    """OpenAlex works (ADR 0032): the works behind records other catalogued stores hold, asked for by DOI or PMID
+    in filter requests. The source that declares ``seeds`` fills its own store and the
+    store ``lookups`` names (what was asked, when, and what came back); that store's entry says ``store_of``."""
+
+    seeds: list[OpenAlexSeed] = Field(default_factory=list)
+    lookups: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    store_of: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    select: list[OpenAlexField] = Field(default_factory=list)  # OpenAlex's ``select``
+    ids_per_request: int = cap(50, ceiling=100)  # OpenAlex takes at most 100 values in one filter
+    recheck_days: int = Field(default=90, ge=1, le=3650)  # a record is asked for again after this
+    # The private mart the lookup job builds and keeps after its walks (openalex_marts.py).
+    mart: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    # How many years after an abstract's own year its first author's works are asked for.
+    follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
+    authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
+    # The pairs the match thresholds are measured on (openalex_sample.py): how many from each group of shared title
+    # words by shared authors, where both are cut into bands, and the draw's seed. No sample with 0.
+    sample_per_group: Annotated[int, LATER] = Field(default=0, ge=0, le=500)
+    sample_bands: Annotated[list[float], LATER] = Field(default_factory=list)
+    sample_seed: Annotated[int, LATER] = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _bands_are_cuts(self) -> OpenAlexConfig:
+        cuts = self.sample_bands
+        if any(not 0 < c < 1 for c in cuts) or sorted(set(cuts)) != cuts:
+            raise ValueError("sample_bands: cut points between 0 and 1, each larger than the one before")
+        return self
+
+    @model_validator(mode="after")
+    def _fills_or_is_filled(self) -> OpenAlexConfig:
+        if (self.store_of is None) != bool(self.seeds and self.lookups and self.select):
+            raise ValueError("give seeds, lookups and select, or only store_of")
+        if self.store_of is not None and (self.seeds or self.lookups or self.select):
+            raise ValueError("a store filled by another source declares only store_of")
+        # The match reads every work found by DOI as an abstract's, so where any is followed on, all are.
+        if any(s.follow_on for s in self.seeds) and not all(s.follow_on for s in self.seeds if s.id == "doi"):
+            raise ValueError("follow_on: give it to every doi seed or to none")
+        return self
+
+
 CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "socrata": SocrataConfig,
     "odata": ODataConfig,
@@ -1762,6 +1937,7 @@ CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "doi": DoiConfig,
     "dashboard_export": DashboardExportConfig,
     "eutils": EutilsConfig,
+    "openalex": OpenAlexConfig,
 }
 
 

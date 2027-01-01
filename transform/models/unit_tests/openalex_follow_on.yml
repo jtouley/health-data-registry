@@ -1,0 +1,142 @@
+# The abstract-to-paper rule on made-up rows, with made-up settings (the real ones are the maintainer's). Private
+# tier only, like the model.
+version: 2
+unit_tests:
+- name: int_openalex_works_follow_on_candidates_scores_every_later_work_and_marks_the_likely_one
+  model: int_openalex_works_follow_on_candidates
+  config:
+    enabled: "{{ var('private_tier', false) }}"
+  given:
+  - input: ref('int_openalex_works')
+    rows:
+    - {work_id: W1, title: "568. Synthetic fever in kidney transplant recipients", type: article, publication_date: "2021-01-10", publication_year: 2021, authorships: '[{"author_position":"first","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}},{"author_position":"last","raw_author_name":"Bo Sample","author":{"id":"https://openalex.org/A2"}}]'}
+    - {work_id: W2, title: "Synthetic fever in kidney transplant recipients", type: article, publication_date: "2022-01-10", publication_year: 2022, authorships: '[{"author_position":"first","raw_author_name":"Example, Ana","author":{"id":"https://openalex.org/A1"}},{"author_position":"last","raw_author_name":"Bo Sample","author":{"id":"https://openalex.org/A2"}}]'}
+    - {work_id: W3, title: "An unrelated study of hand washing", type: article, publication_date: "2022-03-01", publication_year: 2022, authorships: '[{"author_position":"middle","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}}]'}
+    - {work_id: W4, title: "Synthetic fever in kidney transplant recipients", type: conference-abstract, publication_date: "2022-04-01", publication_year: 2022, authorships: '[{"author_position":"first","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}}]'}
+  - input: ref('int_openalex_lookups')
+    rows:
+    - {asked_id: "doi:10.9999/abstract", work_ids: '["W1"]', retrieved_at: "2026-12-26T00:00:00+00:00"}
+    - {asked_id: "author:A1@2021", work_ids: '["W1", "W2", "W3", "W4"]', retrieved_at: "2026-12-26T00:00:00+00:00"}
+  - input: source('control_plane', 'openalex_match')
+    format: sql  # the plugin makes the relation only when a model reads it, so dbt can't take its columns from it
+    rows: |
+      select 180::bigint as days_before, 1095::bigint as days_after,
+        0.5::double as min_title_overlap, 0.5::double as min_shared_authors
+  expect:
+    rows:
+    - {abstract_work_id: W1, work_id: W2, days_after_abstract: 365, title_overlap: 1.0, shared_authors: 2, abstract_authors: 2, first_author_same: true, likely: true}
+    - {abstract_work_id: W1, work_id: W3, days_after_abstract: 415, title_overlap: 0.0, shared_authors: 1, abstract_authors: 2, first_author_same: false, likely: false}
+- name: int_openalex_works_follow_on_candidates_marks_nothing_without_settings
+  model: int_openalex_works_follow_on_candidates
+  config:
+    enabled: "{{ var('private_tier', false) }}"
+  given:
+  - input: ref('int_openalex_works')
+    rows:
+    - {work_id: W1, title: "Synthetic fever", type: article, publication_date: "2021-01-10", publication_year: 2021, authorships: '[{"author_position":"first","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}}]'}
+    - {work_id: W2, title: "Synthetic fever", type: article, publication_date: "2022-01-10", publication_year: 2022, authorships: '[{"author_position":"first","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}}]'}
+  - input: ref('int_openalex_lookups')
+    rows:
+    - {asked_id: "doi:10.9999/abstract", work_ids: '["W1"]', retrieved_at: "2026-12-26T00:00:00+00:00"}
+    - {asked_id: "author:A1@2021", work_ids: '["W2"]', retrieved_at: "2026-12-26T00:00:00+00:00"}
+  - input: source('control_plane', 'openalex_match')
+    format: sql
+    rows: |
+      select null::bigint as days_before, null::bigint as days_after,
+        null::double as min_title_overlap, null::double as min_shared_authors
+      where false
+  expect:
+    rows:
+    - {abstract_work_id: W1, work_id: W2, title_overlap: 1.0, likely: null}
+# What a search shows: a likely paper, "none" only of a settled walk, and nothing otherwise.
+- name: fct_openalex_followups_says_none_only_of_what_was_searched_and_judged
+  model: fct_openalex_followups
+  config:
+    enabled: "{{ var('private_tier', false) }}"
+  given:
+  - input: ref('int_openalex_works')
+    rows:
+    - {work_id: W1, title: "A title", publication_year: 2021, cited_by_count: 3, retrieved_at: "2026-12-29", authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A1"}}]'}
+    - {work_id: W2, title: "A title", publication_year: 2022, cited_by_count: 9, doi: "https://doi.org/10.9999/paper", source_url: "https://api.openalex.org/p", raw_sha256: "bb"}
+    - {work_id: W3, title: "A title", publication_year: 2021, cited_by_count: 0, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A3"}}]'}
+    - {work_id: W4, title: "A title", publication_year: 2021, cited_by_count: 1, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A4"}}]'}
+    - {work_id: W5, title: "A title", publication_year: 2021, cited_by_count: 5, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A3"}}]'}
+    - {work_id: W6, title: "", publication_year: 2021, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A3"}}]'}
+    - {work_id: W7, title: "A title", publication_year: 2021, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A3"}}]'}
+  - input: ref('int_openalex_lookups')
+    rows:
+    - {asked_id: "doi:10.9999/found", work_ids: '["W1"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/none", work_ids: '["W3","W5"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/unsettled", work_ids: '["W4"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/unread", work_ids: '["W3"]', retrieved_at: "2026-12-30", not_settled: "a work came back that couldn't be read", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/untitled", work_ids: '["W6"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/undecided", work_ids: '["W7"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "pmid:900000001", work_ids: '["W1"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "author:A1@2021", work_ids: '["W2"]', retrieved_at: "2026-12-31", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "author:A3@2021", work_ids: '["W3"]', retrieved_at: "2026-12-31", not_settled: "", source_url: "https://api.openalex.org/walk", raw_sha256: "cc"}
+    - {asked_id: "author:A4@2021", work_ids: '[]', retrieved_at: "2026-12-30", not_settled: "a page was refused", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+  - input: ref('int_openalex_works_follow_on_candidates')
+    rows:
+    - {abstract_work_id: W1, work_id: W2, likely: true, title: "The paper", publication_date: "2022-01-10", days_after_abstract: 365, title_overlap: 0.5, shared_authors: 2, abstract_authors: 3, shared_author_share: 0.67, is_retracted: false, looked_up_at: "2026-12-31"}
+    - {abstract_work_id: W1, work_id: W3, likely: true, title: "The paper", publication_date: "2022-01-10", days_after_abstract: 365, title_overlap: 0.9, shared_authors: 2, abstract_authors: 3, shared_author_share: 0.67, is_retracted: true, looked_up_at: "2026-12-31"}
+    - {abstract_work_id: W7, work_id: W2, likely: null, title: "The paper", publication_date: "2022-01-10", days_after_abstract: 365, title_overlap: 0.5, shared_authors: 2, abstract_authors: 3, shared_author_share: 0.67, is_retracted: false, looked_up_at: "2026-12-31"}
+  - input: source('control_plane', 'openalex_match')
+    format: sql
+    rows: |
+      select 180::bigint as days_before, 1095::bigint as days_after,
+        0.5::double as min_title_overlap, 0.5::double as min_shared_authors
+  expect:
+    rows:
+    - {asked_id: "doi:10.9999/found", checked_fully: true, later_status: found, later_reason: null, later_work_id: W2, later_source_url: "https://api.openalex.org/p", later_checked_at: "2026-12-31"}
+    - {asked_id: "doi:10.9999/none", checked_fully: true, later_status: none, later_reason: null, later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
+    - {asked_id: "doi:10.9999/unsettled", checked_fully: false, later_status: not settled, later_reason: "The later papers of a first author couldn't be looked up in full.", later_work_id: null, later_source_url: "https://api.openalex.org/x", later_checked_at: "2026-12-30"}
+    - {asked_id: "doi:10.9999/unread", checked_fully: true, later_status: not settled, later_reason: "The lookup of the abstract's own record couldn't be completed.", later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
+    - {asked_id: "doi:10.9999/untitled", checked_fully: true, later_status: not settled, later_reason: "The abstract or a candidate couldn't be judged: a date, title or author name is missing.", later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
+    - {asked_id: "doi:10.9999/undecided", checked_fully: true, later_status: not settled, later_reason: "The abstract or a candidate couldn't be judged: a date, title or author name is missing.", later_work_id: null, later_source_url: "https://api.openalex.org/walk", later_checked_at: "2026-12-31"}
+    - {asked_id: "pmid:900000001", checked_fully: true, later_status: null, later_reason: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+- name: fct_openalex_followups_says_nothing_of_a_later_paper_without_thresholds
+  model: fct_openalex_followups
+  config:
+    enabled: "{{ var('private_tier', false) }}"
+  given:
+  - input: ref('int_openalex_works')
+    rows:
+    - {work_id: W1, title: "A title", publication_year: 2021, cited_by_count: 3, retrieved_at: "2026-12-29", authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A1"}}]'}
+    - {work_id: W2, title: "A title", publication_year: 2022, cited_by_count: 9, doi: "https://doi.org/10.9999/paper", source_url: "https://api.openalex.org/p", raw_sha256: "bb"}
+    - {work_id: W3, title: "A title", publication_year: 2021, cited_by_count: 0, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A3"}}]'}
+    - {work_id: W4, title: "A title", publication_year: 2021, cited_by_count: 1, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A4"}}]'}
+    - {work_id: W5, title: "A title", publication_year: 2021, cited_by_count: 5, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A3"}}]'}
+    - {work_id: W6, title: "", publication_year: 2021, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A3"}}]'}
+    - {work_id: W7, title: "A title", publication_year: 2021, authorships: '[{"author_position":"first","author":{"id":"https://openalex.org/A3"}}]'}
+  - input: ref('int_openalex_lookups')
+    rows:
+    - {asked_id: "doi:10.9999/found", work_ids: '["W1"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/none", work_ids: '["W3","W5"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/unsettled", work_ids: '["W4"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/unread", work_ids: '["W3"]', retrieved_at: "2026-12-30", not_settled: "a work came back that couldn't be read", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/untitled", work_ids: '["W6"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "doi:10.9999/undecided", work_ids: '["W7"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "pmid:900000001", work_ids: '["W1"]', retrieved_at: "2026-12-30", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "author:A1@2021", work_ids: '["W2"]', retrieved_at: "2026-12-31", not_settled: "", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+    - {asked_id: "author:A3@2021", work_ids: '["W3"]', retrieved_at: "2026-12-31", not_settled: "", source_url: "https://api.openalex.org/walk", raw_sha256: "cc"}
+    - {asked_id: "author:A4@2021", work_ids: '[]', retrieved_at: "2026-12-30", not_settled: "a page was refused", source_url: "https://api.openalex.org/x", raw_sha256: "aa"}
+  - input: ref('int_openalex_works_follow_on_candidates')
+    rows:
+    - {abstract_work_id: W1, work_id: W2, likely: true, title: "The paper", publication_date: "2022-01-10", days_after_abstract: 365, title_overlap: 0.5, shared_authors: 2, abstract_authors: 3, shared_author_share: 0.67, is_retracted: false, looked_up_at: "2026-12-31"}
+    - {abstract_work_id: W1, work_id: W3, likely: true, title: "The paper", publication_date: "2022-01-10", days_after_abstract: 365, title_overlap: 0.9, shared_authors: 2, abstract_authors: 3, shared_author_share: 0.67, is_retracted: true, looked_up_at: "2026-12-31"}
+    - {abstract_work_id: W7, work_id: W2, likely: null, title: "The paper", publication_date: "2022-01-10", days_after_abstract: 365, title_overlap: 0.5, shared_authors: 2, abstract_authors: 3, shared_author_share: 0.67, is_retracted: false, looked_up_at: "2026-12-31"}
+  - input: source('control_plane', 'openalex_match')
+    format: sql
+    rows: |
+      select null::bigint as days_before, null::bigint as days_after,
+        null::double as min_title_overlap, null::double as min_shared_authors
+      where false
+  expect:
+    rows:
+    - {asked_id: "doi:10.9999/found", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/none", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/unsettled", checked_fully: false, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/unread", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/untitled", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "doi:10.9999/undecided", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}
+    - {asked_id: "pmid:900000001", checked_fully: true, later_status: null, later_work_id: null, later_source_url: null, later_checked_at: null}

@@ -284,3 +284,26 @@ data_findings:
   - rule: sort_order_eleven_digits
     in_series: false
     says: "CDC's file has {n} rows whose sort_order, the code for the printed order of a table's rows, is not the usual 11 digits."
+# Whom a count is limited to, where the publisher's label says so (#1288): ages, live births, or everyone
+# for a label that names ages or births and limits neither.
+label_scopes:
+  "Botulism, Infant": {ages: {min: 0, max: 0}}
+  "Cronobacter invasive infection, infants, Confirmed": {ages: {min: 0, max: 0}}
+  "Cronobacter invasive infection, infants, Probable": {ages: {min: 0, max: 0}}
+  "Haemophilus influenzae, invasive disease, Age <5 years, Non-b serotype": {ages: {min: 0, max: 4}}
+  "Haemophilus influenzae, invasive disease, Age <5 years, Nontypeable": {ages: {min: 0, max: 4}}
+  "Haemophilus influenzae, invasive disease, Age <5 years, Serotype b": {ages: {min: 0, max: 4}}
+  "Haemophilus influenzae, invasive disease, Age <5 years, Unknown serotype": {ages: {min: 0, max: 4}}
+  "Haemophilus influenzae, invasive disease, All ages, all serotypes": {everyone: true}
+  "Hepatitis B, perinatal, Confirmed": {per_live_births: true}
+  "Hepatitis B, perinatal infection": {per_live_births: true}
+  "Hepatitis C, perinatal, Confirmed": {per_live_births: true}
+  "Hepatitis C, perinatal infection": {per_live_births: true}
+  "Invasive pneumococcal disease, age <5 years, Confirmed": {ages: {min: 0, max: 4}}
+  "Invasive pneumococcal disease, age <5 years, Probable": {ages: {min: 0, max: 4}}
+  "Invasive pneumococcal disease, all ages, Confirmed": {everyone: true}
+  "Invasive pneumococcal disease, all ages, Probable": {everyone: true}
+  "Oropouche, non-congenital": {everyone: true}
+  "Rubella, congenital syndrome": {per_live_births: true}
+  "Syphilis, Congenital": {per_live_births: true}
+  "Zika virus disease, non-congenital": {everyone: true}

@@ -14,8 +14,9 @@ Please check which of my research tools are working in this chat. Try each one w
 1. This public health data tool: run list_sources.
 2. The IHME GBD connector: ask it for the top causes of death in Michigan.
 3. PubMed: search for one recent paper on C. difficile.
-4. Any others I have connected (Data Commons, OpenEvidence).
-5. For any tool that is missing, give me the exact steps to add it, one step at a time, and remind me that a tool added during a chat only appears in a new chat. Don't use technical words without explaining them in one line.
+4. OpenAlex: search for one recent paper on Candida auris.
+5. Any others I have connected (Data Commons, OpenEvidence).
+6. For any tool that is missing, give me the exact steps to add it, one step at a time, and remind me that a tool added during a chat only appears in a new chat. Don't use technical words without explaining them in one line.
 
 Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
@@ -78,7 +79,7 @@ My idea: [idea]. Help me turn it into a hypothesis I can test, one round at a ti
 
 1. State it as one testable sentence: who, where, when, and what changed. Check it with me.
 2. Check the data: the IHME GBD connector for the modelled trend (with uncertainty ranges) up to 2023; this public health data tool's get_series for what was actually reported, including years after 2023 if available, and get_aligned_with_gbd to line the two up. Show one small table side by side, saying for each row how it relates to GBD. Where the answer calls GBD a possible counterpart, set GBD's figure beside the observed one. Where it says no GBD figure is listed as the row's counterpart, don't pair one with it: you can run the call it gives, but show GBD's figure separately and repeat the reason. Where it says background only (another year, a broader cause or pathogen, another measure), show GBD only as background. GBD's uncertainty range describes GBD's model, not the reported counts, so it can't show whether a change in reported cases is real: say how case definitions, testing and reporting differ instead. If an answer says 'Page 1 of N', fetch every page and save the rows to one CSV file or artifact first, then build the small table from that file.
-3. Check it's new: search PubMed (and OpenEvidence if I have it), then this public health data tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID, CROI and some pediatric, STI and HIV meetings) and for the published case reports it holds (infections of the heart, vessels and their devices, and infections with a transplant, pregnancy, travel or immunosuppression). List what has been done (title, year, venue, link) and say where the gap is. If a tool isn't connected, or a conference or year isn't fully indexed, say so plainly instead of guessing. Say which conferences and years find_prior_work searched, as its answer lists them. A search with no match doesn't prove a question is new. If find_prior_work says part of the index wasn't searched, name the conferences and years it didn't search, and don't call the question new.
+3. Check it's new: search PubMed (and OpenAlex and OpenEvidence if I have them), then this public health data tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID, CROI and some pediatric, STI and HIV meetings) and for the published case reports it holds (infections of the heart, vessels and their devices, and infections with a transplant, pregnancy, travel or immunosuppression). List what has been done (title, year, venue, link) and say where the gap is. If a tool isn't connected, or a conference or year isn't fully indexed, say so plainly instead of guessing. Say which conferences and years find_prior_work searched, as its answer lists them. A search with no match doesn't prove a question is new. If find_prior_work says part of the index wasn't searched, name the conferences and years it didn't search, and don't call the question new.
 4. Keep a search log as you go, as a table in the same artifact as the card: one row per search, including any that failed or whose tool isn't connected. Give the tool, the date, the exact search words and filters, which databases, conferences and years it searched (for find_prior_work, as its answer lists them), how many results it gave, and which records you read and which you kept, and why. Name each record by its DOI or PMID, or, where it has neither, by its conference, year and abstract number, and list it only once. A conference abstract and a later paper may be the same study: link them for me to check rather than merging them. A review that summarises a study isn't another study. Put no patient information, passwords or abstract text the publisher doesn't let us share in the log.
 5. In the same artifact as the card, lay out the studies from your search that come closest to my question in a short table, one row each: its population, place and setting, its case definition, its reporting period, its units, how cases were found, whether its figures are observed or modelled, and its primary source.
 6. Where two of those studies, or one of them and the data you checked, seem to disagree, add a second table that checks each of those points for both and says when they may draw on the same underlying data (the same surveillance system or the same hospitals' reports). Label each pair with one of these three phrases, word for word, checking in this order. Write "background only" when one of them covers something broader or different, such as a broader GBD cause or pathogen group than the question asks about, or a count from hospitals or other facilities set against a count for a whole reporting area: show it beside the observed count, never as its equal, and never add one to the other or read one as the other. Otherwise write "not yet known whether these measure the same thing" when they differ on, or one doesn't state, its case definition, reporting period, population or units. Write "possibly comparable" only when they match on all of those. Don't call either one wrong. Give any reason for a difference as a possibility, citing the primary source, never as the answer.
@@ -104,6 +105,20 @@ Help me build my story on: [topic]
 5. End with a citation list.
 
 What we end with: the piece I asked for (a one-page pitch, an IDWeek abstract or a poster outline), with every number's source, date and case definition, and a citation list.
+
+Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
+```
+
+## Find papers beyond this collection
+
+*`/find-papers` in Claude Code.* Lists the conference abstracts and case reports held here, then searches published papers through the OpenAlex connector.
+
+```text
+Find what has been published on: [topic]
+
+1. Search with find_prior_work, using clinical words only: the organism or condition and what you want to know about it. Search words leave this chat, so never ask for or repeat patient details.
+2. Then run the OpenAlex call the answer lists, for papers beyond this collection, or give its openalex.org link if the connector isn't on.
+3. List what you found: title, first author, year, journal and link, saying which came from this tool and which from OpenAlex. If any paper was retracted, say so first. A search with no match doesn't show the topic is unstudied.
 
 Rules for this whole conversation: cite every number to the tool it came from, with its source and date; never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into the chat; and never ask me for, or accept, patient information.
 ```
@@ -137,7 +152,7 @@ Something isn't working. What I see: [what i see]
 Match it to these known problems and give me the fix one step at a time, checking with me after each:
 
 1. The tool isn't in my chat: tools added during a chat only appear in a new chat; start a new chat.
-2. It says the open data hub could not be reached: the hub didn't answer just then. Check my internet connection and try again in a few minutes, or ask a WHO question, which is read live from WHO.
+2. It says the open data hub could not be reached: the hub didn't answer just then. Check my internet connection and try again in a few minutes, or ask a WHO question, which doesn't use the hub.
 3. It says the open data hub has no published release yet: the hub this tool is set to read has never published any data, so trying again in a few minutes won't help. Nothing was guessed. Ask a WHO question meanwhile, and tell whoever installed it or report it on GitHub.
 4. It says a place or year isn't covered: run describe_dataset to see what is covered.
 5. It refused a query: the message says why; ask the same question in plain words instead.
