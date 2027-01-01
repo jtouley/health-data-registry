@@ -903,6 +903,9 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
         "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records", "mdhhs_vpd_annual": "records",
         "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
         "mdhhs_imm_report_cards": "records", "mdhhs_school_imm_status": "records",
+        **dict.fromkeys(
+            ("gtraverse_chd_cd_report", "ionia_chd_cd_report", "jackson_chd_cd_report", "lapeer_chd_cd_report", "muskegon_ph_cd_report", "stclair_chd_cd_report"), "records"
+        ),
         **dict.fromkeys(DASHBOARDS, "records"),
     }  # fmt: skip
     assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {

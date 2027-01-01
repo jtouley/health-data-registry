@@ -1518,6 +1518,32 @@ class PdfLines(Strict):
         return self
 
 
+class PdfPeriods(Strict):
+    """The reviewed facts of a table whose columns are periods (``cells: periods``, adapters/pdf_periods.py): each
+    pattern matches a whole line. ``columns``: the words a header line ends with, as printed. ``headings`` title the
+    next block; ``label_below`` finishes the label of the row above; ``notes_start`` begins notes, which run to the
+    next header line or the end of the page; ``group_before``: the word heading the label column, where a group's
+    name is printed left of it."""
+
+    columns: list[str] = Field(min_length=2, max_length=20)
+    headings: str | None = None
+    label_below: str | None = None
+    notes_start: str | None = None
+    group_before: str | None = Field(default=None, min_length=1)
+
+    @field_validator("headings", "label_below", "notes_start")
+    @classmethod
+    def _patterns(cls, v: str | None) -> str | None:
+        return None if v is None else safe_pattern(v)
+
+    @field_validator("columns")
+    @classmethod
+    def _words(cls, v: list[str]) -> list[str]:
+        if any(not c or c.split() != [c] for c in v) or len(set(v)) != len(v):
+            raise ValueError("periods.columns are the header's own words, one a column, each once")
+        return v
+
+
 class PdfTitledOutcome(Strict):
     """One outcome of a titled table: its count, estimate and interval columns, left to right. ``name`` is the
     outcome as the table's header prints it, without footnote letters; ``estimate`` and ``interval`` say what its
@@ -1596,10 +1622,14 @@ class PdfTableSpec(Strict):
     TITLED_FIELDS, and of the settings below none apply.
     ``lines``: nothing is drawn, and each place or group is a block of lines, one measure to a line, with the
     periods across (pdf_lines.parse_lines); what its lines look like is declared in ``lines``, its rows are always
-    long and hold LINE_FIELDS, and of the settings below only ``suppression_marks`` applies."""
+    long and hold LINE_FIELDS, and of the settings below only ``suppression_marks`` applies.
+    ``periods``: one label column and a column to each period, under a header line printed again for each block
+    (pdf_periods.parse_periods); declared in ``periods``, its rows are always long and hold LINE_FIELDS, and of the
+    settings below only ``suppression_marks`` and ``allow_blank`` apply."""
 
-    cells: Literal["geometry", "ruled", "lines", "titled"] = "geometry"
+    cells: Literal["geometry", "ruled", "lines", "titled", "periods"] = "geometry"
     lines: PdfLines | None = None
+    periods: Annotated[PdfPeriods | None, LATER] = None
     titled: Annotated[PdfTitled | None, LATER] = None
     # titled only: don't read characters painted white (pdf_tables.read_pdf), per report item page: for a report
     # that hides leftover text that way
@@ -1638,6 +1668,12 @@ class PdfTableSpec(Strict):
             raise ValueError(
                 "a table read by lines (cells: lines) declares them in table.lines, and no other does"
             )
+        if (self.cells == "periods") != (self.periods is not None):
+            raise ValueError("a table with period columns (cells: periods) declares them in table.periods")
+        if self.cells == "periods" and (
+            extra := self.model_fields_set - {"cells", "periods", "suppression_marks", "allow_blank"}
+        ):
+            raise ValueError(f"a table with period columns takes no {sorted(extra)[0]}")
         unused = self.model_fields_set - {"cells", "lines", "suppression_marks"}
         if self.cells == "lines" and unused:
             raise ValueError(f"a table read by lines takes no {sorted(unused)[0]}")
@@ -1726,9 +1762,13 @@ class PdfTableConfig(Strict):
     the first, so they are declared newest first (``live.order_by: year_in_filename`` reads report file names,
     which an item page's report needn't have, and is refused with them)."""
 
-    index_link_pattern: str  # fullmatch on the normalised path of each link on the index page or an item page
+    # fullmatch on the normalised path of each link on the index page or an item page; none with ``reports``
+    index_link_pattern: str = ""
     max_documents: int = cap(40, ceiling=200)  # more matching links than this: the page changed; refuse
     item_pages: list[str] = Field(default_factory=list)
+    # The reports' own addresses, a reviewed list, for a publisher whose report is linked from no page that can be
+    # read for it (or each edition has its own name): each is read as it is, and no index page is.
+    reports: Annotated[list[str], LATER] = Field(default_factory=list)
     table: PdfTableSpec = Field(default_factory=PdfTableSpec)
     # wide: one record per table row, keyed by each printed column header. long: one record per printed cell
     # (group, label, column_header, cell_text), for tables whose headers change from document to document.
@@ -1749,12 +1789,31 @@ class PdfTableConfig(Strict):
                 "unplaced_text",
                 "heading_printed",
             ]
-        return ["page_number", "row_number"] if self.table.cells == "lines" else []
+        return ["page_number", "row_number"] if self.table.cells in ("lines", "periods") else []
 
     @field_validator("index_link_pattern")
     @classmethod
     def _pattern(cls, v: str) -> str:
-        return safe_pattern(v)
+        return safe_pattern(v) if v else v
+
+    @model_validator(mode="after")
+    def _where_from(self) -> PdfTableConfig:
+        if self.reports:
+            if self.item_pages or self.index_link_pattern:
+                raise ValueError(
+                    "reports names each report itself: no item_pages or index_link_pattern with it"
+                )
+            if any(not u.startswith("https://") for u in self.reports) or len(set(self.reports)) != len(
+                self.reports
+            ):
+                raise ValueError("reports are https addresses, each declared once")
+            if len(self.reports) > self.max_documents:
+                raise ValueError("more reports than max_documents")
+        elif not self.index_link_pattern:
+            raise ValueError(
+                "index_link_pattern says which links are the reports (or declare them in reports)"
+            )
+        return self
 
     @field_validator("item_pages")
     @classmethod
@@ -1812,9 +1871,9 @@ class PdfTableConfig(Strict):
 
     @model_validator(mode="after")
     def _by_lines(self) -> PdfTableConfig:
-        if self.table.cells == "lines" and (self.layout != "long" or self.reconcile is not None):
+        if self.table.cells in ("lines", "periods") and (self.layout != "long" or self.reconcile is not None):
             raise ValueError(
-                "a table read by lines has layout: long, and no reconcile block: check its printed totals with the "
+                "a table read by lines or by periods has layout: long, and no reconcile block: check its printed totals with the "
                 "contract's quality rules"
             )
         return self

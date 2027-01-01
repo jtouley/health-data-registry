@@ -1,0 +1,334 @@
+# Jackson County Health Department's disease report (#1305, #1303). Read 26 December 2026 from one saved copy of the PDF.
+# Asked for by the maintainer on 26 December 2026. The department's reuse terms have not been read, so it is private.
+id: jackson_chd_cd_report
+title: 'Jackson County, Michigan: reported communicable disease cases, 2021-2025'
+summary: Jackson County Health Department's own counts of reportable diseases in Jackson County, Michigan, 2021-2025,
+  one row a disease and period. Private copy, never published (reuse terms not read).
+agency: Jackson County Health Department
+publisher: Jackson County Health Department
+level: county
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- stis
+- enteric
+- vector_borne
+- vaccine_preventable
+- respiratory
+- hepatitis
+- hiv
+- tb
+years:
+  start: 2021
+  end: 2025
+geography:
+- county
+shape: surveillance_series
+grain: 'One row is one printed line of the report (a disease, or a total or other line) for one column: a year, a part
+  year or a quarter. All rows are Jackson County.'
+refresh: annual
+licence:
+  id: no-terms-read
+  name: the department's reuse terms have not been read; kept only in a private store, and never published
+  redistribution: false
+  terms_url: https://www.co.jackson.mi.us/DocumentCenter/View/23092/Communicable-Disease-5-Year-Report-ending-2021-2025
+citation: Jackson County Health Department. Jackson County Communicable Disease Report 2021-2025. https://www.co.jackson.mi.us/DocumentCenter/View/23092/Communicable-Disease-5-Year-Report-ending-2021-2025
+  (accessed <retrieved_at>).
+apa:
+  author: Jackson County Health Department
+  publisher: Jackson County Health Department
+source:
+  type: pdf_table
+  host: www.co.jackson.mi.us
+  dataset: jackson-chd-cd-report
+  landing_url: https://www.co.jackson.mi.us/DocumentCenter/View/23092/Communicable-Disease-5-Year-Report-ending-2021-2025
+  api_url: https://www.co.jackson.mi.us/DocumentCenter/View/23092/Communicable-Disease-5-Year-Report-ending-2021-2025
+  government_host: true
+  min_interval_s: 10
+  fetching:
+    files_per_run: 5
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 30
+  pdf_table:
+    reports:
+    - https://www.co.jackson.mi.us/DocumentCenter/View/23092/Communicable-Disease-5-Year-Report-ending-2021-2025
+    layout: long
+    table:
+      cells: periods
+      periods:
+        columns:
+        - '2021'
+        - '2022'
+        - '2023'
+        - '2024'
+        - '2025'
+        notes_start: The increase in Lyme Disease .*
+      suppression_marks: []
+  extensions:
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        place:
+        - then: Jackson County, Michigan
+        record_kind:
+        - when:
+            row_label: Subtotal|Totals:|TOTAL
+          then: total
+        - then: line
+        condition:
+        - when:
+            row_label: Anaplasmosis
+          then: Anaplasmosis
+        - when:
+            row_label: Blastomycosis
+          then: Blastomycosis
+        - when:
+            row_label: Novel Coronavirus COVID-19
+          then: COVID-19
+        - when:
+            row_label: Campylobacter
+          then: Campylobacteriosis
+        - when:
+            row_label: Candida auris
+          then: Candida auris
+        - when:
+            row_label: CPO
+          then: Carbapenemase-producing organisms
+        - when:
+            row_label: Chlamydia \(Genital\)
+          then: Chlamydia
+        - when:
+            row_label: Coccidioidomycosis
+          then: Coccidioidomycosis
+        - when:
+            row_label: Cryptosporidiosis
+          then: Cryptosporidiosis
+        - when:
+            row_label: Giardiasis
+          then: Giardiasis
+        - when:
+            row_label: Gonorrhea
+          then: Gonorrhea
+        - when:
+            row_label: Streptococcal Dis, Inv, Grp A
+          then: Group A streptococcal disease, invasive
+        - when:
+            row_label: Guillain-Barre Syndrome
+          then: Guillain-Barre syndrome
+        - when:
+            row_label: HIV/AIDS, Adult
+          then: HIV
+        - when:
+            row_label: H\. influenzae Disease - Inv\.
+          then: Haemophilus influenzae invasive disease
+        - when:
+            row_label: Hepatitis A
+          then: Hepatitis A
+        - when:
+            row_label: Hepatitis B, Acute
+          then: Hepatitis B, acute
+        - when:
+            row_label: Hepatitis B, Chronic
+          then: Hepatitis B, chronic
+        - when:
+            row_label: Hepatitis B, Perinatal
+          then: Hepatitis B, perinatal
+        - when:
+            row_label: Hepatitis C, Acute
+          then: Hepatitis C, acute
+        - when:
+            row_label: Hepatitis C, Chronic
+          then: Hepatitis C, chronic
+        - when:
+            row_label: Hepatitis C, Perinatal
+          then: Hepatitis C, perinatal
+        - when:
+            row_label: Histoplasmosis
+          then: Histoplasmosis
+        - when:
+            row_label: Kawasaki
+          then: Kawasaki disease
+        - when:
+            row_label: Latent Tuberculosis Infection
+          then: Latent tuberculosis infection
+        - when:
+            row_label: Legionellosis
+          then: Legionellosis
+        - when:
+            row_label: Listeriosis
+          then: Listeriosis
+        - when:
+            row_label: Lyme Disease
+          then: Lyme disease
+        - when:
+            row_label: Measles
+          then: Measles
+        - when:
+            row_label: Meningitis - Aseptic
+          then: Meningitis, aseptic
+        - when:
+            row_label: Meningitis - Bacterial Other
+          then: Meningitis, bacterial (other)
+        - when:
+            row_label: Mpox
+          then: Mpox
+        - when:
+            row_label: Mumps
+          then: Mumps
+        - when:
+            row_label: Pertussis
+          then: Pertussis
+        - when:
+            row_label: Q Fever
+          then: Q fever
+        - when:
+            row_label: Rabies Animal
+          then: Rabies in animals
+        - when:
+            row_label: Salmonellosis
+          then: Salmonellosis
+        - when:
+            row_label: Shiga toxin-producing Escherichia coli --\(STEC\)
+          then: Shiga toxin-producing Escherichia coli (STEC)
+        - when:
+            row_label: Shigellosis
+          then: Shigellosis
+        - when:
+            row_label: Staphylococcus Aureus Infect\.
+          then: Staphylococcus aureus infection
+        - when:
+            row_label: Streptococcus pneumoniae, Inv
+          then: Streptococcus pneumoniae invasive disease
+        - when:
+            row_label: Streptococcus pneumoniae, Drug Resistant
+          then: Streptococcus pneumoniae, drug resistant
+        - when:
+            row_label: Syphilis - Congenital
+          then: Syphilis, congenital
+        - when:
+            row_label: Syphilis - Early Latent
+          then: Syphilis, early latent
+        - when:
+            row_label: Syphilis - Primary
+          then: Syphilis, primary
+        - when:
+            row_label: Syphilis - Secondary
+          then: Syphilis, secondary
+        - when:
+            row_label: Tuberculosis
+          then: Tuberculosis
+        - when:
+            row_label: Chickenpox \(Varicella\)
+          then: Varicella
+        - when:
+            row_label: West Nile Virus
+          then: West Nile virus disease
+        - when:
+            row_label: Yersinia enteritis
+          then: Yersiniosis
+        year:
+        - when:
+            column_header: \*?(20\d\d)\*?
+          from: column_header
+          then: \1
+        period_type:
+        - then: year
+        year_basis:
+        - then: calendar
+        count_printed:
+        - when:
+            cell_text: ([0-9][0-9,]*)
+          from: cell_text
+          then: \1
+        - when:
+            cell_text: ''
+          then: blank
+        - when:
+            cell_text: N/A
+          then: N/A
+        case_status_note:
+        - then: Confirmed, probable and completed cases in the Michigan Disease Surveillance System for the calendar
+            year; the Michigan Department of Corrections population is excluded.
+codebook_url: https://www.co.jackson.mi.us/DocumentCenter/View/23092/Communicable-Disease-5-Year-Report-ending-2021-2025
+caveats:
+- Counts are the reported cases Jackson County Health Department prints, not rates; the report prints no population or
+  interval.
+- Health departments count different case statuses and periods, so counts from two departments are not comparable as
+  printed, and are never added up.
+- The report says its 2022 and 2023 syphilis numbers were edited from earlier five-year reports, because Michigan Department
+  of Corrections cases had been included.
+conditions:
+  dimension: condition
+  source: The row labels of Jackson County Communicable Disease Report 2021-2025 (read 26 December 2026), written out
+    as conditions; each row keeps its printed label.
+  labels:
+  - Anaplasmosis
+  - Blastomycosis
+  - COVID-19
+  - Campylobacteriosis
+  - Candida auris
+  - Carbapenemase-producing organisms
+  - Chlamydia
+  - Coccidioidomycosis
+  - Cryptosporidiosis
+  - Giardiasis
+  - Gonorrhea
+  - Group A streptococcal disease, invasive
+  - Guillain-Barre syndrome
+  - HIV
+  - Haemophilus influenzae invasive disease
+  - Hepatitis A
+  - Hepatitis B, acute
+  - Hepatitis B, chronic
+  - Hepatitis B, perinatal
+  - Hepatitis C, acute
+  - Hepatitis C, chronic
+  - Hepatitis C, perinatal
+  - Histoplasmosis
+  - Kawasaki disease
+  - Latent tuberculosis infection
+  - Legionellosis
+  - Listeriosis
+  - Lyme disease
+  - Measles
+  - Meningitis, aseptic
+  - Meningitis, bacterial (other)
+  - Mpox
+  - Mumps
+  - Pertussis
+  - Q fever
+  - Rabies in animals
+  - Salmonellosis
+  - Shiga toxin-producing Escherichia coli (STEC)
+  - Shigellosis
+  - Staphylococcus aureus infection
+  - Streptococcus pneumoniae invasive disease
+  - Streptococcus pneumoniae, drug resistant
+  - Syphilis, congenital
+  - Syphilis, early latent
+  - Syphilis, primary
+  - Syphilis, secondary
+  - Tuberculosis
+  - Varicella
+  - West Nile virus disease
+  - Yersiniosis
+gbd:
+  location_column: place
+  causes:
+  - condition: Measles
+    cause: Measles
+    pathogen: null
+  - condition: Pertussis
+    cause: Pertussis
+    pathogen: null
+  - condition: Tuberculosis
+    cause: Tuberculosis
+    pathogen: null
+hosting: private
+private_store: records
+contract: contracts/jackson_chd_cd_report.odcs.yaml
+semantic_model: semantic/jackson_chd_cd_report.yaml
+status: draft

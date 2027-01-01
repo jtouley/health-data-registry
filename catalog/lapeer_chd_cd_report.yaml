@@ -1,0 +1,300 @@
+# Lapeer County Health Department's disease report (#1305, #1303). Read 26 December 2026 from one saved copy of the PDF.
+# Asked for by the maintainer on 26 December 2026. The department's reuse terms have not been read, so it is private.
+# The county's own link (landing_url) redirects to the file host named in api_url, read there without a query.
+id: lapeer_chd_cd_report
+title: 'Lapeer County, Michigan: selected reportable disease year-end totals, 2021-2025'
+summary: Lapeer County Health Department's own counts of reportable diseases in Lapeer County, Michigan, 2021-2025, one
+  row a disease and period. Private copy, never published (reuse terms not read).
+agency: Lapeer County Health Department
+publisher: Lapeer County Health Department
+level: county
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- stis
+- enteric
+- vector_borne
+- vaccine_preventable
+- respiratory
+- hepatitis
+- hiv
+- tb
+years:
+  start: 2021
+  end: 2025
+geography:
+- county
+shape: surveillance_series
+grain: 'One row is one printed line of the report (a disease, or a total or other line) for one column: a year, a part
+  year or a quarter. All rows are Lapeer County.'
+refresh: annual
+licence:
+  id: no-terms-read
+  name: the department's reuse terms have not been read; kept only in a private store, and never published
+  redistribution: false
+  terms_url: https://www.lapeercountymi.gov/Annual%20CD%20Report%20-%202025.pdf
+citation: 'Lapeer County Health Department. LCHD Communicable Disease Annual Report: 2025 (dated March 2026). https://www.lapeercountymi.gov/Annual%20CD%20Report%20-%202025.pdf
+  (accessed <retrieved_at>).'
+apa:
+  author: Lapeer County Health Department
+  publisher: Lapeer County Health Department
+source:
+  type: pdf_table
+  host: cms5.revize.com
+  dataset: lapeer-chd-cd-report
+  landing_url: https://www.lapeercountymi.gov/Annual%20CD%20Report%20-%202025.pdf
+  api_url: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf
+  government_host: false
+  min_interval_s: 10
+  fetching:
+    files_per_run: 5
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 30
+  pdf_table:
+    reports:
+    - https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf
+    layout: long
+    table:
+      cells: periods
+      periods:
+        columns:
+        - '2021'
+        - '2022'
+        - '2023'
+        - '2024'
+        - '2025'
+        headings: .*Year-End Totals
+        label_below: pneumonia, Inv\.|Escherichia coli \(STEC\)|or Late
+        notes_start: Resource Information
+      suppression_marks: []
+      allow_blank: true
+  extensions:
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        place:
+        - then: Lapeer County, Michigan
+        record_kind:
+        - when:
+            row_label: Subtotal|Totals:|TOTAL
+          then: total
+        - then: line
+        condition:
+        - when:
+            row_label: Babesiosis
+          then: Babesiosis
+        - when:
+            row_label: Novel Coronavirus COVID-19
+          then: COVID-19
+        - when:
+            row_label: Campylobacter
+          then: Campylobacteriosis
+        - when:
+            row_label: Chlamydia \(genital\)
+          then: Chlamydia
+        - when:
+            row_label: Cryptosporidiosis
+          then: Cryptosporidiosis
+        - when:
+            row_label: Ehrlichiosis
+          then: Ehrlichiosis
+        - when:
+            row_label: Giardiasis
+          then: Giardiasis
+        - when:
+            row_label: Gonorrhea
+          then: Gonorrhea
+        - when:
+            row_label: H\. Influenzae Disease – Inv\.
+          then: Haemophilus influenzae invasive disease
+        - when:
+            row_label: Hepatitis A
+          then: Hepatitis A
+        - when:
+            row_label: Hepatitis B, Acute
+          then: Hepatitis B, acute
+        - when:
+            row_label: Hepatitis B, Chronic
+          then: Hepatitis B, chronic
+        - when:
+            row_label: Hepatitis C, Acute
+          then: Hepatitis C, acute
+        - when:
+            row_label: Hepatitis C, Chronic
+          then: Hepatitis C, chronic
+        - when:
+            row_label: Hepatitis C, Unknown
+          then: Hepatitis C, unknown
+        - when:
+            row_label: Hepatitis, Perinatal
+          then: Hepatitis, perinatal
+        - when:
+            row_label: Influenza
+          then: Influenza
+        - when:
+            row_label: Flu-Like Disease
+          then: Influenza-like illness
+        - when:
+            row_label: Latent Tuberculosis
+          then: Latent tuberculosis infection
+        - when:
+            row_label: Lyme
+          then: Lyme disease
+        - when:
+            row_label: Measles
+          then: Measles
+        - when:
+            row_label: Meningitis – Aseptic
+          then: Meningitis, aseptic
+        - when:
+            row_label: Meningitis – Bacterial Other
+          then: Meningitis, bacterial (other)
+        - when:
+            row_label: Norovirus
+          then: Norovirus
+        - when:
+            row_label: Pertussis \(Whooping Cough\)
+          then: Pertussis
+        - when:
+            row_label: RSV
+          then: RSV
+        - when:
+            row_label: Rabies, Animal
+          then: Rabies in animals
+        - when:
+            row_label: Rickettsia
+          then: Rickettsial disease
+        - when:
+            row_label: Salmonellosis
+          then: Salmonellosis
+        - when:
+            row_label: Shiga toxin-producing Escherichia coli \(STEC\)
+          then: Shiga toxin-producing Escherichia coli (STEC)
+        - when:
+            row_label: Shigellosis
+          then: Shigellosis
+        - when:
+            row_label: Shingles VZ Unspecified
+          then: Shingles or unspecified zoster
+        - when:
+            row_label: Strep Throat
+          then: Strep throat
+        - when:
+            row_label: Meningitis – Streptococcus pneumonia, Inv\.
+          then: Streptococcus pneumoniae meningitis, invasive
+        - when:
+            row_label: Syphilis – Early Latent
+          then: Syphilis, early latent
+        - when:
+            row_label: Syphilis – Primary
+          then: Syphilis, primary
+        - when:
+            row_label: Syphilis – Secondary
+          then: Syphilis, secondary
+        - when:
+            row_label: Syphilis – Unknown Duration or Late
+          then: Syphilis, unknown duration or late
+        - when:
+            row_label: Tuberculosis
+          then: Tuberculosis
+        - when:
+            row_label: Chickenpox \(Varicella\)
+          then: Varicella
+        - when:
+            row_label: West Nile
+          then: West Nile virus disease
+        year:
+        - when:
+            column_header: \*?(20\d\d)\*?
+          from: column_header
+          then: \1
+        period_type:
+        - then: year
+        year_basis:
+        - then: not stated
+        count_printed:
+        - when:
+            cell_text: ([0-9][0-9,]*)
+          from: cell_text
+          then: \1
+        - when:
+            cell_text: ''
+          then: blank
+        - when:
+            cell_text: N/A
+          then: N/A
+codebook_url: https://www.lapeercountymi.gov/Annual%20CD%20Report%20-%202025.pdf
+caveats:
+- Counts are the reported cases Lapeer County Health Department prints, not rates; the report prints no population or
+  interval.
+- Health departments count different case statuses and periods, so counts from two departments are not comparable as
+  printed, and are never added up.
+- The report does not say which case statuses its counts include, or whether its years are calendar or fiscal years.
+- 'It calls these "select reportable diseases": a disease missing from it was not necessarily absent.'
+- RSV and the shingles line print a figure for 2025 only; the earlier cells are blank.
+conditions:
+  dimension: condition
+  source: 'The row labels of LCHD Communicable Disease Annual Report: 2025 (dated March 2026) (read 26 December 2026),
+    written out as conditions; each row keeps its printed label.'
+  labels:
+  - Babesiosis
+  - COVID-19
+  - Campylobacteriosis
+  - Chlamydia
+  - Cryptosporidiosis
+  - Ehrlichiosis
+  - Giardiasis
+  - Gonorrhea
+  - Haemophilus influenzae invasive disease
+  - Hepatitis A
+  - Hepatitis B, acute
+  - Hepatitis B, chronic
+  - Hepatitis C, acute
+  - Hepatitis C, chronic
+  - Hepatitis C, unknown
+  - Hepatitis, perinatal
+  - Influenza
+  - Influenza-like illness
+  - Latent tuberculosis infection
+  - Lyme disease
+  - Measles
+  - Meningitis, aseptic
+  - Meningitis, bacterial (other)
+  - Norovirus
+  - Pertussis
+  - RSV
+  - Rabies in animals
+  - Rickettsial disease
+  - Salmonellosis
+  - Shiga toxin-producing Escherichia coli (STEC)
+  - Shigellosis
+  - Shingles or unspecified zoster
+  - Strep throat
+  - Streptococcus pneumoniae meningitis, invasive
+  - Syphilis, early latent
+  - Syphilis, primary
+  - Syphilis, secondary
+  - Syphilis, unknown duration or late
+  - Tuberculosis
+  - Varicella
+  - West Nile virus disease
+gbd:
+  location_column: place
+  causes:
+  - condition: Measles
+    cause: Measles
+    pathogen: null
+  - condition: Pertussis
+    cause: Pertussis
+    pathogen: null
+  - condition: Tuberculosis
+    cause: Tuberculosis
+    pathogen: null
+hosting: private
+private_store: records
+contract: contracts/lapeer_chd_cd_report.odcs.yaml
+semantic_model: semantic/lapeer_chd_cd_report.yaml
+status: draft

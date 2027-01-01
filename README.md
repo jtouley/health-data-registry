@@ -49,6 +49,12 @@ It reads official public data from:
 - US Census Bureau
 - HHS
 - CMS
+- Grand Traverse County Health Department
+- Ionia County Health Department
+- Jackson County Health Department
+- Lapeer County Health Department
+- Public Health - Muskegon County
+- St. Clair County Health Department
 
 It also searches abstracts from infectious-disease meetings, and published case reports on infections of the heart and blood vessels and their devices, and on infections in transplant, pregnancy, travel and immunosuppressed patients. If something isn't here yet, it says so and suggests where to look.
 

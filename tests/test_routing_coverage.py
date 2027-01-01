@@ -883,6 +883,11 @@ def test_condition_names_by_source_on_the_catalog(catalogue: Registry) -> None:
         "cdc_arln_cauris",
         "cdc_nndss_annual_tables",
         "cdc_nndss_weekly",
+        "gtraverse_chd_cd_report",
+        "ionia_chd_cd_report",
+        "jackson_chd_cd_report",
+        "muskegon_ph_cd_report",
+        "stclair_chd_cd_report",
     }
     vaccination = tools.condition_names_by_source(catalogue, tools.read_question(catalogue, "vaccination"))
     assert not any(vaccination.values())

@@ -124,6 +124,8 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
         "suppression_marks",
         "trailing_total",
     },
+    # new with cells: periods; no source without it can reach it
+    "PdfPeriods": {"columns", "group_before", "headings", "label_below", "notes_start"},
     # new with cells: titled; no source without it can reach them
     "PdfTitled": {"furniture", "headings", "label_below", "tables"},
     "PdfTitledOutcome": {"estimate", "estimate_header", "interval", "name"},

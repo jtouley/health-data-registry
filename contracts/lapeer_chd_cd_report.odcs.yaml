@@ -1,0 +1,374 @@
+# Lapeer County Health Department's disease report: one row per printed line and column.
+apiVersion: v3.2.0
+kind: DataContract
+id: lapeer_chd_cd_report
+name: 'Lapeer County, Michigan: selected reportable disease year-end totals, 2021-2025'
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'Lapeer County Health Department''s counts of reportable diseases in Lapeer County, Michigan, 2021-2025, from
+    its report "LCHD Communicable Disease Annual Report: 2025 (dated March 2026)".'
+  usage: Read one disease's count in Lapeer County for a year, or compare years. Read from this source's private copy
+    of the PDF, never published.
+  limitations: 'The report does not say which case statuses its counts include, or whether its years are calendar or
+    fiscal years. It calls these "select reportable diseases": a disease missing from it was not necessarily absent.
+    RSV and the shingles line print a figure for 2025 only; the earlier cells are blank. In the report''s words: No case
+    status was found in the report''s text.'
+context:
+  instructions: Reported cases by disease in Lapeer County, Michigan, as its health department prints them in its own
+    report. Use it for a question about Lapeer County. For Michigan as a whole or other places use the MDHHS or CDC sources;
+    their counts are never added to or merged with these.
+servers:
+- id: publisher
+  server: cms5.revize.com
+  type: custom
+  location: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf
+  description: 'One PDF of the health department. The adapter reads each row under the printed year columns (pdf_table,
+    cells: periods), every cell as printed; staging adds columns that say what headers and labels stand for. No value
+    is changed.'
+schema:
+- name: lapeer_chd_cd_report
+  physicalName: lapeer_chd_cd_report
+  physicalType: table
+  logicalType: object
+  description: One row per printed line and column of the report.
+  dataGranularityDescription: line x column
+  context:
+    instructions: One row is one printed line of the report for one column. Read one condition with period_type year,
+      or part year said as such; quarter rows are parts of a part year. Give case_status_note with the figure where there
+      is one, and say when year_basis is not stated. A total line has record_kind total and no condition; a line that
+      is no disease has no condition and is found by printed_label.
+    constraints:
+    - id: no-rates
+      constraint: 'Do not call these counts rates or incidence. The report prints no population. (Report: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
+    - id: no-adding-departments
+      constraint: 'Do not add up or rank counties from different health departments'' reports without saying that they
+        count different case statuses and periods. (Report: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
+    - id: case-status
+      constraint: 'Do not give a figure without what the report says it counts, or that it says nothing. (Report: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
+    - id: no-adding-totals
+      constraint: 'Do not add a Subtotal or Totals line to the diseases it totals. (Report: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
+    - id: status-not-stated
+      constraint: 'Do not call these counts confirmed or probable cases. No case status was found in the report. (Report:
+        https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf)'
+    verifiedStatements:
+    - question: How many cases of Lyme disease did Lapeer County report each year?
+    - question: How many chlamydia cases were reported in Lapeer County in 2021?
+    - question: Did pertussis go up in Lapeer County?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: Subtotal and Totals lines have record_kind total and no condition, so no disease figure includes them.
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    description: Lapeer County is the only place.
+    value:
+      place:
+        match: label
+        matchOnly: true
+        column: place
+        places:
+          Lapeer County, Michigan:
+            key: US-26087
+            level: county
+  - property: idDimensions
+    description: Diseases from the row labels, the year from the column header.
+    value:
+      caseDefinition: null
+      caseStatus: null
+      condition: condition
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+  quality:
+  - id: one_row_per_line_and_column
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one figure per printed line and column.'
+    query: SELECT COUNT(*) FROM (SELECT row_number, column_header FROM {object} GROUP BY ALL HAVING COUNT(*) > 1) AS
+      t
+    mustBe: 0
+  - id: some_counts_read
+    dimension: completeness
+    severity: error
+    type: sql
+    description: At least one row holds a count.
+    query: SELECT COUNT(cases) FROM {object}
+    mustBeGreaterThan: 0
+  - id: every_printed_cell_read
+    dimension: completeness
+    severity: error
+    type: sql
+    description: Every cell with text holds a count or a flag.
+    query: SELECT COUNT(*) FROM {object} WHERE cell_text IS NOT NULL AND cases IS NULL AND value_flag IS NULL
+    mustBe: 0
+  - id: conditions_named
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: Every line is a named condition, a total, or one of the report's lines that is no disease.
+    query: 'SELECT COUNT(*) FROM {object} WHERE condition IS NULL AND record_kind = ''line'' AND printed_label NOT IN
+      (''Animal Bite/Bat Exposures'', ''Animals Tested for Rabies at MDHHS Laboratory'', ''Bats'', ''Carbon Monoxide
+      Poisoning'', ''Dog or Cat Bites'', ''Food Illness Complaint Investigations'', ''Potential Exposure'', ''Rabies:
+      Animal Bite/ Bat Exposures'', ''Rabies: Potential Exposure & PEP'', ''Respiratory Illness**'', ''Unusual Outbreak
+      or Occurrence'')'
+    mustBe: 0
+  properties:
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_number
+    description: The line's place among the report's printed rows, from 1 (metadata the reader adds).
+    logicalType: integer
+    name: row_number
+    physicalType: BIGINT
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: column_header
+    description: 'The column''s header, as printed: a year, a quarter or a part year.'
+    logicalType: string
+    name: column_header
+    physicalType: VARCHAR
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_label
+    description: The line's label, as printed, a footnote mark included.
+    logicalType: string
+    name: printed_label
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: condition
+    description: The disease the label names, written out; empty for a total or a line that is not a disease (animal
+      bites, poisonings, investigations).
+    logicalType: string
+    name: condition
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: record_kind
+    description: total for a Subtotal or Totals line, line for every other row.
+    logicalType: string
+    name: record_kind
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place
+    description: 'Lapeer County, Michigan: the whole report.'
+    logicalType: string
+    name: place
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: year
+    description: The year the column counts.
+    logicalType: integer
+    name: year
+    physicalType: BIGINT
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: period_type
+    description: year, part year or quarter.
+    logicalType: string
+    name: period_type
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: year_basis
+    description: calendar where the report says so, else not stated (never assumed).
+    logicalType: string
+    name: year_basis
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: count_printed
+    - property: thousandsSeparator
+      value: ','
+    - property: measureMeaning
+      value:
+        is: reports counted by Lapeer County Health Department for Lapeer County in the column's period, as printed
+        isNot: a rate, a count of every infection, or a figure comparable with another health department's
+    description: Reported cases, as printed. Empty where the cell holds no number.
+    logicalType: integer
+    name: cases
+    physicalType: BIGINT
+    required: false
+    quality:
+    - id: cases_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: Counts are never negative.
+      query: SELECT COUNT(*) FROM {object} WHERE cases < 0
+      mustBe: 0
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: count_printed
+    - property: flagFor
+      value: cases
+    - property: inlineCodes
+      value: true
+    description: blank where the report leaves the cell empty, or the mark printed instead of a number.
+    logicalType: string
+    name: value_flag
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: section
+    description: The words on the block's column header line, such as the disease group.
+    logicalType: string
+    name: block_header
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: table_title
+    description: The heading line printed above the block's column header.
+    logicalType: string
+    name: block_title
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cell_text
+    description: The cell exactly as printed.
+    logicalType: string
+    name: cell_text
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: page_notes
+    description: The footnotes and notes printed on the row's page, as printed.
+    logicalType: string
+    name: page_notes
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: page_number
+    description: The page of the PDF (metadata the reader adds).
+    logicalType: integer
+    name: page_number
+    physicalType: BIGINT
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+    description: The PDF's address (metadata the adapter adds).
+    logicalType: string
+    name: document_url
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+    description: The sha256 fingerprint of the PDF's bytes (metadata the adapter adds).
+    logicalType: string
+    name: document_sha256
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+    description: When the PDF was fetched, in UTC (metadata the adapter adds).
+    logicalType: timestamp
+    name: document_retrieved_at
+    physicalType: TIMESTAMP
+    required: true
+slaProperties:
+- property: frequency
+  value: 1
+  unit: y
+  driver: analytics
+customProperties:
+- property: licence
+  value: no-terms-read
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: The department's reuse terms have not been read (26 December 2026), so the report is kept privately and never
+    published.
+- property: attribution
+  value: Data from Lapeer County Health Department.
+- property: coverage
+  description: The report covers Lapeer County only, one county of Michigan.
+  value:
+    kind: full
+    denominator: not_stated
+    places:
+    - placeKey: US-26
+      part: counties
+      counties:
+      - US-26087
+      validFrom: 2021
+      validTo: 2025
+      basisUrl: https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf
+      basisQuote: 'LCHD Communicable Disease Annual Report: 2025 (dated March 2026)'
+      declaredInVersion: 0.1.0
+      declaredAt: '2026-12-26'
+- property: unreliableRule
+  value:
+    kind: none
+    description: The report states no rule for unreliable counts.
+- property: openQuestions
+  value:
+  - Which case statuses (confirmed, probable, suspect) do the year-end totals count?
+  - Are the years calendar years or fiscal years?
+  - What are the department's terms for reusing its report?

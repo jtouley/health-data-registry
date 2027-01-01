@@ -1,0 +1,702 @@
+# Public Health - Muskegon County's disease report (#1305, #1303). Read 26 December 2026 from one saved copy of the PDF.
+# Asked for by the maintainer on 26 December 2026. The department's reuse terms have not been read, so it is private.
+id: muskegon_ph_cd_report
+title: 'Muskegon County, Michigan: reported cases of all reportable conditions, 2021-2025 and 2026 by quarter'
+summary: Public Health - Muskegon County's own counts of reportable diseases in Muskegon County, Michigan, 2021-2026,
+  one row a disease and period. Private copy, never published (reuse terms not read).
+agency: Public Health - Muskegon County
+publisher: Public Health - Muskegon County
+level: county
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- stis
+- enteric
+- vector_borne
+- vaccine_preventable
+- respiratory
+- hepatitis
+- hiv
+- tb
+years:
+  start: 2021
+  end: 2026
+geography:
+- county
+shape: surveillance_series
+grain: 'One row is one printed line of the report (a disease, or a total or other line) for one column: a year, a part
+  year or a quarter. All rows are Muskegon County.'
+refresh: annual
+licence:
+  id: no-terms-read
+  name: the department's reuse terms have not been read; kept only in a private store, and never published
+  redistribution: false
+  terms_url: https://co.muskegon.mi.us/DocumentCenter/View/16162
+citation: Public Health - Muskegon County. Reported Cases of All Reportable Conditions, Muskegon County, Michigan (Michigan
+  Disease Surveillance System, 04/03/2026). https://co.muskegon.mi.us/DocumentCenter/View/16162 (accessed <retrieved_at>).
+apa:
+  author: Public Health - Muskegon County
+  publisher: Public Health - Muskegon County
+source:
+  type: pdf_table
+  host: co.muskegon.mi.us
+  dataset: muskegon-ph-cd-report
+  landing_url: https://co.muskegon.mi.us/DocumentCenter/View/16162
+  api_url: https://co.muskegon.mi.us/DocumentCenter/View/16162
+  government_host: true
+  min_interval_s: 10
+  fetching:
+    files_per_run: 5
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 30
+  pdf_table:
+    reports:
+    - https://co.muskegon.mi.us/DocumentCenter/View/16162
+    layout: long
+    table:
+      cells: periods
+      periods:
+        columns:
+        - '2021'
+        - '2022'
+        - '2023'
+        - '2024'
+        - '2025'
+        - Jan-Mar
+        - Apr-Jun
+        - Jul-Sep
+        - Oct-Dec
+        - '2026'
+        notes_start: \*Includes .*
+        group_before: Reportable
+      suppression_marks: []
+      allow_blank: true
+  extensions:
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        place:
+        - then: Muskegon County, Michigan
+        record_kind:
+        - when:
+            row_label: Subtotal|Totals:|TOTAL
+          then: total
+        - then: line
+        condition:
+        - when:
+            row_label: Acute Flaccid Myelitis \(AFM\)
+          then: Acute flaccid myelitis
+        - when:
+            row_label: Amebiasis
+          then: Amebiasis
+        - when:
+            row_label: Anthrax
+          then: Anthrax
+        - when:
+            row_label: Babesiosis
+          then: Babesiosis
+        - when:
+            row_label: Blastomycosis
+          then: Blastomycosis
+        - when:
+            row_label: Botulism - Foodborne
+          then: Botulism - Foodborne
+        - when:
+            row_label: Botulism - Infant
+          then: Botulism - Infant
+        - when:
+            row_label: Botulism - Other
+          then: Botulism - Other
+        - when:
+            row_label: Brucellosis
+          then: Brucellosis
+        - when:
+            row_label: Novel Coronavirus COVID-19
+          then: COVID-19
+        - when:
+            row_label: Campylobacter
+          then: Campylobacteriosis
+        - when:
+            row_label: Candida auris
+          then: Candida auris
+        - when:
+            row_label: CP-CRE
+          then: Carbapenemase-producing carbapenem-resistant Enterobacterales
+        - when:
+            row_label: CPO
+          then: Carbapenemase-producing organisms
+        - when:
+            row_label: Chancroid
+          then: Chancroid
+        - when:
+            row_label: Chikungunya
+          then: Chikungunya
+        - when:
+            row_label: Chlamydia \(Genital\)
+          then: Chlamydia
+        - when:
+            row_label: Cholera
+          then: Cholera
+        - when:
+            row_label: Coccidioidomycosis
+          then: Coccidioidomycosis
+        - when:
+            row_label: Rubella - Congenital
+          then: Congenital rubella
+        - when:
+            row_label: Creutzfeldt-Jakob Disease
+          then: Creutzfeldt-Jakob disease
+        - when:
+            row_label: Cryptococcosis
+          then: Cryptococcosis
+        - when:
+            row_label: Cryptosporidiosis
+          then: Cryptosporidiosis
+        - when:
+            row_label: Cyclosporiasis
+          then: Cyclosporiasis
+        - when:
+            row_label: Dengue Fever
+          then: Dengue
+        - when:
+            row_label: Diphtheria
+          then: Diphtheria
+        - when:
+            row_label: Ehrlichiosis
+          then: Ehrlichiosis
+        - when:
+            row_label: Ehrlichiosis, Anaplasma phagocytophilum
+          then: Ehrlichiosis, Anaplasma phagocytophilum
+        - when:
+            row_label: Ehrlichiosis, Anaplasmosis Undetermined
+          then: Ehrlichiosis, Anaplasmosis Undetermined
+        - when:
+            row_label: Ehrlichiosis, Ehrlichia chaffeensis
+          then: Ehrlichiosis, Ehrlichia chaffeensis
+        - when:
+            row_label: Ehrlichiosis, Ehrlichia ewingii
+          then: Ehrlichiosis, Ehrlichia ewingii
+        - when:
+            row_label: Ehrlichiosis, human granulocytic
+          then: Ehrlichiosis, human granulocytic
+        - when:
+            row_label: Ehrlichiosis, human monocytic
+          then: Ehrlichiosis, human monocytic
+        - when:
+            row_label: Ehrlichosis human, other, unsp
+          then: Ehrlichosis human, other, unsp
+        - when:
+            row_label: Encephalitis, California Serogroup
+          then: Encephalitis, California Serogroup
+        - when:
+            row_label: Encephalitis, Eastern Equine
+          then: Encephalitis, Eastern Equine
+        - when:
+            row_label: Encephalitis, Post Chickenpox
+          then: Encephalitis, Post Chickenpox
+        - when:
+            row_label: Encephalitis, Post Mumps
+          then: Encephalitis, Post Mumps
+        - when:
+            row_label: Encephalitis, Post Other
+          then: Encephalitis, Post Other
+        - when:
+            row_label: Encephalitis, Powassan
+          then: Encephalitis, Powassan
+        - when:
+            row_label: Encephalitis, Primary
+          then: Encephalitis, Primary
+        - when:
+            row_label: Encephalitis, St\. Louis
+          then: Encephalitis, St. Louis
+        - when:
+            row_label: Encephalitis, Western Equine
+          then: Encephalitis, Western Equine
+        - when:
+            row_label: Gastrointestinal Illness
+          then: Gastrointestinal Illness
+        - when:
+            row_label: Giardiasis
+          then: Giardiasis
+        - when:
+            row_label: Gonorrhea
+          then: Gonorrhea
+        - when:
+            row_label: Granuloma Inguinale
+          then: Granuloma Inguinale
+        - when:
+            row_label: Streptococcal Dis, Inv, Grp A
+          then: Group A streptococcal disease, invasive
+        - when:
+            row_label: Guillain-Barre Syndrome
+          then: Guillain-Barre syndrome
+        - when:
+            row_label: H\. influenzae Disease - Inv\.
+          then: Haemophilus influenzae invasive disease
+        - when:
+            row_label: Hantavirus
+          then: Hantavirus
+        - when:
+            row_label: Hantavirus, Other
+          then: Hantavirus, Other
+        - when:
+            row_label: Hantavirus, Pulmonary
+          then: Hantavirus, Pulmonary
+        - when:
+            row_label: Hemolytic Uremic Syndrome
+          then: Hemolytic Uremic Syndrome
+        - when:
+            row_label: Hemorrhagic Fever
+          then: Hemorrhagic Fever
+        - when:
+            row_label: Hepatitis A
+          then: Hepatitis A
+        - when:
+            row_label: Hepatitis B, Acute
+          then: Hepatitis B, acute
+        - when:
+            row_label: Hepatitis B, Chronic
+          then: Hepatitis B, chronic
+        - when:
+            row_label: Hepatitis B, Perinatal
+          then: Hepatitis B, perinatal
+        - when:
+            row_label: Hepatitis C, Acute
+          then: Hepatitis C, acute
+        - when:
+            row_label: Hepatitis C, Chronic
+          then: Hepatitis C, chronic
+        - when:
+            row_label: Hepatitis C, Perinatal
+          then: Hepatitis C, perinatal
+        - when:
+            row_label: Hepatitis C, Unknown
+          then: Hepatitis C, unknown
+        - when:
+            row_label: Hepatitis D
+          then: Hepatitis D
+        - when:
+            row_label: Hepatitis E
+          then: Hepatitis E
+        - when:
+            row_label: Hepatitis Non A Non B
+          then: Hepatitis Non A Non B
+        - when:
+            row_label: Histoplasmosis
+          then: Histoplasmosis
+        - when:
+            row_label: Kawasaki
+          then: Kawasaki disease
+        - when:
+            row_label: Latent Tuberculosis Infection
+          then: Latent tuberculosis infection
+        - when:
+            row_label: Legionellosis
+          then: Legionellosis
+        - when:
+            row_label: Leprosy
+          then: Leprosy
+        - when:
+            row_label: Leptospirosis
+          then: Leptospirosis
+        - when:
+            row_label: Listeriosis
+          then: Listeriosis
+        - when:
+            row_label: Lyme Disease
+          then: Lyme disease
+        - when:
+            row_label: Lymphogranuloma venereum
+          then: Lymphogranuloma venereum
+        - when:
+            row_label: Malaria
+          then: Malaria
+        - when:
+            row_label: Measles
+          then: Measles
+        - when:
+            row_label: Melioidosis
+          then: Melioidosis
+        - when:
+            row_label: Meningitis - Aseptic
+          then: Meningitis, aseptic
+        - when:
+            row_label: Meningitis - Bacterial Other
+          then: Meningitis, bacterial (other)
+        - when:
+            row_label: Meningococcal Disease
+          then: Meningococcal disease
+        - when:
+            row_label: Mpox
+          then: Mpox
+        - when:
+            row_label: Multisystem Inflammatory Syndrome
+          then: Multisystem inflammatory syndrome
+        - when:
+            row_label: Mumps
+          then: Mumps
+        - when:
+            row_label: Nontuberculous Mycobacterium
+          then: Nontuberculous mycobacterium infection
+        - when:
+            row_label: Norovirus
+          then: Norovirus
+        - when:
+            row_label: Paratyphoid Fever
+          then: Paratyphoid Fever
+        - when:
+            row_label: Pertussis
+          then: Pertussis
+        - when:
+            row_label: Plague
+          then: Plague
+        - when:
+            row_label: Polio
+          then: Polio
+        - when:
+            row_label: Psittacosis
+          then: Psittacosis
+        - when:
+            row_label: Q Fever\*
+          then: Q fever
+        - when:
+            row_label: Q Fever Acute
+          then: Q fever, acute
+        - when:
+            row_label: Q Fever Chronic
+          then: Q fever, chronic
+        - when:
+            row_label: Rabies Human
+          then: Rabies Human
+        - when:
+            row_label: Rabies Animal
+          then: Rabies in animals
+        - when:
+            row_label: Reye Syndrome
+          then: Reye Syndrome
+        - when:
+            row_label: Rheumatic Fever
+          then: Rheumatic Fever
+        - when:
+            row_label: Rubella
+          then: Rubella
+        - when:
+            row_label: Novel Coronavirus SARS/MERS
+          then: SARS or MERS coronavirus disease
+        - when:
+            row_label: Salmonellosis
+          then: Salmonellosis
+        - when:
+            row_label: Shiga toxin-producing Escherichia coli --\(STEC\)
+          then: Shiga toxin-producing Escherichia coli (STEC)
+        - when:
+            row_label: Shigellosis
+          then: Shigellosis
+        - when:
+            row_label: Shingles
+          then: Shingles
+        - when:
+            row_label: Rickettsial Disease - Spotted Fever
+          then: Spotted fever rickettsiosis
+        - when:
+            row_label: Staphylococcus Aureus Infect\.\*
+          then: Staphylococcus aureus infection
+        - when:
+            row_label: Streptococcal Toxic Shock
+          then: Streptococcal Toxic Shock
+        - when:
+            row_label: Streptococcus pneumoniae, Inv
+          then: Streptococcus pneumoniae invasive disease
+        - when:
+            row_label: Streptococcus pneumoniae, Drug Resistant
+          then: Streptococcus pneumoniae, drug resistant
+        - when:
+            row_label: Syphilis - Congenital
+          then: Syphilis, congenital
+        - when:
+            row_label: Syphilis - Early Latent
+          then: Syphilis, early latent
+        - when:
+            row_label: Syphilis - Late Latent
+          then: Syphilis, late latent
+        - when:
+            row_label: Syphilis - Late with Manifestations
+          then: Syphilis, late with manifestations
+        - when:
+            row_label: Syphilis - Latent of Unknown Duration
+          then: Syphilis, latent of unknown duration
+        - when:
+            row_label: Syphilis - Primary
+          then: Syphilis, primary
+        - when:
+            row_label: Syphilis - Secondary
+          then: Syphilis, secondary
+        - when:
+            row_label: Syphilis - To Be Determined
+          then: Syphilis, stage to be determined
+        - when:
+            row_label: Syphilis - Unknown Duration or Late
+          then: Syphilis, unknown duration or late
+        - when:
+            row_label: Tetanus
+          then: Tetanus
+        - when:
+            row_label: Toxic Shock
+          then: Toxic Shock
+        - when:
+            row_label: Trachoma
+          then: Trachoma
+        - when:
+            row_label: Trichinosis
+          then: Trichinosis
+        - when:
+            row_label: Tuberculosis
+          then: Tuberculosis
+        - when:
+            row_label: Tularemia
+          then: Tularemia
+        - when:
+            row_label: Typhoid Fever
+          then: Typhoid Fever
+        - when:
+            row_label: Rickettsial Disease - Typhus
+          then: Typhus
+        - when:
+            row_label: VISA
+          then: Vancomycin-intermediate Staphylococcus aureus
+        - when:
+            row_label: VRSA
+          then: Vancomycin-resistant Staphylococcus aureus
+        - when:
+            row_label: Chickenpox \(Varicella\)
+          then: Varicella
+        - when:
+            row_label: VZ Infection, Unspecified
+          then: Varicella zoster infection, unspecified
+        - when:
+            row_label: Vibriosis - Non Cholera
+          then: Vibriosis (non-cholera)
+        - when:
+            row_label: West Nile Virus
+          then: West Nile virus disease
+        - when:
+            row_label: Yellow Fever
+          then: Yellow Fever
+        - when:
+            row_label: Yersinia enteritis
+          then: Yersiniosis
+        - when:
+            row_label: Zika
+          then: Zika
+        year:
+        - when:
+            column_header: \*?(20\d\d)\*?
+          from: column_header
+          then: \1
+        - when:
+            column_header: Jan-Mar|Apr-Jun|Jul-Sep|Oct-Dec
+          then: '2026'
+        period_type:
+        - when:
+            column_header: Jan-Mar|Apr-Jun|Jul-Sep|Oct-Dec
+          then: quarter
+        - when:
+            column_header: '2026'
+          then: part year
+        - then: year
+        year_basis:
+        - when:
+            column_header: 2026|Jan-Mar|Apr-Jun|Jul-Sep|Oct-Dec
+          then: calendar
+        - then: not stated
+        count_printed:
+        - when:
+            cell_text: ([0-9][0-9,]*)
+          from: cell_text
+          then: \1
+        - when:
+            cell_text: ''
+          then: blank
+        - when:
+            cell_text: N/A
+          then: N/A
+        period_note:
+        - when:
+            column_header: '2026'
+          then: 'Part year: January-March 2026 only; the report''s later quarters are blank.'
+        - when:
+            column_header: (Jan-Mar|Apr-Jun|Jul-Sep|Oct-Dec)
+          from: column_header
+          then: 'One quarter of 2026: \1.'
+        case_status_note:
+        - then: Includes confirmed, probable and suspect cases; counts subject to change after cases are finalized (the
+            report's footnotes).
+codebook_url: https://co.muskegon.mi.us/DocumentCenter/View/16162
+caveats:
+- Counts are the reported cases Public Health - Muskegon County prints, not rates; the report prints no population or
+  interval.
+- Health departments count different case statuses and periods, so counts from two departments are not comparable as
+  printed, and are never added up.
+- 'The 2026 column is a part year: the report (dated 04/03/2026) holds January-March only, and later quarters are blank.'
+- Counts include suspect cases, so they are higher than a count of confirmed and probable cases would be.
+- Each disease group has its own Subtotal line. It is kept as printed, with no condition, and is never added to its diseases.
+conditions:
+  dimension: condition
+  source: The row labels of Reported Cases of All Reportable Conditions, Muskegon County, Michigan (Michigan Disease
+    Surveillance System, 04/03/2026) (read 26 December 2026), written out as conditions; each row keeps its printed label.
+  labels:
+  - Acute flaccid myelitis
+  - Amebiasis
+  - Anthrax
+  - Babesiosis
+  - Blastomycosis
+  - Botulism - Foodborne
+  - Botulism - Infant
+  - Botulism - Other
+  - Brucellosis
+  - COVID-19
+  - Campylobacteriosis
+  - Candida auris
+  - Carbapenemase-producing carbapenem-resistant Enterobacterales
+  - Carbapenemase-producing organisms
+  - Chancroid
+  - Chikungunya
+  - Chlamydia
+  - Cholera
+  - Coccidioidomycosis
+  - Congenital rubella
+  - Creutzfeldt-Jakob disease
+  - Cryptococcosis
+  - Cryptosporidiosis
+  - Cyclosporiasis
+  - Dengue
+  - Diphtheria
+  - Ehrlichiosis
+  - Ehrlichiosis, Anaplasma phagocytophilum
+  - Ehrlichiosis, Anaplasmosis Undetermined
+  - Ehrlichiosis, Ehrlichia chaffeensis
+  - Ehrlichiosis, Ehrlichia ewingii
+  - Ehrlichiosis, human granulocytic
+  - Ehrlichiosis, human monocytic
+  - Ehrlichosis human, other, unsp
+  - Encephalitis, California Serogroup
+  - Encephalitis, Eastern Equine
+  - Encephalitis, Post Chickenpox
+  - Encephalitis, Post Mumps
+  - Encephalitis, Post Other
+  - Encephalitis, Powassan
+  - Encephalitis, Primary
+  - Encephalitis, St. Louis
+  - Encephalitis, Western Equine
+  - Gastrointestinal Illness
+  - Giardiasis
+  - Gonorrhea
+  - Granuloma Inguinale
+  - Group A streptococcal disease, invasive
+  - Guillain-Barre syndrome
+  - Haemophilus influenzae invasive disease
+  - Hantavirus
+  - Hantavirus, Other
+  - Hantavirus, Pulmonary
+  - Hemolytic Uremic Syndrome
+  - Hemorrhagic Fever
+  - Hepatitis A
+  - Hepatitis B, acute
+  - Hepatitis B, chronic
+  - Hepatitis B, perinatal
+  - Hepatitis C, acute
+  - Hepatitis C, chronic
+  - Hepatitis C, perinatal
+  - Hepatitis C, unknown
+  - Hepatitis D
+  - Hepatitis E
+  - Hepatitis Non A Non B
+  - Histoplasmosis
+  - Kawasaki disease
+  - Latent tuberculosis infection
+  - Legionellosis
+  - Leprosy
+  - Leptospirosis
+  - Listeriosis
+  - Lyme disease
+  - Lymphogranuloma venereum
+  - Malaria
+  - Measles
+  - Melioidosis
+  - Meningitis, aseptic
+  - Meningitis, bacterial (other)
+  - Meningococcal disease
+  - Mpox
+  - Multisystem inflammatory syndrome
+  - Mumps
+  - Nontuberculous mycobacterium infection
+  - Norovirus
+  - Paratyphoid Fever
+  - Pertussis
+  - Plague
+  - Polio
+  - Psittacosis
+  - Q fever
+  - Q fever, acute
+  - Q fever, chronic
+  - Rabies Human
+  - Rabies in animals
+  - Reye Syndrome
+  - Rheumatic Fever
+  - Rubella
+  - SARS or MERS coronavirus disease
+  - Salmonellosis
+  - Shiga toxin-producing Escherichia coli (STEC)
+  - Shigellosis
+  - Shingles
+  - Spotted fever rickettsiosis
+  - Staphylococcus aureus infection
+  - Streptococcal Toxic Shock
+  - Streptococcus pneumoniae invasive disease
+  - Streptococcus pneumoniae, drug resistant
+  - Syphilis, congenital
+  - Syphilis, early latent
+  - Syphilis, late latent
+  - Syphilis, late with manifestations
+  - Syphilis, latent of unknown duration
+  - Syphilis, primary
+  - Syphilis, secondary
+  - Syphilis, stage to be determined
+  - Syphilis, unknown duration or late
+  - Tetanus
+  - Toxic Shock
+  - Trachoma
+  - Trichinosis
+  - Tuberculosis
+  - Tularemia
+  - Typhoid Fever
+  - Typhus
+  - Vancomycin-intermediate Staphylococcus aureus
+  - Vancomycin-resistant Staphylococcus aureus
+  - Varicella
+  - Varicella zoster infection, unspecified
+  - Vibriosis (non-cholera)
+  - West Nile virus disease
+  - Yellow Fever
+  - Yersiniosis
+  - Zika
+gbd:
+  location_column: place
+  causes:
+  - condition: Measles
+    cause: Measles
+    pathogen: null
+  - condition: Pertussis
+    cause: Pertussis
+    pathogen: null
+  - condition: Tuberculosis
+    cause: Tuberculosis
+    pathogen: null
+hosting: private
+private_store: records
+contract: contracts/muskegon_ph_cd_report.odcs.yaml
+semantic_model: semantic/muskegon_ph_cd_report.yaml
+status: draft

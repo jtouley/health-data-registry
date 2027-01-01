@@ -41,6 +41,9 @@ from (values
     -- croi_abstracts_text
     , ('croi_abstracts_text', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.3', cast(null as varchar), cast(null as date), cast('2022' as bigint), cast('2026' as bigint), 'world', cast(null as varchar))
     -- end of croi_abstracts_text
+    -- gtraverse_chd_cd_report
+    , ('gtraverse_chd_cd_report', 'US-26', cast('2021' as bigint), cast('2025' as bigint), 'full', 'not_stated', 'year', 'counties', 'US-26055', 'https://gtcountymi.gov/DocumentCenter/View/24722', 'Annual Reportable Diseases, Grand Traverse County 2021 - 2025', '0.1.0', '0.1.0', cast('2026-12-26' as date), cast('2021' as bigint), cast('2025' as bigint), 'county', cast(null as varchar))
+    -- end of gtraverse_chd_cd_report
     -- hivglasgow_abstracts
     , ('hivglasgow_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2010' as bigint), cast('2014' as bigint), 'world', cast(null as varchar))
     -- end of hivglasgow_abstracts
@@ -50,12 +53,24 @@ from (values
     -- idweek_abstracts
     , ('idweek_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.1', cast(null as varchar), cast(null as date), cast('2014' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of idweek_abstracts
+    -- ionia_chd_cd_report
+    , ('ionia_chd_cd_report', 'US-26', cast('2020' as bigint), cast('2024' as bigint), 'full', 'not_stated', 'year', 'counties', 'US-26067', 'https://ioniacounty.org/wp-content/uploads/2025/02/Communicable-Disease-5-yr-Annual-Update.pdf', 'Ionia County Annual Comminicable Disease Update 2020 - 2024', '0.1.0', '0.1.0', cast('2026-12-26' as date), cast('2020' as bigint), cast('2024' as bigint), 'county', cast(null as varchar))
+    -- end of ionia_chd_cd_report
     -- ipasc_abstracts
     , ('ipasc_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2024' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of ipasc_abstracts
+    -- jackson_chd_cd_report
+    , ('jackson_chd_cd_report', 'US-26', cast('2021' as bigint), cast('2025' as bigint), 'full', 'not_stated', 'year', 'counties', 'US-26075', 'https://www.co.jackson.mi.us/DocumentCenter/View/23092/Communicable-Disease-5-Year-Report-ending-2021-2025', 'Jackson County Communicable Disease Report 2021-2025', '0.1.0', '0.1.0', cast('2026-12-26' as date), cast('2021' as bigint), cast('2025' as bigint), 'county', cast(null as varchar))
+    -- end of jackson_chd_cd_report
+    -- lapeer_chd_cd_report
+    , ('lapeer_chd_cd_report', 'US-26', cast('2021' as bigint), cast('2025' as bigint), 'full', 'not_stated', 'year', 'counties', 'US-26087', 'https://cms5.revize.com/revize/lapeer/Annual%20CD%20Report%20-%202025.pdf', 'LCHD Communicable Disease Annual Report: 2025 (dated March 2026)', '0.1.0', '0.1.0', cast('2026-12-26' as date), cast('2021' as bigint), cast('2025' as bigint), 'county', cast(null as varchar))
+    -- end of lapeer_chd_cd_report
     -- mdhhs_measles_county
     , ('mdhhs_measles_county', 'US-26', cast('2025' as bigint), cast(null as bigint), 'full', 'not_stated', 'year', 'whole', cast(null as varchar), 'https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks', 'Structural, checked live 2026-12-26: the Outbreak map''s county layer has 83 marks, one per Michigan county, zero included, for 2025 and 2026.', '0.7.0', '0.7.0', cast('2026-12-26' as date), cast('2025' as bigint), cast(null as bigint), 'county state', cast(null as varchar))
     -- end of mdhhs_measles_county
+    -- muskegon_ph_cd_report
+    , ('muskegon_ph_cd_report', 'US-26', cast('2021' as bigint), cast('2026' as bigint), 'full', 'not_stated', 'year', 'counties', 'US-26121', 'https://co.muskegon.mi.us/DocumentCenter/View/16162', 'Reported Cases of All Reportable Conditions, Muskegon County, Michigan (Michigan Disease Surveillance System, 04/03/2026)', '0.1.0', '0.1.0', cast('2026-12-26' as date), cast('2021' as bigint), cast('2026' as bigint), 'county', cast(null as varchar))
+    -- end of muskegon_ph_cd_report
     -- openalex_lookups
     , ('openalex_lookups', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.1', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of openalex_lookups
@@ -68,6 +83,9 @@ from (values
     -- shea_abstracts
     , ('shea_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.1', cast(null as varchar), cast(null as date), cast('2020' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of shea_abstracts
+    -- stclair_chd_cd_report
+    , ('stclair_chd_cd_report', 'US-26', cast('2021' as bigint), cast('2026' as bigint), 'full', 'not_stated', 'year', 'counties', 'US-26147', 'https://stclaircounty.org/PageBuilder/scchd/Uploads/Reportable%20Disease%20Update%203rd%20Quarter%202026.pdf', 'Reportable Disease Update, January - September 2026 (issued November 9th, 2026)', '0.1.0', '0.1.0', cast('2026-12-26' as date), cast('2021' as bigint), cast('2026' as bigint), 'county', cast(null as varchar))
+    -- end of stclair_chd_cd_report
     -- stihiv_abstracts
     , ('stihiv_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2011' as bigint), cast('2015' as bigint), 'world', cast(null as varchar))
     -- end of stihiv_abstracts

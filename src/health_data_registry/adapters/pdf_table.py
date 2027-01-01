@@ -46,7 +46,7 @@ import contextlib
 import functools
 import math
 import re
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Generator, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import unquote, urlsplit
@@ -65,6 +65,7 @@ from health_data_registry.adapters import (
 )
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.pdf_lines import LineSpec, parse_lines
+from health_data_registry.adapters.pdf_periods import PeriodSpec, parse_periods
 from health_data_registry.adapters.pdf_tables import (
     MAX_PARSE_S,
     PageGeometry,
@@ -96,6 +97,7 @@ from health_data_registry.source_config import (
     TITLED_FIELDS,
     ExtensionUse,
     PdfLines,
+    PdfPeriods,
     PdfTableConfig,
     PdfTitled,
     PdfTitledTable,
@@ -251,6 +253,21 @@ def line_spec(cfg: PdfTableConfig, declared: PdfLines) -> LineSpec:
     )
 
 
+Cells = Sequence[tuple[str, str | None]]
+
+
+def _by_cell(
+    rows: Sequence[tuple[dict[str, str | None], Cells]], facts: Mapping[str, str | None]
+) -> tuple[list[dict[str, str | None]], list[dict[str, str | None]]]:
+    """(a long record for each printed cell, each row as printed for the row guard)."""
+    out: list[dict[str, str | None]] = []
+    wide: list[dict[str, str | None]] = []
+    for rec, cells in rows:
+        wide.append({**rec, **dict(cells)})
+        out += [{**rec, LONG_FIELDS[0]: column, LONG_FIELDS[1]: value, **facts} for column, value in cells]
+    return out, wide
+
+
 def _read_lines(
     cfg: PdfTableConfig, declared: PdfLines, content: bytes, uses: Sequence[ExtensionUse], url: str
 ) -> Document:
@@ -270,15 +287,51 @@ def _read_lines(
         )
     facts = _facts(uses, geometry, url)
     _no_clash(facts, {*LINE_FIELDS, *LONG_FIELDS})
-    out: list[dict[str, str | None]] = []
-    wide: list[dict[str, str | None]] = []
-    for n, r in enumerate(rows, 1):
-        said = (r.title, r.heading, r.parent, r.label, r.measure, r.note, r.footnotes, str(r.page), str(n))
-        rec: dict[str, str | None] = {k: v or None for k, v in zip(LINE_FIELDS, said, strict=True)}
-        wide.append({**rec, **dict(r.cells)})
-        out += [{**rec, LONG_FIELDS[0]: column, LONG_FIELDS[1]: value, **facts} for column, value in r.cells]
+    said = [
+        (r.title, r.heading, r.parent, r.label, r.measure, r.note, r.footnotes, str(r.page), str(n))
+        for n, r in enumerate(rows, 1)
+    ]
+    printed = [
+        ({k: v or None for k, v in zip(LINE_FIELDS, one, strict=True)}, r.cells)
+        for one, r in zip(said, rows, strict=True)
+    ]
+    out, wide = _by_cell(printed, facts)
     fields = [*LINE_FIELDS, *dict.fromkeys(c for r in rows for c, _v in r.cells)]
     return Document(records=out, table=GuardTable(url or "report", fields, wide))
+
+
+def _read_periods(
+    cfg: PdfTableConfig, declared: PdfPeriods, content: bytes, uses: Sequence[ExtensionUse], url: str
+) -> Document:
+    """A report whose tables have period columns: a record per printed row and column."""
+    geometry = read_pdf(content, max_bytes=cfg.max_pdf_bytes, max_pages=cfg.max_pdf_pages)
+    spec = PeriodSpec(
+        columns=tuple(declared.columns),
+        marks=frozenset(cfg.table.suppression_marks),
+        allow_blank=cfg.table.allow_blank,
+        headings=compile_pattern(declared.headings) if declared.headings else None,
+        label_below=compile_pattern(declared.label_below) if declared.label_below else None,
+        notes_start=compile_pattern(declared.notes_start) if declared.notes_start else None,
+        group_before=declared.group_before,
+    )
+    rows = parse_periods(geometry, spec)
+    if not rows:
+        raise LayoutError(
+            f"the report has no table headed {' '.join(declared.columns)!r}; its layout changed"
+        )
+    facts = _facts(uses, geometry, url)
+    _no_clash(facts, {*LINE_FIELDS, *LONG_FIELDS})
+    said = [
+        (r.title, r.section, r.group, r.label, "", "", r.notes, str(r.page), str(n))
+        for n, r in enumerate(rows, 1)
+    ]
+    # only what the report prints for the row: a field it never fills is none of this source's fields
+    printed = [
+        (cast("dict[str, str | None]", {k: v for k, v in zip(LINE_FIELDS, one, strict=True) if v}), r.cells)
+        for one, r in zip(said, rows, strict=True)
+    ]
+    out, wide = _by_cell(printed, facts)
+    return Document(records=out, table=GuardTable(url or "report", [*LINE_FIELDS, *declared.columns], wide))
 
 
 def _report_of(cfg: PdfTableConfig, url: str) -> str:
@@ -358,6 +411,8 @@ def _declared_layout(
         return _read_titled(cfg, cfg.table.titled, content, uses, url)
     if cfg.table.lines is not None:
         return _read_lines(cfg, cfg.table.lines, content, uses, url)
+    if cfg.table.periods is not None:
+        return _read_periods(cfg, cfg.table.periods, content, uses, url)
     return None
 
 
@@ -513,28 +568,44 @@ def _reader(live: bool) -> Callable[..., Document]:
     return _read_live if live else read_document
 
 
-def pages(read: Read) -> Iterator[Page]:
-    cfg: PdfTableConfig = read.config
-    if cfg.item_pages:
-        urls: list[str] = []
-        declared = item_pages(read.entry, cfg)
-        if read.live:  # each report costs its item page and itself: two paced requests
-            declared = declared[: clamp_live(cfg.live.max_documents, 2 * LIVE_SECONDS_PER_DOCUMENT)]
-        for page in declared:
-            item = read.get(page)
-            named = item_document(read.entry, cfg, item.content, item.url)
-            if named in urls:
-                raise LayoutError(
-                    f"{read.entry.id}: the item pages {declared[urls.index(named)]} and {page} both name the report "
-                    f"{named}; it would be read twice"
-                )
-            urls.append(named)
-            yield Page(fetch=item, records=[])  # kept for provenance: the page that names the report
-    else:
+def declared_reports(entry: CatalogEntry, cfg: PdfTableConfig) -> list[str]:
+    """The reports' own addresses, normalised, in the catalog's order; one outside the source's scope is refused."""
+    out = [normalise(u) for u in cfg.reports]
+    if outside := [u for u in out if not in_scope(entry.source, u)]:
+        raise LayoutError(f"{entry.id}: the report {outside[0]} is outside this source's pages")
+    return out
+
+
+def _report_urls(read: Read, cfg: PdfTableConfig) -> Generator[Page, None, list[str]]:
+    """The reports to read, after yielding each page that chose them (kept for provenance)."""
+    if cfg.reports:
+        return declared_reports(read.entry, cfg)
+    if not cfg.item_pages:
         base = read.entry.source.api_url
         index = read.get(base)
-        urls = documents(read.entry, cfg, index.content, base)
+        found = documents(read.entry, cfg, index.content, base)
         yield Page(fetch=index, records=[])  # kept for provenance: the page that chose the reports
+        return found
+    urls: list[str] = []
+    declared = item_pages(read.entry, cfg)
+    if read.live:  # each report costs its item page and itself: two paced requests
+        declared = declared[: clamp_live(cfg.live.max_documents, 2 * LIVE_SECONDS_PER_DOCUMENT)]
+    for page in declared:
+        item = read.get(page)
+        named = item_document(read.entry, cfg, item.content, item.url)
+        if named in urls:
+            raise LayoutError(
+                f"{read.entry.id}: the item pages {declared[urls.index(named)]} and {page} both name the report "
+                f"{named}; it would be read twice"
+            )
+        urls.append(named)
+        yield Page(fetch=item, records=[])  # kept for provenance: the page that names the report
+    return urls
+
+
+def pages(read: Read) -> Iterator[Page]:
+    cfg: PdfTableConfig = read.config
+    urls = yield from _report_urls(read, cfg)
     if read.live:
         ordered = _newest_first(urls) if cfg.live.order_by == "year_in_filename" else urls
         urls = ordered[: clamp_live(cfg.live.max_documents, LIVE_SECONDS_PER_DOCUMENT)]
@@ -557,7 +628,9 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
     cfg = entry.source.config()
     if not isinstance(cfg, PdfTableConfig):  # registered for pdf_table only
         raise TypeError(f"{entry.id}: read as {entry.source.kind}, not pdf_table")
-    if cfg.item_pages:  # the first declared, as a live read takes them (PdfTableConfig: newest first)
+    if cfg.reports:
+        url = declared_reports(entry, cfg)[0]
+    elif cfg.item_pages:  # the first declared, as a live read takes them (PdfTableConfig: newest first)
         first = item_pages(entry, cfg)[0]
         url = item_document(entry, cfg, get(first).content, first)
     else:  # the first listed: the newest, on an index that lists newest first
