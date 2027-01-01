@@ -1095,6 +1095,9 @@ def _compare_unrepeated(
             _figure_row(ds, s, label, what, metric, p, _side_name(p, side))
             for p, side in [*((p, a_side) for p in a_pts[-1:]), *((p, b_side) for p in b_pts[-1:])]
         ]
+        if not (a_pts and b_pts):
+            missing = a_side if not a_pts else b_side
+            return rows, [_one_side_only(label, missing)], []
         return rows, [_no_shared_period(label, week, [*a_pts, *b_pts])], []
     key = max(both, key=lambda k: -1 if k == "year" else int(k))
     a, b = a_by[key], b_by[key]
@@ -1105,6 +1108,13 @@ def _compare_unrepeated(
     rows += _between_rows(ds, s, label, metric, what, (a, b), (name_a, name_b))
     read_at = _weeks_text(key, week, b_side.week) if key != "year" else "one figure per side"
     return rows, notes, [read_at]
+
+
+def _one_side_only(label: str, missing: _Side) -> str:
+    return (
+        f"'{label}': no comparison, because it has no figure for {missing.location} in {missing.year}. The figure "
+        "for the other side is shown. Ask get_series to see which places and years it has."
+    )
 
 
 def _no_shared_period(label: str, week: int | None, points: Sequence[Point]) -> str:

@@ -86,7 +86,7 @@ models:
         name: stg_mdhhs_house_district_immunization_district_number_not_null
   - name: vaccine
     data_type: varchar
-    description: The vaccine, as the dashboard names it.
+    description: The vaccine, as the dashboard's Vaccine Name filter names it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -99,7 +99,8 @@ models:
         name: stg_mdhhs_house_district_immunization_vaccine_not_null
   - name: vaccination_status
     data_type: varchar
-    description: The status the percent is of, as the dashboard names it.
+    description: The status the percent is of, as the dashboard's status filter names it. MDHHS does not define
+      the three on the tabs read.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -125,7 +126,8 @@ models:
         name: stg_mdhhs_house_district_immunization_year_not_null
   - name: coverage_percent
     data_type: double
-    description: Percent of the district's children with this status for this vaccine, as the dashboard shows it.
+    description: Percent of the district's children of 4-6 years of age (the House tab's own words) with this status
+      for this vaccine, as the dashboard shows it.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -155,7 +157,8 @@ models:
       missing_codes: []
   - name: denominator
     data_type: bigint
-    description: The number of children the dashboard shows as the district's denominator.
+    description: The number of children the dashboard shows as the district's denominator, of 4-6 years of age as
+      the House tab says.
     meta:
       logical_type: integer
       physical_type: BIGINT

@@ -95,7 +95,7 @@ models:
         name: fct_mdhhs_senate_district_immunization_district_number_not_null
   - name: vaccine
     data_type: varchar
-    description: The vaccine, as the dashboard names it.
+    description: The vaccine, as the dashboard's Vaccine Name filter names it.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -108,7 +108,8 @@ models:
         name: fct_mdhhs_senate_district_immunization_vaccine_not_null
   - name: vaccination_status
     data_type: varchar
-    description: The status the percent is of, as the dashboard names it.
+    description: The status the percent is of, as the dashboard's status filter names it. MDHHS does not define
+      the three on the tabs read.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -134,7 +135,8 @@ models:
         name: fct_mdhhs_senate_district_immunization_year_not_null
   - name: coverage_percent
     data_type: double
-    description: Percent of the district's children with this status for this vaccine, as the dashboard shows it.
+    description: Percent of the district's children of 5 years of age (the Senate tab's own words) with this status
+      for this vaccine, as the dashboard shows it.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -227,7 +229,8 @@ models:
           quote: false
   - name: denominator
     data_type: bigint
-    description: The number of children the dashboard shows as the district's denominator.
+    description: The number of children the dashboard shows as the district's denominator, of 5 years of age as
+      the Senate tab says.
     meta:
       logical_type: integer
       physical_type: BIGINT

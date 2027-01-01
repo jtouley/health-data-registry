@@ -4190,9 +4190,9 @@ datasets:
     contract: contracts/mdhhs_house_district_immunization.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_house_district_immunization runs
-    contract_sha256: 1f40470913316aa12ad5bdc7020030ba741c5a160e3ca342b8c68b13c8e172cd
+    contract_sha256: 76717c4e7abd933a8dcc0f9e30555596efb87497f9b79ed8ff9886c0b68125b3
     mart_contract: contracts/models/fct_mdhhs_house_district_immunization.odcs.yaml
-    mart_contract_sha256: 3f8a5bdccc185ab3b730387fd9e463f9d2ac86101f2c9a93556fba180cf6d43e
+    mart_contract_sha256: 38691ed171f0c5cf11a27f6d83bc5f9e5dbb232c1854db58c6109034eb1e2335
     staging_steps_sha256: 8a90355c74fb216d9c0a805c0f07350334e47b6f1846a2d62fa4cb7ade9edce4
     raw_fields:
     - '   House District   (alias)'
@@ -6865,9 +6865,9 @@ datasets:
     contract: contracts/mdhhs_senate_district_immunization.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_senate_district_immunization runs
-    contract_sha256: f69e87e3700af6a55cd20fb2d1e8e5cc5f8d29638168225e3e8b7838f4f53cf8
+    contract_sha256: 5ced8baf51371a868886399dd47c644d45306eb613b36c7b94dca4e0adc83553
     mart_contract: contracts/models/fct_mdhhs_senate_district_immunization.odcs.yaml
-    mart_contract_sha256: c932a2169bcd6548119408dd8be89cfd68945b3fef9b8de623c7940b58ff6bdd
+    mart_contract_sha256: 6e12ca060f3855012698f370c98a3ce68b86be00c205176bc98e2a3f83a9451d
     staging_steps_sha256: a83ec4dc45e62f33a669f6bbda693d44886cf188494a57a7443ad909e6805aa4
     raw_fields:
     - '  Senate District    (alias)'

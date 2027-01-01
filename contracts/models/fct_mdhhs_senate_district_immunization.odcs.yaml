@@ -15,7 +15,11 @@ description:
     from int_mdhhs_senate_district_immunization; the source contract (contracts/mdhhs_senate_district_immunization.odcs.yaml)
     holds every fact about the numbers.
   limitations: 'The same limits and open questions as the source contract, which lists them. A dashboard, not a
-    dataset: the layout can change without notice (the worksheet layout hash stops the load when it does).'
+    dataset: the layout can change without notice (the worksheet layout hash stops the load when it does). MDHHS
+    does not define ''Fully Vaccinated'', ''Partially Vaccinated'' or ''Unvaccinated'' on the tabs read. The Senate
+    tab says its denominator is 5 years of age; the other chamber''s tab states other ages. The tabs do not name
+    the district map or its date. MDHHS''s Introduction tab says some rates show ''Not Displayed'' at district level
+    where there are too few health events. The tabs do not say that ''State AVG'' is the statewide coverage.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/mdhhs_senate_district_immunization.odcs.yaml
@@ -95,9 +99,12 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The vaccine, as the dashboard names it.
+    description: The vaccine, as the dashboard's Vaccine Name filter names it.
     primaryKey: true
     primaryKeyPosition: 2
+    enum:
+    - value: Measles, Mumps, and Rubella (MMR) Vaccination
+    - value: Varicella Vaccination
     customProperties:
     - property: role
       value: dimension
@@ -107,9 +114,14 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The status the percent is of, as the dashboard names it.
+    description: The status the percent is of, as the dashboard's status filter names it. MDHHS does not define
+      the three on the tabs read.
     primaryKey: true
     primaryKeyPosition: 3
+    enum:
+    - value: Fully Vaccinated
+    - value: Partially Vaccinated
+    - value: Unvaccinated
     customProperties:
     - property: role
       value: dimension
@@ -131,7 +143,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Percent of the district's children with this status for this vaccine, as the dashboard shows it.
+    description: Percent of the district's children of 5 years of age (the Senate tab's own words) with this status
+      for this vaccine, as the dashboard shows it.
     customProperties:
     - property: role
       value: measure
@@ -205,7 +218,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: The number of children the dashboard shows as the district's denominator.
+    description: The number of children the dashboard shows as the district's denominator, of 5 years of age as
+      the Senate tab says.
     customProperties:
     - property: role
       value: measure
@@ -307,4 +321,5 @@ customProperties:
 - property: unreliableRule
   value:
     kind: none
-    description: MDHHS states no rule for unreliable percents on the Immunizations tabs.
+    description: MDHHS gives no rule that marks a shown percent unreliable. Its Introduction tab says some rates
+      show 'Not Displayed' where there are too few health events; those words are kept in coverage_shown.

@@ -151,6 +151,7 @@ geography_words:
   county: [county, counties]
   city: [city, cities]
   zip: [zip]
+  legislative_district: ["legislative district", "legislative districts", "senate district", "senate districts", "house district", "house districts", "state senate district", "state house district", "state senate districts", "state house districts"]
   state: [state, states]
   nation: [national, nationally, nationwide, country-wide]
   country: [country, countries, global, worldwide]

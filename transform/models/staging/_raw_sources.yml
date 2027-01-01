@@ -13223,7 +13223,7 @@ sources:
       data_type: varchar
       description: 'Publisher field MAX(Denominator 5Yr Olds) (alias), as text: read for what the row''s labels
         stand for, and kept as sent (label_columns), into denominator (The number of children the dashboard shows
-        as the district''s denominator.)'
+        as the district''s denominator, of 4-6 years of age as the House tab says.)'
     - name: MAX(State AVG) (alias)
       data_type: varchar
       description: 'Publisher field MAX(State AVG) (alias), as text: read for what the row''s labels stand for,
@@ -13232,18 +13232,18 @@ sources:
     - name: MAX(value (House!MCIR)) (alias)
       data_type: varchar
       description: 'Publisher field MAX(value (House!MCIR)) (alias), as text: read for what the row''s labels stand
-        for, and kept as sent (label_columns), into coverage_percent (Percent of the district''s children with this
-        status for this vaccine, as the dashboard shows it.); coverage_shown (What the dashboard shows in place
-        of a percent, exactly as shown.)'
+        for, and kept as sent (label_columns), into coverage_percent (Percent of the district''s children of 4-6
+        years of age (the House tab''s own words) with this status for this vaccine, as the dashboard shows it.);
+        coverage_shown (What the dashboard shows in place of a percent, exactly as shown.)'
     - name: Vaccine Name (alias)
       data_type: varchar
-      description: Publisher field Vaccine Name (alias), as text; read into vaccine (The vaccine, as the dashboard
-        names it.)
+      description: Publisher field Vaccine Name (alias), as text; read into vaccine (The vaccine, as the dashboard's
+        Vaccine Name filter names it.)
     - name: attribute (House!MCIR) (alias)
       data_type: varchar
       description: 'Publisher field attribute (House!MCIR) (alias), as text: read for what the row''s labels stand
-        for, and kept as sent (label_columns), into vaccination_status (The status the percent is of, as the dashboard
-        names it.)'
+        for, and kept as sent (label_columns), into vaccination_status (The status the percent is of, as the dashboard''s
+        status filter names it. MDHHS does not define the three on the tabs read.)'
     - name: denominator details (alias)
       data_type: varchar
       description: 'Publisher field denominator details (alias), as text: read for what the row''s labels stand
@@ -14890,7 +14890,7 @@ sources:
       data_type: varchar
       description: 'Publisher field MAX(Denominator 5Yr Olds) (alias), as text: read for what the row''s labels
         stand for, and kept as sent (label_columns), into denominator (The number of children the dashboard shows
-        as the district''s denominator.)'
+        as the district''s denominator, of 5 years of age as the Senate tab says.)'
     - name: MAX(State AVG) (alias)
       data_type: varchar
       description: 'Publisher field MAX(State AVG) (alias), as text: read for what the row''s labels stand for,
@@ -14899,18 +14899,18 @@ sources:
     - name: MAX(value (Sen!MCIR)) (alias)
       data_type: varchar
       description: 'Publisher field MAX(value (Sen!MCIR)) (alias), as text: read for what the row''s labels stand
-        for, and kept as sent (label_columns), into coverage_percent (Percent of the district''s children with this
-        status for this vaccine, as the dashboard shows it.); coverage_shown (What the dashboard shows in place
-        of a percent, exactly as shown.)'
+        for, and kept as sent (label_columns), into coverage_percent (Percent of the district''s children of 5 years
+        of age (the Senate tab''s own words) with this status for this vaccine, as the dashboard shows it.); coverage_shown
+        (What the dashboard shows in place of a percent, exactly as shown.)'
     - name: Vaccine Name (alias)
       data_type: varchar
-      description: Publisher field Vaccine Name (alias), as text; read into vaccine (The vaccine, as the dashboard
-        names it.)
+      description: Publisher field Vaccine Name (alias), as text; read into vaccine (The vaccine, as the dashboard's
+        Vaccine Name filter names it.)
     - name: attribute (Sen!MCIR) (alias)
       data_type: varchar
       description: 'Publisher field attribute (Sen!MCIR) (alias), as text: read for what the row''s labels stand
-        for, and kept as sent (label_columns), into vaccination_status (The status the percent is of, as the dashboard
-        names it.)'
+        for, and kept as sent (label_columns), into vaccination_status (The status the percent is of, as the dashboard''s
+        status filter names it. MDHHS does not define the three on the tabs read.)'
     - name: hdr_read_date
       data_type: varchar
       description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was

@@ -19,7 +19,7 @@ geography:
 - legislative_district
 shape: rate_table
 grain: One row is one House district, one vaccine, one vaccination status, one year and one read date.
-refresh: weekly
+refresh: irregular
 licence:
   id: michigan-gov-policies
   name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store,

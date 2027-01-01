@@ -12,7 +12,10 @@ description:
   usage: Read one district, one vaccine and one status. Never add or average percents. Read from this source's private copy
     of dated reads, never published.
   limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops the load
-    when it does).'
+    when it does). MDHHS does not define ''Fully Vaccinated'', ''Partially Vaccinated'' or ''Unvaccinated'' on the tabs read.
+    The House tab says its denominator is 4-6 years of age; the other chamber''s tab states other ages. The tabs do not name
+    the district map or its date. MDHHS''s Introduction tab says some rates show ''Not Displayed'' at district level where
+    there are too few health events. The tabs do not say that ''State AVG'' is the statewide coverage.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganHouseLegislativeDistrictPublicHealthDashboard_17787914655560/Methods
@@ -37,13 +40,16 @@ schema:
   description: One row per district, vaccine, status, year and stored read date.
   dataGranularityDescription: district x vaccine x vaccination status x year x read date
   context:
-    instructions: Name the chamber and number of the district, the vaccine and the status with every figure.
+    instructions: For a year, use the row with the newest read_date and say that date. Name the chamber and number of the
+      district, the vaccine, the status and the ages in denominator_ages with every figure.
     constraints:
+    - id: not-displayed-is-not-zero
+      constraint: Do not read 'Not Displayed', or any other words in place of a percent, as 0.
     - id: percents-not-added
       constraint: Do not add or average percents across districts, vaccines, statuses or chambers.
     - id: chambers-overlap
-      constraint: 'Do not combine Senate and House district figures: they describe the same children in two different sets
-        of districts.'
+      constraint: 'Do not combine or compare Senate and House district figures without saying that they are for different
+        sets of districts and that the tabs state different ages (Senate: 5 years of age; House: 4-6 years of age).'
     - id: district-not-a-county
       constraint: Do not give a district figure as a county or city figure.
     - id: state-average
@@ -427,6 +433,27 @@ schema:
     description: A percent is from 0 to 100.
     query: SELECT COUNT(*) FROM {object} WHERE coverage_percent < 0 OR coverage_percent > 100
     mustBe: 0
+  - id: state_average_in_range
+    dimension: conformity
+    severity: error
+    type: sql
+    description: The State AVG percent is from 0 to 100.
+    query: SELECT COUNT(*) FROM {object} WHERE state_average < 0 OR state_average > 100
+    mustBe: 0
+  - id: some_denominators_present
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: 'Fill rate: at least one district carries a denominator.'
+    query: SELECT COUNT(*) FROM {object} WHERE denominator IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_state_averages_present
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: 'Fill rate: at least one row carries a State AVG.'
+    query: SELECT COUNT(*) FROM {object} WHERE state_average IS NOT NULL
+    mustBeGreaterThan: 0
   - id: some_percents_present
     dimension: completeness
     severity: error
@@ -474,229 +501,6 @@ schema:
       value: dimension
     - property: sourceField
       value: place
-    - property: askedAs
-      value:
-        Michigan House District 1: House District 1
-        State House District 1: House District 1
-        Michigan House District 2: House District 2
-        State House District 2: House District 2
-        Michigan House District 3: House District 3
-        State House District 3: House District 3
-        Michigan House District 4: House District 4
-        State House District 4: House District 4
-        Michigan House District 5: House District 5
-        State House District 5: House District 5
-        Michigan House District 6: House District 6
-        State House District 6: House District 6
-        Michigan House District 7: House District 7
-        State House District 7: House District 7
-        Michigan House District 8: House District 8
-        State House District 8: House District 8
-        Michigan House District 9: House District 9
-        State House District 9: House District 9
-        Michigan House District 10: House District 10
-        State House District 10: House District 10
-        Michigan House District 11: House District 11
-        State House District 11: House District 11
-        Michigan House District 12: House District 12
-        State House District 12: House District 12
-        Michigan House District 13: House District 13
-        State House District 13: House District 13
-        Michigan House District 14: House District 14
-        State House District 14: House District 14
-        Michigan House District 15: House District 15
-        State House District 15: House District 15
-        Michigan House District 16: House District 16
-        State House District 16: House District 16
-        Michigan House District 17: House District 17
-        State House District 17: House District 17
-        Michigan House District 18: House District 18
-        State House District 18: House District 18
-        Michigan House District 19: House District 19
-        State House District 19: House District 19
-        Michigan House District 20: House District 20
-        State House District 20: House District 20
-        Michigan House District 21: House District 21
-        State House District 21: House District 21
-        Michigan House District 22: House District 22
-        State House District 22: House District 22
-        Michigan House District 23: House District 23
-        State House District 23: House District 23
-        Michigan House District 24: House District 24
-        State House District 24: House District 24
-        Michigan House District 25: House District 25
-        State House District 25: House District 25
-        Michigan House District 26: House District 26
-        State House District 26: House District 26
-        Michigan House District 27: House District 27
-        State House District 27: House District 27
-        Michigan House District 28: House District 28
-        State House District 28: House District 28
-        Michigan House District 29: House District 29
-        State House District 29: House District 29
-        Michigan House District 30: House District 30
-        State House District 30: House District 30
-        Michigan House District 31: House District 31
-        State House District 31: House District 31
-        Michigan House District 32: House District 32
-        State House District 32: House District 32
-        Michigan House District 33: House District 33
-        State House District 33: House District 33
-        Michigan House District 34: House District 34
-        State House District 34: House District 34
-        Michigan House District 35: House District 35
-        State House District 35: House District 35
-        Michigan House District 36: House District 36
-        State House District 36: House District 36
-        Michigan House District 37: House District 37
-        State House District 37: House District 37
-        Michigan House District 38: House District 38
-        State House District 38: House District 38
-        Michigan House District 39: House District 39
-        State House District 39: House District 39
-        Michigan House District 40: House District 40
-        State House District 40: House District 40
-        Michigan House District 41: House District 41
-        State House District 41: House District 41
-        Michigan House District 42: House District 42
-        State House District 42: House District 42
-        Michigan House District 43: House District 43
-        State House District 43: House District 43
-        Michigan House District 44: House District 44
-        State House District 44: House District 44
-        Michigan House District 45: House District 45
-        State House District 45: House District 45
-        Michigan House District 46: House District 46
-        State House District 46: House District 46
-        Michigan House District 47: House District 47
-        State House District 47: House District 47
-        Michigan House District 48: House District 48
-        State House District 48: House District 48
-        Michigan House District 49: House District 49
-        State House District 49: House District 49
-        Michigan House District 50: House District 50
-        State House District 50: House District 50
-        Michigan House District 51: House District 51
-        State House District 51: House District 51
-        Michigan House District 52: House District 52
-        State House District 52: House District 52
-        Michigan House District 53: House District 53
-        State House District 53: House District 53
-        Michigan House District 54: House District 54
-        State House District 54: House District 54
-        Michigan House District 55: House District 55
-        State House District 55: House District 55
-        Michigan House District 56: House District 56
-        State House District 56: House District 56
-        Michigan House District 57: House District 57
-        State House District 57: House District 57
-        Michigan House District 58: House District 58
-        State House District 58: House District 58
-        Michigan House District 59: House District 59
-        State House District 59: House District 59
-        Michigan House District 60: House District 60
-        State House District 60: House District 60
-        Michigan House District 61: House District 61
-        State House District 61: House District 61
-        Michigan House District 62: House District 62
-        State House District 62: House District 62
-        Michigan House District 63: House District 63
-        State House District 63: House District 63
-        Michigan House District 64: House District 64
-        State House District 64: House District 64
-        Michigan House District 65: House District 65
-        State House District 65: House District 65
-        Michigan House District 66: House District 66
-        State House District 66: House District 66
-        Michigan House District 67: House District 67
-        State House District 67: House District 67
-        Michigan House District 68: House District 68
-        State House District 68: House District 68
-        Michigan House District 69: House District 69
-        State House District 69: House District 69
-        Michigan House District 70: House District 70
-        State House District 70: House District 70
-        Michigan House District 71: House District 71
-        State House District 71: House District 71
-        Michigan House District 72: House District 72
-        State House District 72: House District 72
-        Michigan House District 73: House District 73
-        State House District 73: House District 73
-        Michigan House District 74: House District 74
-        State House District 74: House District 74
-        Michigan House District 75: House District 75
-        State House District 75: House District 75
-        Michigan House District 76: House District 76
-        State House District 76: House District 76
-        Michigan House District 77: House District 77
-        State House District 77: House District 77
-        Michigan House District 78: House District 78
-        State House District 78: House District 78
-        Michigan House District 79: House District 79
-        State House District 79: House District 79
-        Michigan House District 80: House District 80
-        State House District 80: House District 80
-        Michigan House District 81: House District 81
-        State House District 81: House District 81
-        Michigan House District 82: House District 82
-        State House District 82: House District 82
-        Michigan House District 83: House District 83
-        State House District 83: House District 83
-        Michigan House District 84: House District 84
-        State House District 84: House District 84
-        Michigan House District 85: House District 85
-        State House District 85: House District 85
-        Michigan House District 86: House District 86
-        State House District 86: House District 86
-        Michigan House District 87: House District 87
-        State House District 87: House District 87
-        Michigan House District 88: House District 88
-        State House District 88: House District 88
-        Michigan House District 89: House District 89
-        State House District 89: House District 89
-        Michigan House District 90: House District 90
-        State House District 90: House District 90
-        Michigan House District 91: House District 91
-        State House District 91: House District 91
-        Michigan House District 92: House District 92
-        State House District 92: House District 92
-        Michigan House District 93: House District 93
-        State House District 93: House District 93
-        Michigan House District 94: House District 94
-        State House District 94: House District 94
-        Michigan House District 95: House District 95
-        State House District 95: House District 95
-        Michigan House District 96: House District 96
-        State House District 96: House District 96
-        Michigan House District 97: House District 97
-        State House District 97: House District 97
-        Michigan House District 98: House District 98
-        State House District 98: House District 98
-        Michigan House District 99: House District 99
-        State House District 99: House District 99
-        Michigan House District 100: House District 100
-        State House District 100: House District 100
-        Michigan House District 101: House District 101
-        State House District 101: House District 101
-        Michigan House District 102: House District 102
-        State House District 102: House District 102
-        Michigan House District 103: House District 103
-        State House District 103: House District 103
-        Michigan House District 104: House District 104
-        State House District 104: House District 104
-        Michigan House District 105: House District 105
-        State House District 105: House District 105
-        Michigan House District 106: House District 106
-        State House District 106: House District 106
-        Michigan House District 107: House District 107
-        State House District 107: House District 107
-        Michigan House District 108: House District 108
-        State House District 108: House District 108
-        Michigan House District 109: House District 109
-        State House District 109: House District 109
-        Michigan House District 110: House District 110
-        State House District 110: House District 110
-      description: Each district as people also name it.
   - name: district_number
     physicalType: BIGINT
     logicalType: integer
@@ -713,24 +517,32 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The vaccine, as the dashboard names it.
+    description: The vaccine, as the dashboard's Vaccine Name filter names it.
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
       value: Vaccine Name (alias)
+    enum:
+    - value: Measles, Mumps, and Rubella (MMR) Vaccination
+    - value: Varicella Vaccination
   - name: vaccination_status
     primaryKey: true
     primaryKeyPosition: 3
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The status the percent is of, as the dashboard names it.
+    description: The status the percent is of, as the dashboard's status filter names it. MDHHS does not define the three
+      on the tabs read.
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
       value: vaccination_status
+    enum:
+    - value: Fully Vaccinated
+    - value: Partially Vaccinated
+    - value: Unvaccinated
   - name: year
     primaryKey: true
     primaryKeyPosition: 4
@@ -747,7 +559,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Percent of the district's children with this status for this vaccine, as the dashboard shows it.
+    description: Percent of the district's children of 4-6 years of age (the House tab's own words) with this status for this
+      vaccine, as the dashboard shows it.
     customProperties:
     - property: role
       value: measure
@@ -757,7 +570,7 @@ schema:
       value: percent
     - property: measureMeaning
       value:
-        is: MDHHS's percent, from the Michigan Care Improvement Registry, of the district's children in the stated ages with
+        is: MDHHS's percent, from the Michigan Care Improvement Registry, of the district's children of 4-6 years of age with
           this status for this vaccine.
         isNot: A count, a case rate, or a figure for a county or city; percents are never added or averaged.
     - property: mayBeEmpty
@@ -799,7 +612,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: The number of children the dashboard shows as the district's denominator.
+    description: The number of children the dashboard shows as the district's denominator, of 4-6 years of age as the House
+      tab says.
     customProperties:
     - property: role
       value: measure
@@ -879,11 +693,12 @@ customProperties:
   value: Michigan Department of Health and Human Services. Michigan House Legislative District Public Health Dashboard, Immunizations.
     https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganHouseLegislativeDistrictPublicHealthDashboard_17787914655560/Immunizations
 - property: refresh
-  value: weekly
+  value: irregular
 - property: unreliableRule
   value:
     kind: none
-    description: MDHHS states no rule for unreliable percents on the Immunizations tabs.
+    description: MDHHS gives no rule that marks a shown percent unreliable. Its Introduction tab says some rates show 'Not
+      Displayed' where there are too few health events; those words are kept in coverage_shown.
 - property: openQuestions
   value:
   - What do 'Fully', 'Partially' and 'Unvaccinated' count for each vaccine?

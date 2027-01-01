@@ -2,7 +2,7 @@ dataset: mdhhs_house_district_immunization
 version: 0.1.0
 covers_ages:
   groups:
-  - kindergarten
+  - childhood
   said: children 4 to 6 years of age
 vaccination_coverage:
 - district_coverage
