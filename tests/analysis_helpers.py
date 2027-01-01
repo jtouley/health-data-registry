@@ -153,12 +153,17 @@ schema:
 )
 
 
-POP_SEMANTIC = """\
-dataset: toy_pop
-version: 0.1.0
-dimensions:
-  - {name: state, column: state, type: categorical, non_additive: false}
-  - {name: year, column: year, type: time, non_additive: false}
+_STATE_YEAR_DIMS = (
+    "version: 0.1.0\n"
+    "dimensions:\n"
+    "  - {name: state, column: state, type: categorical, non_additive: false}\n"
+    "  - {name: year, column: year, type: time, non_additive: false}\n"
+)
+
+POP_SEMANTIC = (
+    "dataset: toy_pop\n"
+    + _STATE_YEAR_DIMS
+    + """\
 measures:
   - {name: population, column: population, kind: count}
 metrics:
@@ -168,6 +173,7 @@ series:
      time_dimension: year}
   - {condition: population, label: Population, metric: pop, measure: population, time_dimension: year}
 """
+)
 
 
 AGE_CONTRACT = (
@@ -192,12 +198,10 @@ schema:
 )
 
 
-AGE_SEMANTIC = """\
-dataset: toy_age
-version: 0.1.0
-dimensions:
-  - {name: state, column: state, type: categorical, non_additive: false}
-  - {name: year, column: year, type: time, non_additive: false}
+AGE_SEMANTIC = (
+    "dataset: toy_age\n"
+    + _STATE_YEAR_DIMS
+    + """\
   - {name: age, column: age_group, type: categorical, non_additive: false}
 measures:
   - {name: cases, column: cases, kind: count}
@@ -211,6 +215,7 @@ series:
   - {condition: population, label: Population by age, metric: pop, measure: population, location_dimension: state,
      time_dimension: year, age_dimension: age}
 """
+)
 
 
 AGE_LABELS = ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years",
