@@ -40,7 +40,7 @@ from health_data_registry.staging import (
 )
 from health_data_registry.store import build_snapshot, keep_raw_records, latest_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch, write_registry
-from tests.mmwr_helpers import mmwr_weeks
+from tests.mmwr_helpers import finished_year_weeks, mmwr_weeks
 
 REPO = Path(__file__).resolve().parents[1]
 MODELS = REPO / "transform" / "models"
@@ -197,6 +197,21 @@ def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
     assert (REPO / "transform" / "tests" / "mmwr_calendar_weeks_follow_cdc_rule.sql").is_file()
     assert [(c["name"], c["data_type"]) for c in m["columns"]] == [
         ("mmwr_year", "bigint"), ("mmwr_week", "bigint"), ("week_start", "date"), ("week_end", "date")]  # fmt: skip
+
+
+def test_finished_years_come_from_the_publishers_rows_not_the_clock() -> None:
+    """#1360: early in a new calendar year the rows' newest year is still short of its last week; it is left out,
+    whatever today's date, and a finished year with a wrong week count still shows."""
+
+    def upto(year: int, last: int) -> list[dict[str, str]]:
+        return [{"YEAR": str(year), "WEEK": str(w)} for w in range(1, last + 1)]
+
+    published, calendar = finished_year_weeks(upto(2025, 53) + upto(2026, 50))
+    assert published == calendar == {2025: 53}
+    published, calendar = finished_year_weeks(upto(2025, 52) + upto(2026, 50))
+    assert published != calendar
+    with pytest.raises(AssertionError, match="no finished year"):
+        finished_year_weeks(upto(2026, 50))
 
 
 def test_mmwr_calendar_years_cover_every_source_that_joins_it() -> None:

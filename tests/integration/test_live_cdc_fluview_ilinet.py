@@ -103,18 +103,13 @@ def test_weeks_are_mmwr_weeks_and_state_rows_start_in_2010_11(answers: Pages) ->
 def test_the_mmwr_calendar_has_the_weeks_ilinet_publishes(answers: Pages) -> None:
     """#666: the calendar model (transform/models/reference/mmwr_calendar.sql) gives each MMWR year the number of
     weeks CDC's own ILINet rows run to (week 53 in 1997, 2003, 2008, 2014, 2020 and 2025), from 1997 to the last
-    complete year, so a rule change that shifts a week fails against the publisher's table, not only the rule."""
-    from datetime import date
-
-    from tests.mmwr_helpers import mmwr_weeks
+    finished year (every year before the newest one CDC's national rows hold), so a rule change that shifts a week
+    fails against the publisher's table, not only the rule."""
+    from tests.mmwr_helpers import finished_year_weeks
 
     national = [r for _sha, rows in answers for r in rows if r["REGION TYPE"] == "National"]
-    last: dict[int, int] = {}
-    for r in national:
-        last[int(r["YEAR"])] = max(last.get(int(r["YEAR"]), 0), int(r["WEEK"]))
-    complete = [y for y in sorted(last) if y < date.today().year]
-    calendar = Counter(year for year, *_ in mmwr_weeks(complete[0], complete[-1]))
-    assert {y: last[y] for y in complete} == {y: calendar[y] for y in complete}
+    published, calendar = finished_year_weeks(national)
+    assert published == calendar
 
 
 def test_ili_visits_are_among_all_visits(answers: Pages) -> None:
