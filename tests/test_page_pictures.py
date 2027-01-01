@@ -349,14 +349,15 @@ def test_a_page_upload_that_fails_never_fails_the_run(
 
 def test_pages_go_up_after_the_rows_in_their_own_commit(tmp_path: Path, epi: Dataset) -> None:
     sent: list[dict[str, Any]] = []
-    api = type("Api", (), {"upload_folder": lambda self, **kw: sent.append(kw)})()
+    api = type("Api", (), {"create_commit": lambda self, **kw: sent.append(kw)})()
     held = ingest.Storage(api, tmp_path, [epi.id], "owner/state")
     held._store_repo = lambda _s: "owner/store"  # type: ignore[method-assign]
     held.save_pages()
     assert sent == []
     show(keeper(tmp_path, epi), URL, picture("x"), None)
     held.save_pages()
-    assert [c["allow_patterns"] for c in sent] == [["pages/*"]]
+    [commit] = sent
+    assert {op.path_in_repo.split("/")[0] for op in commit["operations"]} == {"pages"}
 
 
 def test_the_older_name_still_finds_detroits_latent_syphilis() -> None:

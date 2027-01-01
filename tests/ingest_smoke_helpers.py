@@ -378,8 +378,9 @@ class FakeHf:
     def snapshot_download(self, _repo_id: str, **_kw: Any) -> None:
         return None
 
-    def upload_folder(self, *, repo_id: str, folder_path: Path, **_kw: Any) -> None:
-        self.uploaded.setdefault(repo_id, set()).update(p.name for p in Path(folder_path).rglob("*.jsonl"))
+    def create_commit(self, *, repo_id: str, operations: list[Any], **_kw: Any) -> None:
+        names = {Path(op.path_in_repo).name for op in operations if op.path_in_repo.endswith(".jsonl")}
+        self.uploaded.setdefault(repo_id, set()).update(names)
 
 
 @contextmanager
