@@ -68,10 +68,13 @@ def place(text: str) -> Place | None:
     return loaded.by_key.get(key)
 
 
-# A legislative district named by its chamber and number, at the end of the words ("Senate District 23", "House
-# District #12"). Its number is the district's own, never a state's FIPS code (23 is also Maine's).
+# A district named by its kind and number at the end of the words ("Senate District 23", "House District #12",
+# "HD 23"). Its number is the district's own, never a state's FIPS code (23 is also Maine's). "SD 23" is read as a
+# Senate district, never as South Dakota's or any state's code; "X County SD 46" stays South Dakota's.
 _DISTRICT_NUMBER = re.compile(
-    r"\b(?:senate|house|legislative)\s+district\s+(?:(?:no\.?|number)\s*)?#?\s*\d+\W*$", re.IGNORECASE
+    r"\b(?:(?:senate|house|legislative|congressional)\s+district|(?<!county )(?<!parish )[hs]d(?=[\s#\d]))"
+    r"\s*(?:(?:no\.?|number)\s*)?#?\s*\d+\W*$",
+    re.IGNORECASE,
 )
 
 
@@ -87,13 +90,30 @@ def containing_state(text: str) -> Place | None:
     parts = [p.strip() for p in raw.split(",") if p.strip()]
     candidates = [parts[-1]] if len(parts) > 1 else []
     words = raw.replace(",", " ").split()
-    if not _DISTRICT_NUMBER.search(raw):
+    if district := _DISTRICT_NUMBER.search(raw):
+        words = _words_before_district(raw[: district.start()])
+        candidates += [" ".join(words[-n:]) for n in (3, 2, 1) if len(words) >= n]
+    else:
         candidates += [" ".join(words[-n:]) for n in (3, 2, 1) if len(words) > n]
     for c in candidates:
         p = place(c)
         if p is not None and p.level == "state":
             return p
     return None
+
+
+def _words_before_district(text: str) -> list[str]:
+    """The words written before a district's name, where its state is ("Ohio's State Senate District 3"), without
+    a possessive or a closing "state"."""
+    words = re.sub(r"['\u2019]s\b", "", text).replace(",", " ").split()
+    while words and words[-1].lower() == "state":
+        words.pop()
+    return words
+
+
+def is_district(text: str) -> bool:
+    """Whether the words end in a district's number."""
+    return _DISTRICT_NUMBER.search(str(text).strip()) is not None
 
 
 class HhsMember(NamedTuple):

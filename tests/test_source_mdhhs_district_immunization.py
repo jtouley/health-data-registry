@@ -23,8 +23,14 @@ def districts(tmp_path_factory: pytest.TempPathFactory) -> Engine:
     return district_engine(tmp_path_factory.mktemp("lake"))
 
 
-def _asked(eng: Engine, condition: str, location: str) -> dict[str, Any]:
-    out = tools.get_series(eng.registry, eng, condition=condition, locations=[location], fmt="json")
+def _asked(eng: Engine, condition: str, location: str | list[str]) -> dict[str, Any]:
+    out = tools.get_series(
+        eng.registry,
+        eng,
+        condition=condition,
+        locations=[location] if isinstance(location, str) else location,
+        fmt="json",
+    )
     assert isinstance(out, dict)
     return out
 
@@ -201,7 +207,88 @@ def test_a_district_number_is_not_a_state_code_however_it_is_written(asked: str)
         ("Wayne County MI", "US-26"),
         ("Senate District 23, Michigan", "US-26"),
         ("Ward 12", "US-12"),
+        ("Pennington County SD 46", "US-46"),
     ],
 )
 def test_codes_and_county_names_outside_a_district_number_resolve_as_before(asked: str, key: str) -> None:
     assert geo.key_for(asked) == key
+
+
+# A district written with its state: before it (plain, possessive, before a comma) or after a comma, by name or
+# postal code.
+_WITH_STATE = (
+    "{name} {district}",
+    "{postal} {district}",
+    "{name}'s {district}",
+    "{name}\u2019s {district}",
+    "{name} State {district}",
+    "{name}, {district}",
+    "{district}, {name}",
+    "{district}, {postal}",
+)
+_DISTRICTS = ("Senate District 3", "Senate District 23", "House District 12", "House District 72")
+_STATES = [p for p in geo._load().by_key.values() if p.level == "state"]
+
+
+@pytest.mark.parametrize("written", _WITH_STATE)
+def test_a_district_written_with_any_state_is_read_in_that_state(written: str) -> None:
+    ds = load_registry(ROOT).get(SENATE)
+    assert len({p.fips for p in _STATES}) >= 50
+    wrong = []
+    for state in {p.fips: p for p in _STATES}.values():
+        for district in _DISTRICTS:
+            asked = written.format(name=state.name, postal=state.postal, district=district)
+            read = tools.not_read_live(ds, [asked]) is None
+            if geo.key_for(asked) != f"US-{state.fips}" or read != (state.postal == "MI"):
+                wrong.append(asked)
+    assert wrong == []
+
+
+@pytest.mark.parametrize("read", [tools.get_series, tools.get_aligned_with_gbd])
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "Ohio Senate District 23",
+        "Texas House District 12",
+        "Maine House District 12",
+        "Ohio's Senate District 23",
+        "OH Senate District 3",
+        "Senate District 23, OH",
+    ],
+)
+def test_another_states_district_is_declined_as_outside_michigan(
+    districts: Engine, read: Callable[..., Any], asked: str
+) -> None:
+    out = read(districts.registry, districts, condition=MMR, locations=[asked], fmt="json")
+    assert not out.get("rows") and "place_not_covered" in out["refused"]  # a word or a list, by tool
+    assert "covers Michigan only" in str(out)
+
+
+@pytest.mark.parametrize("other", ["Ohio", "Ohio Senate District 3"])
+def test_a_district_listed_beside_another_states_place_keeps_its_figure(
+    districts: Engine, other: str
+) -> None:
+    out = _asked(districts, MMR, ["Senate District 23", other])
+    assert [row[out["columns"].index("location")] for row in out["rows"]] == ["Senate District 23"]
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "Michigan Senate District 23",
+        "MI Senate District 23",
+        "Michigan's State Senate District 23",
+        "Michigan State Senate District 23",
+        "Senate District 23, Michigan",
+        "Senate District 23, MI",
+    ],
+)
+def test_michigans_own_forms_still_read_its_district(districts: Engine, asked: str) -> None:
+    (row,) = _rows(districts, MMR, asked)
+    assert row["location"] == "Senate District 23"
+
+
+@pytest.mark.parametrize("written", ["HD 23", "SD 23", "SD23", "Congressional District 23"])
+def test_a_short_or_congressional_district_number_is_not_a_state_code(written: str) -> None:
+    assert geo.key_for(written) is None
+    assert geo.key_for(f"Ohio {written}") == "US-39"

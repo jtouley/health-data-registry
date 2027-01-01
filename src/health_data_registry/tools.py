@@ -7001,7 +7001,9 @@ def not_read_live(ds: Dataset, locations: Sequence[str]) -> str | None:
     cov = coverage.declared_coverage(ds)
     keys = [k for loc in locations for k in (geo.key_for(loc), geo.city_written_with_state(loc)) if k]
     held = [cov.holds(k) for k in keys]
-    if not held or any(h is not False for h in held):
+    # A district written without its state may be inside the coverage, whatever the other places asked are.
+    unplaced = any(geo.is_district(loc) and geo.key_for(loc) is None for loc in locations)
+    if unplaced or not held or any(h is not False for h in held):
         return None
     return f"{ds.id} was not read for {_listed(list(locations), 'or')}: it covers {cov.place_words} only."
 
