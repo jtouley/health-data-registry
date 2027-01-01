@@ -14,6 +14,15 @@ A column takes the first of its rules whose every ``when`` pattern (RE2) matches
 being the empty text. ``then`` is the text the row gets; ``\\1`` to ``\\9`` in it stand for the groups of the
 pattern on the field ``from`` names. A row no rule matches has no value in that column (a contract that requires the
 column then refuses the load, so a label nobody has read is never served under a guess). One row stays one row.
+
+A rule may instead give ``percent_of``, a field holding a share of 1 (0.0042) whose page prints a percent: the
+column is that field times 100 (0.42), beside the field, which is kept as sent. A value that isn't a number (empty,
+a suppression mark) gives no value::
+
+    args:
+      columns:
+        percent:
+          - {percent_of: "SUM(Percent)"}
 """
 
 from __future__ import annotations
@@ -33,13 +42,17 @@ from health_data_registry.source_config import Strict, compile_pattern, safe_pat
 from health_data_registry.sql_quoting import quote_ident as _q
 
 _Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_ ]{0,62}$")]
+# A publisher field a rule reads, as sent ("Measure Names (alias)"): any text generated SQL can quote and dbt won't
+# read as its own.
+_Field = Annotated[str, StringConstraints(pattern=r"^[^\"{}\x00-\x1f]{1,100}$")]
 MAX_RULES = 200
 
 
 class Rule(Strict):
-    when: dict[_Name, str] = Field(default_factory=dict)
-    source: _Name | None = Field(default=None, alias="from")
-    then: str = Field(min_length=1, max_length=400)
+    when: dict[_Field, str] = Field(default_factory=dict)
+    source: _Field | None = Field(default=None, alias="from")
+    then: str | None = Field(default=None, min_length=1, max_length=400)
+    percent_of: _Field | None = None
 
     @field_validator("when")
     @classmethod
@@ -48,6 +61,12 @@ class Rule(Strict):
 
     @model_validator(mode="after")
     def _groups(self) -> Rule:
+        if (self.then is None) == (self.percent_of is None):
+            raise ValueError("a rule gives then or percent_of, one of the two")
+        if self.then is None:
+            if self.source is not None:
+                raise ValueError("percent_of names its own field, so the rule takes no from")
+            return self
         after = self.then.split("\\")[1:]
         if any(piece[:1] not in tuple("123456789") for piece in after):
             raise ValueError("a rule's then holds plain text and \\1 to \\9, no other backslash")
@@ -87,12 +106,21 @@ def lit(value: str) -> str:
 
 
 def input_fields(args: Args) -> list[str]:
-    return sorted({f for rules in args.columns.values() for r in rules for f in r.when})
+    return sorted(
+        {
+            f
+            for rules in args.columns.values()
+            for r in rules
+            for f in (*r.when, *filter(None, [r.percent_of]))
+        }
+    )
 
 
 def explain_input(args: Args, field: str) -> tuple[str, str] | None:
     """Every field is kept as sent; the first column it helps to name says so."""
     for name, rules in args.columns.items():
+        if any(field == r.percent_of for r in rules):
+            return name, "also read times 100, the percent the page prints, and kept as sent"
         if any(field in r.when for r in rules):
             return name, "read for what the row's labels stand for, and kept as sent"
     return None
@@ -109,9 +137,13 @@ def _whole(pattern: str) -> str:
 
 def _rule_sql(rule: Rule) -> tuple[str, str]:
     tests = [matches(_q(f), p) for f, p in rule.when.items()]
+    if rule.percent_of is not None:
+        # 10 places: enough for any share, few enough that 0.0042 reads 0.42.
+        value = f"CAST(round(TRY_CAST({_q(rule.percent_of)} AS DOUBLE) * 100, 10) AS VARCHAR)"
+        return " AND ".join(tests), value
     if rule.source is None:
-        return " AND ".join(tests), lit(rule.then)
-    text, *groups = rule.then.split("\\")  # each piece after the first starts with its group's number
+        return " AND ".join(tests), lit(str(rule.then))
+    text, *groups = str(rule.then).split("\\")  # each piece after the first starts with its group's number
     parts = [lit(text)] if text else []
     pattern = lit(_whole(rule.when[rule.source]))
     for piece in groups:
@@ -142,7 +174,7 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     clash = sorted(set(args.columns) & have)
     if clash:
         raise ExtensionLayoutRefused(f"the table already has a field named {', '.join(clash)}")
-    # Every name is quoted (_q) and every pattern and text a quoted literal (_lit); joined, not formatted.
+    # Every name is quoted (_q) and every pattern and text a quoted literal (lit); joined, not formatted.
     made = ", ".join(f"{_column_sql(rules)} AS {_q(name)}" for name, rules in args.columns.items())
     return StagingStep(
         sql="".join(["(SELECT *, ", made, " FROM ", relation, ")"]),

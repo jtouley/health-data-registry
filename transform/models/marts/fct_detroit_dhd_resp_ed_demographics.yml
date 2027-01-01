@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: fct_detroit_dhd_resp_ed_demographics
-    contract_version: 0.2.0
+    contract_version: 0.4.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -105,6 +105,67 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: visit_type
+    data_type: varchar
+    description: 'The dashboard''s Visit Type filter value: visits (emergency department visits) or inpt (hospitalizations).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_visit_type_not_null
+  - name: season
+    data_type: varchar
+    description: The season picked on the dashboard, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: season
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_season_not_null
+  - name: percent
+    data_type: double
+    description: The share as the percent the dashboard's page prints (times 100).
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) of the stored read the row comes from. A later read that found the dashboard unchanged
+      is noted as a check and stored once. Not a date of illness, vaccination or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: revised_after
+      unit: null
+      codes: []
+      missing_codes: []
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the contract declares that this table has no total rows.'
@@ -147,6 +208,33 @@ models:
     data_tests:
     - not_null:
         name: fct_detroit_dhd_resp_ed_demographics_share_status_not_null
+  - name: percent_status
+    data_type: varchar
+    description: 'Whether percent was read in this row: ''published'' where the share was, else why not.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent
+            filled: true
+          then: published
+        otherwise: 'not published: the publisher''s share for this row is empty'
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_demographics_percent_status_not_null
+    - accepted_values:
+        name: fct_detroit_dhd_resp_ed_demographics_percent_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''not published: the publisher''''s share for this row is empty'''
+          quote: false
   - name: snapshot_id
     data_type: varchar
     description: 'The live read this row came from: ''live-'' with the read''s time and fingerprint.'

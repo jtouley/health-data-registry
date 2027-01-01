@@ -70,14 +70,31 @@ def pane(*columns: tuple[list[int], list[int]]) -> dict[str, Any]:
     return {"vizPaneColumns": [{"valueIndices": v, "aliasIndices": a} for v, a in columns]}
 
 
+def _filters(filters: tuple[tuple[Any, ...], ...]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    listed: dict[str, list[dict[str, Any]]] = {}
+    for f, value, on, *selected in filters:
+        one = {"s": selected[0] if selected else True, "t": [{"v": value}]}
+        if selected and f in listed:
+            listed[f].append(one)
+            continue
+        tuples = [one]
+        out.append({"fieldCaption": f, "targetSheets": list(on), "table": {"tuples": tuples}})
+        if selected:
+            listed[f] = tuples
+    return out
+
+
 def boot(
     sheets: dict[str, Any],
     data: dict[str, list[Any]] | None = None,
     *,
     zones: tuple[str, ...] = (),
-    filters: tuple[tuple[str, str, tuple[str, ...]], ...] = (),
+    filters: tuple[tuple[Any, ...], ...] = (),
+    titles: tuple[str, ...] = (),
 ) -> bytes:
-    """A made-up bootstrapSession answer. ``filters``: (field, selected value, the worksheets it applies to)."""
+    """A made-up bootstrapSession answer. ``filters``: (field, selected value, the worksheets it applies to), or
+    with a fourth item saying whether the value is selected, to list a filter's values together; ``titles``: the text boxes the dashboard draws."""
     first = {
         "sheetName": "TB",
         "worldUpdate": {"applicationPresModel": {"workbookPresModel": {"dashboardPresModel": {
@@ -94,10 +111,9 @@ def boot(
         }}}},
     }}}  # fmt: skip
     if filters:
-        second["filtersJson"] = json.dumps([
-            {"fieldCaption": f, "targetSheets": list(on), "table": {"tuples": [{"s": True, "t": [{"v": v}]}]}}
-            for f, v, on in filters
-        ])  # fmt: skip
+        second["filtersJson"] = json.dumps(_filters(filters))
+    if titles:
+        second["text"] = [{"dashboardText": {"caption": t}} for t in titles]
     out = ""
     for chunk in (first, second):
         text = json.dumps(chunk)

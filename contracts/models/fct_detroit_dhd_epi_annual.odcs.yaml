@@ -1,13 +1,13 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_epi_annual
-name: Fact - Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and syphilis (Detroit Health Department
+name: Fact - Detroit and Michigan annual cases and rates for TB, chlamydia, gonorrhea, hepatitis B and C and syphilis (Detroit Health Department
   Epidemiology Dashboard)
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
-  purpose: Every row of Detroit and Michigan annual cases and rates for TB, chlamydia, hepatitis C and syphilis (Detroit Health
+  purpose: Every row of Detroit and Michigan annual cases and rates for TB, chlamydia, gonorrhea, hepatitis B and C and syphilis (Detroit Health
     Department Epidemiology Dashboard) (detroit_dhd_epi_annual) as the publisher sent it, each measure with a status saying
     whether it was published and, where it was not, the publisher's code and what it means.
   usage: 'The table every answer about detroit_dhd_epi_annual reads. The source is kept as dated reads in its own private store, read once a week and never published (catalog history): the server builds this fact in memory from live_models.yml over the stored reads, or over one live read when the store can''t be read, and dbt builds it from int_detroit_dhd_epi_annual only on CI''s synthetic fixtures. Every source column keeps its name, so the semantic model reads the fact unchanged.'
@@ -60,7 +60,7 @@ schema:
     logicalType: string
     required: true
     description: 'The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear,
-      HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (latent syphilis, including unknown duration or late, by the tab''s footnote), SyphilisCyear
+      GonorrheaYear, HepByear (hepatitis B), HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (latent syphilis, including unknown duration or late, by the tab''s footnote), SyphilisCyear
       (congenital syphilis).'
     customProperties:
     - property: role
@@ -94,7 +94,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'The case rate the chart plots for the place and year, per 100,000 population (congenital syphilis: per 100,000 live births), as published and never recomputed. The footnotes name the 2020 Census population for tuberculosis and American Community Survey 1-year estimates for chlamydia, hepatitis C and primary, secondary and latent syphilis; none for congenital syphilis.'
+    description: 'The case rate the chart plots for the place and year, per 100,000 population (congenital syphilis: per 100,000 live births), as published and never recomputed. The footnotes name the 2020 Census population for tuberculosis and American Community Survey 1-year estimates for chlamydia, gonorrhea, hepatitis B, hepatitis C and primary, secondary and latent syphilis; none for congenital syphilis.'
     customProperties:
     - property: role
       value: measure
