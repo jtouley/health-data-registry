@@ -15,13 +15,13 @@ models:
   meta:
     contract: contracts/models/fct_cdc_abcs_group_a_strep.odcs.yaml
     contract_id: fct_cdc_abcs_group_a_strep
-    contract_version: 0.4.0
+    contract_version: 0.5.0
     primary_key: []
     conformed_dimensions:
       place:
         none: The rates and shares cover the ABCs surveillance areas pooled, with no state values (place, place_level,
-          coverage_note); dim_place has no key for the ABCs catchment yet (#223), and whether the rounded counts
-          are for the areas or estimates for the United States is not stated.
+          coverage_note); dim_place has no key for the ABCs catchment yet (#223), and the rounded counts are CDC's
+          estimates for the United States.
       condition:
         column: bacterium
         keyedBy: label
@@ -194,9 +194,8 @@ models:
         name: fct_cdc_abcs_group_a_strep_is_total_row_not_null
   - name: unit_note
     data_type: varchar
-    description: 'What isn''t established about the row''s unit, on every row: a figure labelled Percent is published
-      from 0 to 1, so its scale is open; every other row''s unit is as CDC labels it. It qualifies the row and changes
-      no value.'
+    description: 'How to read the row''s unit, on every row: a figure labelled Percent is a share of 1; every other
+      row''s unit is as CDC labels it. It qualifies the row and changes no value.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -209,8 +208,8 @@ models:
         - when:
             column: units
             equals: Percent
-          then: 'labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25
-            means 25% is not yet confirmed'
+          then: 'labelled Percent by CDC but published from 0 to 1: a share of 1, so 0.25 means 25%; shown as sent,
+            never rescaled'
         otherwise: as CDC labels it
     data_tests:
     - not_null:
@@ -219,18 +218,17 @@ models:
         name: fct_cdc_abcs_group_a_strep_unit_note_declared
         arguments:
           values:
-          - '''labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means
-            25% is not yet confirmed'''
+          - '''labelled Percent by CDC but published from 0 to 1: a share of 1, so 0.25 means 25%; shown as sent,
+            never rescaled'''
           - '''as CDC labels it'''
           quote: false
   - name: place
     data_type: varchar
     description: 'Where the figure comes from. A rate, a share or a number of isolates: the ABCs surveillance areas,
-      CDC''s Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (which
-      counties are in the areas each year is not in the data). A count of cases, deaths or survivals (topic Number
-      of cases and deaths): the ABCs surveillance areas or the United States, CDC does not say which. Any other
-      row (none in the source contract''s full-table checks): not stated, pointing to coverage_note, and a warning
-      test counts such rows.'
+      CDC''s Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (CDC''s
+      surveillance matrix lists the counties by year). A count of cases, deaths or survivals (topic Number of cases
+      and deaths) is CDC''s national estimate for the United States. Any other row (none in the source contract''s
+      full-table checks): not stated, pointing to coverage_note, and a warning test counts such rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -243,7 +241,7 @@ models:
         - when:
             column: topic
             equals: Number of cases and deaths
-          then: ABCs surveillance areas or the United States (CDC does not say which)
+          then: United States (CDC's national estimate)
         - when:
             column: units
             equals: Percent
@@ -268,7 +266,7 @@ models:
         name: fct_cdc_abcs_group_a_strep_place_declared
         arguments:
           values:
-          - '''ABCs surveillance areas or the United States (CDC does not say which)'''
+          - '''United States (CDC''''s national estimate)'''
           - '''ABCs surveillance areas'''
           - '''not stated (a figure the coverage note does not yet describe: read coverage_note)'''
           quote: false
@@ -283,9 +281,9 @@ models:
   - name: place_level
     data_type: varchar
     description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate, a share or
-      a number of isolates, never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance
-      sites or the nation (CDC does not say which)'' for a count of cases, deaths or survivals. Not stated, pointing
-      to coverage_note, for any row the coverage note does not yet describe.'
+      a number of isolates, never a state (the catalog''s geography, surveillance_sites); ''nation (CDC''s national
+      estimate)'' for a count of cases, deaths or survivals. Not stated, pointing to coverage_note, for any row
+      the coverage note does not yet describe.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -298,7 +296,7 @@ models:
         - when:
             column: topic
             equals: Number of cases and deaths
-          then: pooled surveillance sites or the nation (CDC does not say which)
+          then: nation (CDC's national estimate)
         - when:
             column: units
             equals: Percent
@@ -323,7 +321,7 @@ models:
         name: fct_cdc_abcs_group_a_strep_place_level_declared
         arguments:
           values:
-          - '''pooled surveillance sites or the nation (CDC does not say which)'''
+          - '''nation (CDC''''s national estimate)'''
           - '''pooled surveillance sites'''
           - '''not stated (read coverage_note)'''
           quote: false
@@ -338,13 +336,12 @@ models:
   - name: coverage_note
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
-      or survivals (topic Number of cases and deaths): whether it is for the surveillance areas or CDC''s estimate
-      for the United States is not stated. A figure labelled Percent: a share of cases or isolates from ABCs, not
-      by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit
-      Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state,
-      with whether the rates are crude for the areas or projected not established. Any other row (none in the source
-      contract''s full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such
-      rows.'
+      or survivals (topic Number of cases and deaths): it is CDC''s estimate for the whole United States. A figure
+      labelled Percent: a share of cases or isolates from ABCs, not by state. A number of isolates (Counts in the
+      view Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance
+      areas, selected counties in some states pooled, not by state, never projected to the United States. Any other
+      row (none in the source contract''s full-table checks) gets a neutral note pointing to its own labels, and
+      a warning test counts such rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -357,8 +354,8 @@ models:
         - when:
             column: topic
             equals: Number of cases and deaths
-          then: 'a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''s estimate for
-            the United States is not stated; not by state'
+          then: CDC's estimate for the whole United States, worked out from the rates in the ABCs surveillance areas;
+            not a count of cases found there, and not by state
         - when:
             column: units
             equals: Percent
@@ -375,8 +372,8 @@ models:
         - when:
             column: units
             equals: Per 100,000 population
-          then: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
-            rates are crude for the areas or projected is not yet confirmed'
+          then: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state, and not projected
+            to the United States'
         otherwise: 'a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not
           by state; read its topic, view and unit as CDC labels them'
         otherwiseWarns: true
@@ -387,14 +384,14 @@ models:
         name: fct_cdc_abcs_group_a_strep_coverage_note_declared
         arguments:
           values:
-          - '''a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''''s estimate for
-            the United States is not stated; not by state'''
+          - '''CDC''''s estimate for the whole United States, worked out from the rates in the ABCs surveillance
+            areas; not a count of cases found there, and not by state'''
           - '''a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
             in selected counties of some states, pooled): not by state'''
           - '''a number of isolates CDC published from ABCs (surveillance sites in selected counties of some states,
             pooled): not by state'''
-          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
-            rates are crude for the areas or projected is not yet confirmed'''
+          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state, and not projected
+            to the United States'''
           - '''a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by
             state; read its topic, view and unit as CDC labels them'''
           quote: false

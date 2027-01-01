@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_sti_county
 name: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -13,7 +13,8 @@ description:
     \ counties to make Michigan, never add rates, and never add Male and Female to make Total (Total includes unknown sex).\
     \ Read from this source's private copy of MDHHS's pages (the maintainer's decision of 11 Dec 2026), never published."
   limitations: "Residents' cases by county of residence. Crude rates, not age-adjusted. Rates MDHHS marks '*' are not printed.\
-    \ The margin printed after each rate is not defined in MDHHS's notes. michigan.gov's terms forbid copying; the private\
+    \ The number MDHHS prints after each rate, after '±', is its 95% margin, so the rate plus or minus it is the
+    95% interval (MDHHS's note on its county comparison page). michigan.gov's terms forbid copying; the private\
     \ copy kept by the maintainer's decision is never published."
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -57,8 +58,9 @@ schema:
         constraint: "Do not give a number for a rate printed '*'. MDHHS's notes say it does not meet standards of reliability or precision."
       - id: counties-and-sexes
         constraint: "Do not use counties added together in place of Michigan's own row, or Male and Female in place of Total, without saying so. Total includes unknown sex."
-      - id: margin-is-not-an-interval
-        constraint: "Do not call the margin printed after a rate a confidence interval. MDHHS's notes do not say what it is."
+      - id: margin-is-a-95-percent-margin
+        constraint: "Do not give the number printed after a rate as a count, a standard error or a second rate. It
+          is MDHHS's 95% margin: the rate plus or minus it is the 95% interval."
   customProperties:
   - property: totalRows
     value: "sex = 'Total' OR (area_type = 'S' AND sex IN ('Male', 'Female'))"
@@ -464,8 +466,8 @@ schema:
     logicalType: number
     required: false
     description: "The margin MDHHS prints after each rate on the rate pages (618.2 then 10.7), as printed; empty on the case\
-      \ pages and where no rate is printed. MDHHS's notes do not say what it is, so it is kept as published and never used\
-      \ as an interval here (see openQuestions)."
+      \ pages and where no rate is printed. It is MDHHS's 95% margin: its note says adding and subtracting it gives
+      an interval that holds the true rate with 95% confidence."
     customProperties:
     - property: role
       value: attribute
@@ -473,14 +475,15 @@ schema:
       value: cell_margin
     - property: printedBeside
       value: value
-      description: "Printed after each rate and not explained in MDHHS's notes (openQuestions), so answers show it in those words."
+      description: "Printed after each rate; MDHHS's note on its county comparison page says the rate plus or minus
+        it is the 95% interval."
   - name: value_margin_flag
     physicalType: VARCHAR
     logicalType: string
     required: false
     description: "The text printed after a rate where it isn't a number, kept as printed (value_margin is then empty);\
-      \ empty wherever the margin is a number or none is printed. MDHHS's notes describe no code for the margin, so the\
-      \ rule margins_are_numbers names any such text."
+      \ empty wherever the margin is a number or none is printed. MDHHS's notes describe no code for a margin that
+      isn't a number, so the rule margins_are_numbers names any such text."
     customProperties:
     - property: role
       value: attribute
@@ -564,6 +567,19 @@ customProperties:
       \ estimates it; value_flag keeps the mark on every such row."
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://vitalstats.michigan.gov/osr/std/instruction3.ASP
+    quotes:
+    - Syphilis is grouped by all syphilis, or as primary and secondary syphilis (P&S Syphilis).
+    supports: Read for the population estimates, whether All Syphilis includes congenital syphilis, case definitions
+      and the asterisk's threshold, with the trend, county comparison, race, age and population pages of the
+      same site; it doesn't say.
+  - retrieved_at: '2026-12-26'
+    url: https://vitalstats.michigan.gov/osr/std/STDComp.asp?ActiveYear=2024&AreaCode=0&AreaType=C&ActiveGender=T&CI=B&JS=Yes&ActiveEvent=0&ActiveSTD=C&ActiveStat=&AgeGroup=S&Trend=OFF
+    quotes:
+    - Adding and subtracting the number shown after the ± symbol from the rate creates an interval indicating
+      that the true rate lies between the lower and upper bounds with 95% statistical confidence.
+    supports: The number printed after '±' is the margin of a 95% interval around the rate.
   - retrieved_at: "2026-12-11T04:17:00Z"
     url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=82&AreaType=C&ActiveGender=T&Stat=N"
     user_agent: "health-data-registry (+https://github.com/jtouley/health-data-registry)"
@@ -587,8 +603,6 @@ customProperties:
     \ provides or the State gives you prior written permission'. The maintainer was told so and decided to keep the tables\
     \ in this source's own private store anyway: private tier only, never in a public release, git or a mirror, with the\
     \ terms shown on every answer. MDHHS's written permission (data requests through SHOARS) has not been sought."
-  - "The margin after each rate: MDHHS's notes don't define it (a 95% confidence interval's half-width is likely). Until MDHHS\
-    \ confirms, it is kept as printed and never shown as an interval."
   - "Denominators: the rate's population estimates (which Census vintage, by sex) are not named on the pages."
   - "Case definitions and status: the pages give none; whether counts are confirmed only, and which CSTE definitions apply\
     \ by year, is in MDHHS's surveillance documentation, not read yet."

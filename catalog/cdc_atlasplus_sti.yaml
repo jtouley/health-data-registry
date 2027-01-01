@@ -176,8 +176,10 @@ caveats:
   - "Rates are per 100,000 population, Census estimates with OMB race categories; congenital syphilis rates are per 100,000 live births (NCHS natality). Race-specific populations are not available for the territories. National figures include non-U.S. residents and exclude the territories."
   - "Territory rows: Puerto Rico, American Samoa, Guam, the Northern Mariana Islands and the U.S. Virgin Islands are loaded under CDC's names and can each be asked for by name."
   - "County figures are not loaded here; AtlasPlus's own tables page has them (https://www.cdc.gov/nchhstp/about/atlasplus.html)."
-  - CDC doesn't say whether a count on a suppressed row is meant to be read.
+  - On rows AtlasPlus codes 401 (suppressed) or 402 (not available), CDC's own page shows the case count and
+    withholds only the rate; suppression_code holds the code.
   - CDC doesn't say what population the rates on 'Unknown' race or age rows are divided by, so don't quote them.
+  - "CDC left chlamydia case reports with an invalid case classification status out of national reports from 2022, and gonorrhea reports from 2023, so part of a change across those years may be what is counted (AtlasPlus's notes)."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3), as for cdc_sti_state_rates. GBD's syphilis cause
   # includes every stage and congenital syphilis.

@@ -1,0 +1,207 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_admissions
+name: Hospital admissions for COVID-19, influenza and RSV in Michigan, latest weeks (MDHHS)
+version: 0.1.1
+status: draft
+domain: infectious_disease
+description:
+  purpose: The latest weeks of Michigan hospital admissions for three respiratory illnesses.
+  usage: Read one illness and week. The page shows only the latest five weeks.
+  limitations: Hospital admission counts are reported to MDHHS from over 90% of hospitals in the state. Counts
+    for select respiratory illnesses are determined when a patient is admitted to a facility and tests positive
+    for the specified illness. All data are self-reported by hospitals and rely on consistent participation. They
+    may not represent the entire state population.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+    description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Weekly hospital admissions for COVID-19, influenza and RSV in Michigan, as hospitals reported them to MDHHS. The dashboard shows only the latest weeks."
+servers:
+- id: michigan_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession answer
+    (adapters/tableau.py).
+schema:
+- name: mdhhs_resp_admissions
+  physicalName: mdhhs_resp_admissions
+  physicalType: table
+  logicalType: object
+  description: One row is one illness's chart and one week, with the hospital admissions it shows.
+  dataGranularityDescription: chart x week ending date
+  context:
+    instructions: "Read one illness and week ending date. Each illness has its own chart and its own column."
+    constraints:
+      - id: empty-column-is-not-zero
+        constraint: "Do not read an empty admissions column as 0. A row from one illness's chart carries only that illness."
+      - id: illnesses-not-pooled
+        constraint: "Do not add the three illnesses into one respiratory figure without saying that they are three separate charts."
+      - id: not-every-admission
+        constraint: "Do not call these every admission in Michigan without saying that hospitals report them themselves, the counts rely on their taking part, and they may not represent the whole state population."
+      - id: older-weeks-dropped
+        constraint: "Do not read a week that is not shown as a week with no admissions. Older weeks drop off the page."
+    verifiedStatements:
+      - question: "How many hospital admissions for influenza did Michigan report in the latest week?"
+      - question: "Are RSV admissions in Michigan rising over the weeks shown?"
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+    description: Every row is MDHHS's own figure for Michigan (dim_place US-26).
+  - property: totalRows
+    value: none
+    description: The three charts have no total row (read 2026-12-23).
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_ending
+      provisionalFlag: null
+    description: Each chart is one illness, with its own column; there is no condition column.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard view the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: week_ending
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date that ends the week.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: DAY(Week Ending)
+    - property: dateFormat
+      value: '%Y-%m-%d %H:%M:%S'
+  - name: covid_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Hospital admissions associated with COVID-19 in the week.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(All COVID) (alias)
+    - property: unit
+      value: admissions
+    - property: mayBeEmpty
+      value: true
+      description: Not every chart carries this figure; a marked figure is stored empty.
+  - name: influenza_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Hospital admissions associated with influenza in the week.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(All Flu) (alias)
+    - property: unit
+      value: admissions
+    - property: mayBeEmpty
+      value: true
+      description: Not every chart carries this figure; a marked figure is stored empty.
+  - name: rsv_admissions
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Hospital admissions associated with RSV in the week.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(All RSV) (alias)
+    - property: unit
+      value: admissions
+    - property: mayBeEmpty
+      value: true
+      description: Not every chart carries this figure; a marked figure is stored empty.
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per worksheet and week_ending.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, week_ending FROM {object} GROUP BY worksheet, week_ending HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+  - id: some_covid_admissions_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty covid_admissions column would pass every value check.'
+    query: SELECT COUNT(*) FROM {object} WHERE covid_admissions IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_influenza_admissions_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty influenza_admissions column would pass every value check.'
+    query: SELECT COUNT(*) FROM {object} WHERE influenza_admissions IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: some_rsv_admissions_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty rsv_admissions column would pass every value check.'
+    query: SELECT COUNT(*) FROM {object} WHERE rsv_admissions IS NOT NULL
+    mustBeGreaterThan: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. Michigan Seasonal Respiratory Viruses, Dashboard Summary.
+    https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: admissions reported to MDHHS by hospitals in Michigan
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts mark no value as suppressed or unreliable.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T03:30:33Z'
+    url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+    raw_sha256: bd90022d2e7f636869f16e1e094c09ad89471740dd86fc8b7364d6be1aa81050
+    read: 'Five weeks of admissions for each illness, ending 2026-11-14 to 2026-12-12; the page says ''Last updated:
+      12/17/2026 | Data as of: 12/12/2026''.'
+- property: openQuestions
+  value:
+  - Are recent weeks revised as hospitals report late? The page read does not say.
+  - 'Licence: michigan.gov''s policies forbid copying without the State''s written permission. A maintainer to
+    confirm that live, unstored reads with attribution are acceptable.'

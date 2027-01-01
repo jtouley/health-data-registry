@@ -8,7 +8,8 @@ dataset: cdc_atlasplus_sti
 # 0.2.0: the per-population rate template leaves congenital syphilis out (except_labels): its metric filters that
 # label out, and its rate per live births and its cases have series of their own. The rates name the row's suppression
 # code (row_flag), so a withheld rate gives CDC's reason, as a withheld count does.
-version: 0.3.0
+# 0.4.0 (#1302): no GBD figure beside unknown duration or late syphilis (the maintainer's approval of 26 Dec 2026). Evidence: CDC's stage name; no sentence of CDC's here says how old such an infection can be.
+version: 0.4.0
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator is a different STI or stage of syphilis", description: "The STI, as AtlasPlus's codebook labels it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States sits beside the states, and its figures include non-U.S. residents and exclude the territories", description: "The United States, a state, DC or a territory, as AtlasPlus's codebook names it."}
@@ -180,6 +181,7 @@ series:
     label: "Unknown duration or late syphilis cases, by state (CDC AtlasPlus, 2018-2024; 2024 provisional, national only)"
     metric: late_syphilis_cases
     measure: cases
+    no_gbd_measure: "counts syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
@@ -190,6 +192,7 @@ series:
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "is a rate of syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."
   - condition: "Congenital Syphilis"
     label: "Congenital syphilis cases, by state (CDC AtlasPlus, 2000-2024; 2024 provisional, national only)"
     metric: congenital_syphilis_cases
@@ -208,12 +211,14 @@ series:
 generic_series:
   - metric: sti_cases
     measure: cases
+    no_gbd_measure_labels: {"Unknown Duration or Late Syphilis": "counts syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."}
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
     label_template: "{label} cases (CDC AtlasPlus)"
   - metric: sti_rate
     measure: rate
+    no_gbd_measure_labels: {"Unknown Duration or Late Syphilis": "is a rate of syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."}
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
@@ -250,6 +255,12 @@ breakdowns:
 # Other names physicians use for the publisher's labels, each with the publisher's own page and words
 # (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
 condition_synonyms:
+  - synonym: "Syphilis, Congenital"
+    labels: ["Congenital Syphilis"]
+    kind: other_name
+    source: "https://data.cdc.gov/d/x9gk-5huc"
+    quote: "Syphilis, Congenital"
+    note: "Syphilis, Congenital is CDC's weekly tables' name for congenital syphilis."
   - synonym: "P&S syphilis"
     labels: ["Primary and Secondary Syphilis"]
     kind: abbreviation
@@ -261,4 +272,8 @@ condition_synonyms:
     kind: abbreviation
     source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf"
     quote: "congenital syphilis (CS)"
-    note: "CS is read here as congenital syphilis. CDC's own congenital syphilis rate is per 100,000 live births; a rate worked out from case counts is per 100,000 people, not per live births."
+    note: "CS is read here as congenital syphilis. CDC's own congenital syphilis rate is per 100,000 live births; no rate is worked out from the case counts."
+# Whom a count is limited to, where the publisher's label says so (#1288): ages, live births, or everyone
+# for a label that names ages or births and limits neither.
+label_scopes:
+  "Congenital Syphilis": {per_live_births: true}

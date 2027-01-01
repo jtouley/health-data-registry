@@ -15,7 +15,7 @@ from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.abcs import statuses
+from tests.abcs import NATION, check_us_reads_the_nation, statuses
 from tests.conftest import raw_fetch
 from tests.source_cdc_abcs_group_a_strep_helpers import (
     AREAS,
@@ -23,7 +23,6 @@ from tests.source_cdc_abcs_group_a_strep_helpers import (
     BUG_2019,
     COUNT,
     DS,
-    EITHER,
     PCT,
     RATE,
     RECORDS,
@@ -95,25 +94,21 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
     assert {r[at["location"]] for r in out["rows"]} == {AREAS}
     # The 2021 row carries CDC's other spelling and is still read.
     assert sorted((r[at["year"]], r[at["value"]]) for r in out["rows"]) == [(2021, 6.5), (2022, 7.5)]
-    declined = tools.get_series(
-        reg, eng, condition=BUG, locations=["United States"], source_id=DS, fmt="json"
-    )
-    assert isinstance(declined, dict) and declined["refused"] == "no_place_breakdown"
-    assert "rows" not in declined
+    check_us_reads_the_nation(reg, eng, DS, BUG)
 
 
 @pytest.mark.parametrize("measure", ["cases", "deaths"])
-def test_the_rounded_counts_never_claim_the_surveillance_areas(
+def test_the_rounded_counts_are_the_nations_estimate(
     real: tuple[Registry, Engine, Path], measure: str
 ) -> None:
-    """Whether the counts are the areas' or an estimate for the nation is not stated, so each count series names
-    both places in the noun phrase pneumococcal and meningococcal use, which reads inside a sentence (#704). That the
-    counts are rounded stays beside each number, in the row's condition (the series label)."""
+    """CDC's dashboard titles these counts estimated numbers in the United States, so each count series names the
+    nation, as a noun phrase that reads inside a sentence (#704). That the counts are rounded stays beside each
+    number, in the row's condition (the series label)."""
     reg, eng, _ = real
     out = tools.get_series(reg, eng, condition=BUG, measure=measure, source_id=DS, fmt="json")
     assert isinstance(out, dict), out
     at = {c: i for i, c in enumerate(out["columns"])}
-    assert {r[at["location"]] for r in out["rows"]} == {EITHER}
+    assert {r[at["location"]] for r in out["rows"]} == {NATION}
     assert all("rounded" in r[at["condition"]] for r in out["rows"]), out["rows"]
 
 

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_state_pop_age
 name: State resident population by single year of age, sex, race and Hispanic origin, July 1, 2020-2025 (Vintage 2025)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: denominator
 description:
@@ -321,3 +321,9 @@ customProperties:
       - "Licence: the file and its layout state no licence; public-domain-us-federal is assumed from its being a Census Bureau work (17 U.S.C. 105). Maintainer to confirm."
       - "Only the 11 age groups of the 2000 US standard are declared (valueBands); the 19-group standard and a source's other groups (for example 18-29) are not served from this file yet. Single years stay readable through query_sql."
       - "Sex, race and Hispanic origin are readable through query_sql; no series by sex, race or origin is declared yet."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www2.census.gov/programs-surveys/popest/technical-documentation/methodology/2020-2025/methods-statement-v2025.pdf
+      supports: Read for a licence statement and a small-number suppression rule, with the file layout, the dataset
+        page and the open data page; it doesn't say.

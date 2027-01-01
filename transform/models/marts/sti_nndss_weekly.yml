@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/sti_nndss_weekly.odcs.yaml
     contract_id: sti_nndss_weekly
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -191,8 +191,9 @@ models:
         name: sti_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
-      whether 2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about
+      10 months after it, so 2026 is provisional too.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -267,8 +268,10 @@ models:
     description: 'The sexually transmitted infection (or mpox) exactly as CDC labels it in the NNDSS weekly tables:
       Chancroid, ''Chlamydia trachomatis infection'', Gonorrhea, Mpox, ''Syphilis, Primary and secondary'' or ''Syphilis,
       Congenital''. Each label is its own series, never added to another: congenital syphilis counts infants, the
-      others count people with the infection, and none of these labels says which case statuses its count includes
-      (read it as reported cases, status unspecified).'
+      others count people with the infection, and which case statuses each counts is set by CDC''s publication criteria
+      for the year (the Print Criteria of its Event Code List), not printed in the name (chlamydia counts confirmed
+      cases; gonorrhea from 2023 and syphilis in 2026 count confirmed and probable cases, and before that every
+      case status).'
     meta:
       logical_type: string
       physical_type: VARCHAR

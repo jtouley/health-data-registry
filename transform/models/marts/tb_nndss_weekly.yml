@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/tb_nndss_weekly.odcs.yaml
     contract_id: tb_nndss_weekly
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -188,8 +188,9 @@ models:
         name: tb_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
-      whether 2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about
+      10 months after it, so 2026 is provisional too.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -261,8 +262,9 @@ models:
           severity: warn
   - name: condition
     data_type: varchar
-    description: 'Always ''Tuberculosis'' in this port, exactly as CDC labels it in the NNDSS weekly tables. The
-      label does not say which case statuses its count includes: read it as reported cases, status unspecified.'
+    description: Always 'Tuberculosis' in this port, exactly as CDC labels it in the NNDSS weekly tables. The label
+      names no case status; CDC's publication criteria (the Print Criteria of its Event Code List) count confirmed
+      cases for tuberculosis.
     meta:
       logical_type: string
       physical_type: VARCHAR

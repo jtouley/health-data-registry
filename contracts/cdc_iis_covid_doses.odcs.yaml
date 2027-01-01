@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_iis_covid_doses
 name: "Monthly Cumulative Persons Who Received 1+ COVID-19 Vaccination Doses, by Season, Age Group and Jurisdiction (IIS)"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -380,3 +380,12 @@ customProperties:
       - "Georgia has no 2026-27 row here, while CDC's comparison table q84f-e68r holds Georgia 2026-27 counts (both read 2026-12-25). Why is not stated."
       - "Blank figures: q84f-e68r writes 'Not Submitted' in most cells that are empty here; whether that is what every empty cell here means is not stated."
       - "No figure CDC prints elsewhere was found to compare with: the dashboard page draws its figures from this dataset by script."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/3bmy-cyyd.json
+      quotes:
+      - 2020 U.S. Census estimates were used as denominators for all seasons.
+      - New York City (New York) and Philadelphia (Pennsylvania) report data separately from their respective states.
+      supports: Census denominators, separate city reporting and jurisdictions missing at retrieval. It does not
+        say whether Houston is inside Texas, what a 0 means or why counts fall.

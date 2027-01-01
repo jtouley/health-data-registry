@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nrevss_covid_regions.odcs.yaml
     contract_id: cdc_nrevss_covid_regions
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: cdc_nrevss_covid_regions_has_rows
@@ -313,7 +313,8 @@ models:
   - name: level
     data_type: varchar
     description: 'Geographic level: National for the United States, or HHS Region 1 to Region 10 (column level:
-      ''Geographic level (national or HHS Region)''). Which states make up each region is not in this table.'
+      ''Geographic level (national or HHS Region)''). The states in each region are on HHS''s regional offices page,
+      which the dataset description links.'
     meta:
       logical_type: string
       physical_type: VARCHAR

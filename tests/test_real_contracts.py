@@ -142,8 +142,8 @@ def test_case_status_text_agrees_with_the_publishers_labels() -> None:
     nndss_ds = reg.get("cdc_nndss_weekly")
     assert _status_counts(list(nndss_ds.condition_labels)) == {"Confirmed": 14, "Probable": 11, "Total": 5}
     (caveat,) = [c for c in nndss_ds.entry.caveats if "case status" in c.casefold()]
-    # The two Totals that are not of case statuses are named as such (Q fever's subtypes; CPO's missing parts).
-    assert "totals subtypes, not case statuses" in caveat and "no parts published" in caveat, caveat
+    # The two Totals that are not of case statuses are named as such (Q fever's subtypes; CPO's parts).
+    assert "totals subtypes, not case statuses" in caveat and "it is the sum of" in caveat, caveat
     assert "CDC doesn't say it equals their sum" in caveat and "may count the same cases twice" in caveat, (
         caveat
     )
@@ -226,7 +226,7 @@ def _at_0_1_3(text: str) -> str:
     the count columns (0.7.1). The flag codes' move to enum (0.8.0, #1152) stays in: both texts compared here have it,
     so it changes nothing between them. printedUnder's outOfOrder (0.9.0, #1151) goes with printedUnder."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.9.0"
+    assert doc["version"] == "0.9.1"  # 0.9.1: what CDC's own pages say, metadata only
     for column in doc["schema"][0]["properties"]:
         if column["name"] in ("m1", "m2", "m3", "m4"):
             column["description"], said, _ = column["description"].partition(" Under COVID-19-associated ")
@@ -469,8 +469,12 @@ def test_full_lists_name_the_condition_a_caveat_is_about(tmp_path: Path) -> None
         entry.condition_caveats[k] for k in ("Candida auris, clinical", "Candida auris, screening")
     )
     both = "For 'Candida auris, clinical' and 'Candida auris, screening': "
+    (syphilis,) = entry.condition_caveats["Syphilis, Congenital"]
+    (gonorrhea,) = entry.condition_caveats["Gonorrhea"]
     want = [
         *entry.caveats,
+        f"For 'Syphilis, Primary and secondary' and 'Syphilis, Congenital': {syphilis}",
+        f"For 'Gonorrhea': {gonorrhea}",
         *(f"{both if c in screening else "For 'Candida auris, clinical': "}{c}" for c in clinical),
     ]  # in catalog order
     assert entry.labelled_caveats() == want
@@ -521,7 +525,8 @@ def test_list_caveats_for_a_condition_keeps_to_that_condition() -> None:
     assert "without naming a condition" in others[0] and "list_caveats" not in others[0]  # plain words
     caveats, others = rows("C. auris (clinical cases)")
     assert caveats == [*entry.caveats, *(f"For 'Candida auris, clinical': {c}" for c in clinical)]
-    assert others == []  # every screening caveat is also a clinical one, so nothing is left unshown
+    # Every screening caveat is also a clinical one, so only the other diseases' caveats are left unshown.
+    assert len(others) == 1 and "'Gonorrhea'" in others[0] and "Candida" not in others[0]
     caveats, others = rows("C. auris (screening, colonisation)")
     assert caveats == [*entry.caveats, *(f"For 'Candida auris, screening': {c}" for c in screening)]
     assert len(others) == 1 and "'Candida auris, clinical'" in others[0]

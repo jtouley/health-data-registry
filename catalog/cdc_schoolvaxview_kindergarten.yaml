@@ -39,9 +39,14 @@ caveats:
   - "In the 2023-24 school year, nine states counted a kindergartner as up to date with MMR, DTaP or polio only if they had every vaccine the state requires (Alabama, Delaware, Florida, Georgia, Iowa, Mississippi, New Hampshire, New Jersey, and most private schools in Kentucky; CDC's MMWR). Their percent for one vaccine is not the same measure as another state's. That statement doesn't say how states counted in other school years."
   - "Each row is one vaccine, dose or exemption type: percentages are never added across them, across states or across school years."
   - "CDC's statement about state-required doses leaves out hepatitis B, so how many doses a hepatitis B percent counts isn't stated."
-  - "CDC doesn't say whether the number of exemptions counts children or exemptions; where states counted per vaccine, a child can be counted more than once."
-  - "CDC's dataset doesn't define 'MMR (PAC)' or how it differs from MMR."
-  - "CDC doesn't define the codes NR or Nreq that appear in place of some estimates; they are shown as no value."
+  - "Where a state reported exemptions for each vaccine instead of children with an exemption (marked with a
+    footnote), a child can be counted more than once and CDC's percent is a lower bound."
+  - "'MMR (PAC)' is potentially achievable MMR coverage, not measured coverage - the percent up to date plus the
+    percent not up to date who have no documented exemption. Never quote it as MMR coverage."
+  - "CDC's dashboard reads NA as not available and NReq as not required for school entry; it doesn't define NR or
+    the spelling Nreq. All are shown as no value."
+  - "Figures come from each state's assessment of kindergartners in public and private schools; homeschooled
+    children are not routinely included."
 gbd:
   # GBD cause mappings are proposals in the contract (gbdCauseProposals), pending a maintainer's review; none
   # is asserted here (hard rule 1).

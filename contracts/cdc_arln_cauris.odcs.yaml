@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arln_cauris
 name: ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -260,3 +260,11 @@ customProperties:
       - "2021 'did not undergo annual data validation with participating labs' (CDC footnote). Should a 2021 answer carry that? Kept as a caveat for now."
       - "Is the latest year final, or can a later load change it? CDC: supplementary testing 'may result in changes or corrections'."
       - "Proposed GBD key (catalog gbd.causes): Candida auris to 'Other infectious diseases' with pathogen 'Candida spp.', as cdc_nndss_weekly does. Maintainer to confirm."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris
+      quotes:
+      - Isolates tested are a convenience sample
+      supports: Read for whose state a row is and whether 2016 is complete; it does not say. It says isolates are
+        a convenience sample and gives 2017 - 2024.

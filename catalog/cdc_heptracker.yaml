@@ -41,10 +41,18 @@ caveats:
   - "CDC publishes no confidence interval for these counts or rates."
   - "Reported cases are the cases reported to CDC, not all infections, so the counts are not a measure of how many people are infected."
   - "Region rows (HHS regions) held hepatitis B and C deaths only, as published on 4 December 2026."
-  - "CDC's data doesn't say whether rates are crude or age-adjusted, or which population estimates they use, so don't compare them with an age-standardised rate."
-  - "CDC's data doesn't say whether cases are placed by reporting jurisdiction or residence, or whether 'Total' includes territories or non-residents."
-  - "Case definitions for hepatitis changed during 2011-2023 (for example hepatitis C in 2020), and the data don't say which applies each year; take care comparing years."
-  - "The data don't say whether deaths are by underlying or any listed cause, which ICD-10 codes are used, or which date a case's year refers to."
+  - "Death rates overall, by sex and by race and ethnicity are age-adjusted to the 2000 US standard population
+    (CDC's HepTracker page), so don't set them beside crude rates. Case rates use Census estimates (bridged-race to
+    2020, single-race from 2021) and leave out states where the condition was not reportable or data were
+    unavailable."
+  - "Death figures cover residents of the 50 states and DC (nonresidents, including people living in US
+    territories, are left out), and HHS regions hold states only. Cases are by reporting jurisdiction and MMWR
+    year; CDC doesn't say whether the case Total includes non-US residents."
+  - "Case definitions for hepatitis changed during 2011-2023 (hepatitis C in
+    2020, hepatitis B in 2024), and figures are confirmed cases only; take care comparing years."
+  - "Deaths count hepatitis listed anywhere on the death certificate (multiple cause), ICD-10 B15 (A), B16, B17.0,
+    B18.0, B18.1 (B), and B17.1, B18.2 (C). A case's year is the MMWR year."
+  - "CDC does not show death rates based on fewer than 20 deaths because they are unstable, and suppresses some small counts; 2024 figures are provisional."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): the acute conditions only. Chronic and perinatal
   # infection and viral hepatitis deaths span several GBD causes (see the contract's open questions). GBD

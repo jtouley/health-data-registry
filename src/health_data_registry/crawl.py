@@ -7,10 +7,12 @@ server answers from its privately saved tables (kept_live.py) or reads it live (
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import hashlib
 import json
 import logging
+import os
 import random
 import tempfile
 import threading
@@ -25,11 +27,12 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
+from health_data_registry import checkpoint
 from health_data_registry.access import CONDITIONAL, NotModified
 from health_data_registry.registry import Dataset, Registry, Source, is_government_host
 
 if TYPE_CHECKING:
-    from health_data_registry.adapters import Page
+    from health_data_registry.adapters import AdapterType, Page
     from health_data_registry.browser_fetch import BrowserResult, PagePicture
     from health_data_registry.fetch import FetchRefused, FetchResult
     from health_data_registry.landing import Landing
@@ -37,6 +40,7 @@ if TYPE_CHECKING:
 from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
     PAGES_SCRATCH,
+    UNCONFIRMED_NOTE,
     FetchLog,
     Manifest,
     RawFetch,
@@ -242,6 +246,16 @@ def _as_block(e: FetchRefused, host: str) -> FetchRefused:
             status=e.status,
         )
     return e
+
+
+def _bearer(kind: AdapterType | None, host: str) -> dict[str, str]:
+    """The key header of a type that declares one, for its own host alone; nothing when the variable is unset, so a
+    job that needs the key says so itself. The fetcher sends headers only to the host asked and follows no
+    redirect for such a type."""
+    if kind is None or kind.bearer is None or host != kind.bearer[0]:
+        return {}
+    key = os.environ.get(kind.bearer[1], "").strip()
+    return {"Authorization": f"Bearer {key}"} if key else {}
 
 
 def _with_validators(headers: dict[str, str]) -> dict[str, str]:
@@ -575,10 +589,15 @@ def shared_robots(registry: Registry) -> Robots:
 
 def _source_for(registry: Registry, url: str) -> Source | None:
     """The catalog entry a URL belongs to (the longest catalogued URL it starts with), so the browser and the
-    portal are decided per dataset, never for a whole host."""
+    portal are decided per dataset, never for a whole host. A source that only looks records up (OpenAlex) is never
+    found this way: its own job binds it (for_source), so no other fetch takes its type, or its key."""
+    from health_data_registry.adapters import TYPES
+
     best: tuple[int, Source] | None = None
     for d in registry:
         s = d.entry.source
+        if TYPES[s.kind].looks_up_stores:
+            continue
         for base in (s.api_url.rstrip("/"), s.landing_url.rstrip("/")):
             # a whole path segment: ".../views/Toy" is not the base of ".../views/Toy2"
             within = url == base or url[len(base) : len(base) + 1] in ("/", "?", "#")
@@ -768,6 +787,7 @@ def fetcher(
             )
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
+            accept |= _bearer(kind, host)
             if not _hands_back_redirects(src):
                 return _or_unchanged(functools.partial(
                     send, url, allowed_hosts=reach, headers=_with_validators(accept), timeout=timeout, **spooled
@@ -1232,10 +1252,15 @@ def refresh_dataset(
     streaks.check(ds.id, datetime.now(UTC))
     close = getattr(get, "close_redirects", None)
     try:
-        manifest = again(
-            partial(_refresh, ds, lake, get, max_rows=max_rows),
-            list(waits), fetch_passing, what=ds.id, between=getattr(get, "new_try", None),
-        )  # fmt: skip
+        with tempfile.TemporaryDirectory(prefix=f"{PAGES_SCRATCH}{ds.id}-tries-", dir=lake) as tmp:
+            saves = _saves_for(ds, Path(tmp), waits=waits, max_rows=max_rows)
+            load = partial(_refresh, ds, lake, get, max_rows=max_rows)
+            if saves is not None:
+                load = partial(load, saves=saves)
+            manifest = again(
+                load,
+                list(waits), fetch_passing, what=ds.id, between=getattr(get, "new_try", None),
+            )  # fmt: skip
     except PersonLevelFlagged:  # the publisher answered and the load is stored: no failed pull to count
         if callable(close):
             close("the load was stored and flagged")
@@ -1299,7 +1324,13 @@ def _count_note(state: tuple[int, int], started: int, rows: int) -> str:
     )
 
 
-def _read_checked(ds: Dataset, get: Getter, landing: Landing, take: Callable[[], _Read]) -> tuple[_Read, str]:
+def _read_checked(
+    ds: Dataset,
+    get: Getter,
+    landing: Landing,
+    take: Callable[[], _Read],
+    saves: _PageSaves | None = None,
+) -> tuple[_Read, str]:
     """``take``'s read, taken once more when it doesn't match the publisher's row count and last change, and the
     note for a load that still doesn't ("" when it does, or when the two couldn't be read). The publisher is asked
     only once the pages are in, so a refusal, which blocks its host for the run, can't stop the load. When it can't
@@ -1307,13 +1338,20 @@ def _read_checked(ds: Dataset, get: Getter, landing: Landing, take: Callable[[],
     costs the first one: that is kept, with its note."""
     started = int(time.time())
     read = take()
+    resumed = saves is not None and saves.replayed
+    if saves is not None and resumed:
+        started = saves.began  # pages an earlier try read count from when it began
     state = _publisher_state(ds, get)
     landing.doc["count_checked"] = state is not None  # so a check that has stopped working can be seen
-    if state is None or not _differs(state, started, read.rows):
+    if state is None:
+        return read, _noted(ds, landing, UNCONFIRMED_NOTE) if resumed else ""
+    if not _differs(state, started, read.rows):
         return read, ""
     logger.warning("%s: the publisher's table and the rows read don't match; reading it once more", ds.id)
     first, note = landing.doc["fetches"], _count_note(state, started, read.rows)
     landing.start_over()  # the second read is listed on its own, so a parse reads only its pages
+    if saves is not None:
+        saves.forget()  # read the publisher again, not the saved pages
     started = int(time.time())
     try:
         read = take()
@@ -1331,6 +1369,64 @@ def _noted(ds: Dataset, landing: Landing, note: str) -> str:
     logger.warning("%s: %s", ds.id, note)
     landing.doc["count_note"] = note  # so reading the saved responses again says it too
     return note
+
+
+class _PageSaves:
+    """The pages one job has read of one source, so a new try after a passing error carries on from them
+    (checkpoint.Crawl) rather than asking for them again. Nothing is asked for this that a load doesn't ask for
+    already: the check after the last page (_read_checked) holds a resumed read to the time its first try began, and
+    reads the table again when it has changed since. The pages are in a temporary folder that goes when the job
+    does."""
+
+    def __init__(self, ds: Dataset, folder: Path) -> None:
+        self.began = int(time.time())  # when the oldest saved page can have been read
+        self.replayed = False  # whether the read in hand holds pages of an earlier try
+        self.crawl = checkpoint.Crawl(
+            lake=folder,
+            source=ds.id,
+            scope="refresh",
+            config="one job",
+            raw=folder / "raw",
+            keep=lambda fetched: write_raw(folder, [fetched]),
+        )
+
+    def forget(self) -> None:
+        """Read the publisher again from the first page."""
+        self.crawl.forget()
+        self.replayed = False
+
+    def around(self, get: Getter) -> Getter:
+        """``get`` answering the pages an earlier try read. A PoliteGetter stays one, each of its getters wrapped, so
+        a page is still asked through the getter bound to its source (adapters.scoped)."""
+        if not isinstance(get, PoliteGetter):
+            return self._page(get)
+        bound = get.bound
+        return dataclasses.replace(
+            get,
+            get=self._page(get.get),
+            bound=None if bound is None else lambda source: self._page(bound(source)),
+        )
+
+    def _page(self, one: Getter) -> Getter:
+        saving = self.crawl.wrap(one)
+
+        def read(url: str) -> RawFetch:
+            self.replayed = self.replayed or saving.crawl.saved(url) is not None
+            return saving(url)
+
+        return read
+
+
+def _saves_for(
+    ds: Dataset, folder: Path, *, waits: Sequence[float], max_rows: int | None
+) -> _PageSaves | None:
+    """Saved pages for a job that may try a full load again, of a Socrata source (the one kind whose publisher gives
+    a version mark); any other load starts over on a new try."""
+    from health_data_registry.adapters import adapter_type
+
+    if not waits or max_rows is not None or adapter_type(ds.entry).load_state is None:
+        return None
+    return _PageSaves(ds, folder)
 
 
 class CantRebuild(ValueError):
@@ -1364,7 +1460,7 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     if [f["sha256"] for f in meta["fetches"]] != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: the kept load's records of its fetches don't match its snapshot")
     verify_raw(kept, old.raw_sha256)
-    said = next((n for n in old.notes if n.startswith(COUNT_NOTE)), "")
+    said = next((n for n in old.notes if n.startswith(COUNT_NOTE) or n == UNCONFIRMED_NOTE), "")
     replay = _replay(ds, kept, meta, old.notes)
     new = _refresh(ds, out, replay, max_rows=None, rebuilt_from=old.snapshot_id, count_note=said)
     if new.raw_sha256 != old.raw_sha256:
@@ -1423,6 +1519,7 @@ def _refresh(
     rebuilt_from: str | None = None,
     land: bool = True,
     count_note: str = "",
+    saves: _PageSaves | None = None,
 ) -> Manifest:
     from health_data_registry.adapters import adapter_type, pages
     from health_data_registry.landing import Landing
@@ -1433,9 +1530,11 @@ def _refresh(
     with tempfile.TemporaryDirectory(prefix=f"{PAGES_SCRATCH}{ds.id}-", dir=lake) as tmp:
         fields = sorted({c.source_field for c in ds.contract.columns})
 
+        reading = get if saves is None else saves.around(get)  # the getter the pages are read with
+
         def take() -> _Read:
             got = _Read()
-            saving = get if landing is None else landing.wrap(get)
+            saving = reading if landing is None else landing.wrap(reading)
             found = pages(
                 ds.entry,
                 saving,
@@ -1452,7 +1551,7 @@ def _refresh(
             if landing is None or max_rows is not None or adapter_type(ds.entry).load_state is None:
                 read = take()
             else:
-                read, count_note = _read_checked(ds, get, landing, take)
+                read, count_note = _read_checked(ds, get, landing, take, saves)
             if landing is not None:
                 landing.save(fetched_all=True)
             return build_snapshot(

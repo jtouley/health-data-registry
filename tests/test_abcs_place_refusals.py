@@ -1,5 +1,7 @@
-"""The ABCs count series' one figure may be for the surveillance areas or CDC's national estimate (#683), so a
-question for the United States or a state is answered in one sentence that never contradicts itself (#747)."""
+"""A one-figure series whose place the publisher doesn't confirm (place_unconfirmed) answers a question for the
+United States or a state in one sentence that never contradicts itself (#747). The ABCs count series were the case
+(#683) until CDC's dashboard was found to title them national estimates; they now declare place_is, and these tests
+put the unconfirmed form back on a copy of them to hold the wording for any source that declares it."""
 
 from __future__ import annotations
 
@@ -12,26 +14,29 @@ import pytest
 from health_data_registry import analysis, published, tools
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, Series, load_registry
-from health_data_registry.store import build_snapshot, write_ndjson
 from tests import source_cdc_abcs_group_a_strep_helpers as gas
 from tests import source_cdc_abcs_meningococcal_helpers as imd
 from tests import source_cdc_abcs_pneumococcal_helpers as ipd
-from tests.conftest import raw_fetch
+from tests.abcs import NATION, loaded, places
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {ipd: "en3s-hzsr", gas: "9y49-tura", imd: "8bda-nhxv"}
-PLACE = "the ABCs surveillance areas or the United States (CDC does not say which)"
+PLACE = "the surveillance areas or the United States"
+
+
+def _unconfirmed(reg: Registry, ds_id: str) -> None:
+    series = reg.get(ds_id).semantic.series
+    for i, s in enumerate(series):
+        if s.place_is is not None:
+            series[i] = s.model_copy(
+                update={"place_is": None, "place_coverage": PLACE, "place_unconfirmed": ["United States"]}
+            )
 
 
 def _engine(tmp_path: Path, mod: ModuleType) -> tuple[Registry, Engine]:
     reg = load_registry(ROOT)
-    lake = tmp_path / "lake"
-    lake.mkdir()
-    f = tmp_path / "r.ndjson"
-    write_ndjson(f, mod.RECORDS)
-    url = f"https://data.cdc.gov/resource/{SOURCES[mod]}.json"
-    build_snapshot(lake, reg.get(mod.DS), [raw_fetch(url, mod.RECORDS)], [f])
-    return reg, Engine(registry=reg, lake=lake)
+    _unconfirmed(reg, mod.DS)
+    return reg, loaded(tmp_path, reg, mod.DS, SOURCES[mod], mod.RECORDS)
 
 
 def _refusal(out: Any) -> str:
@@ -136,17 +141,37 @@ def test_one_count_series_refusal_never_says_not_for_the_united_states(
 
 
 @pytest.mark.parametrize("mod", list(SOURCES), ids=lambda m: m.DS)
-def test_no_count_label_repeats_what_its_place_says(mod: ModuleType) -> None:
+def test_each_count_series_is_the_nations_and_its_label_never_repeats_that(mod: ModuleType) -> None:
     reg = load_registry(ROOT)
-    series = [s for s in reg.get(mod.DS).semantic.series if s.place_unconfirmed]
+    series = [s for s in reg.get(mod.DS).semantic.series if s.measure in ("cases", "deaths")]
     assert {s.measure for s in series} == {"cases", "deaths"}
     for s in series:
-        assert s.place_coverage == PLACE and s.place_unconfirmed == ["United States"]
+        assert s.place_coverage == NATION and s.place_is == "United States" and not s.place_unconfirmed
         assert "not stated" not in s.label and "US estimate" not in s.label, s.label
+
+
+@pytest.mark.parametrize("mod", list(SOURCES), ids=lambda m: m.DS)
+@pytest.mark.parametrize("measure", ["cases", "deaths"])
+def test_a_united_states_question_reads_the_national_estimate(
+    tmp_path: Path, mod: ModuleType, measure: str
+) -> None:
+    reg = load_registry(ROOT)
+    eng = loaded(tmp_path, reg, mod.DS, SOURCES[mod], mod.RECORDS)
+    out = tools.get_series(
+        reg,
+        eng,
+        condition=mod.BUG,
+        measure=measure,
+        locations=["United States"],
+        source_id=mod.DS,
+        fmt="json",
+    )
+    assert places(out) == {NATION}
 
 
 def test_the_nation_note_says_only_that_the_figure_is_not_used_as_the_nations() -> None:
     reg = load_registry(ROOT)
+    _unconfirmed(reg, ipd.DS)
     ds = reg.get(ipd.DS)
     s = next(s for s in ds.semantic.series if s.measure == "cases")
     (note,) = analysis._whole_area_notes([(ds, s)], ["United States"])

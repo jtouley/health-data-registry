@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_annual_tables
 name: Fact - NNDSS finalized annual cases (annual tables)
-version: 0.5.0
+version: 0.5.1
 status: draft
 domain: infectious_disease
 description:
@@ -97,7 +97,9 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "The year the annual table counts, as printed in its title. Whether it is the MMWR year, as in the weekly tables, is an open question in the source contract."
+        description: "The year the annual table counts, as printed in its title. A table footnote refers to cases
+          reported in MMWR year 2023; congenital syphilis is grouped by the infant's year of birth (the
+          tables' notes)."
         customProperties:
           - {property: role, value: dimension}
       - name: period_grain

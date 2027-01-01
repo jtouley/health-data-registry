@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/nchs_resp_deaths_pct.odcs.yaml
     contract_id: nchs_resp_deaths_pct
-    contract_version: 0.5.0
+    contract_version: 0.5.1
   data_tests:
   - odcs_check:
       name: nchs_resp_deaths_pct_has_rows

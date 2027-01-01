@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_county_pop
 name: County and state resident population estimates, July 1, 2020-2025 (Vintage 2025)
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: denominator
 description:
@@ -243,3 +243,15 @@ customProperties:
       - "The ESTIMATESBASE2020 (April 1, 2020) column is not read; should a rate for 2020 use the July 1 estimate (as now) or the April 1 base?"
       - "Counties: geo.py resolves states and the nation only, so no county series is mapped yet; county rows are readable through query_sql. Add a county series once county names can be matched by FIPS."
       - "Should the pivot drop the July 1, 2020 estimate, since Vintage 2025 also publishes the April 1, 2020 base? Kept for now: it is the publisher's own July 1 figure."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www2.census.gov/programs-surveys/popest/technical-documentation/methodology/2020-2025/methods-statement-v2025.pdf
+      quotes:
+      - was only about 2.9 percent across all counties.
+      - The release of a new vintage of estimates supersedes any previous series
+      supports: How far county estimates have been from census counts, and that each release replaces the series.
+    - retrieved_at: '2026-12-26'
+      url: https://www2.census.gov/programs-surveys/popest/technical-documentation/methodology/2020-2025/methods-statement-v2025.pdf
+      supports: Read for a licence statement and a small-number suppression rule, with the file layout, the dataset
+        page and the open data page; it doesn't say.

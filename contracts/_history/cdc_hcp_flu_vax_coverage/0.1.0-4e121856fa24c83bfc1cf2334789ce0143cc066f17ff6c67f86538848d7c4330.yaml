@@ -1,0 +1,329 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_hcp_flu_vax_coverage
+name: Vaccination Coverage among Health Care Personnel
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Seasonal influenza vaccination coverage among hospital-based health care personnel from the National Healthcare Safety Network (NHSN), nationally and by state, by personnel group (dataset description, https://data.cdc.gov/api/views/xerk-pcm8.json)."
+  usage: "Read one place, season and personnel group as published, with its sample size. Never add or average percents across groups, places or seasons."
+  limitations: "Hospital personnel only; the confidence interval column is empty; no 2019-20 rows; how NHSN counts a person as vaccinated is not in the metadata."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/xerk-pcm8", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/xerk-pcm8.json", description: "Socrata metadata: dataset description and column descriptions, read 2026-12-25"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/nhsn/pdfs/datastat/hcp-flu-vax-data-tables-hospitals-2019-508.pdf", description: "CDC NHSN table of pooled vaccination percentages in hospitals by personnel group and state, 2018-2019 season, with its method notes, read 2026-12-25"}
+context:
+  instructions: "Coverage percentages among hospital health care personnel, not cases; give each with its season and personnel group."
+  constraints:
+    - id: hospital-only
+      constraint: "Do not present these figures as coverage of health care personnel outside hospitals or of the general population."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/xerk-pcm8.json"}
+    - id: percents-not-added
+      constraint: "Do not add or average percentages across personnel groups, places or seasons without saying that the result is not a coverage estimate."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/xerk-pcm8.json"}
+    - id: not-disease
+      constraint: "Do not present coverage as cases or rates of influenza."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/xerk-pcm8.json"}
+  verifiedStatements:
+    - question: "What percent of hospital health care personnel in Michigan and nationally were vaccinated against influenza in 2018-19?"
+      answer: "SELECT geography, coverage_estimate FROM cdc_hcp_flu_vax_coverage WHERE dimension = 'All Health Care Personnel' AND year_season = '2018-19' AND geography IN ('Michigan', 'United States') ORDER BY geography"
+    - question: "How does coverage differ between employees and licensed independent practitioners?"
+    - question: "Has hospital personnel influenza coverage changed across seasons?"
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/xerk-pcm8.json
+    description: "Socrata SODA API; the adapter keeps only the columns listed in the schema."
+schema:
+  - name: cdc_hcp_flu_vax_coverage
+    physicalName: cdc_hcp_flu_vax_coverage
+    physicalType: table
+    logicalType: object
+    description: "Long table: one coverage estimate per place x season x personnel group."
+    dataGranularityDescription: "vaccine x geography_type x geography x year_season x dimension (unique over the full table, 1,456 rows, on 2026-12-25)"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/xerk-pcm8.json"}
+    context:
+      instructions: "Pin place, season and one personnel group (the dimension column); 'All Health Care Personnel' is everyone."
+      constraints:
+        - id: no-interval
+          constraint: "Do not compute or imply a confidence interval: the dataset's interval column is empty."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/xerk-pcm8.json"}
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No total row is read as one: the nation sits beside the states and All Health Care Personnel beside the groups it contains; every metric reads one published estimate."
+      - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: geography
+            places:
+              'United States': {key: USA, level: nation}
+              'District of Columbia': {key: US-11, level: state}
+        description: "How a row's place reaches dim_place: a state by its name; United States is the nation and the District of Columbia is read as the state-level area."
+      - property: idDimensions
+        value:
+          condition: vaccine
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year_season
+          provisionalFlag: null
+        description: "Condition is the vaccine; period is the influenza season. These are coverage percents, not cases, and no provisional flag is published."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact of the generated model)."
+      - id: one_row_per_cell
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one estimate per vaccine x geography_type x geography x year_season x dimension (an exact structural fact of the full table, 1,456 rows, on 2026-12-25). A repeat would mean two figures for one cell."
+        query: "SELECT COUNT(*) FROM (SELECT vaccine, geography_type, geography, year_season, dimension FROM {object} GROUP BY vaccine, geography_type, geography, year_season, dimension HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: estimates_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check, not a share: at least one estimate is a number."
+        query: "SELECT CASE WHEN COUNT(coverage_estimate) = 0 THEN 1 ELSE 0 END FROM {object}"
+        mustBe: 0
+      - id: national_row_is_the_united_states
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Structural: the 'National' place type is the United States and no other place is."
+        query: "SELECT COUNT(*) FROM {object} WHERE (geography_type = 'National') <> (geography = 'United States')"
+        mustBe: 0
+      - id: estimate_has_a_sample
+        dimension: completeness
+        severity: warn
+        type: sql
+        description: "The column description says the sample size is of the sample surveyed to create the estimate, so an estimate has at least one person behind it."
+        query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NOT NULL AND coalesce(population_sample_size, 0) <= 0"
+        mustBe: 0
+      - id: no_interval_published_yet
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Watches the empty 95% CI column: no row held an interval on 2026-12-25, so no rule on the order or form of its bounds can be written yet. The first one published is reported for review."
+        query: "SELECT COUNT(*) FROM {object} WHERE trim(ci_95) <> ''"
+        mustBe: 0
+    properties:
+      - name: vaccine
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The vaccine the estimate is for, as CDC names it (column 'Vaccine'): Seasonal Influenza."
+        examples: ["Seasonal Influenza"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: vaccine}
+        quality:
+          - id: vaccines_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Seasonal Influenza"]}
+            mustBe: 0
+            description: "The one vaccine label published on 2026-12-25."
+      - name: geography_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The kind of place (column 'Geography Type'): 'National' or 'States'."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography_type}
+        quality:
+          - id: place_types_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["National", "States"]}
+            mustBe: 0
+            description: "The two kinds of place published on 2026-12-25."
+      - name: geography
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The place, as CDC names it (column 'Geography'): United States, a state or the District of Columbia."
+        examples: ["United States", "Michigan"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography}
+        quality:
+          - id: places_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware", "District of Columbia", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "United States", "Utah", "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming"]}
+            mustBe: 0
+            description: "Every place published on 2026-12-25: United States, the states and the District of Columbia."
+      - name: year_season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The influenza season the estimate is for (column 'Season'), such as 2018-19."
+        examples: ["2018-19", "2020-21"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year_season}
+        quality:
+          - id: seasons_are_seasons
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "The column is the influenza season (column description); every value on 2026-12-25 had the form 2018-19."
+            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(year_season, '[0-9]{4}-[0-9]{2}')"
+            mustBe: 0
+      - name: dimension
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "The personnel group (column 'Personnel Type'): All Health Care Personnel, Employees, Licensed Independent Practitioners, or Adult Students/Trainees and Volunteers. All contains the others."
+        examples: ["All Health Care Personnel", "Employees"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: dimension}
+        quality:
+          - id: personnel_groups_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["All Health Care Personnel", "Employees", "Licensed Independent Practitioners", "Adult Students/Trainees and Volunteers"]}
+            mustBe: 0
+            description: "Every personnel group published on 2026-12-25."
+      - name: coverage_estimate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The estimated percent of the personnel group vaccinated against influenza (column 'Estimate (%)'), as CDC published it. Empty where CDC wrote text (NR, not reported) in place of the number, kept in estimate_flag, never a zero."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: coverage_estimate}
+          - {property: unit, value: "%"}
+          - property: measureMeaning
+            value:
+              is: "CDC's estimated percent of hospital health care personnel in the place and group vaccinated against seasonal influenza in the season, from the National Healthcare Safety Network, as CDC published it."
+              isNot: "Not a count or rate of influenza, not coverage outside hospitals or of the general population; it is never added across groups, places or seasons."
+            description: "From the dataset description and this column's description."
+        quality:
+          - id: percents_between_0_and_100
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "The column is a percent ('Estimate (%)'), so it lies from 0 to 100."
+            query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate < 0 OR coverage_estimate > 100"
+            mustBe: 0
+          - id: an_estimate_or_a_text
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "Every row has a number or CDC's text in its place; both empty is a gap with no reason given."
+            query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NULL AND estimate_flag IS NULL"
+            mustBe: 0
+      - name: estimate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's text where it published no number, as written; empty beside a published estimate. None was published on 2026-12-25."
+        examples: ["NR"]
+        enum:
+          - {value: NR, label: "Not reported", description: "CDC's column description: 'NR' indicates the estimate was not reported"}
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: coverage_estimate}
+          - {property: flagFor, value: coverage_estimate}
+          - {property: inlineCodes, value: true}
+        quality:
+          - id: estimate_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["NR"]}
+            mustBe: 0
+            description: "The one text CDC's column description names; another is kept as published and reported."
+      - name: ci_95
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "The estimate's 95% confidence interval as CDC writes it (column '95% CI (%)'). Empty on every row on 2026-12-25 (the publisher sends the field on none), so it may be absent."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: _95_ci}
+          - {property: unit, value: "%"}
+          - {property: mayBeEmpty, value: true}
+      - name: population_sample_size
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The size of the sample surveyed to create the estimate (column 'Sample Size')."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: population_sample_size}
+          - {property: unit, value: "personnel"}
+        quality:
+          - id: sample_sizes_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A sample size counts people, so it is never negative."
+            query: "SELECT COUNT(*) FROM {object} WHERE population_sample_size < 0"
+            mustBe: 0
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-25); public-domain-us-federal is assumed from its being a CDC work (17 USC 105), https://www.usa.gov/government-works."}
+  - {property: citation, value: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. Vaccination coverage among health care personnel [Data set]. https://data.cdc.gov/d/xerk-pcm8"}
+  - {property: refresh, value: irregular}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load, so a change to an earlier period shows as a difference between snapshots."
+  - {property: geographyBasis, value: "location as CDC labels it; whether that is the hospital's state or the person's residence is not stated in the dataset metadata"}
+  - {property: rateDenominator, value: "not a rate: a percent of the personnel group (column 'Estimate (%)')"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated in the metadata: no interval is published and nothing marks an estimate as unreliable."}}
+  - property: openQuestions
+    value:
+      - "Interval: the 95% CI column is in the dataset's columns but empty on all 1,456 rows (2026-12-25). Will CDC fill it, and by which method?"
+      - "Definition: CDC's NHSN table for 2018-19 counts personnel vaccinated at the facility or with documentation from elsewhere, over all personnel of the group working there from October 1 to March 31, and a person can be counted by more than one facility. The dataset metadata doesn't say the dataset is computed the same way for every season."
+      - "Agreement with CDC's NHSN tables: All Health Care Personnel matches for the United States and Michigan in 2018-19 (90.0, 92.2) and the United States in 2017-18 (88.7); some personnel-group figures differ by 0.1 to 0.6 points (for example United States employees 2018-19: 92.3 here, 92.4 in the table), and Michigan 2017-18 All is 90.6 here and 90.5 there. Which is current?"
+      - "Missing season: there are no 2019-20 rows, and the data end at 2020-21 (last updated September 2024). Why, and is the dataset still updated?"
+      - "Geography: whether a state is that of the hospital or of residence is not stated."
+      - "NR: no row carried it on 2026-12-25; a live test watches it."
+      - "Licence: the Socrata metadata has no licence field; public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
+      - "GBD mapping: none. A vaccination coverage percent is not a GBD measure."

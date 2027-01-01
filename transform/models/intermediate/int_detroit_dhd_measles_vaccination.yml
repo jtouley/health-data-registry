@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_id: detroit_dhd_measles_vaccination
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_measles_vaccination_has_rows
@@ -83,6 +83,44 @@ models:
           contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
           checks: 'Fill rate: at least one MMR by Zip row must carry a coverage, so a map whose figures staging
             failed to read is not taken as a map with no figures.'
+  - odcs_check:
+      name: detroit_dhd_measles_vaccination_zip_cell_gives_coverage_or_flag
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND coverage IS NULL AND coverage_flag
+          IS NULL AND trim(coalesce(coverage_printed, '')) <> ''
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: zip_cell_gives_coverage_or_flag
+          contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
+          checks: A MMR by Zip cell that holds text gives a coverage or a flag, never neither.
+  - odcs_check:
+      name: detroit_dhd_measles_vaccination_zip_map_is_one_dose_19_to_35_months
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND coalesce(group_label, '')
+          <> '19-35 months (1st dose)'
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: zip_map_is_one_dose_19_to_35_months
+          contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
+          checks: 'The ZIP map is the one this source describes: its rows are labelled 19-35 months (1st dose).'
+  - odcs_check:
+      name: detroit_dhd_measles_vaccination_zip_map_has_period
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND zip_period IS NULL
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: zip_map_has_period
+          contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
+          checks: Every MMR by Zip row says the period the map's title states.
   - odcs_check:
       name: detroit_dhd_measles_vaccination_zip_map_has_zip_code
       arguments:
@@ -201,11 +239,31 @@ models:
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as shown.
+    description: What the chart or the map shows in place of a coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: Measure Values flag
+      source_field: coverage_mark
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: coverage_printed
+    data_type: varchar
+    description: The text the ZIP map prints for a ZIP code, as printed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Measure Values (alias)
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: zip_period
+    data_type: varchar
+    description: The period the ZIP map's title states for its figures, such as 2025-2026. Empty on the other charts.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: zip_period
       unit: null
       codes: []
       missing_codes: []

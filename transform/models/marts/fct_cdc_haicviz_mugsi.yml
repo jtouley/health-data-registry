@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_haicviz_mugsi.odcs.yaml
     contract_id: fct_cdc_haicviz_mugsi
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     primary_key: &id001
     - year
     - organism

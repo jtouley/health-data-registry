@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_demographics
 name: NSSP Emergency Department Visits for COVID-19, Flu, RSV and Combined, by Demographic Category
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -10,8 +10,9 @@ description:
     among each age group, sex and race and ethnicity group, from CDC's National Syndromic Surveillance Program.
   usage: Read one virus, group and week as published, or follow one group over the weeks. Never add percents across groups,
     viruses or weeks.
-  limitations: National only; percents of visits, not counts or rates; coded discharge diagnoses; CDC states no suppression
-    rule and no revision policy in this table.
+  limitations: National only; percents of visits, not counts or rates; coded discharge diagnoses; CDC states no
+    suppression rule for this table; earlier weeks can change as diagnosis codes are added and changed (NSSP
+    companion guide).
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://data.cdc.gov/d/7xva-uux8
@@ -208,8 +209,8 @@ customProperties:
 - property: rawLoad
   value:
     mode: snapshot
-  description: Each refresh stores the complete table as a dated, append-only load; CDC does not say whether earlier weeks
-    are revised.
+  description: Each refresh stores the complete table as a dated, append-only load; CDC's NSSP companion guide says
+    the data are dynamic and update as codes are added and changed.
 - property: geographyBasis
   value: United States as the publisher labels it; which emergency departments report to NSSP is not in the table
 - property: unreliableRule
@@ -221,6 +222,18 @@ customProperties:
   - What do 'NH', 'AI/AN' and 'NHOPI' in demographics_values stand for in this table, and are the groups without Hispanic
     people? The data dictionary does not spell them out, so no group synonym is declared.
   - What do the sex values 'Other' and 'Invalid' hold?
-  - Are earlier weeks revised in later loads? The dataset page does not say.
+  - How far back are earlier weeks revised? The NSSP companion guide says the data update as codes are added and
+    changed, and states no cut-off.
   - Is percent_visits rounded to one decimal by CDC, and does a 0.0 mean no visit or fewer than a rounding unit?
   - Proposed GBD keys (catalog gbd.causes) align by cause only. A maintainer reviews the mapping.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/7xva-uux8.json
+    supports: Read for group labels, sex values, thresholds and revisions; it does not say.
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nssp/php/onboarding-resources/companion-guide-ed-data-respiratory-illness.html
+    quotes:
+    - These data are dynamic and update as codes are added and changed.
+    supports: That earlier figures can change. It does not expand NH, AI/AN or NHOPI or explain the sex values
+      Other and Invalid.

@@ -983,6 +983,7 @@ def test_the_live_checks_config_lands_alone(tmp_path: Path) -> None:
     [
         (contract_check.MUTATION_CONFIG, "the mutation run's sizing"),
         (contract_check.INGESTION_CONFIG, "ingestion's limits"),
+        (contract_check.MATCH_CONFIG, "the abstract-to-paper rule's thresholds"),
     ],
 )
 def test_a_sizing_config_lands_alone_once_it_exists(tmp_path: Path, config: PurePosixPath, what: str) -> None:

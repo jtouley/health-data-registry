@@ -1,0 +1,185 @@
+dataset: mdhhs_school_imm_status
+version: 0.1.0
+dimensions:
+- name: county
+  column: county
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: The county the school is listed under.
+- name: school
+  column: school_name
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: The school.
+- name: district
+  column: district
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: The district.
+- name: grade
+  column: grade
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: Which file.
+- name: year
+  column: school_year
+  type: time
+  non_additive: true
+  non_additive_reason: each year is its own survey
+  description: The year in the file's link text.
+  grain: year
+measures:
+- name: percent_waived
+  column: percent_waiver_total
+  kind: percent
+  unit: '%'
+  description: Percent of students with a waiver.
+- name: percent_complete
+  column: percent_complete
+  kind: percent
+  unit: '%'
+  description: Percent of students complete.
+metrics:
+- name: school_percent_waived
+  description: Percent of one school's students in one grade with a waiver.
+  measure: percent_waived
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: MDHHS gives no interval.
+- name: school_percent_complete
+  description: Percent of one school's students in one grade complete for the recommended vaccines.
+  measure: percent_complete
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: MDHHS gives no interval.
+series:
+- condition: School waivers
+  label: Percent of Kindergarten students with a waiver, one row per school
+  metric: school_percent_waived
+  measure: percent
+  filters:
+    grade: Kindergarten
+  location_dimension: county
+  time_dimension: year
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+  - complete
+  - completion
+  absent_places:
+    Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  covers_ages:
+    groups:
+    - kindergarten
+    said: kindergartners
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
+- condition: School waivers
+  label: Percent of Seventh Grade students with a waiver, one row per school
+  metric: school_percent_waived
+  measure: percent
+  filters:
+    grade: Seventh Grade
+  location_dimension: county
+  time_dimension: year
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+  - complete
+  - completion
+  absent_places:
+    Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
+- condition: School waivers
+  label: Percent of New Entrants students with a waiver, one row per school
+  metric: school_percent_waived
+  measure: percent
+  filters:
+    grade: New Entrants
+  location_dimension: county
+  time_dimension: year
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+  - complete
+  - completion
+  absent_places:
+    Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
+- condition: School completion
+  label: Percent of Kindergarten students complete, one row per school
+  metric: school_percent_complete
+  measure: percent
+  filters:
+    grade: Kindergarten
+  location_dimension: county
+  time_dimension: year
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+  - complete
+  - completion
+  absent_places:
+    Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  covers_ages:
+    groups:
+    - kindergarten
+    said: kindergartners
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
+- condition: School completion
+  label: Percent of Seventh Grade students complete, one row per school
+  metric: school_percent_complete
+  measure: percent
+  filters:
+    grade: Seventh Grade
+  location_dimension: county
+  time_dimension: year
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+  - complete
+  - completion
+  absent_places:
+    Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.
+- condition: School completion
+  label: Percent of New Entrants students complete, one row per school
+  metric: school_percent_complete
+  measure: percent
+  filters:
+    grade: New Entrants
+  location_dimension: county
+  time_dimension: year
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+  - complete
+  - completion
+  absent_places:
+    Keweenaw: MDHHS's building file has no rows for Keweenaw County.
+  shared_names: Some rows here carry the same school and district name. MDHHS's file lists each on its own row and
+    does not say what tells them apart.

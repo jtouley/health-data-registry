@@ -168,7 +168,7 @@ def test_states_and_the_median_are_never_added(built: tuple[Registry, Engine]) -
 def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> None:
     reg, eng = built
     for question in (
-        "kindergarten MMR vaccination coverage in Michigan",
+        "kindergarten MMR vaccination coverage in Ohio",
         "vaccine exemptions among kindergartners",
     ):
         out = tools.suggest_datasets(reg, question, engine=eng, fmt="json")

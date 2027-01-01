@@ -2,13 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_respnet
 name: RESP-NET Rates and Clinical Data
-version: 0.5.1
+version: 0.6.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Hospitalization rates and selected clinical characteristics for laboratory-confirmed RSV, COVID-19 and influenza-associated hospitalizations from CDC's RESP-NET surveillance sites (dataset description, https://data.cdc.gov/api/views/kvib-3txy.json)."
   usage: "Read weekly or cumulative hospitalization rates per 100,000 for one network, site, week and stratum; compare seasons at the same week; never add rates."
-  limitations: "Site catchment populations, not whole states; rates only (no counts); stratum labels differ between rate rows and clinical rows."
+  limitations: "Site catchment populations, not whole states; rates only (no counts); stratum labels differ between
+    rate rows and clinical rows; counties, hospitals and data collection have changed over time."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/kvib-3txy", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/kvib-3txy.json", description: "Socrata metadata (description, column labels, licence, update frequency, suggested citation)"}
@@ -230,28 +231,104 @@ customProperties:
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading (only rows new or changed since the last load) waits for a reviewed row key and the publisher's update field."
   - {property: geographyBasis, value: "RESP-NET site catchment areas (dataset geographic coverage: RESP-NET Sites); the counties in each site are not listed in the dataset"}
-  - {property: rateDenominator, value: "the catchment-area population of each site per 100,000; which census estimates and vintage are not stated (see openQuestions)"}
+  - {property: rateDenominator, value: "the catchment-area population of each site per 100,000 (NCHS bridged-race
+    postcensal estimates for years before 2020, U.S. Census unbridged-race postcensal estimates from 2020; by
+    season, vintage 2019 for 2019-20, 2020 for 2020-21, 2021 for 2021-22, 2022 for 2022-23, 2023 for 2023-24 and
+    2024 for 2024-25 and 2025-26)"}
   - {property: unreliableRule, value: {kind: none, description: "None stated in the dataset metadata: no rate is marked unreliable or suppressed for small numbers."}}
   - property: openQuestions
     value:
-      - "FluSurv-NET 2025-26 clinical percents: on 2026-12-02 the all-ages, all-people percent admitted to intensive care was 72.8 and given invasive mechanical ventilation 50.2, against 13.3 to 18.2 and 4.9 to 6.5 in every other season, while in-hospital death (2.5) was in line. Is it a change in what CDC counts (for example a different denominator, such as patients with complete chart review), a data error, or real? The dataset metadata (https://data.cdc.gov/api/views/kvib-3txy.json, read 2026-12-02) does not say. Kept as published; the warning check overall_clinical_percent_far_from_other_seasons names it in the answer's caveats until CDC's notes settle it. The same check named 4 other rows that day: COVID-NET's first seasons (2019-20 mechanical ventilation 15.8 and in-hospital death 12.5; 2020-21 in-hospital death 9.9) and RSV-NET's 2019-20 mechanical ventilation (13.7). It compares each row only with the same network, site, data type and kind of period (week or season) in other seasons. The factor of two is this contract's choice for raising the question, not CDC's; where every other season's median is 0, any positive percent is named."
-      - "Clinical percents of 0.0 in the season under way: on 2026-12-02, 10 of the 45 RSV-NET clinical percents for 2026-27 were 0.0 (for example, admitted to intensive care, ages 18-49, 50-64 and 85 and older; in-hospital death, ages 18-49 and 50-64), and FluSurv-NET has more; no earlier RSV-NET season has a 0.0 percent. Is a 0.0 a real zero among the patients sampled so far, a group with too few patients to give a percent, or not yet reported? The dataset metadata (https://data.cdc.gov/api/views/kvib-3txy.json, read 2026-12-02) gives no column descriptions that say, so each 0.0 is shown as published, and the season's percents are read as early-season figures from few patients until CDC's notes are read."
+      - "FluSurv-NET 2025-26 clinical percents: on 2026-12-02 the all-ages, all-people percent admitted to intensive care was 72.8 and given invasive mechanical ventilation 50.2, against 13.3 to 18.2 and 4.9 to 6.5 in every other season, while in-hospital death (2.5) was in line. Is it a change in what CDC counts (for example a different denominator, such as patients with complete chart review), a data error, or real? The
+        dataset metadata (https://data.cdc.gov/api/views/kvib-3txy.json, read 2026-12-02) does not say. FluView
+        Interactive's notes (read 2026-12-26) say the FluSurv-NET denominator for intensive care, ventilation and
+        death is restricted to discharged cases with complete chart review, weighted where sampled and only for
+        October to April admissions, but do not explain this season's figures. Kept as published; the warning check overall_clinical_percent_far_from_other_seasons names it in the answer's caveats until CDC's notes settle it. The same check named 4 other rows that day: COVID-NET's first seasons (2019-20 mechanical ventilation 15.8 and in-hospital death 12.5; 2020-21 in-hospital death 9.9) and RSV-NET's 2019-20 mechanical ventilation (13.7). It compares each row only with the same network, site, data type and kind of period (week or season) in other seasons. The factor of two is this contract's choice for raising the question, not CDC's; where every other season's median is 0, any positive percent is named."
+      - "Clinical percents of 0.0 in the season under way: on 2026-12-02, 10 of the 45 RSV-NET clinical percents for 2026-27 were 0.0 (for example, admitted to intensive care, ages 18-49, 50-64 and 85 and older; in-hospital death, ages 18-49 and 50-64), and FluSurv-NET has more; no earlier RSV-NET season has a 0.0 percent. Is a 0.0 a real zero among the patients sampled so far, a group with too few patients to give a percent, or not yet reported? The
+        dataset metadata (https://data.cdc.gov/api/views/kvib-3txy.json, read 2026-12-02) gives no column
+        descriptions that say. FluView Interactive's notes (read 2026-12-26) restrict FluSurv-NET's intensive care
+        and death denominators to discharged cases with complete chart review, updated weekly, so early figures
+        rest on few patients; they do not say what any one 0.0 is, or cover RSV-NET. Each 0.0 is shown as
+        published."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
       - "Freshness grace: how long past the weekly cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. With the warning at exactly the cadence, one missed weekly refresh warns only if this run reaches the test later in the day than last week's load was stamped, so a single miss is caught only some of the time. Maintainer to decide."
-      - "Which counties make up each state's catchment area, and how have they changed by season? The RESP-NET methods pages (www.cdc.gov) were not fetched."
-      - "What populations are the denominators (which census estimates, which vintage)?"
+      - "Which counties make up each state's catchment area, and how have they changed by season? The network pages
+        give 14 states and county totals (FluSurv-NET more than 90, COVID-NET up to 194, RSV-NET up to 171) and say
+        counties and hospitals have changed over time, without listing them."
+      - "Which vintage does the 2026-27 season use? The dashboard lists vintages through 2025-26 (the FluSurv-NET
+        overview page names Vintage 2020-2022 Special Tabulation, which does not match the dashboard's list)."
       - "Age-adjusted rates: which standard population? Needed before any comparison with GBD (GBD world standard)."
-      - "How far back are weeks revised? Not stated in the dataset metadata (CDC's RESP-NET dashboard says the data are preliminary and subject to change; see datasetStatus)."
+      - "How far back are weeks revised? CDC's RESP-NET page says previous rates are updated as new data arrive
+        each week, and states no cut-off."
       - "Is a COVID-NET/FluSurv-NET/RSV-NET row with state equal to the network name the same as state = Overall, or a different (e.g. clinical-sample) aggregate?"
       - "Should the adapter split date into a DATE week_ending column plus season rows, or keep text?"
-      - question: "Season bounds: CDC states them for influenza only. Its FluSurv-NET page (https://www.cdc.gov/fluview/overview/influenza-hospitalization-surveillance.html, read 2026-12-25) names 'the typical influenza season of October 1 through April 30', which sites may extend, and says 'Starting with the 2025-26 influenza season, FluSurv-NET will collect data year-round'. None is stated for COVID-NET, RSV-NET or Combined. How far the published weeks run differs by network and year (first and last week-ending date by network and season in the live table, 2026-12-25). 2018-19: FluSurv-NET, RSV-NET and Combined run 2018-10-06 to 2019-05-04 only. 2019-20: COVID-NET starts 2020-03-07; FluSurv-NET and RSV-NET stop 2020-05-02. FluSurv-NET also stops 2021-05-01 (2020-21), 2022-06-11 (2021-22), 2023-05-06 (2022-23) and 2025-05-03 (2024-25), but runs to 2024-09-28 (2023-24) and 2026-10-03 (2025-26). COVID-NET and RSV-NET from 2020-21, and Combined from 2019-20, run from early October to about a year later. The semantic model reads a season's total as its cumulative rate at its last published week; with no restatement, every season's figure, long-closed ones included, is shown as provisional. CDC's RESP-NET, COVID-NET and RSV-NET pages (https://www.cdc.gov/resp-net/dashboard/index.html, https://www.cdc.gov/covid/php/covid-net/index.html, https://www.cdc.gov/rsv/php/surveillance/rsv-net.html, read 2026-12-25) say 'Data are preliminary and subject to change as more data become available'. The FluSurv-NET page says its data 'are preliminary during each season'. None says when a season is final. Does CDC define the surveillance weeks of the other networks, and may a season be read as final once the next season's weeks are published? The second needs a maintainer's declaration."
-        plain: "CDC gives October 1 to April 30 as the typical flu season, collected year-round from 2025-26, and doesn't say when a COVID-19 or RSV season starts or ends. Compare seasons at the same week."
+      - question: "Season bounds: CDC's RESP-NET dashboard (https://www.cdc.gov/resp-net/dashboard/index.html, read 2026-12-26) gives surveillance months by network and season. Its FluSurv-NET page (https://www.cdc.gov/fluview/overview/influenza-hospitalization-surveillance.html, read 2026-12-25) names 'the typical influenza season of October 1 through April 30', which sites may extend, and says 'Starting with the 2025-26 influenza season, FluSurv-NET will collect data year-round'. How far the published weeks run differs by network and year (first and last week-ending date by network and season in the live table, 2026-12-25). 2018-19: FluSurv-NET, RSV-NET and Combined run 2018-10-06 to 2019-05-04 only. 2019-20: COVID-NET starts 2020-03-07; FluSurv-NET and RSV-NET stop 2020-05-02. FluSurv-NET also stops 2021-05-01 (2020-21), 2022-06-11 (2021-22), 2023-05-06 (2022-23) and 2025-05-03 (2024-25), but runs to 2024-09-28 (2023-24) and 2026-10-03 (2025-26). COVID-NET and RSV-NET from 2020-21, and Combined from 2019-20, run from early October to about a year later. The semantic model reads a season's total as its cumulative rate at its last published week; with no restatement, every season's figure, long-closed ones included, is shown as provisional. CDC's RESP-NET, COVID-NET and RSV-NET pages (https://www.cdc.gov/resp-net/dashboard/index.html, https://www.cdc.gov/covid/php/covid-net/index.html, https://www.cdc.gov/rsv/php/surveillance/rsv-net.html, read 2026-12-25) say 'Data are preliminary and subject to change as more data become available'. The FluSurv-NET page says its data 'are preliminary during each season'. None says when a season is final. Does CDC define the surveillance weeks of the other networks, and may a season be read as final once the next season's weeks are published? The second needs a maintainer's declaration."
+        plain: "Surveillance months differ by network and season - COVID-NET October to September from 2020-21,
+          RSV-NET to April in 2018-19 and 2019-20 and to September since, FluSurv-NET mostly October to April until
+          year-round from 2025-26. Compare seasons at the same week."
       - "Some rows have an empty estimate (27 on 2026-11-24, Estimated cumulative rates for the current season). Missing or not yet estimated? No missing code is published."
       - "Is a Combined rate an unduplicated count of patients with any of the three viruses? Not stated."
       - "Clinical-outcome percents (ICU admission, in-hospital death): the table has no confidence-interval or other uncertainty column. Does CDC publish an interval for them elsewhere (RESP-NET methods or interactive dashboards)? Until a maintainer checks, the metrics say uncertainty: none."
-      - "Case definition: what laboratory tests and admission window define a RESP-NET case, by network and season? Not in the data; add as caseDefinitions after a maintainer reads the RESP-NET methods page."
+      - "Case definition: CDC's network pages define a case as a resident of the surveillance area with a positive
+        laboratory test within 14 days before or during hospitalization (COVID-NET molecular, antigen or serology;
+        RSV-NET molecular, antigen, serology or antibody; FluSurv-NET culture, fluorescent antibody, rapid antigen
+        or molecular). Should caseDefinitions be declared, and did it differ in earlier seasons?"
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/rsv/php/surveillance/rsv-net.html
+        quotes:
+        - The RSV-NET surveillance season begins on Week 40 of the calendar year
+        - Data on reason for admission, underlying medical conditions and severe outcomes are only available for
+          cases hospitalized during October through April.
+        supports: RSV-NET season weeks and the October-April limit on clinical data.
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/resp-net/dashboard/index.html
+        quotes:
+        - vintage 2024 for the 2024–2025 and 2025–2026 seasons.
+        - This table summarizes the period of active surveillance for each pathogen and season.
+        supports: Census vintages by season, and the surveillance months of each network by season (About Our Data
+          tabs of the RESP-NET dashboard). No standard population for age adjustment is named.
+      - retrieved_at: '2026-12-26'
+        url: https://data.cdc.gov/api/views/kvib-3txy.json
+        supports: Read for empty estimates, 0.0 percents, standard population, suppression, intervals and unduplicated
+          Combined counts; it has no column notes that say.
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/resp-net/dashboard/index.html
+        quotes:
+        - As new data are received each week, previous rates are updated accordingly.
+        - CDC uses a Nowcast
+        supports: Weekly revision and nowcasting of recent weeks. It states no revision cut-off, standard population,
+          suppression rule or whether Combined counts a patient once.
+      - retrieved_at: '2026-12-26'
+        url: https://gis.cdc.gov/grasp/fluview/FluHospChars.html
+        quotes:
+        - is restricted to cases who are no longer hospitalized and who have complete medical chart reviews.
+        - weighted proportions are presented for seasons where sampling was implemented.
+        - data collection procedures have changed over time; as such, trends over time should be interpreted with
+          caution.
+        supports: FluSurv-NET rate populations, clinical-percent denominators, sampling weights, October-April limit,
+          and that counties and methods changed over time.
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/fluview/overview/influenza-hospitalization-surveillance.html
+        quotes:
+        - unbridged census population estimates (U.S. Census Bureau, Population Division, Vintage 2020-2022 Special
+          Tabulation)
+        supports: FluSurv-NET rate denominator, states, case definition and clinical sampling.
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/rsv/php/surveillance/rsv-net.html
+        quotes:
+        - estimates (U.S. Census Bureau, Population Division) are used as denominators.
+        - RSV-NET currently comprises up to 171 counties and county equivalents
+        supports: RSV-NET rate denominator, case definition and surveillance area. It does not say which standard
+          population the age-adjusted rates use or what each clinical percent is out of.
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/covid/php/covid-net/index.html
+        quotes:
+        - estimates (U.S. Census Bureau, Population Division) are used as denominators.
+        - Lives in a defined COVID-NET surveillance area AND
+        - COVID-NET currently comprises up to 194 counties and county equivalents
+        supports: COVID-NET rate denominator, case definition and surveillance area. It does not say which standard
+          population the age-adjusted rates use or what each clinical percent is out of.
       - retrieved_at: "2026-12-25"
         url: https://www.cdc.gov/fluview/overview/influenza-hospitalization-surveillance.html
         document: "CDC, FluView: Influenza Hospitalization Surveillance Network (FluSurv-NET)"

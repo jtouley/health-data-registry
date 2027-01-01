@@ -108,7 +108,11 @@ def test_a_plain_polio_question_leads_with_poliomyelitis_and_serves_no_coverage(
 @pytest.mark.parametrize(
     ("question", "lead"),
     [
-        ("polio vaccination coverage in Michigan", "CDC Vaccination Coverage among Young Children may have"),
+        ("polio vaccination coverage in Ohio", "CDC Vaccination Coverage among Young Children may have"),
+        (
+            "polio vaccination coverage in Michigan",
+            "Michigan Department of Health and Human Services Immunization report cards",
+        ),
         (
             "influenza vaccination coverage in Michigan",
             "Michigan Department of Health and Human Services Michigan Influenza immunization coverage",
@@ -117,7 +121,8 @@ def test_a_plain_polio_question_leads_with_poliomyelitis_and_serves_no_coverage(
 )
 def test_a_vaccination_question_leads_with_the_coverage_it_asks_about(question: str, lead: str) -> None:
     # A question in a coverage source's gate words is led by that source; a source of the condition's own case
-    # counts is named with why it isn't the answer, and its gap isn't stacked on the lead (#1021). Michigan
+    # counts is named with why it isn't the answer, and its gap isn't stacked on the lead (#1021). MDHHS's
+    # report cards declare Michigan and lead there; Michigan
     # influenza coverage declares Michigan, so that state source leads; CDC FluVaxView stays offered.
     out = tools.suggest_datasets(_reg(), question, fmt="json")
     assert isinstance(out, dict)

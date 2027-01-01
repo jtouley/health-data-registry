@@ -5,7 +5,7 @@ kind: DataContract
 id: fct_cdc_iis_covid_doses
 name: Fact - Monthly Cumulative Persons Who Received 1+ COVID-19 Vaccination Doses, by Season, Age Group and Jurisdiction
   (IIS)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:

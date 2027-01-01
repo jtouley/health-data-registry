@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_pneumococcal_serotypes.odcs.yaml
     contract_id: cdc_abcs_pneumococcal_serotypes
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: cdc_abcs_pneumococcal_serotypes_has_rows

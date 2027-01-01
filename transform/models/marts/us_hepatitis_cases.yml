@@ -18,7 +18,7 @@ models:
   meta:
     contract: contracts/models/us_hepatitis_cases.odcs.yaml
     contract_id: us_hepatitis_cases
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     primary_key: &id001
     - condition
     - year
@@ -121,8 +121,8 @@ models:
         name: us_hepatitis_cases_place_level_not_null
   - name: year
     data_type: bigint
-    description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report
-      or of death isn't established in the source contract.
+    description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). For cases it is the MMWR year
+      (CDC's HepTracker page).
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -237,9 +237,11 @@ models:
   - name: rate
     data_type: double
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave
-      no rate (risk groups, sex-and-age groups, perinatal infection), never a zero. Whether it is crude or age-adjusted,
-      and from which population estimates, isn''t established in the source contract: never compare it with an age-standardised
-      rate until that is confirmed. In this port it is always cases per 100,000, never deaths.'
+      no rate (risk groups, sex-and-age groups, perinatal infection), never a zero. Death rates overall, by sex
+      and by race and ethnicity are age-adjusted to the 2000 US standard population: never set them beside crude
+      rates. Case rates use Census population estimates (bridged-race to 2020, single-race from 2021) and leave
+      out states where the condition was not reportable or data were unavailable. In this port it is always cases
+      per 100,000, never deaths.'
     meta:
       logical_type: number
       physical_type: DOUBLE

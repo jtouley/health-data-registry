@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
-    contract_version: 0.5.1
+    contract_version: 0.6.0
   data_tests:
   - odcs_check:
       name: cdc_respnet_has_rows

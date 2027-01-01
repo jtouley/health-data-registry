@@ -386,8 +386,8 @@ def _columns(ds: Dataset) -> list[dict[str, Any]]:
     bounds = _bounds(ds)
     columns: list[dict[str, Any]] = []
     for column in ds.contract.columns:
-        if column.name in DOCUMENT_FIELDS:
-            continue  # the snapshot and raw_sha256 carry them
+        if column.name in DOCUMENT_FIELDS and not ds.entry.models_in_memory:
+            continue  # the snapshot and raw_sha256 carry them; a read in memory has only its rows
         columns.append(_source_column(column, raw[column.name]))
         if column.role == "measure" and not column.required and column.name not in bounds:
             columns.append(_status_column(ds, column))

@@ -1,0 +1,153 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_haicviz_cdi
+name: HAICViz - CDI
+version: 0.3.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Annual Clostridioides difficile infection (CDI) case counts and rates from the healthcare-associated infection component of CDC's Emerging Infections Program, pooled across EIP sites (dataset description, https://data.cdc.gov/api/views/abgz-qs4g.json)."
+  usage: "Read the published total row for overall cases or rate; add counts only within one view (Total by epi class, or one demographic view) and never across views."
+  limitations: "EIP catchment areas only, no state breakdown; data through 2022; the Socrata metadata has no column descriptions, so most meanings below come from the published labels themselves."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/abgz-qs4g", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/abgz-qs4g.json", description: "Socrata metadata (dataset description; columns have no descriptions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/ncezid/dpei/eip/index.html", description: "Emerging Infections Program, linked from the dataset description"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/ncezid/dpei/eip/eip-sites.html", description: "EIP site network, linked from the dataset description"}
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/abgz-qs4g.json
+schema:
+  - name: cdc_haicviz_cdi
+    physicalName: cdc_haicviz_cdi
+    physicalType: table
+    logicalType: object
+    description: "Long table: one value per year x topic x view x grouping x series."
+    dataGranularityDescription: "year x topic x viewby x grouping x series"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/abgz-qs4g.json"}
+    customProperties:
+      - property: totalRows
+        value: "viewby = 'Total' AND series = 'Total'"
+        description: "The overall all-cases row for each topic and year (labels observed in the full table, 718 rows, 2026-11-24). Rows with grouping 'All cases' inside the Age, Sex and Race views are strata of those views, not totals. Structural fact checked live 2026-11-25 (viewby = 'Total', 2011-2022): each year has exactly one Total row per topic, under grouping 'All cases'; the healthcare- and community-associated rows beside it sit under 'Epi Class' (2011-2019, 2022) or 'Epi class' (2020-2021); topic is 'Number of Cases' through 2021 and 'Number of cases' in 2022."
+      - {property: tableShape, value: frequency_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Pooled surveillance sites, not a whole place. The rows have no place column, so no label is matched."}
+        description: "How a row's place reaches dim_place."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: series
+          period: yearname
+          provisionalFlag: null
+        description: "The whole dataset is one condition (Clostridioides difficile infection), so there is no condition column. Strain (ribotype) appears in series for topic 'Strain type' only; no resistance field. Healthcare- vs community-associated is an epidemiologic class (grouping/series), not a case status. Period is calendar year. No case definition, case status or provisional column."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data; it becomes a reconciliation of the data once a mart can change the grain."
+      - id: load_within_refresh
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: load_within_sla, model: staging, sla: frequency}
+        dimension: timeliness
+        severity: warn
+        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+    properties:
+      - name: yearname
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        description: "Surveillance year (2011-2022 in the data on 2026-11-24)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: yearname}
+      - name: topic
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "What the value measures: number of CDI cases, case rate per 100,000 population, or strain type (ribotype). Spelling varies by year ('Number of Cases' to 2021, 'Number of cases' in 2022)."
+        examples: ["Number of Cases", "Number of cases", "Case rates (cases per 100,000)", "Strain type"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: topic}
+      - name: viewby
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Which breakdown the row belongs to: Total, Age, Sex, Race or Ribotype. Each view covers the same cases."
+        enum: [{value: Total}, {value: Age}, {value: Sex}, {value: Race}, {value: Ribotype}]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: viewby}
+      - name: grouping
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "All cases, or split by epidemiologic class into healthcare-associated (HA) and community-associated (CA) cases. Spelling varies ('Epi Class' / 'Epi class')."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: grouping}
+      - name: series
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The specific stratum, prefixed by epi class where split: e.g. Total, Healthcare-associated, Community-associated, 'All cases - 65+ years', 'HA - Female', 'CA - 027' (ribotype)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: series}
+      - name: value
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The published number: a case count when topic is number of cases, cases per 100,000 population when topic is case rates, unconfirmed for strain type."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: value}
+          - {property: unit, value: "see topic: 1 (cases) or /100000"}
+slaProperties:
+  - {property: frequency, value: 1, unit: y, driver: analytics}
+customProperties:
+  - property: coverage
+    description: "The Emerging Infections Program catchment areas combined, rates per 100,000 catchment population (geographyBasis and rateDenominator above). Which sites and counties, and when they changed, are open questions (no place is declared until the publisher's own pages are read), so routing treats the places as unknown and no place's Census population is ever its denominator."
+    value:
+      kind: catchment
+      denominator: catchment_population
+      places: []
+  - {property: licence, value: public-domain-us-federal}
+  - {property: citation, value: "Centers for Disease Control and Prevention, Emerging Infections Program HAIC. HAICViz - CDI. https://data.cdc.gov/d/abgz-qs4g"}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading (only rows new or changed since the last load) waits for a reviewed row key and the publisher's update field."
+  - {property: geographyBasis, value: "the Emerging Infections Program catchment areas combined; no state values"}
+  - {property: rateDenominator, value: "the EIP catchment population per 100,000; which estimates, and whether rates are crude, are not confirmed (see openQuestions)"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated: data.cdc.gov publishes no codebook or small-number rule for these EIP figures (see openQuestions)."}}
+  - property: openQuestions
+    value:
+      - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
+      - "Freshness grace: how long past the annual cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. Maintainer to decide."
+      - "Licence: no licence field in the Socrata metadata; public-domain-us-federal assumed from its being a CDC work."
+      - "No column descriptions or codebook are published on data.cdc.gov. This dataset does not list which EIP sites and counties contribute, or whether the catchment changed over 2011-2022; until the publisher's own list is read (EIP site page on www.cdc.gov not fetched) the sites are never named, and never filled in from memory."
+      - "Strain type rows: is value the percent of typed isolates with that ribotype, or a count? Unit not stated; no metric defined for it."
+      - "Definitions of healthcare-associated vs community-associated (onset setting and look-back windows) are not on data.cdc.gov."
+      - "Case rate denominators: which population estimates, and are rates crude? Assumed crude, not confirmed."
+      - "Do the strata of one view and grouping add up to its Total row (HA + CA = all cases; age groups that never overlap)? Not stated on data.cdc.gov. Until a maintainer confirms it, the semantic model marks stratum non_additive and each stratum is read on its own."
+      - "'Number of Cases' rows for Total by epi class exist for 2011-2019 and 2022 under 'Epi Class' and for 2020-2021 under 'Epi class': confirm these are one series."
+      - "Data end in 2022 although rowsUpdatedAt is 2025-05-13. Coverage after 2022 is unknown until the publisher says whether later years are lagged, withheld or not collected. Affects whether refresh should stay annual."
+      - "Case definition: EIP CDI case definition (positive C. difficile toxin or molecular assay in a catchment resident, with the incident-case window) and its effective years are not in the data; add as caseDefinitions after a maintainer reads the EIP CDI methods."

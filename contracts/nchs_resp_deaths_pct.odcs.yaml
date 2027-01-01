@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_resp_deaths_pct
 name: Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
-version: 0.5.0
+version: 0.5.1
 status: draft
 domain: infectious_disease
 description:
@@ -353,3 +353,9 @@ customProperties:
       - "Temporal applicability: the metadata says 2020-12-06/2024-02-04, while the rows run from the week ending 2018-01-06 to November 2026. Which is current is for NCHS to say."
       - "No all-people row: the table has no figure for all ages or all people. Each series here pins one age group; a maintainer decides whether an all-ages figure belongs elsewhere (another NCHS table), never added up here."
       - "GBD mapping: COVID-19 deaths to the GBD cause COVID-19; influenza and RSV to Lower respiratory infections with pathogens Influenza and Respiratory syncytial virus. A percent of all deaths is not a GBD measure, so no key is set until a maintainer reviews it."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/53g5-jf7x.json
+      supports: Read for what 'Combined' counts, how the percent is rounded and whether unmarked years are final,
+        with CDC's respiratory data pages; it doesn't say.

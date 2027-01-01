@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_annual_tables
 name: NNDSS Annual Tables of Infectious Disease Data (Table 2)
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -295,8 +295,22 @@ customProperties:
       - "notIncidence on 'Candida auris, Screening\u2021' carries cdc_nndss_weekly's reviewed declaration (PR #186, CDC's 2023 case definition) to this table's printed header. A maintainer confirms it applies to the finalized annual table too."
       - "Years: only 2023 (Tables 2a-2u) is declared. CDC Stacks' browse listing leaves part of the series out (2023 Tables 2d, 2e, 2g, 2i, 2k, 2n and 2r carry no genre, so no listing shows them), and its series search is under /gsearch, which robots.txt disallows, so each document is declared by hand. Which other years are on Stacks (2019 is there as PDF and tab-delimited text; 2022 and 2024 were not found) is a follow-up; CDC WONDER's annual query is not read (its robots.txt refuses AI agents by name)."
       - "Does the maintainer's 25 Nov 2026 declaration that '-' means not reported (PR #186, weekly tables) cover the identical '—' legend of the annual tables? Applied here until the maintainer says otherwise (noCasesCode); it only keeps a code from ever being a zero. Evidence for the reviewer, not a decision: in the 2023 tables (read 2026-12-02), counting '—' as 0 makes all 292 printed national checks hold (U.S. Residents = the nine regions; Total = US residents + US territories + non-US residents, across all 146 headers), while leaving '—' out allows only the 87 checks with no code, all of which hold. So CDC's own printed totals add '—' as zero."
-      - "Case status for condition headers that don't name one: do they count confirmed and probable cases together? Not stated in the table; read them as reported cases, status unspecified, and check the condition's case definition (note 2)."
+      - "Case status for condition headers that don't name one: do they count confirmed and probable cases together? The
+        tables' note 2 points to CDC's 2023 publication criteria, which set the case statuses counted for each
+        condition; a maintainer declares them per header."
       - "Headers ending in ', Total' read as the total of the Confirmed and Probable headers of the same condition beside them; that is read from the header, not checked against the counts, so adding a Total to its parts may count the same cases twice."
       - "Condition headers carry footnote marks (†, ‡, § and others) whose meaning is printed under the table and changes from document to document. They are kept as printed; a crosswalk to the weekly labels (cdc_nndss_weekly) for joining the finalized figure beside fct_cdc_nndss_annual's restated_* columns waits for a reviewed label mapping (follow-up)."
-      - "Is the table year the MMWR year, as in the weekly tables? The notes say cases are reported weekly and the source datasets were closed on November 7, 2024, but do not name the year's basis."
+      - "Is the table year the MMWR year, as in the weekly tables? A footnote of Table 2d refers to MMWR year 2023,
+        and general note 7 says congenital syphilis is aggregated by the infant's year of birth."
       - "Licence: CDC Stacks shows no licence on the Table 2 documents; public-domain-us-federal is assumed from their being CDC works. Maintainer to confirm."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://stacks.cdc.gov/view/cdc/251101/cdc_251101_DS1.pdf
+      quotes:
+      - CPO total is the sum of CP-CRE cases reported in MMWR year 2023, CPO, clinical cases, and CPO, screening
+        cases.
+      supports: What 'CPO, total' holds and the year basis.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nndss/media/pdfs/2023-NNDSS-Publication-Criteria.pdf
+      supports: Case statuses counted for each condition in the 2023 finalized data.

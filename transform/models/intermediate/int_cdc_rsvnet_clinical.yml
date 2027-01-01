@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_rsvnet_clinical.odcs.yaml
     contract_id: cdc_rsvnet_clinical
-    contract_version: 0.3.1
+    contract_version: 0.3.2
   data_tests:
   - odcs_check:
       name: cdc_rsvnet_clinical_has_rows

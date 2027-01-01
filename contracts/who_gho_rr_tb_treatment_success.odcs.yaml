@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_rr_tb_treatment_success
 name: 'Tuberculosis treatment success rate: RR-TB treatment (%)'
-version: 0.1.0
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -30,7 +30,7 @@ description:
 context:
   instructions: 'WHO indicator TB_c_mdr_tsr: the percentage of patients started on rifampicin-resistant tuberculosis
     treatment in the year who were cured or completed treatment. One row is one place in one year. The figures are
-    WHO''s, read live and never stored; give WHO''s terms with them.'
+    WHO''s, never published by this registry; give WHO''s terms with them.'
   constraints:
   - id: who-terms
     constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
@@ -352,6 +352,10 @@ customProperties:
     for recent years?
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3432
+    supports: Read for the patient numbers and which definition recent years follow. This page and the Global
+      tuberculosis report 2026 don't say.
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3432
     quotes:

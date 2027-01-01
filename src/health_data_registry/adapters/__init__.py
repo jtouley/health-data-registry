@@ -40,6 +40,13 @@ class GuardTable:
     name: str
     fields: Sequence[str]
     rows: Sequence[Mapping[str, Any]] = ()
+    # For a spreadsheet's header row: the linked file, the worksheet, and every other text cell below it as
+    # (its column's header, its text), so a contract's declared area figures can be taken there and nowhere else.
+    file: str = ""
+    sheet: str = ""
+    # Whether a declaration may be taken here: the sheet's first row is the header and every cell below is under one.
+    declarable: bool = False
+    elsewhere: Sequence[tuple[str, str]] = ()
 
 
 @dataclass(frozen=True)
@@ -127,6 +134,12 @@ class AdapterType:
     # (when the publisher last changed its rows, how many it says there are), asked before and after a full load
     # to tell whether the table changed while it was paged; None: the type has no such check.
     load_state: Callable[[CatalogEntry, Fetcher], tuple[int, int]] | None = None
+    # A type that looks up the records other catalogued stores hold (openalex_harvest), run as `ingest`'s own
+    # "lookup" kind.
+    looks_up_stores: bool = False
+    # (host, environment variable): the one host a request of this type carries `Authorization: Bearer` to, and
+    # where the key is read from. Declared by the type, never by a catalog entry, so no entry can name a secret.
+    bearer: tuple[str, str] | None = None
     # A harvest type that reads what one search term selects, a publication year at a time (eutils_harvest), rather
     # than a conference's catalogued supplements (doi_harvest).
     selects_by_term: bool = False
@@ -178,19 +191,6 @@ def adapter_type(entry: CatalogEntry) -> AdapterType:
     return t
 
 
-def _record_table(record: Mapping[str, Any]) -> str | None:
-    """The "<view>/<worksheet>" a dashboard record came from, or None when those keys are missing."""
-    view, worksheet = record.get("view"), record.get("worksheet")
-    if (
-        not isinstance(view, str)
-        or not view.strip()
-        or not isinstance(worksheet, str)
-        or not worksheet.strip()
-    ):
-        return None
-    return f"{view.strip()}/{worksheet.strip()}"
-
-
 def _names_a_place(record: Mapping[str, Any]) -> bool:
     """Whether the record holds a ZIP code or city value."""
     from health_data_registry.adapters.row_guard import person_kind
@@ -203,12 +203,14 @@ def _figures_for_records(
 ) -> list[AreaFigure]:
     """A declaration for the records check only when view and worksheet are on every record and every record that
     names a place came from that figure's table. Missing keys, or a place from another worksheet, apply none."""
-    if not figures or not records or any(_record_table(r) is None for r in records):
+    from health_data_registry.adapters.row_guard import record_table
+
+    if not figures or not records or any(record_table(r) is None for r in records):
         return []
     place_rows = [r for r in records if _names_a_place(r)]
     if not place_rows:
         return []
-    return [f for f in figures if all(_record_table(r) == f.table for r in place_rows)]
+    return [f for f in figures if all(record_table(r) == f.table for r in place_rows)]
 
 
 def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[AreaFigure] = ()) -> Page:
@@ -220,51 +222,70 @@ def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[A
     read, which answers from the page itself, is still refused here.
 
     ``figures`` are the source contract's declared area figures, each taken for its own table (and for the records,
-    whose rows from that table carry it); with none passed the check is as strict as it can be. A declared table
-    that is not as declared is held back alone, so the rest of the page still loads. Unknown marks stay refused.
+    whose rows from that table carry it); with none passed the check is as strict as it can be.
     """
     from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
-    declared = {f.table for f in figures}
-    held: dict[str, str] = {}
     try:
-        for table in page.tables:
-            mine = [f for f in figures if f.table == table.name]
-            try:
-                check_grain(f"{name}: {table.name}", list(table.fields), table.rows, figures=mine)
-            except RowLevelRefused as e:
-                if table.name not in declared:
-                    raise
-                held[table.name] = str(e)
-        records = page.records
-        if held:
-            if any(_record_table(r) is None for r in records):
-                raise RowLevelRefused(next(iter(held.values())))
-            records = [r for r in records if _record_table(r) not in held]
-            if not records:
-                raise RowLevelRefused(next(iter(held.values())))
-        check_grain(
-            name,
-            list(dict.fromkeys(k for r in records for k in r)),
-            records,
-            figures=_figures_for_records(figures, records),
-        )
+        held = _check_tables(name, page, live, figures)
+        records = [r for r in page.records if _held_as(r) not in held]
+        if held and not records:  # nothing left to load without them: the page is flagged whole
+            raise RowLevelRefused(next(iter(held.values())))
+        fields = list(dict.fromkeys(k for r in records for k in r))
+        check_grain(name, fields, records, figures=_figures_for_records(figures, records))
     except RowLevelRefused as e:
         if live:
             raise
         return replace(page, person_level=str(e))
     if not held:
         return page
-    kept = [r for r in page.records if _record_table(r) not in held]
     aside = tuple(
-        set_aside(
-            json.dumps(r, sort_keys=True, default=str), f"{table}: held back by the person-level row check"
-        )
-        for table in held
-        for r in page.records
-        if _record_table(r) == table
+        set_aside(why, f"{said}: held back by the person-level row check")
+        for said, why in _held_said(page, held)
     )
-    return replace(page, records=kept, rejected=page.rejected + aside)
+    return replace(page, records=records, rejected=page.rejected + aside)
+
+
+def _held_as(record: Mapping[str, Any]) -> str | None:
+    """The table a record is held back with: a spreadsheet's worksheet, or a dashboard's "<view>/<worksheet>"."""
+    from health_data_registry.adapters.row_guard import record_table
+
+    sheet = record.get("sheet_name")
+    return str(sheet) if sheet is not None else record_table(record)
+
+
+def _check_tables(name: str, page: Page, live: bool, figures: Sequence[AreaFigure]) -> dict[str, str]:
+    """Each table of the page through the row guard. A table the contract declares figures on is held back alone,
+    returned with why, so the rest of the page still loads: a dashboard's on every read, a spreadsheet's worksheet
+    on a read that is kept. Any other table that is refused refuses the page."""
+    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+
+    declared = {(f.file, f.table) for f in figures}
+    held: dict[str, str] = {}
+    # A dashboard table is held only when every record says which table it came from, so its rows can be left out.
+    tagged = all(_held_as(r) is not None for r in page.records)
+    for table in page.tables:
+        where = (table.file, table.sheet) if table.file else ("", table.name)
+        mine = [f for f in figures if (f.file, f.table) == where and (table.declarable or not table.file)]
+        try:
+            check_grain(
+                f"{name}: {table.name}",
+                list(table.fields),
+                table.rows,
+                figures=mine,
+                elsewhere=table.elsewhere,
+            )
+        except RowLevelRefused as e:
+            if where not in declared or (table.file and live) or not (table.file or tagged):
+                raise
+            held[table.sheet or table.name] = str(e)
+    return held
+
+
+def _held_said(page: Page, held: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Each held table as a person reads it (a worksheet with the file it is in), with why."""
+    files = {t.sheet: t.file for t in page.tables if t.file and t.sheet in held}
+    return [(f"{files[k]}, worksheet {k}" if k in files else k, why) for k, why in held.items()]
 
 
 class _Distinct(str):

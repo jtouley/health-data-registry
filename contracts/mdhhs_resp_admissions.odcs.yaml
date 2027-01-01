@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_admissions
 name: Hospital admissions for COVID-19, influenza and RSV in Michigan, latest weeks (MDHHS)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -195,6 +195,9 @@ customProperties:
     description: 'None stated: the charts mark no value as suppressed or unreliable.'
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
+    supports: Read for any suppression or reliability rule on admission counts; it doesn't say.
   - retrieved_at: '2026-12-23T03:30:33Z'
     url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
     raw_sha256: bd90022d2e7f636869f16e1e094c09ad89471740dd86fc8b7364d6be1aa81050

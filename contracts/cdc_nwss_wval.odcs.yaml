@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_wval
 name: CDC Wastewater Viral Activity Level for SARS-CoV-2, Influenza A and RSV
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -218,14 +218,38 @@ customProperties:
     value: {mode: snapshot}
     description: "CDC posts the complete history each week (Fridays), and recalculating baselines (1 April and 1 October for SARS-CoV-2, 1 August for influenza A and RSV) or revising the method (14 August 2026) rewrites every earlier week, so each refresh stores the complete table as a dated, append-only load with its processing-run stamp. Older loads are never overwritten."
   - {property: geographyBasis, value: "sampling site: the wastewater treatment plant, or an upstream location in its sewer system; state_territory is the plant's state and counties_served the counties its sewershed covers (column descriptions)"}
-  - {property: unreliableRule, value: {kind: none, description: "None with a threshold for a served value: CDC's WVAL methods page says a site needs 8 weeks of data by one laboratory method to be included in state and national medians, and that less data can make a level swing widely; whether a site with fewer weeks is left out of this table or kept is not stated (see openQuestions). date_included_in_wval says when each site started."}}
+  - {property: unreliableRule, value: {kind: none, description: "None with a threshold for a served value: CDC's
+    WVAL methods page says each site needs 8 weeks of data by one laboratory method, and that less data can make a level swing widely; whether a site with fewer weeks is left out of this table or kept is not stated (see openQuestions). date_included_in_wval says when each site started."}}
   - property: openQuestions
     value:
       - "WastewaterSCAN's terms: CDC's sample-level NWSS tables (data.cdc.gov j9g8-acpt and xpxn-rzgz) say WastewaterSCAN results are experimental and under Stanford's licence (CC BY-NC 4.0), while this table's metadata names only Public Domain U.S. Government. About 17% of rows name WastewaterSCAN in source on 2026-12-02. Do those terms reach CDC's computed WVAL, and may those rows be published on the open data hub? A maintainer's decision before review."
       - "The very largest WVALs (up to about 2.7 × 10^21 for RSV and 6.9 × 10^8 for influenza A on 2026-12-02), though the methods page caps concentrations at the 99th percentile. What do they mean, and does CDC consider them valid? Kept as published."
       - "The 'limited/no data' category in the column description: its exact label, and whether its rows have an empty site_wval. Not seen on 2026-12-02; category_codes names it when it appears."
-      - "Does a site with fewer than 8 weeks of data by one laboratory method appear in this table, and with which category? The methods page states the 8-week rule only for the state and national medians."
+      - "Does a site with fewer than 8 weeks of data by one laboratory method appear in this table, and with which
+        category? The methods page says each site needs 8 weeks, and the category column has a limited/no data
+        value for insufficient data; CDC does not tie the two together."
       - "The column description of state_territory says a 2-letter abbreviation, but every row had the full name on 2026-12-02. Which does CDC intend?"
       - "How far back each weekly posting changes earlier weeks between the scheduled baseline recalculations. Every load keeps its date_updated stamp."
-      - "Influenza A: does CDC's WVAL include influenza A from animal sources, and does it publish H5-specific activity levels (a separate table, data.cdc.gov mtpu-urpp, holds H5 sample data)? Not in this table."
+      - "Does CDC publish H5-specific activity levels? None found; data.cdc.gov mtpu-urpp holds H5 sample data.
+        (CDC's FAQ says influenza wastewater detections may come from animals or animal products.)"
       - "Proposed GBD keys (catalog gbd.causes): SARS-CoV-2 to the cause COVID-19; influenza A and RSV to Lower respiratory infections with pathogens Influenza and Respiratory syncytial virus. A wastewater level is not a GBD measure, so the keys align by cause only. A maintainer reviews the mapping."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/atcp-73re.json
+      supports: Read for very large values and WastewaterSCAN terms; it does not say.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/wastewater/about/index.html
+      supports: Read for whether WastewaterSCAN terms apply to the activity level; it says CDC uses WastewaterSCAN
+        data and states the terms for the database, not for the level.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/wastewater/about/wval.html
+      quotes:
+      - For each site, we need 8 weeks of data using the same lab method.
+      supports: The 8-week minimum per site. It does not explain very large values.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/respiratory-viruses/data/faqs.html
+      quotes:
+      - For influenza, wastewater detections do not necessarily indicate human cases (it could be from an infected
+        animal or animal product, like milk from an infected cow)
+      supports: Influenza wastewater detections can come from animals or animal products.

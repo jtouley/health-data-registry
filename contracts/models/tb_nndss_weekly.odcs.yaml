@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: tb_nndss_weekly
 name: Data product view - tuberculosis weekly cases from NNDSS
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -15,9 +15,11 @@ description:
     (use ytd_cases), never add a total row to its parts, never count a flagged count as 0, and never add these provisional
     counts to CDC's verified annual counts (tb_us_reporting_areas). Built by transform/models/marts/tb_nndss_weekly.sql, generated
     from this contract's view of fct_cdc_nndss_weekly.
-  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence,
-    revised in later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are
-    open questions there. States, New York City and territories only, no cities, so Detroit is not here.'
+  limitations: "The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
+    in later weeks; no rates, ages, sexes or counties; case definitions are an open question there, and which
+    case statuses a label without one counts is set by CDC's publication criteria for the year (the Print
+    Criteria of its Event Code List), not printed in the name. States, New York City and territories only, no
+    cities, so Detroit is not here."
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
@@ -182,8 +184,9 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: true
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional; whether
-      2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional. CDC's
+      Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about 10 months after
+      it, so 2026 is provisional too.
     customProperties:
     - property: role
       value: dimension
@@ -235,8 +238,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Always ''Tuberculosis'' in this port, exactly as CDC labels it in the NNDSS weekly tables. The label does
-      not say which case statuses its count includes: read it as reported cases, status unspecified.'
+    description: Always 'Tuberculosis' in this port, exactly as CDC labels it in the NNDSS weekly tables. The label names
+      no case status; CDC's publication criteria (the Print Criteria of its Event Code List) count confirmed cases for tuberculosis.
     customProperties:
     - property: role
       value: dimension

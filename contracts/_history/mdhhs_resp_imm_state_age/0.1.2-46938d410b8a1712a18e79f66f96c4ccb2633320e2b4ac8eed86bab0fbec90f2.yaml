@@ -1,0 +1,292 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_imm_state_age
+name: Michigan respiratory virus immunization coverage by age, statewide (MDHHS)
+version: 0.1.2
+status: draft
+domain: infectious_disease
+description:
+  purpose: Statewide respiratory immunization coverage by age group.
+  usage: Read one vaccine chart and one age group. Never add coverage across age groups.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
+    stored.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/DemographicState-Age
+    description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Statewide COVID-19 and influenza immunization coverage in Michigan by age group, from MDHHS's immunization dashboard."
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: mdhhs_resp_imm_state_age
+  physicalName: mdhhs_resp_imm_state_age
+  physicalType: table
+  logicalType: object
+  description: One row is one age group on the COVID-19 or influenza age chart.
+  dataGranularityDescription: One row is one age group on the COVID-19 or influenza age chart.
+  context:
+    instructions: "Read one vaccine's chart and one age group. The worksheet says which vaccine a row is."
+    constraints:
+      - id: ages-not-added
+        constraint: "Do not add coverage across age groups, or work it into an all-ages figure without saying that the chart gives none."
+      - id: vaccines-apart
+        constraint: "Do not mix the COVID-19 and influenza rows. Only the worksheet tells them apart."
+      - id: no-week
+        constraint: "Do not give these figures a week or a trend. The charts carry no week."
+      - id: marked-is-not-zero
+        constraint: "Do not read a figure the dashboard marks in place of a number as 0."
+      - id: counts-can-rise
+        constraint: "Do not call a figure final without saying that dose counts may increase later, when doses are reported late."
+    verifiedStatements:
+      - question: "What is influenza immunization coverage in Michigan in each age group?"
+      - question: "Which age group has the lowest COVID-19 immunization coverage in Michigan?"
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row on the charts read here on 2026-12-23.
+  - property: tableShape
+    value: rate_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+      datasetStatus:
+        status: may be revised
+        statement: 'Please note: dose counts may increase retroactively if there is a delay between when a
+          vaccine is given and when it is reported to MCIR.'
+        source: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
+    description: The worksheet names the vaccine. The age charts carry no week.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The age group, as labelled.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Demographic
+  - name: coverage
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Coverage as the chart's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Censor cvg)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: percent (0 to 100), as the dashboard shows it
+  - name: coverage_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Censor cvg) flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: coverage
+  - name: coverage_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The coverage text the chart shows, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor cvg text) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: coverage_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of coverage_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor cvg text) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only where the dashboard hides the figure.
+    - property: flagFor
+      value: coverage_shown
+  - name: doses_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dose text the chart shows, as published. A marked one is stored empty, with its mark
+      beside it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor total doses) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: doses_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of doses_shown, such as "<10" or "SUPRESSED", exactly
+      as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor total doses) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only where the dashboard hides the figure.
+    - property: flagFor
+      value: doses_shown
+  - name: population_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The population text the chart shows, as published. A marked one is stored empty, with its
+      mark beside it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor population) (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: population_shown_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of population_shown, such as "<10" or "SUPRESSED",
+      exactly as shown. The pages read state no rule for it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: AGG(Censor population) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only where the dashboard hides the figure.
+    - property: flagFor
+      value: population_shown
+  quality:
+  - id: one_row_per_grain
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per worksheet, age_group.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, age_group FROM {object} GROUP BY worksheet, age_group HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+  - id: some_figures_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one row
+      must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_figure_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE coverage IS NULL AND coverage_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage IS NOT NULL AND coverage_flag IS NOT NULL) OR (coverage_shown
+      IS NOT NULL AND coverage_shown_flag IS NOT NULL) OR (doses_shown IS NOT NULL AND doses_shown_flag IS
+      NOT NULL) OR (population_shown IS NOT NULL AND population_shown_flag IS NOT NULL) OR (coverage IS NOT
+      NULL AND coverage_shown_flag IS NOT NULL)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. Michigan respiratory virus immunization coverage
+    by age. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/DemographicState-Age
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated in a codebook. Flag columns are read so a marker the dashboard shows is kept
+      as shown.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/DemographicState-Age?:embed=y&:showVizHome=no
+    read: 'COVID Age and Flu Age: six age groups, coverage, and the dose and population text the chart shows.
+      The race view DemographicState-Race returned only a refresh row.'
+- property: openQuestions
+  value:
+  - The charts carry no week, so no time series is defined.

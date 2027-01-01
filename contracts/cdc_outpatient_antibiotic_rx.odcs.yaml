@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_outpatient_antibiotic_rx
 name: ARPSP IQVIA Antibiotic Use (outpatient antibiotic prescriptions per 1,000 population)
-version: 0.1.0
+version: 0.1.2
 status: draft
 domain: covariate
 description:
   purpose: "CDC's rates of outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies per 1,000 population, by state (or the nation), year, antibiotic class, and, for the nation only, age group and sex: a covariate read beside an infectious-disease answer for the same places (hard rule 11, ADR 0019)."
   usage: "Read one rate for one place, year and class, with age group and sex pinned (all ages and both sexes for a state), beside an infectious-disease rate for the same state and year. National class rates add up to all classes within rounding; a state's four classes do not. A sum or average across places, age groups, sexes or years is not a rate CDC publishes, and no rate is a denominator."
-  limitations: "Prescriptions dispensed, not people treated; retail pharmacies only; the place is the prescriber's state; no diagnoses; states have only all classes and four single classes; age group and sex are national only; estimated, since IQVIA captured 92-93% of retail prescriptions in 2019-2022 and projects the rest, with coverage that CDC says can vary by market and geography; whole-number rates with no interval. Built from IQVIA's commercial data: read live, never stored or published."
+  limitations: "Prescriptions dispensed, not people treated; retail pharmacies only; the place is the prescriber's state; no diagnoses; states have only all classes and four single classes; age group and sex are national only; estimated, since IQVIA captured 92-93% of retail prescriptions in 2019-2022 and projects the rest, with coverage that CDC says can vary by market and geography; whole-number rates with no interval. Built from IQVIA's commercial data: never published."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/533q-q3rp", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/533q-q3rp.json", description: "Socrata metadata: column names and types, no descriptions"}
@@ -238,12 +238,13 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None: CDC marks no rate as unreliable or suppressed, and publishes no interval. Five national 2024 rows have no rate and no stated reason."}}
   - property: openQuestions
     value:
-      - "Licence (rechecked 2026-12-25): neither the Socrata metadata nor the methods PDF states reuse terms, and the data come from IQVIA's commercial Xponent database. CDC's 'Use of Agency Materials' page makes material 'licensed by a third party' an exception to its public domain. Read live and never stored until a maintainer confirms whether CDC's published rates may be republished (and under what attribution)."
+      - "Licence (rechecked 2026-12-25): neither the Socrata metadata nor the methods PDF states reuse terms, and the data come from IQVIA's commercial Xponent database. CDC's 'Use of Agency Materials' page makes material 'licensed by a third party' an exception to its public domain. Never published until a maintainer confirms whether CDC's published rates may be republished (and under what attribution)."
       - "Why do five national 2024 rows have no rate (Other, ages 0-19; and all classes for ages 0-19 and 20+ by sex)? No reason is published; they are kept and shown as not published, never filled."
       - "The portal's state pages showed 2025 rates on 2026-12-25; this file had 2019-2024. Does CDC update the file on a fixed schedule, or does the portal read another source?"
       - "CDC's 'Antibiotic Use and Stewardship in the United States, 2024' prints a 2023 national total 4 per 1,000 higher than this file and the portal pages (read 2026-12-25). Which figure does CDC consider current?"
       - "The methods PDF (dated 28 Nov 2023) lists years 2019-2022 and IQVIA's capture through 2022. Is there a newer version covering 2023 and 2024? Not linked from the portal on 2026-12-11."
-      - "Which dispensing settings (for example mail order, clinics or long-term care) does CDC's 'retail pharmacies' include or leave out? The methods PDF doesn't say."
+      - "CDC's portal page says community pharmacies, excluding federal facilities. Are mail order, clinic or
+        long-term care pharmacies included? Neither it nor the methods PDF says."
       - "National age groups: CDC's 'Outpatient Antibiotic Prescriptions, United States, 2021' prints rates for under 20 and 20 and older that differ widely from this file's 0-19 and 20+ rows for 2021, while the all-ages rate matches (read 2026-12-25). Which is current, and do other years differ?"
       - "Which Census population estimates (vintage, July 1 or other) are the denominators? Not stated, so rates can't be rebuilt from counts here."
       - "Are any years provisional, or revised when IQVIA re-projects? No flag is published."
@@ -251,6 +252,11 @@ customProperties:
       - "GBD location crosswalk: states by name ('District Of Columbia' as CDC capitalises it); 'National' is the United States. Maintainer to confirm."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://arpsp.cdc.gov/psp/listing/antibiotic-use/profile/outpatient-retail
+        quotes:
+        - These data do not include antibiotic prescriptions dispensed from federal facilities.
+        supports: What retail covers on the portal page. No zero meaning, schedule or reuse terms.
       - retrieved_at: "2026-12-25"
         url: https://arpsp.cdc.gov/psp/listing/geography/profile/mi
         settles: "The portal's state page (Michigan, and the same page for Mississippi): its all-antibiotics rates for 2019-2024, state and nation, equal this file's all-classes rows; it also shows 2025."

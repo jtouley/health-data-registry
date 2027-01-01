@@ -34,9 +34,12 @@ caveats:
   - "Vaccination coverage among nursing home residents, from the Centers for Medicare & Medicaid Services Long-Term Care Minimum Data Set: not disease, and not the general population. It answers vaccination questions about nursing home residents only."
   - "CDC publishes no confidence interval. It gives the number of residents counted, saying the nursing home data come from a census; some rows have no number of residents, and some groups are very small."
   - "Some published estimates are above 100 percent (up to 1,614 on the rows read 25 Dec 2026), mostly for Multiple Races, Non-Hispanic residents in 2017-18. They are shown exactly as published and cannot be read as a percent of residents; CDC does not explain them."
-  - "Where CDC gave no number it wrote NA or NR (its column description: the estimate is not applicable or not reported), or a full stop, which its notes don't define. Each is shown as no value, never as zero, with CDC's text beside it."
+  - "Where CDC gave no number it wrote NA (not available), NR (not reported because there were fewer than 5
+    residents) or a full stop, which its notes don't define. Each is shown as no value, never as zero, with CDC's text beside it."
   - "Influenza figures are by season (2005-06 to 2020-21) and pneumococcal figures by survey year (2006 to 2020); the dataset was last updated in September 2024 (data.cdc.gov metadata)."
   - "Groups overlap (each resident is in one age, sex, race and ethnicity, marital status and education group at once, and all residents contains them all), HHS regions contain states, and percentages are never added or averaged."
+  - "Influenza coverage counts residents 18 and older with at least one assessment from 1 October to 31 March of
+    the season, vaccinated if any assessment through June records a shot given in the home or elsewhere."
 gbd:
   # No GBD keys: a vaccination coverage percent is not a GBD measure (contract openQuestions, hard rule 1).
   location_column: geography

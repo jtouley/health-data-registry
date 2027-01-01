@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: vpd_abcs_haemophilus_influenzae
 name: Data product view - invasive Haemophilus influenzae disease from CDC ABCs
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -19,9 +19,8 @@ description:
     figures with NNDSS case counts (vpd_nndss_weekly) or vaccination coverage: they are different measures. Built
     by transform/models/marts/vpd_abcs_haemophilus_influenzae.sql, generated from this contract''s view of fct_cdc_abcs_haemophilus_influenzae.'
   limitations: 'The same limits as the source contract: rates for the ABCs surveillance areas (selected counties
-    in some states, pooled), not any one state; areas and methods changed over time; whether the rates are crude
-    for the areas or projected, whether the counts are CDC''s estimates for the United States, the denominator population,
-    and why the syndrome ''Percent'' values are proportions are open questions there. CDC publishes no interval
+    in some states, pooled), not any one state; areas and methods changed over time; rates are for the areas,
+    counts are CDC''s estimates for the United States, and the ''Percent'' values are shares of 1. CDC publishes no interval
     for any figure.'
   authoritativeDefinitions:
   - type: businessDefinition
@@ -168,10 +167,10 @@ schema:
         is: 'A figure CDC published for invasive Haemophilus influenzae disease: a rate per 100,000 for the ABCs surveillance
           areas pooled, a count of cases, deaths or survivals, or a syndrome''s share of cases as a proportion between 0
           and 1, as the row''s unit and topic say.'
-        isNot: 'Not a rate for any one state: the surveillance areas are selected counties in some states. Not a count known
-          to be from the surveillance areas: the counts may be CDC''s estimates for the United States (open question). Not
-          a percent on a 0 to 100 scale, though the syndrome rows are labelled Percent. Not Haemophilus influenzae carriage
-          or non-invasive infection. No confidence interval is published.'
+        isNot: 'Not a rate for any one state: the surveillance areas are selected counties in some states. Not a count from
+          the surveillance areas: the counts are CDC''s estimates for the United States. Not a percent on a 0 to 100 scale,
+          though the syndrome rows are labelled Percent. Not Haemophilus influenzae carriage or non-invasive infection.
+          No confidence interval is published.'
     - property: sourceField
       value: value
   - name: value_status
@@ -203,9 +202,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is published
-      from 0 to 1, so its scale is open; every other row''s unit is as CDC labels it. It qualifies the row and changes no
-      value (#692).'
+    description: 'How to read the row''s unit, on every row: a figure labelled Percent is a share of 1; every other row''s
+      unit is as CDC labels it. It qualifies the row and changes no value (#692).'
     customProperties:
     - property: role
       value: attribute
@@ -216,10 +214,10 @@ schema:
     logicalType: string
     required: true
     description: 'Where the figure comes from. A rate or a share: the ABCs surveillance areas, CDC''s Emerging Infections
-      Program sites for Active Bacterial Core surveillance pooled into one figure (which counties are in the areas each
-      year is not in the data). A count of cases, deaths or survivals (topic Number of cases and deaths): the ABCs surveillance
-      areas or the United States, CDC does not say which (#683, #703). Any other row (none in the source contract''s full-table
-      checks): not stated, pointing to coverage_note, and a warning test counts such rows (#705).'
+      Program sites for Active Bacterial Core surveillance pooled into one figure (CDC''s surveillance matrix lists the
+      counties by year). A count of cases, deaths or survivals (topic Number of cases and deaths) is CDC''s national estimate
+      for the United States (#683, #703). Any other row (none in the source contract''s full-table checks): not stated,
+      pointing to coverage_note, and a warning test counts such rows (#705).'
     customProperties:
     - property: role
       value: dimension
@@ -230,9 +228,9 @@ schema:
     logicalType: string
     required: true
     description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate or a share, never
-      a state (the catalog''s geography, surveillance_sites); ''pooled surveillance sites or the nation (CDC does not say
-      which)'' for a count of cases, deaths or survivals (#683, #703). Not stated, pointing to coverage_note, for any row
-      the coverage note does not yet describe (#705).'
+      a state (the catalog''s geography, surveillance_sites); ''nation (CDC''s national estimate)'' for a count of cases,
+      deaths or survivals (#683, #703). Not stated, pointing to coverage_note, for any row the coverage note does not yet
+      describe (#705).'
     customProperties:
     - property: role
       value: dimension
@@ -243,11 +241,11 @@ schema:
     logicalType: string
     required: true
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals
-      (topic Number of cases and deaths): whether it is for the surveillance areas or CDC''s estimate for the United States
-      is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A rate (unit
-      Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by state, with
-      whether the rates are crude for the areas or projected not yet confirmed. Any other row (none in the source contract''s
-      full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705).'
+      (topic Number of cases and deaths): it is CDC''s estimate for the whole United States (#683). A figure labelled Percent:
+      a share of cases or isolates from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance
+      areas, selected counties in some states pooled, not by state, never projected to the United States. Any other row
+      (none in the source contract''s full-table checks) gets a neutral note pointing to its own labels, and a warning test
+      counts such rows (#705).'
     customProperties:
     - property: role
       value: attribute

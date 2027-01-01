@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_id: detroit_dhd_measles_vaccination
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: []
     staging_extensions:
     - name: label_columns
@@ -92,11 +92,31 @@ models:
       missing_codes: []
   - name: coverage_flag
     data_type: varchar
-    description: A suppression marker on coverage, exactly as shown.
+    description: What the chart or the map shows in place of a coverage, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: Measure Values flag
+      source_field: coverage_mark
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: coverage_printed
+    data_type: varchar
+    description: The text the ZIP map prints for a ZIP code, as printed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Measure Values (alias)
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: zip_period
+    data_type: varchar
+    description: The period the ZIP map's title states for its figures, such as 2025-2026. Empty on the other charts.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: zip_period
       unit: null
       codes: []
       missing_codes: []

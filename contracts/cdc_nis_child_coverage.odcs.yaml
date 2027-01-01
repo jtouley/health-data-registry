@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nis_child_coverage
 name: Vaccination Coverage among Young Children (0-35 Months)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -227,7 +227,9 @@ customProperties:
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. CDC can revise earlier birth years (open question on revisions), so every load is kept whole."
   - {property: geographyBasis, value: "unresolved: the dataset doesn't say how a child is placed (state of residence is likely for a household survey, but it is not stated here), so comparisons with residence-based figures wait for a maintainer"}
-  - {property: unreliableRule, value: {kind: none, description: "None stated in the dataset metadata. Whether CDC blanks or flags estimates from small samples or with wide intervals is an open question; the only non-numeric estimate published is NA."}}
+  - {property: unreliableRule, value: {kind: none, description: "None stated in the dataset metadata; CDC's
+    dashboard Data Notes say estimates with confidence interval width 20 or more may not be reliable, and subgroups
+    with a sample under 30 are not calculated. Whether CDC blanks or flags estimates from small samples or with wide intervals is an open question; the only non-numeric estimate published is NA."}}
   - property: gbdCauseProposals
     value:
       review: pending_maintainer_review
@@ -251,10 +253,21 @@ customProperties:
       - "Doses and series: what do the Combined 7 Series, Hib's Full and Primary Series and the hepatitis B 1-, 2- and 3-day birth doses count, by birth year? Codebook only; until read, each label is shown exactly as CDC writes it and series are not joined across a definition change."
       - "Ages and doses: the series read coverage by 24 months (rotavirus by 8 months, hepatitis B birth dose by 3 days), and one dose or series per vaccine (DTaP and PCV at least four doses, polio and hepatitis B at least three, Hib the full series rather than the primary series or at least three doses). These are draft choices, not CDC's: which age and dose CDC treats as its headline for each vaccine is in ChildVaxView's pages, not yet read, and a maintainer confirms or changes them (each series label names its dose and age, and the catalog caveats say they are pending review). Ages and doses are never added either way."
       - "Birth years and cohorts: single birth years, two-year cohorts and four-year cohorts sit in one column. Until a maintainer decides, the series read single birth years only (metric vaccination_coverage_by_birth_year, a structural filter: a four-character period), so a year range never returns a cohort that reaches outside it (a period of 2021 would otherwise return the 2021-2022 cohort and miss 2020-2021). The cohorts stay in the table, readable with query_sql. Should cohort series be offered, and with which period bounds?"
-      - "Suppression: does CDC blank or flag estimates from small samples or with wide intervals (e.g. a relative standard error rule)? Until the codebook says, unreliableRule is none and every estimate is shown with its interval and sample size."
+      - "CDC's Data Notes give a reliability rule (interval width 20 or more may not be reliable; state subgroups
+        under 30 not calculated). Should unreliableRule declare it, with a check? Is NA a suppressed estimate?"
       - "Local areas: how does each local area map to a place: the cities ('IL-City of Chicago', 'NY-City of New York', 'TX-City of Houston', 'PA-Philadelphia'), the Texas counties, and the 'Rest of state' areas? None is Detroit. Until a maintainer declares the mapping, local areas are not keyed to GBD locations (GBD stops at states)."
       - "Revisions: does CDC revise earlier birth years when weights or definitions change? Each annual load is stored whole, so a revision shows as a difference between snapshots; whether one has happened is not stated."
       - "Empty interval: 25 rows published on 2026-11-25 had an estimate but no interval. Why (an interval not calculated, or a missing value)? The quality rule interval_filled_where_estimate warns above those 25 rows; the bound is provisional until a maintainer sets it."
       - "Grain: vaccine x dose x geography x birth year or cohort x dimension_type x dimension was unique over the whole table on 2026-11-25 (141,052 rows). A maintainer confirms it as the key before one is declared."
       - "Licence: the Socrata metadata has no licence field; public-domain-us-federal is assumed from its being a CDC work (17 USC 105). Maintainer to confirm the wording before the first public release (the catalog says hosting: public, as every catalogued CDC source does, and the contract stays draft until then)."
       - "GBD mapping: review the GBD cause proposals in gbdCauseProposals. None is asserted until a maintainer approves it."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/childvaxview/about/interactive-reports.html
+      quotes:
+      - Estimates with confidence interval width ≥20 may not be reliable.
+      - Coverage estimates were not calculated for sub-groups with a sample size of <30 in a state/jurisdiction
+      - are considered preliminary and will be finalized after the data for survey year 2025 are available.
+      supports: Reliability rule, preliminary latest birth year and household-reported residence (Data Notes).
+        NA is not defined.

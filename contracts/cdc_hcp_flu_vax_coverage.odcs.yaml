@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hcp_flu_vax_coverage
 name: Vaccination Coverage among Health Care Personnel
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -314,16 +314,27 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load, so a change to an earlier period shows as a difference between snapshots."
-  - {property: geographyBasis, value: "location as CDC labels it; whether that is the hospital's state or the person's residence is not stated in the dataset metadata"}
+  - {property: geographyBasis, value: "the state of the hospital where the personnel work (NHSN facility reports)"}
   - {property: rateDenominator, value: "not a rate: a percent of the personnel group (column 'Estimate (%)')"}
   - {property: unreliableRule, value: {kind: none, description: "None stated in the metadata: no interval is published and nothing marks an estimate as unreliable."}}
   - property: openQuestions
     value:
       - "Interval: the 95% CI column is in the dataset's columns but empty on all 1,456 rows (2026-12-25). Will CDC fill it, and by which method?"
-      - "Definition: CDC's NHSN table for 2018-19 counts personnel vaccinated at the facility or with documentation from elsewhere, over all personnel of the group working there from October 1 to March 31, and a person can be counted by more than one facility. The dataset metadata doesn't say the dataset is computed the same way for every season."
+      - "Definition: CDC's NHSN table for 2018-19 counts personnel vaccinated at the facility or with documentation from elsewhere, over all personnel of the group working there from October 1 to March 31, and a person can be counted by more than one facility. The
+        dashboard's Data Notes give one pooled-proportion method and omit 2019-20."
       - "Agreement with CDC's NHSN tables: All Health Care Personnel matches for the United States and Michigan in 2018-19 (90.0, 92.2) and the United States in 2017-18 (88.7); some personnel-group figures differ by 0.1 to 0.6 points (for example United States employees 2018-19: 92.3 here, 92.4 in the table), and Michigan 2017-18 All is 90.6 here and 90.5 there. Which is current?"
       - "Missing season: there are no 2019-20 rows, and the data end at 2020-21 (last updated September 2024). Why, and is the dataset still updated?"
-      - "Geography: whether a state is that of the hospital or of residence is not stated."
+      - "The state is where the hospital is, not where the person lives (dashboard Data Notes)."
       - "NR: no row carried it on 2026-12-25; a live test watches it."
       - "Licence: the Socrata metadata has no licence field; public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
       - "GBD mapping: none. A vaccination coverage percent is not a GBD measure."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/fluvaxview/interactive/health-care-personnel.html
+      quotes:
+      - number of health care personnel (HCP) vaccinated at their facility
+      - individuals may be counted more than once.
+      - data for the 2019-2020 influenza season are not included here.
+      supports: State is the facility state, double counting across facilities, and the missing 2019-20 season
+        (Data Notes). No reliability rule.

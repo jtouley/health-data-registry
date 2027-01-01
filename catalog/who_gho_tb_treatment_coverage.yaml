@@ -48,7 +48,7 @@ caveats:
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
 - "Some upper bounds reach 1600%, and WHO doesn't say how to read them or values above 100%."
-- "WHO doesn't say whether earlier years are revised at each release, so a figure can differ on a later read."
+- WHO re-estimates earlier years when new data arrive, so figures differ between yearly reports.
 gbd:
   location_column: spatial_dim
   causes: []

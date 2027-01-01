@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_vsd_pregnancy_flu_vax
 name: "Influenza vaccination coverage among pregnant women 18-49 years, by week, race and ethnicity and season"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -153,7 +153,15 @@ customProperties:
   - property: openQuestions
     value:
       - "'Middle Eastern or North African' has rows only from the 2025-2026 season (the other groups from 2019-2020): which group those women were in before is not stated, so a group's trend across that season may not compare like with like."
-      - question: "'NH' in the group labels: the column description doesn't expand it. It is kept as CDC prints it."
-        plain: "CDC labels the groups 'Black, NH', 'White, NH' and so on; its metadata doesn't say what NH stands for."
+      - question: "'NH' in the group labels stands for non-Hispanic (CDC's VSD pregnancy coverage estimation page).
+        Labels are kept as CDC prints them."
+        plain: "CDC labels the groups 'Black, NH', 'White, NH' and so on; NH means non-Hispanic."
       - "Denominator: called an estimated number in the column description; how it is estimated isn't stated."
       - "Sites: the footnote says the dashboard includes 10 reporting sites for all seasons; which organizations they are is not in the dataset."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/respvaxview/publications/pregnancy-coverage-estimation.html
+      quotes:
+      - 'Abbreviations: NH=Non-Hispanic'
+      supports: NH abbreviation for the VSD pregnancy data. No suppression rule or interval for the weekly figures.

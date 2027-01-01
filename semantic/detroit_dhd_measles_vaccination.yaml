@@ -4,19 +4,32 @@ dimensions:
 - name: group_label
   column: group_label
   type: categorical
+  non_additive: true
+  non_additive_reason: age groups and series count different people
   description: Age group or coverage series.
 - name: year
   column: year
   type: time
   grain: year
+  non_additive: false
   description: Calendar year.
 - name: zip_code
   column: zip_code
   type: categorical
+  non_additive: true
+  non_additive_reason: each ZIP code's coverage is its own
   description: ZIP code on the MMR by Zip map.
+- name: zip_period
+  column: zip_period
+  type: time
+  grain: season
+  non_additive: false
+  description: The period the ZIP map's title states, such as 2025-2026.
 - name: chart
   column: worksheet
   type: categorical
+  non_additive: true
+  non_additive_reason: the charts repeat the same coverage
   description: Which Vaccinations chart.
 measures:
 - name: coverage
@@ -56,3 +69,28 @@ series:
   - vaccination
   - coverage
   - immunization
+- condition: measles
+  label: MMR (1 dose) coverage by ZIP code in Detroit, ages 19 to 35 months
+  metric: zip_mmr_coverage
+  measure: percent
+  location_dimension: zip_code
+  place_coverage: ZIP codes on the Detroit Health Department's map
+  time_dimension: zip_period
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization
+# The same map asked for the city "by ZIP code": every ZIP code's row, each saying its ZIP code.
+- condition: measles
+  label: MMR (1 dose) coverage in Detroit, each ZIP code, ages 19 to 35 months
+  metric: zip_mmr_coverage
+  measure: percent
+  named_by:
+  - coverage by ZIP code
+  - coverage by ZIP codes
+  - coverage by ZIP
+  - vaccination coverage by ZIP code
+  - vaccination by ZIP code
+  place_coverage: City of Detroit (as the Detroit Health Department reports it), one row per ZIP code on its map
+  place_is: Detroit
+  time_dimension: zip_period

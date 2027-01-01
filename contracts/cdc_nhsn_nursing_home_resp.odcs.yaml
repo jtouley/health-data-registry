@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_nursing_home_resp
 name: Weekly Respiratory Pathogens and Vaccination Metrics for Nursing Home Residents by Jurisdiction (NHSN)
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -158,7 +158,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Percentage of residents up to date with COVID-19 vaccines during the week (column description).
+    description: Percentage of residents up to date with COVID-19 vaccines during the week (column description),
+      among residents who stayed at least one day (24 hours) that week (NHSN protocol).
     customProperties:
     - property: role
       value: measure
@@ -168,7 +169,8 @@ schema:
       value: '%'
     - property: measureMeaning
       value:
-        is: Percentage of residents up to date with COVID-19 vaccines during the week (column description).
+        is: Percentage of residents up to date with COVID-19 vaccines during the week (column description), among
+          residents who stayed at least one day (24 hours) that week (NHSN protocol).
         isNot: 'Not a rate per 100,000 and not a figure for the place''s whole population: it covers residents of the
           nursing homes that reported that week.'
     quality:
@@ -503,5 +505,31 @@ customProperties:
   value:
   - What does an empty cell mean outside the weeks before January 2025?
   - Which states make each Region? Not in the table.
-  - What population is 'up to date' measured against (all residents in the week)? The column description says residents
-    up to date during the week.
+  - The up to date and other vaccination counts are cumulative counts among residents occupying a bed for at least
+    one day (24 hours) in the week (NHSN protocol and Table of Instructions). Should a denominator be declared on
+    the percent columns?
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nhsn/ltc/ltc-report-overview.html
+    supports: Read for the empty-cell and threshold questions; it does not say.
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/tscn-ryh9.json
+    quotes:
+    - data that appear to be invalid may be excluded from the data set.
+    supports: Invalid data may be excluded. It does not say what other empty cells mean or list the states in
+      each region.
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nhsn/pdfs/ltc/RPV-LTC.Residents.TOI_0924_508.pdf
+    quotes:
+    - 'Enter the cumulative number of residents in Question #1'
+    - populates a zero for weeks that have ending dates in July.
+    - blank response is equivalent to missing data.
+    supports: Up to date counted among residents staying in the week; July influenza vaccination auto-filled
+      with zero; a blank facility response is missing data.
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nhsn/pdfs/ltc/VAX-and-LTC-RPV-Protocol-for-LTC-Residents-508.pdf
+    quotes:
+    - the denominator is defined as the total number of residents occupying a bed
+    - facilities should report cumulative data.
+    supports: The resident denominator and cumulative vaccination counting.

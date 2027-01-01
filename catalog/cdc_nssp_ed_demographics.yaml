@@ -43,6 +43,7 @@ caveats:
 - The abbreviations NH, AI/AN and NHOPI in the race and ethnicity labels are kept as CDC writes them; the data dictionary
   doesn't spell them out or say whether the race groups leave out Hispanic people.
 - Sex 'Other' and 'Invalid' are CDC's own labels; what each holds isn't stated.
+- "Earlier weeks can change as hospitals add or change diagnosis codes."
 gbd:
   location_column: geography
   causes:

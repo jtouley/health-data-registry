@@ -49,8 +49,11 @@ caveats:
 - The week used here includes a year.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
-- "The dashboard doesn't say whether a dose is counted where it was given or where the person lives."
-- "The dashboard doesn't say whether the cumulative count is doses or people: one tab words the statewide figure as people vaccinated, while the charts are titled Doses Administered."
+- "It isn't stated whether doses given in Michigan to people who live elsewhere are left out."
+- "MDHHS computes coverage from the number of people vaccinated and titles its dose charts doses administered; it
+  doesn't say which of the two the running count in the data is."
+- Doses come from Michigan's registry (MCIR). Doses for adults 20 and older need not be reported, and doses
+  given to Michigan residents by federal providers or in other states may be missing.
 gbd:
   location_column: null
   causes:

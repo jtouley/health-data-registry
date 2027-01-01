@@ -85,6 +85,7 @@ ROWS = [
     _data(206, 545, MI, 400, 551, 601, 660, "2000.0", 14000, 700000),
     _data(208, 545, MI, 401, 555, 601, 651, None, None, 600000),
     _data(214, 545, US, 400, *ALL[:3], "100.0", 3600, 3600000),
+    _data(214, 545, MI, 400, *ALL[:3], "50.0", 55, 110000),
 ]
 RECORDS = [*_book(), *ROWS]
 
@@ -308,6 +309,17 @@ def test_congenital_syphilis_still_returns_its_cases_and_its_live_birth_rate(
                                    source_id=DS, fmt="json"))  # fmt: skip
     assert {(r["measure"], r["value"]) for r in rows} == {("cases", 3600), ("rate", 100.0)}
     assert any("per 100,000 live births" in r["condition"] for r in rows)
+
+
+@pytest.mark.parametrize("condition", ["congenital syphilis", "Syphilis, Congenital"])
+@pytest.mark.parametrize(("place", "rate"), [("Michigan", 50.0), ("United States", 100.0)])
+def test_either_name_of_congenital_syphilis_gets_cdcs_rate_per_live_births(
+    atlasplus_sti_engine: tuple[Registry, Engine], condition: str, place: str, rate: float
+) -> None:
+    """#1288: the weekly tables' name ("Syphilis, Congenital") reaches CDC's own rate too."""
+    reg, eng = atlasplus_sti_engine
+    rows = _table(tools.get_rate(reg, eng, condition=condition, year=2023, locations=[place], fmt="json"))
+    assert (rate, "per 100,000 live births") in {(r["value"], r["unit"]) for r in rows}
 
 
 @pytest.mark.parametrize("measure", ["cases", "rate"])

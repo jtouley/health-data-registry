@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_mdhhs_sti_county
 name: "Fact - Chlamydia, gonorrhea and syphilis by sex, Michigan and its counties (MDHHS)"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -148,7 +148,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: "The margin MDHHS prints after a rate, as printed; MDHHS doesn't define it, so it is never used as an interval."
+    description: "MDHHS's 95% margin printed after a rate, as printed: its note says the rate plus or minus it is
+      the 95% interval for the true rate."
     customProperties:
     - property: role
       value: attribute

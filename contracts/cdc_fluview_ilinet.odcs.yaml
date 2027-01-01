@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluview_ilinet
 name: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
-version: 0.6.0
+version: 0.6.1
 status: draft
 domain: infectious_disease
 description:
@@ -755,7 +755,9 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "CDC calls the data preliminary and subject to change, so each refresh stores the three complete downloads as a dated, append-only load; a revised week shows as a difference between loads."
-  - {property: geographyBasis, value: "provider location: ILINet counts visits reported by outpatient providers in each jurisdiction (FluView surveillance methods); whether a visit is placed by the provider's or the patient's location is not stated (open question 'Place basis')"}
+  - {property: geographyBasis, value: "provider location: ILINet counts visits reported by outpatient providers in each jurisdiction (FluView surveillance methods); CDC
+    speaks of the sites within each jurisdiction that provided data and does not mention the patient's residence
+    (open question 'Place basis')"}
   - {property: rateDenominator, value: "not a rate: a percent of outpatient visits to the reporting providers (TOTAL PATIENTS is the denominator of the unweighted percent)"}
   - {property: unreliableRule, value: {kind: none, description: "None stated in the download or the methods: no percent is marked unreliable for a small number of visits or providers. Where CDC publishes no number it writes X, kept beside the empty number."}}
   - property: openQuestions
@@ -767,10 +769,23 @@ customProperties:
       - "Regional weighting: CDC states that the national percent is weighted by state population; how an HHS region's weighted percent is weighted is not stated."
       - "Age groups: CDC's current reporting groups are 0-4, 5-24, 25-49, 50-64 and 65 and older; the download also has AGE 25-64, published in older seasons and alongside 25-49 and 50-64 in some weeks of 1998-2002. When CDC changed the groups, and whether every provider in a week reported the same groups, is not stated."
       - "New York: New York City is its own row. Does the New York row include New York City? Not stated. The New York row is matched to New York like any state row; if CDC says it leaves New York City out, declare it in partialPlaces on region so answers say so."
-      - "Place basis: are visits placed by where the provider is or where the patient lives? Not stated in the methods."
+      - "Place basis: FluView's methods speak of the sites within each jurisdiction who provided data, so visits
+        follow the provider site. Is a patient's residence ever used? Not stated."
       - "Revisions: how far back CDC revises earlier weeks is not stated ('preliminary and subject to change'); each load is kept so an answer can name the load it came from."
       - "Week dates: the download gives MMWR year and week number only. week_end is worked out in staging by CDC's MMWR week rule (the mmwr_week_ending extension) and matched with FluView's own week table for 2026-27 weeks 40 to 47; a maintainer confirms that YEAR and WEEK are always MMWR year and week in earlier seasons too."
       - "Seasons: the declared request asks for FluView's season ids 37 (1997-98) to 66 (2026-27). A new season needs a reviewed catalog change (ADR 0021, open question 1), due before week 40 of 2027; until it lands, the rule newest_week_within_three_weeks_of_load warns on every answer once the weeks stop."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence, not the publisher's update; newest_week_within_three_weeks_of_load times the data instead, against the load's own fetch time."
       - "Licence: no licence is stated on FluView Interactive or in the download; public-domain-us-federal is assumed from its being a CDC work (17 USC 105). Maintainer to confirm before the first public release."
       - "GBD: GBD 2023 has no influenza-like illness cause (the IHME GBD connector's lookup_term, 11 Dec 2026), so no GBD key is proposed."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html
+      supports: Read for X, empty cells, weighting, New York City and revision depth; it does not say.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/fluview/overview/index.html
+      quotes:
+      - provider level baseline ILI ratios
+      - sites within each jurisdiction who provided data
+      supports: Provider sites per jurisdiction. It does not say what X means, why cells are empty, how regions
+        are weighted or whether New York includes New York City.

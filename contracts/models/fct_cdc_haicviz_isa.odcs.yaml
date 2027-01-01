@@ -2,13 +2,16 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_haicviz_isa
 name: Fact - HAICViz - iSA
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published cell of cdc_haicviz_isa (invasive Staphylococcus aureus rates and shares of cases), with every row kept and qualified: the figure as CDC published it, whether the cell was published, and whether it is one of CDC's 'All cases' total rows."
   usage: "Read one cell, or follow one topic, view and stratum over the years. Never add rates, and never add a total row to the groups beside it. Built by transform/models/marts/fct_cdc_haicviz_isa.sql from int_cdc_haicviz_isa; the source contract (contracts/cdc_haicviz_isa.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet: they still read the source's own column names (yearname, viewby, series), and moving them onto the facts is tracked in issue 131."
-  limitations: "The same limits as the source contract: EIP sites combined, no state values, and the unit, denominator and case definition are open questions there."
+  limitations: "The same limits as the source contract: EIP sites combined, no state values. The figures are
+    methicillin-resistant S. aureus (MRSA): the all-cases case rates for 2005 to 2021 equal those on CDC's
+    MRSA profile (compared by arithmetic). The case definition and the population estimates behind the rates
+    are open questions there."
 schema:
   - name: fct_cdc_haicviz_isa
     physicalName: fct_cdc_haicviz_isa
@@ -58,8 +61,13 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The published figure for the row's topic and group, as CDC sent it, never rescaled: a rate for Case rates and Death rates (the Dialysis row per an unstated population of dialysis patients), or a share of cases (values between 0 and 1 on 2026-11-25; unit not stated) for Syndromes and the PFGE topics. Empty where CDC's cell is empty, never a zero."
-        customProperties: [{property: role, value: measure}, {property: unit, value: "see topic: a rate (per 100,000 assumed, not stated) or a share of cases"}]
+        description: "The published figure for the row's topic and group, as CDC sent it, never rescaled: cases or deaths
+          per 100,000 people of the surveillance areas for Case rates and Death rates (the Dialysis row per
+          100,000 dialysis patients), a share of MRSA cases (0 to 1) for Syndromes, or a share of typed
+          isolates, a convenience sample, for the PFGE topics (CDC's MRSA profile and 2024 report). Empty
+          where CDC's cell is empty, never a zero."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "see topic: a rate per 100,000 (people, or dialysis patients on the Dialysis row) or a share from 0
+          to 1"}]
       - name: value_status
         physicalType: VARCHAR
         logicalType: string

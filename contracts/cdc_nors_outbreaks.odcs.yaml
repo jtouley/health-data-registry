@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nors_outbreaks
 name: National Outbreak Reporting System (NORS)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -346,3 +346,9 @@ customProperties:
       - "Places outside the 50 states and DC (Guam, Puerto Rico, Virgin Islands, Northern Mariana Islands, Republic of Palau, Republic of the Marshall Islands) and 'Multistate' are published; the place matcher may not name all of them, so questions about them may need query_sql."
       - "Proposed GBD keys (catalog gbd.causes): Norovirus, Salmonella, Shigella, Campylobacter, Cryptosporidium and Rotavirus to Diarrheal diseases with the GBD pathogen of the same name, and Legionella to Lower respiratory infections (Legionella spp). The Salmonella series includes 23 Salmonella enterica serotype Typhi outbreaks (2026-12-02), which are typhoid, not GBD's non-typhoidal Salmonella; its label says so. The Legionella series holds Pontiac fever outbreaks beside Legionnaires' disease, and NORS can't tell them apart: Pontiac fever is a self-limited illness without pneumonia, not a lower respiratory infection. A maintainer reviews the mapping."
       - "Which E. coli O157 serotypes make one group: on 2026-12-05 STEC outbreaks list serotype 'O157:H7' (809 outbreaks), 'O157' (55) and 'O157:NM (H-)' (27). The STEC O157:H7 series reads 'O157:H7' exactly as CDC writes it, and its label says the others are not included; whether O157 and O157:NM belong with it is a maintainer's decision. Salmonella variants ('Typhimurium var Cope', 34 outbreaks; the monophasic 'I 4,[5],12:i:-') are likewise not in the Typhimurium series until a maintainer decides."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/5xkq-dg7x.json
+      supports: Read, with the NORS data documentation, for why hospitalisations exceed illnesses, the N/A food
+        category and serotype pairing; it doesn't say.

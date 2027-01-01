@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/enteric_nndss_weekly.odcs.yaml
     contract_id: enteric_nndss_weekly
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -203,8 +203,9 @@ models:
         name: enteric_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
-      whether 2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about
+      10 months after it, so 2026 is provisional too.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -282,8 +283,9 @@ models:
       (confirmed and probable), Salmonella Paratyphi infection (under two spellings), Salmonella Typhi infection,
       salmonellosis other than typhoid and paratyphoid, Shiga toxin-producing E. coli (STEC), shigellosis, trichinellosis,
       and vibriosis other than cholera (confirmed and probable). Each label is its own series, never added to another:
-      confirmed and probable are separate counts, and a patient with HUS after STEC may be counted under both. Labels
-      that name no case status do not say which statuses they include (read them as reported cases, status unspecified).'
+      confirmed and probable are separate counts, and a patient with HUS after STEC may be counted under both. Which
+      statuses a label that names none counts is set by CDC''s publication criteria for the year (the Print Criteria
+      of its Event Code List), not printed in the name.'
     meta:
       logical_type: string
       physical_type: VARCHAR

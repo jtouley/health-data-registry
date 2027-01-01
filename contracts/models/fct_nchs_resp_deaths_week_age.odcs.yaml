@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_nchs_resp_deaths_week_age
 name: Fact - NCHS weekly COVID-19, pneumonia and influenza death counts by residence and age group
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -444,7 +444,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: Deaths with pneumonia (ICD-10 codes J12.0-J18.9), as NCHS published it (provisional). Empty where
+    description: Deaths with pneumonia (ICD-10 codes J12.0-J18.9), leaving out deaths that also involve influenza
+      (NCHS technical notes), as NCHS published it (provisional). Empty where
       NCHS suppressed a count from 1 to 9, never a zero.
     customProperties:
     - property: role

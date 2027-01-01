@@ -2,13 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nursing_home_vax_coverage
 name: Vaccination Coverage among Nursing Home Residents
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "Influenza and pneumococcal vaccination coverage among US nursing home residents from the Centers for Medicare & Medicaid Services Long-Term Care Minimum Data Set (MDS), nationally, by HHS region and state, by sociodemographic group (dataset description, https://data.cdc.gov/api/views/8w4j-reb4.json)."
   usage: "Read one vaccine, place, season or year and resident group as published, with the number of residents counted. Never add or average percents across groups, places, vaccines or periods."
-  limitations: "No confidence intervals in the dataset; some published estimates are above 100 percent; NA, NR and an undefined full stop stand in place of some estimates; the definition of vaccinated is not in the metadata."
+  limitations: "No confidence intervals in the dataset; some published estimates are above 100 percent; NA, NR and
+    an undefined full stop stand in place of some estimates."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/8w4j-reb4", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8w4j-reb4.json", description: "Socrata metadata: dataset description and column descriptions, read 2026-12-25"}
@@ -349,10 +350,23 @@ customProperties:
   - property: openQuestions
     value:
       - "Above 100: some estimates are above 100 percent (up to 1,614.0 on 2026-12-25, mostly Multiple Races, Non-Hispanic in 2017-18). How are they produced, and what are the right values? Kept as published and reported."
-      - "NA and NR: the column description says they 'indicate whether an estimate is not applicable or not reported' without saying which is which. Is NA not applicable and NR not reported?"
+      - "The dashboard's Data Notes give NR = not reported because population size under 5 residents and NA = not
+        available, while the column description says not applicable or not reported. Which wording for NA does CDC
+        intend?"
       - "The full stop ('.') published in place of some estimates (14 rows on 2026-12-25) is not defined in the dataset's notes."
-      - "Definition: CDC's 2006-2014 study of these data counts residents with at least one assessment from October through March of an influenza season and takes vaccination status from the assessment items; whether every later season in the dataset is computed the same way is not stated in the dataset metadata."
+      - "Definition: CDC's 2006-2014 study of these data counts residents with at least one assessment from October through March of an influenza season and takes vaccination status from the assessment items; the
+        dashboard's Data Notes give the same rule for each influenza season."
       - "Geography: whether a state is that of the nursing home or of the resident is not stated."
       - "Currency: the dataset runs through 2020-21 (influenza) and 2020 (pneumococcal) and was last updated in September 2024. Is it still being updated?"
       - "Licence: the Socrata metadata has no licence field; public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
       - "GBD mapping: none. A vaccination coverage percent is not a GBD measure."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/adultvaxview/about/nursing-home-residents.html
+      quotes:
+      - NR = Not reported because population size <5 residents; NA = Not available.
+      - had at least one resident assessment conducted during October 1 through March 31 of each respective influenza
+        season.
+      supports: NR and NA, and the influenza coverage definition (Data Notes). The full stop, values above 100
+        and the state used are not explained.

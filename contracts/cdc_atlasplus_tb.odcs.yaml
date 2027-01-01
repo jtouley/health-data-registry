@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_tb
 name: 'NCHHSTP AtlasPlus: tuberculosis by state, race/ethnicity, sex, age group and U.S.-born status, 2000-2023'
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -690,5 +690,19 @@ customProperties:
     open question 3).'
   - Which combinations of race, age and birth status CDC serves by state, and why, is not stated beyond the notes' 'one-way
     stratifications'.
-  - Why does CDC label rows that carry a count 'Data not available', and are the zeros among them true zeros?
+  - Are the zeros among rows labelled 'Data not available' true zeros? (AtlasPlus's page script shows the count and
+    withholds only the rate on rows coded 402.)
   - The notes say 2000 to 2002 used 'Asian or Pacific Islander'; the rows hold the newer groups. How were they assigned?
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+    quotes:
+    - Data are not suppressed at the state level;
+    supports: Read for small-count cautions, licence, TB splits by state and why a zero is labelled not available;
+      it gives the splits only.
+  - retrieved_at: '2026-12-26'
+    url: https://gis.cdc.gov/grasp/nchhstpatlas/Scripts/2.bundle.js
+    quotes:
+    - 402:"Data not available"
+    supports: Which figure each suppression code withholds on AtlasPlus's own page (402 shows the count).

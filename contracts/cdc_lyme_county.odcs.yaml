@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_lyme_county
 name: "Lyme disease public use aggregated data with geography, 2022 onward"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -217,7 +217,17 @@ customProperties:
     value:
       - "Required keys: year, state, fips, case_status, sex and age_cat_yrs are declared required because every row had all six on 2026-11-25; the publisher does not say they are never blank. A blank one stops the staging build (not-null constraint) until a maintainer reviews it."
       - "Case definition: which CSTE Lyme disease case definition applies to 2022 and later (and when the 2022 high-incidence-state rule applies, state by state) is on CDC's case definition page and in MMWR 73(6), not in the data. Add as caseDefinitions after a maintainer reads them."
-      - "Which states are high-incidence states reporting on laboratory evidence alone from 2022? Not in the data; needed before any state is compared with another."
+      - "CDC's 2022 annual notice names the high-incidence jurisdictions (see evidence). Has the list changed
+        since, state by state?"
       - "State and county are withheld independently: on 2026-11-25, 60 rows (484 cases) have state 'Unknown' but a county FIPS code (for example 26005, a Michigan county), and all 11 rows with state 'Suppressed' have no county. Which state do the first group count toward? Read as published, a state's figure adds only rows whose state column names it, so these cases count only in the national total; the state is never taken from the FIPS code without a reviewed declaration (hard rule 1)."
       - "Revisions: CDC updates the table annually after verification. Are earlier years in this table revised when a new year is added?"
       - "GBD: GBD 2023 has no Lyme disease cause (IHME connector lookup, 2026-11-25). A maintainer confirms that no GBD cause is mapped."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html
+      quotes:
+      - For surveillance reporting purposes, jurisdictions are grouped into high- and low-incidence categories.
+        Confirmed cases are only reported from low-incidence jurisdictions; however, probable cases are reported
+        from both high- and low-incidence jurisdictions.
+      supports: The high-incidence jurisdictions and which case statuses they report.

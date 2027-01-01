@@ -453,6 +453,7 @@ caveats:
 - State and national figures from 2011 repeat cdc_heptracker's case figures (the 12 compared for 2022 matched exactly);
   what this adds is 2000 to 2010 and finer age groups. It answers when asked for by name, for history, or for a split
   by race, sex or age.
+- "CDC's 2023 viral hepatitis surveillance report says its case tables group race as non-Hispanic American Indian or Alaska Native, Asian or Pacific Islander, Black and White, with Hispanic people counted as Hispanic."
 gbd:
   location_column: geography
   causes:

@@ -41,7 +41,7 @@ dimensions:
   type: categorical
   non_additive: true
   non_additive_reason: a yes or no is not added
-  description: Whether the target was detected in the sample.
+  description: Whether the target was detected in the sample; the rule differs by who tested it (see the caveats).
   per_figure: true
 - name: sample
   column: sample_id

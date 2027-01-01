@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nrevss_positivity.odcs.yaml
     contract_id: cdc_nrevss_positivity
-    contract_version: 0.3.1
+    contract_version: 0.3.2
   data_tests:
   - odcs_check:
       name: cdc_nrevss_positivity_has_rows
@@ -134,8 +134,8 @@ models:
     data_type: date
     description: 'The Saturday that ends the MMWR week (column description: ''Date of Saturday of the MMWR week'').
       For COVID-19 and RSV, the week the tests were performed (dataset description: laboratories report ''the total
-      number of SARS-CoV-2 and RSV tests performed that week''); which date puts an influenza test in a week is
-      not stated.'
+      number of SARS-CoV-2 and RSV tests performed that week''); influenza tests are also placed in the week the
+      test was positive or performed (CDC''s FluView surveillance methods).'
     meta:
       logical_type: date
       physical_type: DATE

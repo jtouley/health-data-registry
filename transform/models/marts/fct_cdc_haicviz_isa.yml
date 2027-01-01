@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_haicviz_isa.odcs.yaml
     contract_id: fct_cdc_haicviz_isa
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     primary_key: &id001
     - year
     - topic
@@ -83,15 +83,17 @@ models:
         name: fct_cdc_haicviz_isa_stratum_not_null
   - name: value
     data_type: double
-    description: 'The published figure for the row''s topic and group, as CDC sent it, never rescaled: a rate for
-      Case rates and Death rates (the Dialysis row per an unstated population of dialysis patients), or a share
-      of cases (values between 0 and 1 on 2026-11-25; unit not stated) for Syndromes and the PFGE topics. Empty
-      where CDC''s cell is empty, never a zero.'
+    description: 'The published figure for the row''s topic and group, as CDC sent it, never rescaled: cases or
+      deaths per 100,000 people of the surveillance areas for Case rates and Death rates (the Dialysis row per 100,000
+      dialysis patients), a share of MRSA cases (0 to 1) for Syndromes, or a share of typed isolates, a convenience
+      sample, for the PFGE topics (CDC''s MRSA profile and 2024 report). Empty where CDC''s cell is empty, never
+      a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see topic: a rate (per 100,000 assumed, not stated) or a share of cases'
+      unit: 'see topic: a rate per 100,000 (people, or dialysis patients on the Dialysis row) or a share from 0
+        to 1'
       codes: []
       missing_codes: []
     data_tests:

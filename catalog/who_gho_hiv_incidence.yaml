@@ -34,13 +34,17 @@ caveats:
   - "These are WHO model estimates with uncertainty bounds, not reported HIV diagnoses; WHO's indicator page says most countries rely on modelling (such as Spectrum) and that newly reported cases should not be used to estimate new infections. Quote the bounds with the estimate."
   - "The rate is per 1000 uninfected people, not per 100,000 population, so it can't be set beside a rate per 100,000 without saying so."
   - "WHO publishes places as ISO 3166-1 alpha-3 country codes (ZAF for South Africa, KEN for Kenya), WHO region codes (AFR) or GLOBAL; a country can be asked for by name. Regions and the globe are aggregates, not countries. On 2026-11-25 WHO published no row for the United States of America in this indicator, so a US question gets no rows."
-  - "WHO's table leaves many countries out, among them China, Japan, the Russian Federation, Ukraine, Türkiye and Iran (142 countries have rows; checked against WHO's API on 2026-12-22; WHO does not say why there). A missing country is not a zero."
+  - "WHO's table leaves many countries out, among them China, Japan, the Russian Federation, Ukraine, Türkiye and
+    Iran (142 countries have rows; checked against WHO's API on 2026-12-22). WHO says estimates are made by country
+    teams and signed off by health ministries, and countries under 250,000 people are not supported; it doesn't say
+    why those larger countries are missing. A missing country is not a zero."
   - "Each row is for both sexes, females or males. Both sexes is its own estimate, not the sum of the two; never add rates."
   - "WHO re-estimates the whole series each year, so earlier years can change between releases."
   - "WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions, read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise, and allow only minimal changes without WHO's written authorization; the terms are shown with every result."
   - "GHO WHO regions differ from GBD regions. ISO3 country codes are not matched to GBD location names, so get_aligned_with_gbd keys no row of this source to a GBD location."
   - "WHO's data doesn't say what level the low-to-high range is (such as 95%)."
-  - "WHO's data doesn't say which ages these rows cover, so quote them only as per 1000 uninfected population."
+  - "WHO defines the denominator as the total population minus people living with HIV, with no age limit stated.
+    Quote the rate as per 1000 uninfected population, not as an adult (15-49) rate."
 gbd:
   location_column: spatial_dim
   causes:

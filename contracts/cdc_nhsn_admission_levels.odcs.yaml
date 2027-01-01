@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_admission_levels
 name: Weekly Hospital Respiratory Admission Levels and Rates by Jurisdiction, as First Reported (NHSN)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -438,3 +438,19 @@ customProperties:
   value:
   - What are the level thresholds, and do they change? They are on CDC's methods page, not in the table.
   - Is the first-reported value for a week ever corrected (the description says never)?
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-dashboard.html
+    quotes:
+    - Weekly new hospital admission rates (per 100,000 people) are calculated using the National Center for Health
+      Statistics (NCHS) 2023 Census Vintage estimates except PR from 2020 Census and AS, GU, MP, VI from 2020
+      Census of Island Areas.
+    supports: The population used for NHSN admission rates (About the Data tab of the NHSN HRD dashboard).
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-reporting/data-methods.html
+    supports: Read for a reliability threshold; it gives admission-level thresholds only.
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/vdzy-6i9v.json
+    supports: Read for a reliability threshold; it states none (its thresholds are for admission levels) and
+      does not name the population source.

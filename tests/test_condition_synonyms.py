@@ -142,9 +142,14 @@ def test_several_matching_labels_are_all_listed(catalogue: Registry) -> None:
     """DEV q26: 'meningococal' was offered Serogroup B only, a fraction of the cases. Every label is listed."""
     out = _json(tools.unknown_condition(catalogue, "meningococal disease", "json"))
     assert out["did_you_mean"] == [
-        x for x in catalogue.get("cdc_nndss_weekly").condition_labels if x.startswith("Meningococcal disease")
+        *(
+            x
+            for x in catalogue.get("cdc_nndss_weekly").condition_labels
+            if x.startswith("Meningococcal disease")
+        ),
+        "Meningococcal disease",  # MDHHS's own label (mdhhs_vpd_annual)
     ]
-    assert len(out["did_you_mean"]) == 5
+    assert len(out["did_you_mean"]) == 6
 
 
 def test_did_you_mean_never_repeats_the_words_asked(catalogue: Registry) -> None:
@@ -593,9 +598,7 @@ def test_a_moved_cms_name_beside_a_gate_word_reads_the_same_series_with_its_note
     assert onset == (label in (CDI, "MRSA Bacteremia"))
 
 
-def test_a_rate_worked_out_for_cs_says_it_is_not_the_live_birth_rate(
-    catalogue: Registry, tmp_path: Path
-) -> None:
+def test_a_rate_asked_for_cs_is_cdcs_rate_per_live_births(catalogue: Registry, tmp_path: Path) -> None:
     out = analysis.get_rate(
         catalogue,
         _engine(catalogue, tmp_path, ATLAS),
@@ -607,7 +610,12 @@ def test_a_rate_worked_out_for_cs_says_it_is_not_the_live_birth_rate(
     )
     assert isinstance(out, dict) and out["rows"], out
     (note,) = [n for n in out["notes"] if "read here as congenital syphilis" in n]
-    assert "worked out from case counts is per 100,000 people, not per live births" in note
+    assert "CDC's own congenital syphilis rate is per 100,000 live births" in note
+    assert "no rate is worked out from the case counts" in note
+    cols = out["columns"]
+    rows = [dict(zip(cols, r, strict=True)) for r in out["rows"]]
+    assert rows and all(r["unit"] == "per 100,000 live births" for r in rows)
+    assert all(r["computed"] == "as published: the publisher's own figure, not computed here" for r in rows)
 
 
 def test_an_sir_answer_carries_its_note_once(catalogue: Registry, tmp_path: Path) -> None:

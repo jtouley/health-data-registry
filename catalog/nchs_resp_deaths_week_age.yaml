@@ -58,6 +58,8 @@ caveats:
   NCHS''s suppression note. Many weeks in small states and age groups are suppressed.'
 - The age groups are 0-17, 18-64 and 65 and over, which are not the standard groups an age-adjusted rate needs,
   so no age-adjusted rate can be made from this source.
+- Pneumonia deaths (ICD-10 J12-J18) leave out deaths that also involve influenza (NCHS's technical notes for
+  its COVID-19 death tables).
 gbd:
   location_column: jurisdiction
   causes:

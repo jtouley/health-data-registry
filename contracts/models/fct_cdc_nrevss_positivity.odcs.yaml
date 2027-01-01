@@ -2,14 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nrevss_positivity
 name: Fact - NREVSS percent of tests positive
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
   purpose: Every row of CDC's national percent of laboratory tests positive for COVID-19, influenza and RSV (cdc_nrevss_positivity)
     as one fact per week and virus, with a status that says whether the percent was published.
   usage: 'Read one virus and week, or follow one virus over the weeks. Never add or average percents across viruses or weeks:
-    the number of tests behind each percent is not published. Built by transform/models/marts/fct_cdc_nrevss_positivity.sql
+    this table gives no test counts (CDC publishes them elsewhere for COVID-19, RSV and influenza). Built by transform/models/marts/fct_cdc_nrevss_positivity.sql
     from int_cdc_nrevss_positivity.'
   limitations: 'The same limits as the source contract: national only; tests, not people; each virus has its own laboratories
     and test types; all data provisional.'
@@ -59,8 +59,8 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 1
-    description: The Saturday that ends the MMWR week. For COVID-19 and RSV, the week the tests were performed; which date
-      puts an influenza test in a week is not stated (an open question in the source contract).
+    description: The Saturday that ends the MMWR week. For COVID-19 and RSV, the week the tests were performed; influenza
+      tests are also placed in the week the test was positive or performed (FluView surveillance methods).
     customProperties:
     - property: role
       value: dimension

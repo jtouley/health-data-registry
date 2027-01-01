@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_adult_coverage
 name: "COVID-19 Vaccination Coverage, Overall and by Selected Demographics and Jurisdiction, Among Adults 18 Years and Older, by Season"
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -313,3 +313,14 @@ customProperties:
       - "Seasons: coverage is cumulative from each season's vaccine availability (mid-September 2023, end of August 2024 and 2025: dataset description), so a week in one season is compared with another season only at current_season_week_ending, never added."
       - "Grain: geography x demographic level x group x measure x category x week ending was unique over the whole table on 2026-11-25 (57,210 rows) and is declared as the key, so a repeat fails the build."
       - "GBD mapping: none. A vaccination coverage percent is not a GBD measure; a maintainer decides whether to key it to the GBD cause COVID-19."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/ksfb-ug5d.json
+      quotes:
+      - Cumulative vaccination coverage estimates are suppressed when the cumulative sample size is <30 or current
+        week sample size is <5.
+      - Estimates for vaccination intent are based on interviews conducted during that week and are adjusted to
+        the cumulative vaccination coverage estimate for that week.
+      supports: Suppression thresholds and how intent estimates are built. No unit for the half width and no meaning
+        for the flag codes.

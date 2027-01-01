@@ -1,7 +1,7 @@
 # Setting up your research tools
 
-This page gets you from nothing to a working chat. It covers this tool (health-data-registry) and the two
-connectors it works best with: IHME GBD and PubMed.
+This page gets you from nothing to a working chat. It covers this tool (health-data-registry) and the three
+connectors it works best with: IHME GBD, PubMed and OpenAlex.
 
 A **connector** is an add-on that lets Claude use an outside tool. You add each one once. An **MCP server** is the
 technical name for the program behind a connector; you don't need to know more than that.
@@ -11,7 +11,7 @@ Never put patient information in any chat, whichever tools you use.
 **Contents:** [What you need](#what-you-need) · [Claude on the web or Claude Desktop](#claude-on-the-web-or-claude-desktop) ·
 [Team and Enterprise plans](#team-and-enterprise-plans) · [Claude Code](#claude-code) ·
 [One-time install (for now)](#one-time-install-on-your-computer-for-now) · [IHME GBD](#ihme-gbd-connector) ·
-[PubMed](#pubmed-and-biorxivmedrxiv-connectors) · [OpenAlex](#openalex-connector-optional) · [Put the rules in your Project](#put-the-rules-in-your-project) ·
+[PubMed](#pubmed-and-biorxivmedrxiv-connectors) · [OpenAlex](#openalex-connector) · [Put the rules in your Project](#put-the-rules-in-your-project) ·
 [Permission prompts](#why-claude-asks-before-using-a-tool) · [Other tools](#other-optional-tools) ·
 [If something goes wrong](#if-something-goes-wrong)
 
@@ -74,6 +74,8 @@ This is the main path. It needs no terminal and no install.
    You should see a table, then lines saying where the numbers came from, when, and WHO's terms. A question about
    CDC data, for example "How many clinical C. auris cases did Michigan report each year from 2022 to 2025?",
    gets the yearly counts with CDC as the source.
+7. **Add PubMed and OpenAlex** for published papers, under **Settings**, then **Connectors**
+   ([PubMed](#pubmed-and-biorxivmedrxiv-connectors), [OpenAlex](#openalex-connector)).
 
 Screenshots of these steps are coming.
 
@@ -117,7 +119,7 @@ minutes. You will type three commands into a **terminal**, the window
 where you type commands to your computer.
 
 There is no data to download. The tool reads CDC and Census data from the open health data hub when you ask, and
-WHO data live from WHO; every answer names the release or the date it came from. If the hub can't be reached,
+WHO data from WHO (the hosted connector answers from its saved copy); every answer names the release or the date it came from. If the hub can't be reached,
 or has no release to read, the tool says which, plainly, instead of answering.
 
 Prefer to be guided? Paste the [Walk me through an install](helpers.md#walk-me-through-an-install) helper into
@@ -231,11 +233,11 @@ PubMed finds published papers; bioRxiv and medRxiv find preprints. The PubMed st
 3. Test it: type "use PubMed: recent studies on community-onset C. difficile in older adults".
    You should see a list of papers with links.
 
-## OpenAlex connector (optional)
+## OpenAlex connector
 
-OpenAlex searches papers, preprints and meeting abstracts. Use it to look for a paper that followed a conference
-abstract; the abstract itself may show up too. Claude's connector directory lists it, and it asks you to sign in to
-a free OpenAlex account.
+Add this one too, alongside PubMed. OpenAlex adds conference papers, preprints and who cited a paper, and helps find
+the paper that followed a conference abstract. Claude's connector directory lists it. It needs a free account, which
+you create or sign in to when you connect. Keep patient details out of searches.
 
 1. In Claude, open Settings → Connectors (or Customize), find **OpenAlex**, click Connect and sign in.
 2. Start a new chat.
@@ -271,7 +273,7 @@ Run the [Something's wrong](helpers.md#somethings-wrong) helper and describe wha
   Desktop fully and open it again. Claude Desktop's own logs are in `~/Library/Logs/Claude` (Mac) or
   `%APPDATA%\Claude\logs` (Windows); you can paste the last lines into a chat and ask Claude what they mean.
 - **An answer says the hub "could not be reached":** the open data hub didn't answer just then. Check your
-  internet connection and try again in a few minutes, or ask a WHO question, which is read live.
+  internet connection and try again in a few minutes, or ask a WHO question, which doesn't use the hub.
 - **An answer says the hub "has no published release yet":** the hub this tool is set to read has never published
   data, so trying again won't help. Nothing was guessed. Run the [Something's wrong](helpers.md#somethings-wrong)
   helper, and tell whoever installed it or [open an issue](https://github.com/jtouley/health-data-registry/issues).

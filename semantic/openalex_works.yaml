@@ -1,0 +1,33 @@
+dataset: openalex_works
+version: 0.1.0
+dimensions:
+- name: work_id
+  column: work_id
+  type: categorical
+  description: The work's OpenAlex id.
+  non_additive: false
+- name: year
+  column: publication_year
+  type: time
+  description: Year of publication.
+  grain: year
+  non_additive: false
+- name: type
+  column: type
+  type: categorical
+  description: OpenAlex's work type.
+  non_additive: false
+measures:
+- name: works
+  column: work_id
+  kind: record_count
+  unit: works
+  description: Works held, each counted once. A count of works is not a count of cases.
+  added_up: works, each counted once
+metrics:
+- name: work_count
+  description: Works held, each counted once. A count of works is not a count of cases.
+  measure: works
+  aggregation: sum
+  exclude_total_rows: false
+series: []

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_measles_vaccination
 name: Fact - MMR coverage in Detroit by age, year and ZIP code
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -100,10 +100,30 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on coverage, exactly as shown.
+    description: What the chart or the map shows in place of a coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
+  - name: coverage_printed
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The text the ZIP map prints for a ZIP code, as printed. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: coverage_printed
+  - name: zip_period
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The period the ZIP map's title states for its figures, such as 2025-2026. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: zip_period
   - name: is_total_row
     physicalType: BOOLEAN
     logicalType: boolean

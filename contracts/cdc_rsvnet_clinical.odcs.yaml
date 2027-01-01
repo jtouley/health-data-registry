@@ -2,14 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_rsvnet_clinical
 name: 'RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations'
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
   purpose: Selected clinical characteristics (underlying conditions, likely reason for admission, demographics) of laboratory-confirmed
     RSV-associated hospitalizations in RSV-NET (dataset description, https://data.cdc.gov/api/views/29hc-w46k.json).
   usage: Read one item, group and period as published. Never add percents.
-  limitations: Preliminary; surveillance sites only; percents without denominators; the rows cdc_respnet holds are left
+  limitations: Preliminary; surveillance sites only; percents without their patient counts; the rows cdc_respnet holds are left
     out.
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -43,9 +43,12 @@ schema:
       - id: conditions-not-added
         constraint: "Do not add percents across items or groups without saying that the sum is not a percent of patients: one patient can have several conditions, and the age categories overlap."
       - id: denominator-not-stated
-        constraint: "Do not say which patients a percent is out of (a sample or all patients, and which ages). The table does not state it."
+        constraint: "Do not describe an underlying-condition or reason-for-admission percent as covering all
+          patients - it is a weighted estimate from sampled patients with completed chart review. Demographic
+          Information percents cover all cases."
       - id: demographic-information-meaning
-        constraint: "Do not call a Demographic Information percent the group's risk of being hospitalized. CDC's description does not say what it is a percent of."
+        constraint: "Do not call a Demographic Information percent the group's risk of being hospitalized. It is
+          the group's share of hospitalized cases in the surveillance area."
       - id: outcomes-are-elsewhere
         constraint: "Do not look here for weekly or cumulative hospitalization rates, intensive care, ventilation, deaths, or the percent with at least one underlying condition. Those are in cdc_respnet."
     verifiedStatements:
@@ -211,7 +214,8 @@ schema:
       value:
         is: CDC's percent for this item among RSV-associated hospitalizations in RSV-NET, or, where estimate_type says
           so, its monthly hospitalization rate per 100,000.
-        isNot: Not a count. A percent is not a rate per 100,000, and which patients form its denominator is not stated.
+        isNot: Not a count. A percent is not a rate per 100,000. Demographic Information is a share of all cases;
+          the other items are weighted estimates from sampled patients with completed chart review.
     quality:
     - id: one_row_per_item
       dimension: uniqueness
@@ -252,7 +256,27 @@ customProperties:
     description: CDC states no threshold for these figures.
 - property: openQuestions
   value:
-  - What is each percent's denominator (all sampled patients, adults only, a weighted sample)?
-  - Does Demographic Information give the share of hospitalized patients in the group? Female plus Male is 100 in the
-    rows checked, but no description says so.
+  - Which ages and seasons does each sampled item cover in this table? The dashboard says conditions and reason for
+    admission are weighted estimates from an age- and site-stratified sample.
+  - The dashboard says demographics are unweighted and represent all cases, updated monthly. Do the monthly rows in
+    this table match it?
   - Proposed GBD keys align by cause only. A maintainer reviews the mapping.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/rsv/php/surveillance/rsv-net.html
+    quotes:
+    - Data presented on Demographics module are not weighted and represent all cases in the surveillance area
+      identified by RSV-NET.
+    - Data are weighted to account for sampling. Data are restricted to sampled and completed cases with non-missing
+      data for these modules.
+    supports: What the clinical and demographic percents are out of (About Our Data, Interpretation of Patient
+      Characteristics Data, on the RSV-NET dashboard).
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/rsv/php/surveillance/rsv-net.html
+    supports: Read for what each percent is out of and what Demographic Information is a share of; it does not
+      say (the interactive dashboard's About Our Data tab was not opened).
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/29hc-w46k.json
+    supports: Read for what each percent is out of, what Demographic Information is a share of, reliability thresholds
+      and intervals; it does not say.

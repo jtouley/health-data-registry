@@ -32,17 +32,23 @@ caveats:
   - "A county's figures are those of its Health Service Area, reported for each county in it, so several counties carry one shared value. County values are never added up, and two counties of one Health Service Area are not two separate measurements."
   - "Percents, trends and activity levels are never added, across viruses, places or weeks. The combined percent is CDC's own column, not COVID-19 plus influenza plus RSV."
   - "CDC rebuilds the whole table every week (the build number on each row), and a rebuild can change earlier weeks. Each load is kept, with its build number on every row."
-  - '''Data Unavailable'', ''Limited Data'' and ''Sparse'' are kept exactly as CDC writes them; CDC''s table doesn''t
-    say what separates them, and none of them means zero.'
+  - '''Data Unavailable'', ''Limited Data'' and ''Sparse'' are kept exactly as CDC writes them, and none of them
+    means zero. Sparse means too many weeks at 0% or not enough data for a trend. Iowa shows Data Unavailable from
+    the week ending 9 May 2026 because its data feed to NSSP ended. CDC doesn''t define Limited Data.'
   - Which emergency departments report to NSSP, and what share of each state's visits they cover, is not in this table.
   - "State and national answers come from CDC's own state and United States rows, never from adding counties. County rows (each carrying its Health Service Area's figures) are in the table but are read only by asking for them directly."
   - "The activity levels (Very Low to Very High) are CDC's own categories; the cut-points behind them are not in this table and are never worked out here."
   - "County coverage differs by state and by week: in some states no county row carries a percent in a given week, while in others nearly every county has one, so county answers cover different shares of each state. Ask for a state's county rows to see which have a percent that week."
-  - CDC's table doesn't say whether a visit is placed by the emergency department's location or the patient's residence.
-  - CDC's table doesn't say how a visit is counted as COVID-19, influenza or RSV, or how the combined percent counts
-    a visit that matches more than one.
-  - CDC's table doesn't say how many weeks the smoothed columns average over, or how the state and national trend
-    labels are set.
+  - County and Health Service Area figures count visits to emergency departments located in that area, not visits
+    by its residents. CDC doesn't say the same for the state rows.
+  - A visit counts as COVID-19, influenza or RSV by its coded discharge diagnosis (CDC's NSSP companion guide lists
+    the codes), so it depends on testing and on how hospitals code. The combined figure counts a visit once even if
+    it has more than one of the three.
+  - CDC models the rate of change and calls a trend increasing or decreasing only when confident of it, otherwise
+    No Change, or Sparse when there is not enough data. CDC doesn't say how many weeks the smoothed columns average
+    over.
+  - "A county can have no figure because CDC suppresses Health Service Areas where under 30% of hospitals report to
+    NSSP, or because the state chose not to show sub-state data."
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): an emergency department visit percent is not a GBD
   # measure, so these key a row to a cause and place only. A maintainer confirms them on review.

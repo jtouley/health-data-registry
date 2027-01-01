@@ -2,12 +2,12 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_vaccination
 name: MMR coverage in Detroit by age, year and ZIP code
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
   purpose: MMR and series coverage by age, coverage by year, and MMR 1-dose coverage by ZIP code, from the Measles Dashboard Vaccinations tab.
-  usage: Read one labelled group, one year and series, or one ZIP code. Never add percentages. Read live; never stored.
+  usage: Read one labelled group, one year and series, or one ZIP code. Never add percentages. Never published.
   limitations: The ZIP map is read only as the page opens it (1 dose, ages 19 to 35 months). The tab's notes say updates are paused while the Michigan Care Improvement Registry changes platform, expected to resume in January 2027.
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -37,7 +37,7 @@ schema:
       - id: series-is-not-mmr
         constraint: "Do not give a childhood or adolescent series figure as MMR coverage."
       - id: year-only-on-yearly
-        constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year, except that the ZIP map's title, not its rows, gives 2025-2026."
+        constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year, except on a ZIP map row, whose zip_period is the period the map's title states."
       - id: zip-is-part
         constraint: "Do not give a ZIP code's coverage as Detroit's, or add or average ZIP figures into one."
       - id: zip-missing
@@ -63,9 +63,9 @@ schema:
   - property: tableShape
     value: frequency_table
   - property: publishedAreaFigures
-    description: "The map's figure is a percent of a ZIP code's children, as the page prints it under 'Coverage (% Complete)' (read 2026-12-26); no row is one person."
+    description: "The map's figure is a percent of a ZIP code's children, as the page prints it under 'Coverage (% Complete)' (read 2026-12-26); no row is one person. A cell holding one of the marks listed is kept as its flag, with no figure."
     value:
-      - {table: "Vaccinations/MMR by Zip", field: Measure Values, is: percent}
+      - {table: "Vaccinations/MMR by Zip", field: Measure Values, is: percent, marks: ["<5%", ">95%", "*", "N/A"]}
   - property: idDimensions
     value:
       condition: null
@@ -161,17 +161,43 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: A suppression marker on coverage, exactly as shown.
+    description: What the chart or the map shows in place of a coverage, exactly as shown.
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
-      value: Measure Values flag
+      value: coverage_mark
     - property: mayBeEmpty
       value: true
-      description: Written only on a suppressed mark.
+      description: Written only where a mark stands in place of a figure.
     - property: flagFor
       value: coverage
+  - name: coverage_printed
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The text the ZIP map prints for a ZIP code, as printed.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Measure Values (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Only the map's rows carry it.
+  - name: zip_period
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The period the ZIP map's title states for its figures, such as 2025-2026. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: zip_period
+    - property: mayBeEmpty
+      value: true
+      description: Only the map's rows carry it.
   quality:
   - id: age_bar_within_yearly_figures
     dimension: consistency
@@ -204,6 +230,27 @@ schema:
       staging failed to read is not taken as a map with no figures.'
     query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND coverage IS NOT NULL
     mustBeGreaterThan: 0
+  - id: zip_cell_gives_coverage_or_flag
+    dimension: conformity
+    severity: error
+    type: sql
+    description: A MMR by Zip cell that holds text gives a coverage or a flag, never neither.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND coverage IS NULL AND coverage_flag IS NULL AND trim(coalesce(coverage_printed, '')) <> ''
+    mustBe: 0
+  - id: zip_map_is_one_dose_19_to_35_months
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'The ZIP map is the one this source describes: its rows are labelled 19-35 months (1st dose).'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND coalesce(group_label, '') <> '19-35 months (1st dose)'
+    mustBe: 0
+  - id: zip_map_has_period
+    dimension: completeness
+    severity: error
+    type: sql
+    description: Every MMR by Zip row says the period the map's title states.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'MMR by Zip' AND zip_period IS NULL
+    mustBe: 0
   - id: zip_map_has_zip_code
     dimension: completeness
     severity: error

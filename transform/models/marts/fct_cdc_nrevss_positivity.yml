@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nrevss_positivity.odcs.yaml
     contract_id: fct_cdc_nrevss_positivity
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     primary_key: &id001
     - week_end
     - pathogen
@@ -51,7 +51,7 @@ models:
   - name: week_end
     data_type: date
     description: The Saturday that ends the MMWR week. For COVID-19 and RSV, the week the tests were performed;
-      which date puts an influenza test in a week is not stated (an open question in the source contract).
+      influenza tests are also placed in the week the test was positive or performed (FluView surveillance methods).
     meta:
       logical_type: date
       physical_type: DATE

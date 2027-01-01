@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
     contract_id: cdc_hai_progress_clabsi
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     primary_key: &id001
     - state
     - report_year

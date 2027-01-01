@@ -198,9 +198,8 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         "columns": ["source_id", "can_answer", "why", "what_it_supports", "role", *tools.PROVENANCE_COLUMNS],
         "rows": [["toy_cases", "no", "goes down to nation, state only, not county; covers 2022-2024 only",
                   "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)", "none",
-                  "CDC, Toy notifiable condition cases by state and year",
-                  "https://data.cdc.gov/d/toy0-toy0", "not fetched yet",
-                  "",  # a "no" row has no figure to cite, so no citation or record
+                  # a "no" row is one short line: no citation, link or record (#1302)
+                  "", "", "", "",
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
                   "", "", ""]],
         "notes": [
@@ -219,7 +218,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         "outside_registry": [
             "For modelled burden of Lower respiratory infections (Legionella spp), ask the IHME GBD connector: "
             "get_etiology(pathogen_name='Legionella spp', cause_name='Lower respiratory infections', "
-            "locations=['Michigan'], year=2021, fmt='csv', language='en') (GBD has no incidence by pathogen, so this returns another measure, not incidence)"
+            "locations=['Michigan'], year=2021, measure='deaths', fmt='csv', language='en') (GBD has no incidence by pathogen, so this call returns its deaths, a different count)"
         ],
         "feasibility": [
             {"part": "condition", "status": "listed",
@@ -367,7 +366,13 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
         "message": "Prior work isn't searched here yet: this registry holds no conference abstract index, so nothing "
         "is listed rather than a partial list.",
         "refused": "index_not_built",
-        "next_step": "Search PubMed for 'C. auris' in Michigan.",
+        "next_step": "Search PubMed for the condition by name.",
+        "outside_registry": [
+            "1. OpenAlex connector: search_works (first fill in query with the clinical terms the question "
+            "needs: organism, condition, treatment). Why: This collection holds selected conference abstracts "
+            "and case reports; OpenAlex also covers papers and preprints beyond it. Search words go to "
+            "OpenAlex: leave out patient details. Without the connector: https://openalex.org/works"
+        ],
     }
 
 

@@ -221,16 +221,20 @@ def test_every_not_people_word_is_a_declared_gate_word(reg: Registry) -> None:
 )
 def test_a_population_word_does_not_stop_the_series_being_named(reg: Registry, question: str) -> None:
     found = tools.series_for(reg, question)
-    # The teens' series first; the adults' is still shown, after it.
-    assert [ds.id for ds, _ in found] == ["cdc_nis_teen_coverage", "cdc_adult_vax_coverage"]
-    assert all(s.label.startswith("Tdap") for _, s in found)
+    # The teens' series first; the adults' is still shown, after it, and Michigan's report cards hold both.
+    assert [ds.id for ds, _ in found][0] == "cdc_nis_teen_coverage"
+    assert {ds.id for ds, _ in found} == {
+        "cdc_nis_teen_coverage", "cdc_adult_vax_coverage", "mdhhs_imm_report_cards"
+    }  # fmt: skip
+    assert all("Tdap" in s.label for _, s in found)
 
 
 @pytest.mark.parametrize(
     ("question", "first"),
     [
-        ("Tdap coverage among adolescents in Michigan", "cdc_nis_teen_coverage"),
-        ("Tdap coverage among adults in Michigan", "cdc_adult_vax_coverage"),
+        ("Tdap coverage among adolescents in Ohio", "cdc_nis_teen_coverage"),
+        ("Tdap coverage among adolescents in Michigan", "mdhhs_imm_report_cards"),
+        ("Tdap coverage among adults in Ohio", "cdc_adult_vax_coverage"),
         ("MMR coverage among kindergartners in Ohio", "cdc_schoolvaxview_kindergarten"),
         ("MMR vaccination coverage in children", "cdc_nis_child_coverage"),
     ],

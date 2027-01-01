@@ -41,6 +41,8 @@ caveats:
   zero.
 - Admissions of patients with laboratory-confirmed infection, not patients in hospital and not all infections.
 - Weeks from April 2026 only (dataset temporal coverage).
+- "CDC's per 100,000 rates use NCHS 2023 Census Vintage population estimates (Puerto Rico and the other territories
+  use 2020 Census counts)."
 gbd:
   location_column: jurisdiction
   causes:

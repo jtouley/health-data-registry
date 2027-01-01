@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_annual
 name: Fact - NNDSS cases by MMWR year
-version: 0.5.2
+version: 0.5.3
 status: draft
 domain: infectious_disease
 description:
@@ -143,8 +143,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The notifiable condition as CDC labels it. Case status is in the label where CDC writes one (', Confirmed',
-      ', Probable', ', Total'); every other label counts reported cases, status unspecified (the source contract's idDimensions).
+    description: "The notifiable condition as CDC labels it. Case status is in the label where CDC writes one (',
+      Confirmed', ', Probable', ', Total'); which cases any other label counts is set by CDC's publication
+      criteria for the year (the Print Criteria of its Event Code List), not printed in the name."
     customProperties:
     - property: role
       value: attribute

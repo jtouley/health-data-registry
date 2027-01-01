@@ -40,6 +40,7 @@ from urllib.parse import quote
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry, TableauView
+from health_data_registry.source_config import compile_pattern
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
 # Tableau names an aggregated field after its aggregation: "SUM(Cases)", "AGG(Count Suppressed)", "CNT(Id)".
@@ -496,6 +497,38 @@ def _picked(dataset: str, view: TableauView, ws_name: str, ws: Worksheet) -> lis
     return kept
 
 
+def _dashboard_texts(node: Any) -> Iterator[str]:
+    """Every text box and chart title the dashboard draws, as plain text."""
+    if isinstance(node, Mapping):
+        for key in ("dashboardText", "visualTitle"):
+            if isinstance(box := node.get(key), Mapping) and isinstance(box.get("caption"), str):
+                yield box["caption"]
+        for value in node.values():
+            yield from _dashboard_texts(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _dashboard_texts(value)
+
+
+def _period_tag(dataset: str, view: TableauView, body: bytes) -> dict[str, str]:
+    """The period the dashboard's own title states (``period_text``), read fresh on every load, so a title that
+    moves on is what the rows say. No title matching, or two that differ, reads nothing."""
+    if view.period_text is None:
+        return {}
+    pattern = compile_pattern(view.period_text)
+    found = {
+        m.group(1).strip()
+        for text in _dashboard_texts(split_chunks(body))
+        if (m := pattern.fullmatch(" ".join(text.split())))
+    }
+    if len(found) != 1:
+        raise TableauLayoutError(
+            f"{dataset}: the tab {view.view} has {len(found)} periods matching the catalog entry's period_text, so "
+            "nothing was read; check the title on the tab"
+        )
+    return {PERIOD_FIELD: found.pop()}
+
+
 def _view_tags(view: TableauView, chosen: Mapping[str, str]) -> dict[str, str]:
     """What the adapter writes on every row of a view: its name, its period where the catalog declares one, and each
     filter value the view was read with."""
@@ -515,6 +548,7 @@ def pages(
     for view, chosen in ((v, c) for v in spec.views for c in _choices(v)):
         raw, sheets = _read_view(entry, fetcher, view, chosen)
         _check_declared_captions(entry.id, view, sheets)
+        period = _period_tag(entry.id, view, raw.content)
         recs: list[dict[str, Any]] = []
         layout: dict[str, str] = {}
         tables: list[GuardTable] = []
@@ -536,6 +570,7 @@ def pages(
             for r in _picked(entry.id, view, ws_name, ws):
                 rec = {
                     **_view_tags(view, chosen),
+                    **period,
                     WORKSHEET_FIELD: ws_name,
                     **apply_suppressed_by(
                         r, view.suppressed_by, view.suppression_words, f"{entry.id}: {view.view}/{ws_name}"
@@ -568,4 +603,5 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
                 out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
         out |= {f + FLAG_SUFFIX for pair in view.suppressed_by.items() for f in pair}
         out |= set(_view_tags(view, _choices(view)[0]))
+        out |= {PERIOD_FIELD} if view.period_text is not None else set()
     return out

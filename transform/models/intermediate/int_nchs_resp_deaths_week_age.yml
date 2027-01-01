@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/nchs_resp_deaths_week_age.odcs.yaml
     contract_id: nchs_resp_deaths_week_age
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: nchs_resp_deaths_week_age_has_rows
@@ -348,7 +348,8 @@ models:
           rule: fill_rate_pneumonia_deaths
           contract: contracts/nchs_resp_deaths_week_age.odcs.yaml
           checks: No row has a value for deaths with pneumonia (ICD-10 codes J12.0-J18.9) in the week, jurisdiction
-            and age group (column 'Pneumonia Deaths').
+            and age group (column 'Pneumonia Deaths'; deaths that also involve influenza are left out, NCHS technical
+            notes).
   - odcs_check:
       name: nchs_resp_deaths_week_age_fill_rate_influenza_deaths
       arguments:
@@ -548,8 +549,8 @@ models:
   - name: pneumonia_deaths
     data_type: bigint
     description: Deaths with pneumonia (ICD-10 codes J12.0-J18.9) in the week, jurisdiction and age group (column
-      'Pneumonia Deaths'). Empty where NCHS suppressed a count from 1 to 9 (never shown as 0; a published 0 is a
-      real 0).
+      'Pneumonia Deaths'; deaths that also involve influenza are left out, NCHS technical notes). Empty where NCHS
+      suppressed a count from 1 to 9 (never shown as 0; a published 0 is a real 0).
     meta:
       logical_type: integer
       physical_type: BIGINT

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nis_teen_coverage
 name: Fact - NIS-Teen vaccination coverage among adolescents
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -155,7 +155,9 @@ schema:
         - property: placeKey
           value: conformed
 customProperties:
-  - {property: unreliableRule, value: {kind: none, description: "None stated: the dataset metadata gives no rule for blanking or flagging estimates from small samples; every estimate is kept with its interval and sample size (see contracts/cdc_nis_teen_coverage.odcs.yaml)."}}
+  - {property: unreliableRule, value: {kind: none, description: "None in the dataset metadata; CDC's dashboard says
+    estimates with confidence intervals over 20 may not be reliable, and subgroups under 30 or with RSE over 0.3
+    are not calculated; every estimate is kept with its interval and sample size (see contracts/cdc_nis_teen_coverage.odcs.yaml)."}}
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_nis_teen_coverage.odcs.yaml applies here: this fact only re-keys and qualifies the published estimates."

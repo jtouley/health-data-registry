@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
     contract_id: cdc_nssp_ed_trajectories
-    contract_version: 0.2.1
+    contract_version: 0.2.2
   data_tests:
   - odcs_check:
       name: cdc_nssp_ed_trajectories_has_rows
@@ -583,9 +583,10 @@ models:
   - name: percent_visits_combined
     data_type: double
     description: 'Percent of all emergency department visits in the week that were for COVID-19, influenza or RSV
-      combined: CDC''s published combined figure. How CDC builds it is in the NSSP Companion Guide, not in the data;
-      it is never computed here by adding the three virus columns. Empty in more rows than the single-virus columns
-      (245,165 of 692,881 rows filled on 2026-11-25).'
+      combined: CDC''s published combined figure. It counts a visit once if it has any one or more of the three
+      (CDC''s column description in the demographic table, data.cdc.gov 7xva-uux8); it is never computed here by
+      adding the three virus columns. Empty in more rows than the single-virus columns (245,165 of 692,881 rows
+      filled on 2026-11-25).'
     meta:
       logical_type: number
       physical_type: DOUBLE

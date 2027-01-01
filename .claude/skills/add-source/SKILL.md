@@ -45,6 +45,16 @@ and a changelog note (step 8). `make source ID=<id>` (step 9) generates the rest
 Set up once: a branch from main, `make install`, `make hooks`. In a shallow clone, `git fetch --unshallow` first, or
 the contract-version check fails on history it can't see.
 
+## 0. Is there a draft?
+
+The link finder ([automation.md](../../../docs/dev/automation.md#link-finder)) may already have tried the link. In
+the private dataset `health-data-registry-ops-source-index`, `links/latest/trials.csv` names each tried address, its
+draft id and whether it was read as person-level, and `links/drafts/<draft id>/` holds a draft catalog entry,
+contract and semantic model. Start from the draft when there is one: copy the three files, give the source a proper
+id, and go through every step below. Nothing in it is reviewed; its open questions and placeholders are yours to
+answer from the publisher's pages. Don't paste anything from the private dataset into a public place before the
+source is catalogued.
+
 ## 1. Worth adding, and allowed?
 
 - **Not already here.** `grep -ril "<dataset id>\|<title words>" catalog/ contracts/*.odcs.yaml`. A table that
@@ -114,7 +124,9 @@ new type needs an ADR and a new extension needs code: neither is a config-only P
 `id` is `<agency>_<what>`, and is also the contract, semantic model and model name. Fields and rules:
 [adding a dataset](../../../docs/dev/README.md#adding-a-dataset) step 1. `status: draft` (never `reviewed`). Every
 claim in a caveat or comment names where and when you read it. What you know from your own knowledge is not a fact:
-find a page that says it, or make it an open question. Write `source.type` (`portal:` in older entries is
+find a page that says it, or make it an open question. A note that the publisher "doesn't say" something needs the
+pages read as evidence, with the date: the landing page, data dictionary, footnotes, column descriptions, and a
+dashboard's notes tab, axis titles, legends and filters. A page you couldn't open is unread, not silent. Write `source.type` (`portal:` in older entries is
 deprecated). `conditions.labels` is every distinct value the
 publisher uses. The `gbd` block is a proposal and says so.
 

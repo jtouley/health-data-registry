@@ -3,7 +3,7 @@ kind: DataContract
 id: fct_nchs_covid_deaths_age_state
 name: Fact - NCHS provisional COVID-19, pneumonia and influenza death counts by jurisdiction, sex, age group and period (discontinued
   2023)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -532,8 +532,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: Deaths with pneumonia of any organism (ICD-10 J12.0-J18.9) on the death certificate; a death with COVID-19
-      too counts here and under COVID-19, as NCHS published it. Provisional as of 27 September 2023, when NCHS stopped updating
+    description: Deaths with pneumonia of any organism (ICD-10 J12.0-J18.9) on the death certificate, leaving out
+      deaths that also involve influenza (NCHS technical notes); a death with COVID-19 too counts here and under COVID-19, as NCHS published it. Provisional as of 27 September 2023, when NCHS stopped updating
       the table. Empty where NCHS suppressed a count from 1 to 9, never a zero (a published 0 is a real 0).
     customProperties:
     - property: role

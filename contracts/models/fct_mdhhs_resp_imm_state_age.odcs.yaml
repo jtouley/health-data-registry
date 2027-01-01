@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_mdhhs_resp_imm_state_age
 name: Fact - Michigan respiratory virus immunization coverage by age, statewide (MDHHS)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -34,7 +34,7 @@ schema:
         none: The catalog names the condition; the table has no separate condition column, or the chart name
           carries it.
       time:
-        none: The age charts carry no week.
+        none: The age charts carry no week, only the dashboard's 'Data as of' date, which the rows do not carry.
   - property: source
     value: mdhhs_resp_imm_state_age
   - property: totalRows
