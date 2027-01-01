@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixture_lake_helpers import built, fixture_records, passing, series
+from health_data_registry import tools
+from health_data_registry.query import Engine
+from tests.fixture_lake_helpers import built, fixture_records, passing, series, suggested
 
 DS = "cdc_mmp_characteristics"
 LABEL = "Adults with diagnosed HIV: {} (%), United States (CDC Medical Monitoring Project)"
@@ -68,3 +70,86 @@ def test_a_broken_load_fails_its_rule(tmp_path: Path, change: dict[str, str | No
     _engine, manifest = built(tmp_path, DS, records)
     assert manifest.quality is not None and manifest.quality["rule_errors"] == []
     assert {r["test"]: r["status"] for r in manifest.quality["results"]}[rule] == "fail"
+
+
+def _with_answers(tmp_path: Path) -> Engine:
+    """The fixture with made-up answers added under CDC's own headings, as its reports print them."""
+    records = fixture_records(DS)
+    added = [
+        (2015, "Table 10", "Anxietye", "Mild anxiety", 5.1),
+        (2015, "Table 10", "Anxietye", "Severe anxiety", 5.3),
+        (2022, "Table 10", "Symptoms of generalized anxiety disordere", "Mild anxiety", 6.1),
+        (2022, "Table 10", "Symptoms of generalized anxiety disordere", "Moderate anxiety", 6.2),
+        (2022, "Table 10", "Symptoms of generalized anxiety disordere", "Severe anxiety", 6.3),
+        (2015, "Table 2", "Incarcerated >24 hours, past 12 months", "Yes", 3.1),
+        (2022, "Table 2", "Incarcerated > 24 hours, past 12 months", "Yes", 3.2),
+        (2020, "Table 2", "Evicted from housing, past 12 months", "Yes", 2.1),
+        (2022, "Table 7", "Currently taking ART", "Yes", 91.1),
+    ]
+    for number, (year, table, heading, answer, value) in enumerate(added, 900):
+        records.append(
+            dict(
+                records[0],
+                cycle_year=str(year),
+                cycle=f"{year} Cycle (June {year}–May {year + 1})",
+                table_number=table,
+                row_group=heading,
+                row_label=answer,
+                row_number=str(number),
+                estimate_text=str(value),
+                interval_text="1.0–99.0",
+            )
+        )
+    engine, manifest = built(tmp_path, DS, records)
+    assert manifest.quality is not None and manifest.quality["rule_errors"] == []
+    return engine
+
+
+@pytest.mark.parametrize(
+    ("asked", "values"),
+    [
+        ("HIV anxiety", [5.1, 5.3, 6.1, 6.2, 6.3]),
+        ("HIV anxiety symptoms", [5.1, 5.3, 6.1, 6.2, 6.3]),
+        ("HIV severe anxiety", [5.3, 6.3]),
+        ("HIV incarceration", [3.1, 3.2]),
+        ("HIV eviction", [2.1]),
+        ("HIV taking ART", [91.1]),
+    ],
+)
+def test_a_doctors_short_words_read_the_answers_cdc_prints(
+    tmp_path: Path, asked: str, values: list[float]
+) -> None:
+    got = series(_with_answers(tmp_path), condition=asked)
+    assert sorted(r["value"] for r in got) == values
+    assert all(r["condition"].startswith("Adults with diagnosed HIV:") for r in got)
+
+
+@pytest.mark.parametrize(
+    ("asked", "ask"),
+    [
+        ("anxiety", "HIV anxiety"),
+        ("depression", "HIV depression"),
+        ("homelessness", "HIV homelessness"),
+        ("incarceration", "HIV incarceration"),
+    ],
+)
+def test_a_word_that_means_more_than_hiv_is_pointed_to_the_hiv_question(
+    tmp_path: Path, asked: str, ask: str
+) -> None:
+    engine = passing(tmp_path, DS)
+    out = tools.get_series(engine.registry, engine, condition=asked, fmt="json")
+    assert isinstance(out, dict) and out.get("rows", []) == []
+    named = [line for line in out["nearest_served"] if "ask for '" in line]
+    assert named and all(f"ask for '{ask}'" in line for line in named)
+
+
+def test_viral_suppression_alone_names_the_hiv_question_where_no_source_can_be_read(tmp_path: Path) -> None:
+    engine = passing(tmp_path, DS)
+    out = tools.get_series(engine.registry, engine, condition="viral suppression", fmt="json")
+    assert "ask for 'HIV viral suppression'" in str(out)
+
+
+def test_anxiety_is_offered_and_another_disease_is_not_drawn_in_by_a_social_word() -> None:
+    assert suggested("How common are anxiety symptoms among adults with HIV?", DS) is not None
+    other = suggested("hepatitis C in people who are incarcerated", DS)
+    assert other is None or other["can_answer"] == "no"

@@ -1099,6 +1099,9 @@ class ListingConfig(Strict):
     sessions: list[str] = Field(default_factory=list)  # filter values, one partition each (with the year)
     page_size: int = cap(10, ceiling=200)  # items the listing shows per page, as the publisher pages it
     first_page: int = Field(default=1, ge=0, le=1)
+    # False: the site doesn't keep the listing's order from one request to the next, so its pages overlap and one walk
+    # never shows every item; the items shown by all the walks since the total last changed are counted together.
+    stable_order: Annotated[bool, LATER] = True
     max_pages: int = cap(500, ceiling=5_000)  # listing pages per partition before the crawl is refused
     item_link_selector: str
     item_path_pattern: str  # fullmatch on the normalised path of each item link

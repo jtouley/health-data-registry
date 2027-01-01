@@ -271,7 +271,13 @@ Each run:
    checkpointed before anything is read from them. When the request budget is spent it stops between two requests, prints "this
    slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
    checkpoints. A year is stored as complete (its manifest says so) only when every abstract page CROI's listing
-   counts for it has been saved. Until then, a slice that ends on its request budget, its time limit, a publisher
+   counts for it has been saved. CROI orders its listing differently from one request to the next, so one walk of a
+   year's listing shows only part of it; the catalog says so (`stable_order: false`), and the items every walk has
+   shown are counted together until they equal the listing's total. A year can take several walks, over several
+   slices; no saved abstract page is asked for again. The count can't see two changes made while the total stays the
+   same: one abstract withdrawn and another added between walks, or one listed again at a new address. Such a year can
+   be complete while it lacks an abstract and keeps one no longer listed, so recheck a year CROI is known to have
+   changed. Until then, a slice that ends on its request budget, its time limit, a publisher
    error or a block stores the abstracts saved so far, with no further request, marked not complete and with the
    listing's total (`listing_total`); each later slice replaces that copy with a fuller one. It never replaces a
    complete year or a fuller copy, dbt never reads it, and answers say how much of the year it is. Nothing is
@@ -471,7 +477,9 @@ run that stops is carried on by the next, and a lost runner asks again only for 
 refusal stops the run at once. The schedule runs on the 17th and the six days after it, to carry on after a run that
 stopped or failed: a source read whole asks nothing on those days, and a host left
 alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th,
-where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`).
+where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`): a run that
+read part of a source, or nothing, is no pull. One that read nothing also never replaces the reason an earlier
+failed or part-read run gave.
 
 A source whose dated reads are of linked report files (`linked` with `history`) is filled here too, not by the
 dashboard job: its files are asked for in the same way, and a read is stored only once every file is held. A question
@@ -841,13 +849,13 @@ append-only checks). A pull request opened with `GITHUB_TOKEN` starts no `pull_r
 workflow, so the job then starts `ci.yml` on the bot's branch by `workflow_dispatch`. Any dispatch on a branch other
 than main reads main's merge base, so the contract-version and isolation checks run as on a pull request,
 and everything else runs too; the branch is tested as it stands, not merged with main (whoever merges runs the local
-check of the merged tree, CLAUDE.md step 7). Its "CI result" check run is on the branch's head commit, which is the
+check of the merged tree, [PR gate, step 4](README.md#the-pr-gate)). Its "CI result" check run is on the branch's head commit, which is the
 pull request's head; main's ruleset requires "CI result" from GitHub Actions (not strict), so that run satisfies it.
 The export comes from the whole ops log, so each new bot pull request holds every earlier one's runs: the job closes
 the earlier open ones, with a comment naming the new one. The Trusted gate does not start by itself on this pull
 request; editing its title starts it, and the body says so
 ([#1017](https://github.com/jtouley/health-data-registry/issues/1017)). Nothing turns on auto-merge: the maintainer
-approves and merges the pull request. The bot's commit carries no agent trailers and runs no pre-commit hooks: it
+approves the export before the orchestrator merges the pull request. The bot's commit carries no agent trailers and runs no pre-commit hooks: it
 changes only the export, which the dispatched CI checks.
 
 The environment `eval` needs two secrets: `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN` (write access to the ops eval
@@ -860,8 +868,7 @@ approve pull requests"** must be on, or GitHub refuses the pull request; the job
 fails with that step named, and the next run tries again. GitHub offers no create-only form of the setting: it also
 lets any workflow's `GITHUB_TOKEN` with `pull-requests: write` approve a pull request as `github-actions[bot]`. Main's
 ruleset requires no approval today; if it ever does, an approval by `github-actions[bot]` must not count toward it
-(CLAUDE.md: the builder or fix-round agent never approves its own work, and a workflow is neither the maintainer nor
-Claude's reviewer).
+because the workflow cannot independently review its own work.
 
 ### Nightly live checks (`live-checks.yml`)
 

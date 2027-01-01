@@ -498,6 +498,7 @@ def _haystack(ds: Dataset) -> set[str]:
 _GEOGRAPHY_WORDS = {
     "surveillance_sites": "pooled surveillance sites (such as CDC's Emerging Infections Program)",
     "sewershed": "wastewater sampling sites (each the area draining to one sewage plant)",
+    "legislative_district": "state legislative districts (each named by its chamber and number)",
     "hospital": "single hospitals (where the building is, not where its patients live)",
 }
 
@@ -1088,26 +1089,70 @@ def table_only_sources(registry: Registry, condition: str) -> list[str]:
     ]
 
 
+def _is_code(condition: str) -> bool:
+    """Whether a series' condition is a publisher's indicator code ("AMR_INFECT_MRSA"), never said to a doctor."""
+    return re.search(r"_|^[A-Z]{9,}$", condition) is not None
+
+
+def _beside(base: str, word: str) -> str:
+    """base and word as one question, the word left off where base already says it."""
+    return base if set(norm_label(word).split()) <= set(norm_label(base).split()) else f"{base} {word}"
+
+
+def _says_twice(ask: str, name: str, connectors: Collection[str]) -> bool:
+    """Whether ask holds a word more often than once and than the condition's own name does ("non-primary
+    non-secondary" is a name; "deaths deaths" is not)."""
+    named = Counter(norm_label(name).split())
+    return any(
+        n > max(1, named[w]) for w, n in Counter(norm_label(ask).split()).items() if w not in connectors
+    )
+
+
+def _pointer(
+    registry: Registry, ds: Dataset, s: Series, condition: str, measure: str | None, source_id: str | None
+) -> str | None:
+    """The question that reaches a series left out for its words: the first of these that reads it and holds no
+    indicator code and no word twice. A question that is only the series' own words ("homelessness") is asked
+    beside the condition's name ("HIV homelessness"). None: no wording reaches it."""
+    said = set(norm_label(condition).split())
+    # The words to use: the condition asked plus the series' word, or, when the words asked are already its
+    # word ("vaccination"), the series' own condition with it ("COVID-19 vaccination").
+    words = set(norm_label(s.asked_with[0]).split())
+    base, word = condition, s.asked_with[0]
+    if words <= said:
+        base = s.condition
+    elif said <= _gate_words(s) | ds.matching.connectors:
+        base = s.condition
+        if any(set(norm_label(w).split()) <= said for w in s.asked_with):
+            word = condition
+    ask = _hint_wording(registry, ds, s, base, _beside(base, word), measure, source_id)
+    # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
+    # name it (an earlier edition's).
+    unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
+    if s.offered_when_pinned and (words & said or unnamed):
+        ask = s.condition
+    named = s.label.split(" (")[0].split(", ")[0]
+    for x in (ask, *(_beside(s.condition, w) for w in s.asked_with), s.condition, named, s.label):
+        if (
+            not _says_twice(x, s.condition, ds.matching.connectors)
+            and not (_is_code(s.condition) and s.condition in x)
+            and s in _series_named(registry, ds, _as_vaccination(registry, x), s.__eq__, measure, source_id)
+            # One group's coverage is left out of a question that doesn't say vaccination (series_for).
+            and (source_id or not _group_without_vaccination(registry, ds, s, norm_label(x)))
+        ):
+            return x
+    return None
+
+
 def gated_hints(
     registry: Registry, condition: str, source_id: str | None = None, measure: str | None = None
 ) -> list[str]:
     """The series left out because the question didn't use their words, each with the question to ask instead: one
     line for each question, so a source with many series under one word doesn't crowd out its others."""
-    said = set(norm_label(condition).split())
     asks: dict[tuple[str, str], list[Series]] = {}
     for ds, s in gated_out(registry, condition, source_id, measure):
-        # The words to use: the condition asked plus the series' word, or, when the words asked are already its
-        # word ("vaccination"), the series' own condition with it ("COVID-19 vaccination").
-        words = set(norm_label(s.asked_with[0]).split())
-        base = s.condition if words <= said else condition
-        ask = f"{base} {s.asked_with[0]}"
-        ask = _hint_wording(registry, ds, s, base, ask, measure, source_id)
-        # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
-        # name it (an earlier edition's).
-        unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
-        if s.offered_when_pinned and (words & said or unnamed):
-            ask = s.condition
-        asks.setdefault((ds.id, ask), []).append(s)
+        if (ask := _pointer(registry, ds, s, condition, measure, source_id)) is not None:
+            asks.setdefault((ds.id, ask), []).append(s)
     out = []
     for (sid, ask), series in asks.items():
         said_of = list(dict.fromkeys(f"{s.label} ({sid}, a {s.measure})" for s in series))
@@ -1267,6 +1312,16 @@ def other_sources(
         return []
     found = _found_elsewhere(registry, condition, source_id, locations, **ask)
     return _closest([(d, s) for _, d, s in found], locations)[:6]
+
+
+def _elsewhere_or_left_out(
+    registry: Registry, condition: str, source_id: str | None, locations: Sequence[str], **ask: Any
+) -> list[str]:
+    """What a question that matched no row is pointed to: other_sources, else the series left out for its words."""
+    return (
+        other_sources(registry, condition, source_id, locations, **ask)
+        or gated_hints(registry, condition, source_id, ask.get("measure"))[:6]
+    )
 
 
 def _split_by(ds: Dataset, s: Series, kind: str) -> Breakdown | None:
@@ -2990,6 +3045,23 @@ def _blank(text: str, phrase: str) -> tuple[bool, str]:
     return bool(re.search(pat, text)), re.sub(pat, " ", text)
 
 
+def _named_levels(said: set[str], states: list[str], nation: list[str], elsewhere: list[str]) -> set[str]:
+    """The place levels a question's named places ask for. A state named beside a legislative district says which
+    state's district, not that a state figure is asked."""
+    named = {"state": bool(states) and "legislative_district" not in said, "nation": bool(nation)}
+    named["country"] = bool(elsewhere)
+    return {level for level, asked in named.items() if asked}
+
+
+def _district_levels(registry: Registry, text: str, levels: set[str]) -> set[str]:
+    """``levels``, and for a question about a legislative district, that level in place of the state's: the state
+    named with it says whose district it is."""
+    words = registry.words.geography_words.get("legislative_district")
+    if not words or not coverage.phrase_pattern(words).search(text):
+        return levels
+    return (levels - {"state"}) | {"legislative_district"}
+
+
 def read_question(registry: Registry, question: str) -> Question:
     from health_data_registry.research_tags import PLACE_NAMES
 
@@ -3017,12 +3089,7 @@ def read_question(registry: Registry, question: str) -> Question:
             hit, text = _blank(text, w)
             if hit:
                 levels.add(level)
-    if states:
-        levels.add("state")
-    if nation:
-        levels.add("nation")
-    if elsewhere:
-        levels.add("country")
+    levels |= _named_levels(levels, states, nation, elsewhere)
     ranks_causes = False
     for phrase in sorted(qw.cause_ranking_phrases, key=len, reverse=True):
         hit, text = _blank(text, phrase)
@@ -3833,6 +3900,7 @@ def suggest_datasets(
     if re.search(r"\bwho regions?\b", low):  # a WHO region is its own level, not a US (HHS) region
         levels.discard("region")
         levels.add("who_region")
+    levels = _district_levels(registry, low, levels)
     years = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
     y0, y1 = (min(years), max(years)) if years else (None, None)
     # A rate asked in other words ("how common", "per 100k"): its words ask for a rate, never name a condition (#925).
@@ -5055,11 +5123,22 @@ def _place_of(col: Column, text: str) -> geo.Place | None:
 def _only_state(ds: Dataset) -> geo.Place | None:
     """The one US state a source declares it covers, alone or with places inside it (contract conformedDimensions),
     or None."""
-    keys = {p.key for p in ds.contract.conformed_places if p.key}
+    places = ds.contract.conformed_places
+    keys = {p.key for p in places if p.key}
+    # A legislative district has no key of its own: it counts for the state it is declared inside.
+    keys |= {p.parent for p in places if p.level == "legislative_district" and p.parent}
     whole = min(keys, key=len, default="")
     inside = bool(whole) and all(k.startswith(whole) for k in keys)
     state = geo.place(whole.removeprefix("US-")) if inside else None
     return state if state is not None and state.level == "state" else None
+
+
+def _district_words(said: str, state: geo.Place) -> str:
+    """A legislative district's words without the state's own name or "state" before them, and without a leading
+    zero on its number: "Michigan's State Senate District 03" is "senate district 3". Other words are unchanged."""
+    owner = rf"(?:(?:{norm_label(state.name)}(?: s)?|{state.postal.lower()}|state) )+"
+    said = re.sub(rf"^{owner}(?=(?:senate|house) district \d)", "", said)
+    return re.sub(r"^((?:senate|house) district )0+(?=\d)", r"\1", said)
 
 
 def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], str]:
@@ -5079,7 +5158,8 @@ def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], 
             text = head
         territory = geo.territory_name(text)
         asked = names.get(norm_label(text)) or names.get(norm_label(territory or ""))
-        return norm_label(col.canonical_label(asked) if asked else territory or col.canonical_label(text))
+        said = norm_label(col.canonical_label(asked) if asked else territory or col.canonical_label(text))
+        return _district_words(said, within) if within is not None else said
 
     return key
 
@@ -6656,7 +6736,8 @@ def get_series(
                 next_step=None if any(available.values()) else "Ask again without that subgroup.",
                 available=available,
                 # The figures left out for the question's words come first: one may be published for the group.
-                nearest_served=[*hints, *split_notes][:8],
+                # Lines that name a group to ask for come before "isn't shown" ones, so the cap never drops them.
+                nearest_served=[*hints, *sorted(split_notes, key=lambda n: "so it isn't shown" in n)][:8],
                 served_elsewhere=other_sources(
                     registry,
                     condition,
@@ -6753,7 +6834,7 @@ def get_series(
             ][:8],  # fmt: skip
         )
     if not rows and ran and not refused:
-        others = other_sources(
+        others = _elsewhere_or_left_out(
             registry, condition, source_id, locations, measure=measure, years=(year_start, year_end)
         )
         return matched_nothing(
@@ -6762,7 +6843,10 @@ def get_series(
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
     if not rows and not ran:
-        return nothing_read(columns, notes)
+        # A figure left out for the question's words may be one that can be read ("viral suppression").
+        return nothing_read(
+            columns, notes + offered_note(gated_hints(registry, condition, source_id, measure), source_id)
+        )
     if placeless:
         notes.append(
             "Also served, as one figure for a whole area rather than by place, so not in this table (ask again "

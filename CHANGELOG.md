@@ -8,6 +8,95 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.10] - 2027-01-01
+
+### Added
+
+- The OpenAlex lookup job builds a private table of citation counts and likely follow-on papers for the abstracts
+  and case reports held. No answer shows it yet.
+- `find_prior_work` and `suggest_datasets` give the exact call for Claude's OpenAlex connector when this collection's
+  abstracts and case reports don't cover a question, or to find the paper that followed a meeting abstract, with a
+  link to openalex.org for anyone without the connector.
+- A helper, **Find papers beyond this tool's collection**. The setup guide, README and website recommend connecting
+  OpenAlex beside PubMed.
+- The registry asks OpenAlex for the later works of the first author of each conference abstract it holds, and
+  scores them as possible follow-on papers in the private tier. No answer shows a match yet.
+- The OpenAlex lookup job draws a dated, private sample of possible follow-on papers, from which the matching
+  thresholds are measured with their error and miss rates.
+- CDC's Medical Monitoring Project item tables, 2015 to 2022 cycles (`cdc_mmp_characteristics`): demographics,
+  housing and income, care and treatment, STI testing, emergency and hospital use, depression and anxiety,
+  smoking, alcohol and drug use, partner violence and prevention services among adults with diagnosed HIV.
+- `pdf_table`'s titled mode keeps a declared heading over headings (`groups`) on the rows under it, and reads a
+  declared heading with numbers in it ("past 12 months") as a heading.
+- CDC's Medical Monitoring Project tables of met and unmet needs for services, 2015 to 2022 cycles
+  (`cdc_mmp_services`): the percentage of adults with diagnosed HIV who received, or needed but did not receive,
+  dental care, case management, mental health care, food, transportation, shelter or housing and other services.
+- CDC's Medical Monitoring Project trend tables for the 2018 to 2022 cycles, and by cycle year back to 2015
+  (`cdc_mmp_trends`): antiretroviral treatment, viral suppression, CD4 count, self-rated health, mental health,
+  housing, unemployment, food insecurity and stigma among adults with diagnosed HIV, overall and by population
+  group, as CDC's 2022 report printed them.
+- Detroit Health Department yearly gonorrhea and hepatitis B cases and rates for Detroit and Michigan.
+- A new source, `detroit_dhd_hiv_annual`: yearly rates of new HIV diagnoses and HIV deaths for Detroit and Michigan.
+- A new source, `detroit_dhd_epi_demographics`: Detroit cases by age, sex, race and ethnicity for TB, chlamydia, gonorrhea, hepatitis B and C, syphilis and HIV, with the years each figure counts together. A count the chart marks as suppressed keeps the mark and gives no number.
+- Detroit respiratory figures now include hospitalizations beside emergency department visits, and earlier
+  seasons back to 2019-2020 (immunization weekly coverage and doses back to 2023-2024). The seasons come from the
+  dashboard's own season list: an earlier one is read once, one that has just ended once more, and only the current
+  one each week. Every respiratory row says its season.
+- New sources: childhood MMR and varicella vaccination by Michigan Senate and House district, from MDHHS's
+  legislative district dashboards (Immunizations tabs). Kept privately and never published. A district is asked for
+  by its chamber and number ("Senate District 23").
+- CDC's Medical Monitoring Project figures for adults with diagnosed HIV can now be asked by series for anxiety
+  symptoms (mild, moderate and severe, 2015 to 2022), incarceration, eviction from housing and currently taking ART.
+
+### Changed
+
+- The website's "What's new" entries for 0.1.9 say what you can now ask, each with a question to paste into Claude.
+- The website's "What's new" has its own page, linked at the top of every page.
+- The hosted connector never reads a publisher while you wait. It answers from the registry's saved copy, with the
+  date it was read. Where no copy is loaded yet it says so, gives the publisher's page and points to other sources.
+- A county whose pages aren't loaded yet is named, and statewide rows beside it are called statewide. A year a
+  source never covers is said to be outside it.
+- A scheduled job loads a missing copy within a day, and a new release's copies are read before the server
+  switches to it.
+- In `find_prior_work`, doxy-PEP is tagged with sexually transmitted infections rather than HIV prevention, a search
+  for doxy-PEP looks for those words and not every STI abstract, and antimicrobial stewardship is a condition tag.
+- Detroit respiratory emergency visit and hospitalization shares are given as the percent the dashboard prints.
+- The Detroit respiratory demographics and immunization figures are now kept as dated private reads, like the weekly
+  ones, so each row says which read it came from.
+
+### Fixed
+
+- Coverage and rank columns named for birth (a birth dose) are read as figures about areas where a source's contract
+  declares them, instead of holding the file back as if they were birth dates.
+- A worksheet that no longer looks as the contract describes it is held back on its own; the rest of the file and
+  the other files still load.
+- A figure from a workbook that prints no date now says that its date is the day it was read.
+- A row that is for no county is no longer treated as a county.
+- The state report card's teen Tdap figure, which was left out before, is now given, and two figures now say which
+  age group they are about.
+- Rates for counts of young children are divided by the population of that age (under 1, 5, 15 or 18), not by
+  all residents.
+- Counts rated per live births (congenital syphilis, perinatal hepatitis, congenital rubella and Zika) are no longer
+  divided by all residents; where CDC publishes its own rate per live births, that rate is the answer.
+- `list_sources`, `search_datasets`, `suggest_datasets` and `describe_dataset` on the hosted connector give the read
+  date and provenance of a source's saved copy, instead of saying it has not been fetched.
+- Asking `get_series` for a group CDC's Medical Monitoring Project prints but the tool cannot yet ask for (men who
+  have sex with men, people who inject drugs, and others) names the source and group and gives the `query_sql` call
+  that reads it, instead of saying no source publishes it.
+- A question that says "among", such as Tdap vaccination coverage among adults, finds its series instead of finding
+  none.
+- A suppression marker such as "<6" in a Tableau chart's `Measure Values` field is now read as a marker, as in
+  other figure fields: the figure is left empty and the marker is kept beside it. The weekly contract check no
+  longer reports that flag as missing.
+- A question that names a legislative district and its state is no longer answered "no" by the source suggestions.
+- A comparison where one side has no figure now says which, instead of saying the two sides share no period.
+- "HIV dental care", "HIV patient navigation" and "HIV domestic violence" are answered. "dental care", "patient
+  navigation", "interpreter services" and "transportation assistance" alone now point to the HIV question instead
+  of answering with figures for adults with HIV.
+- Asking "homelessness" or "viral suppression" alone now names the HIV question to ask instead.
+- The question suggested after a refusal now always reads the figure it names, in plain words, without a
+  database code or a doubled word.
+
 ## [0.1.9] - 2026-12-30
 
 ### Added
@@ -2687,7 +2776,8 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.10
 [0.1.9]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.9
 [0.1.8]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.8
 [0.1.7]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.7

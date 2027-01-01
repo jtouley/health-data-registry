@@ -13,7 +13,8 @@ import yaml
 from health_data_registry import product
 from health_data_registry import transform_gen as tg
 from health_data_registry.registry import Contract, load_registry, load_yaml, parse_contract
-from tests.conftest import CATALOG, CONTRACT, SEMANTIC
+from tests.conftest import CATALOG, CONTRACT, SEMANTIC, write_registry
+from tests.registry_helpers import copy_datasets
 
 REPO = Path(__file__).resolve().parents[1]
 STI = Path("contracts/products/sti.odps.yaml")
@@ -147,45 +148,70 @@ def _edit(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new), encoding="utf-8")
 
 
+@pytest.fixture
+def view_root(tmp_path: Path) -> Path:
+    """The real source, mart and view whose column mapping the generator must reject."""
+    copy_datasets(tmp_path, "cdc_nndss_weekly")
+    (tmp_path / MART.parent).mkdir()
+    for path in (MART, VIEW):
+        shutil.copyfile(REPO / path, tmp_path / path)
+    return tmp_path
+
+
 @pytest.mark.parametrize("change", ["removed", "renamed"])
 def test_a_view_never_loses_a_column_unannounced(
-    root: Path, capsys: pytest.CaptureFixture[str], change: str
+    view_root: Path, capsys: pytest.CaptureFixture[str], change: str
 ) -> None:
-    doc = load_yaml((root / MART).read_text(encoding="utf-8"))
+    doc = load_yaml((view_root / MART).read_text(encoding="utf-8"))
     columns = doc["schema"][0]["properties"]
     week = next(p for p in columns if p["name"] == "mmwr_week")
     if change == "removed":
         columns.remove(week)
     else:
         week["name"] = "week_of_year"
-    (root / MART).write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
-    before = (root / VIEW).read_text(encoding="utf-8")
-    assert tg.main(["--root", str(root)]) == 1
+    (view_root / MART).write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    before = (view_root / VIEW).read_text(encoding="utf-8")
+    assert tg.main(["--root", str(view_root)]) == 1
     said = capsys.readouterr().err
     assert "make contracts stopped: contracts/models/" in said
     assert "of fct_cdc_nndss_weekly that no other reads, and these don't: mmwr_week (reads mmwr_week)" in said
-    assert (root / VIEW).read_text(encoding="utf-8") == before
+    assert (view_root / VIEW).read_text(encoding="utf-8") == before
 
 
-def test_two_view_columns_never_read_one_mart_column(root: Path) -> None:
-    doc = load_yaml((root / VIEW).read_text(encoding="utf-8"))
+def test_two_view_columns_never_read_one_mart_column(view_root: Path) -> None:
+    doc = load_yaml((view_root / VIEW).read_text(encoding="utf-8"))
     columns = doc["schema"][0]["properties"]
     columns.append({**next(p for p in columns if p["name"] == "mmwr_week"), "name": "week_again"})
-    (root / VIEW).write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    (view_root / VIEW).write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
     with pytest.raises(ValueError, match=r"these don't: mmwr_week \(reads mmwr_week\)"):
-        tg.generate(load_registry(root))
+        tg.generate(load_registry(view_root))
+
+
+@pytest.fixture
+def edit_root(tmp_path: Path, path: Path) -> Path:
+    """Only the file under test needs to be real. Keep the CLI's registry small and private to each edit."""
+    root = write_registry(tmp_path)
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPO / path, root / path)
+    return root
+
+
+def _files(root: Path) -> dict[Path, bytes]:
+    return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
 @pytest.mark.parametrize("path", [product.PRODUCT_FILE, STI])
 @pytest.mark.parametrize("marker", [product.PORTS_START, product.PORTS_END])
 @pytest.mark.parametrize("altered", ["", "{} "])
 def test_a_product_file_without_its_marker_lines_is_refused(
-    root: Path, capsys: pytest.CaptureFixture[str], path: Path, marker: str, altered: str
+    edit_root: Path, capsys: pytest.CaptureFixture[str], path: Path, marker: str, altered: str
 ) -> None:
-    _edit(root / path, marker + "\n", altered.format(marker) + "\n")
+    _edit(edit_root / path, marker + "\n", altered.format(marker) + "\n")
+    before = _files(edit_root)
     for args in (["--check"], []):
-        assert tg.main([*args, "--root", str(root)]) == 1
+        assert tg.main([*args, "--root", str(edit_root)]) == 1
         assert f"make contracts stopped: {path}: its generated ports go between" in capsys.readouterr().err
+        assert _files(edit_root) == before
 
 
 @pytest.mark.parametrize("port", [
@@ -208,13 +234,15 @@ def test_an_output_ports_version_is_written_however_the_port_is_laid_out(root: P
     (VIEW, "kind: DataContract", "kind: Contract", "kind must be DataContract"),
 ])  # fmt: skip
 def test_a_hand_editing_mistake_is_said_plainly(
-    root: Path, capsys: pytest.CaptureFixture[str], path: Path, old: str, new: str, said: str
+    edit_root: Path, capsys: pytest.CaptureFixture[str], path: Path, old: str, new: str, said: str
 ) -> None:
-    _edit(root / path, old, new)
+    _edit(edit_root / path, old, new)
+    before = _files(edit_root)
     for args in (["--check"], []):
-        assert tg.main([*args, "--root", str(root)]) == 1
+        assert tg.main([*args, "--root", str(edit_root)]) == 1
         err = capsys.readouterr().err
         assert err.startswith("make contracts stopped: ") and said in err and path.name.split(".")[0] in err
+        assert _files(edit_root) == before
 
 
 def test_an_output_port_without_a_version_is_refused(root: Path) -> None:

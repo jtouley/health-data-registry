@@ -20,6 +20,7 @@ from health_data_registry import cli, private_settings
 from health_data_registry import dashboard_scan as ds
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.sitemaps import Pace, Page
+from tests.conftest import write_registry
 from tests.scan_settings_helpers import COMMIT, SETTINGS, write_settings
 
 P1 = "https://www.example.gov/health/one"
@@ -587,6 +588,7 @@ def _command(
     *,
     doc: dict[str, Any] | None = None,
     copies: Path | None = None,
+    root: Path | None = None,
 ) -> int:
     """The CLI's command with fake browser and clock; the real one reads robots.txt with the same fetcher."""
     made: list[str] = []
@@ -608,8 +610,9 @@ def _command(
     monkeypatch.setattr(ds, "browser_fetch_view", lambda hosts, **_: FakeViews("Main"))
     monkeypatch.setattr(ds, "robots_for", robots_for)
     monkeypatch.setattr(ds, "Pace", lambda seconds: _fast_pace())
+    # Failures exercise fake pages and settings. Keep the successful command on the full checkout.
     code = ds.command(
-        ROOT,
+        root or write_registry(tmp_path / "registry"),
         write_settings(tmp_path, doc).parent,
         copies or _toy_copies(tmp_path),
         tmp_path / "run",
@@ -655,7 +658,7 @@ def test_a_run_that_matches_no_page_fails(
 
 
 def test_a_run_that_works_succeeds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _command(monkeypatch, tmp_path, _health_pages()) == 0
+    assert _command(monkeypatch, tmp_path, _health_pages(), root=ROOT) == 0
 
 
 @pytest.mark.parametrize(

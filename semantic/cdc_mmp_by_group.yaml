@@ -441,9 +441,9 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
+  - food insecurity
   - food
   - hunger
-  - food insecurity
 - condition: HIV
   label: 'Adults with diagnosed HIV: high-risk sex, as the 2015-2018 reports define it (%), United States (CDC Medical Monitoring Project)'
   metric: high_risk_sex

@@ -186,11 +186,10 @@ def test_a_run_restores_then_keeps_its_stores_and_its_checkpoint(catalogue: Regi
         ("get", store),
         ("get", "jtouley/health-data-registry-ops-host-state"),  # nothing to send back: no host was asked
         ("put", store),
-        ("put", state),  # the saved bytes ...
-        ("put", state),  # ... then the checkpoint that names them
+        ("put", state),  # the saved bytes and the checkpoint that names them, in one commit
     ]
-    assert hub.calls[-2][2] == ("private/idweek_abstracts/raw/*",)
-    assert "crawl_state/**" in hub.calls[-1][2]
+    sent = hub.calls[-1][2]
+    assert any("/raw/" in name for name in sent) and any(name.startswith("crawl_state/") for name in sent)
     croi = ingest.storage(hub, tmp_path, catalogue.get("croi_abstracts_index"), [], cfg())
     assert croi.state == "jtouley/health-data-registry-ops-croi-crawl"  # the checkpoint it already has
 
@@ -422,7 +421,9 @@ def test_a_stopped_fill_and_a_read_not_due_say_so(
     assert "stopped at partition p2: the layout changed" in capsys.readouterr().err
     _, marts = filled(monkeypatch, not_due="2026-12-20")
     assert ingest.ingest(job(catalogue, tmp_path, DASHBOARD, response, scheduled=True)) == 0
-    assert "last read 2026-12-20, so no read is due yet" in capsys.readouterr().out and marts == []
+    out = capsys.readouterr().out
+    assert "last read 2026-12-20, so no read is due yet" in out and marts == []
+    assert "::notice" not in out  # a dashboard not yet due is routine, and no part read
 
 
 def down(_url: str) -> RawFetch:
