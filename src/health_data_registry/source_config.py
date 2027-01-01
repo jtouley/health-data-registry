@@ -46,6 +46,7 @@ TypeName = Literal[
     "doi",
     "dashboard_export",
     "eutils",
+    "openalex",
 ]
 TYPE_NAMES: Final[tuple[str, ...]] = get_args(TypeName)
 # The older ``portal:`` values, read for one release, and the type each one means.
@@ -96,6 +97,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "doi": frozenset({"staging"}),
     "dashboard_export": frozenset({"staging"}),
     "eutils": frozenset({"staging"}),
+    "openalex": frozenset({"staging"}),
 }
 
 
@@ -246,12 +248,9 @@ class SocrataAskBy(Strict):
 
 
 class Fetching(Strict):
-    """How a private-store job reads this source's publisher (ingest.py): in small batches, asking for nothing it
+    """How a private-store job reads this source's publisher (ingest.py): asking for nothing it
     already holds, and leaving the whole host alone after a refusal."""
 
-    # The most files (documents and spreadsheets) one run asks a host for, shared by the run's jobs on that host;
-    # the next run carries on. Pages aren't files.
-    files_per_run: int = cap(20, ceiling=200)
     # The least seconds between two requests. It can only slow a read: never under the 10 s of the access policy.
     file_gap_s: float = Field(default=10.0, ge=10.0, le=3_600.0, allow_inf_nan=False)
     # After a refusal (401, 403, 429 or a block page), how long no job asks that host for anything.
@@ -1849,6 +1848,9 @@ class EutilsConfig(Strict):
     # ESearch returns at most the first 9,999 PubMed ids of a search (read 25 Dec 2026), so a larger year is split.
     ids_per_search: int = cap(9999, ceiling=9999)
     records_per_fetch: int = cap(200, ceiling=200)
+    # Words in an answer that say PubMed couldn't answer just now: the job waits and sends the request again, and
+    # doesn't split the batch as it does for any other bad answer.
+    busy_phrases: Annotated[list[Annotated[str, Field(min_length=1)]], LATER] = Field(default_factory=list)
 
     @field_validator("term")
     @classmethod
@@ -1864,6 +1866,66 @@ class EutilsConfig(Strict):
         return v
 
 
+# The fields of a work a source may ask for. The abstract is not one, so no entry can ask for it (ADR 0032).
+OpenAlexField = Literal[
+    "id", "doi", "ids", "title", "type", "publication_date", "publication_year", "language", "authorships",
+    "is_authors_truncated", "biblio", "primary_location", "cited_by_count", "referenced_works", "is_retracted",
+    "is_pulled", "pull_notice_works", "updated_date",
+]  # fmt: skip
+
+
+class OpenAlexSeed(Strict):
+    """One store whose records are looked up in OpenAlex: the catalogued source that holds them, the column that
+    names each record and what kind of id it is."""
+
+    source: str = Field(pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    column: str = Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")
+    id: Literal["doi", "pmid"]
+    # Its records are meeting abstracts: their first authors' later works are looked up too.
+    follow_on: Annotated[bool, LATER] = False
+
+
+class OpenAlexConfig(Strict):
+    """OpenAlex works (ADR 0032): the works behind records other catalogued stores hold, asked for by DOI or PMID
+    in filter requests. The source that declares ``seeds`` fills its own store and the
+    store ``lookups`` names (what was asked, when, and what came back); that store's entry says ``store_of``."""
+
+    seeds: list[OpenAlexSeed] = Field(default_factory=list)
+    lookups: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    store_of: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    select: list[OpenAlexField] = Field(default_factory=list)  # OpenAlex's ``select``
+    ids_per_request: int = cap(50, ceiling=100)  # OpenAlex takes at most 100 values in one filter
+    recheck_days: int = Field(default=90, ge=1, le=3650)  # a record is asked for again after this
+    # The private mart the lookup job builds and keeps after its walks (openalex_marts.py).
+    mart: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    # How many years after an abstract's own year its first author's works are asked for.
+    follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
+    authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
+    # The pairs the match thresholds are measured on (openalex_sample.py): how many from each group of shared title
+    # words by shared authors, where both are cut into bands, and the draw's seed. No sample with 0.
+    sample_per_group: Annotated[int, LATER] = Field(default=0, ge=0, le=500)
+    sample_bands: Annotated[list[float], LATER] = Field(default_factory=list)
+    sample_seed: Annotated[int, LATER] = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _bands_are_cuts(self) -> OpenAlexConfig:
+        cuts = self.sample_bands
+        if any(not 0 < c < 1 for c in cuts) or sorted(set(cuts)) != cuts:
+            raise ValueError("sample_bands: cut points between 0 and 1, each larger than the one before")
+        return self
+
+    @model_validator(mode="after")
+    def _fills_or_is_filled(self) -> OpenAlexConfig:
+        if (self.store_of is None) != bool(self.seeds and self.lookups and self.select):
+            raise ValueError("give seeds, lookups and select, or only store_of")
+        if self.store_of is not None and (self.seeds or self.lookups or self.select):
+            raise ValueError("a store filled by another source declares only store_of")
+        # The match reads every work found by DOI as an abstract's, so where any is followed on, all are.
+        if any(s.follow_on for s in self.seeds) and not all(s.follow_on for s in self.seeds if s.id == "doi"):
+            raise ValueError("follow_on: give it to every doi seed or to none")
+        return self
+
+
 CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "socrata": SocrataConfig,
     "odata": ODataConfig,
@@ -1875,6 +1937,7 @@ CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "doi": DoiConfig,
     "dashboard_export": DashboardExportConfig,
     "eutils": EutilsConfig,
+    "openalex": OpenAlexConfig,
 }
 
 

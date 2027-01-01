@@ -38,9 +38,8 @@ source:
   government_host: true
   # The pace for every request to MDHHS, the batch fill's included (config; it can only slow the 10 s floor).
   min_interval_s: 10
-  # Small batches, and the whole host is left alone for a week after a refusal (ingest.py).
+  # 10 s between requests, and the whole host is left alone for a week after a refusal (ingest.py).
   fetching:
-    files_per_run: 20
     file_gap_s: 10
     refused_wait_hours: 168
     recheck_days: 6
@@ -282,7 +281,7 @@ caveats:
   - 'michigan.gov''s terms forbid copying its content without the State''s written permission. MDHHS''s tables are
     kept in a private copy used only to answer questions here: never published, never in a public release, and the
     terms are shown with every answer.'
-  - "Answers read the private copy, filled once a month from MDHHS's pages at least 10 seconds apart, at night in US time; each answer says when its pages were read. A place the copy doesn't hold yet, or every place when the copy can't be reached, is read live from MDHHS for that answer only, the answer says so, and nothing is kept; with no live read possible, the answer says so and points to MDHHS's own tables."
+  - "Answers read the private copy, filled once a month from MDHHS's pages at least 10 seconds apart, at night in US time; each answer says when its pages were read. For a place the copy doesn't hold yet, or when the copy can't be reached, the hosted server says it isn't loaded yet and points to MDHHS's own tables; an install on your own computer reads MDHHS for that answer only, says so and keeps nothing."
   - Primary and secondary syphilis is part of all syphilis, so never add them. MDHHS doesn't say whether 'All Syphilis'
     includes congenital syphilis.
   - MDHHS's pages give no case definitions and don't say whether counts are confirmed cases only.

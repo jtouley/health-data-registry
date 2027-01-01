@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_mpox
 name: CDC Wastewater Data for Mpox
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -335,7 +335,7 @@ customProperties:
 - property: licenceSource
   value: 'The dataset description: State_Territory and CDC_Verily results are CDC''s; WastewaterSCAN results are under
     Stanford''s CC BY-NC 4.0 and research use needs agreement with its team (read 2026-12-23). Because rows from all sources
-    share one table, the whole source is treated as restricted: read live, never published.'
+    share one table, the whole source is treated as restricted: never published.'
 - property: citation
   value: Centers for Disease Control and Prevention, National Wastewater Surveillance System. CDC Wastewater Data for
     Mpox. https://data.cdc.gov/d/xpxn-rzgz (accessed <date>).
@@ -344,7 +344,7 @@ customProperties:
 - property: rawLoad
   value:
     mode: snapshot
-  description: Read live, in memory only; nothing is stored or published.
+  description: Never published; only the registry's own processed tables are kept, privately.
 - property: geographyBasis
   value: 'sampling site: the treatment plant or an upstream location in its sewer system; state_territory is the plant''s
     state'
@@ -355,7 +355,7 @@ customProperties:
 - property: openQuestions
   value:
   - Do the WastewaterSCAN terms apply to these rows as published on data.cdc.gov, and may the rows from the other sources
-    be published on their own? A maintainer's decision; until then the source is read live only.
+    be published on their own? A maintainer's decision; until then the source is never published.
   - 'The linear, flow-population and microbe-normalised concentrations (pcr_target_avg_conc_lin, pcr_target_flowpop_lin,
     pcr_target_mic_lin) are not read: where pcr_target_avg_conc is 0, the linear one holds about half the detection limit,
     which the column description doesn''t say.'

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import runpy
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -160,3 +162,42 @@ def test_the_private_text_report_stops_nothing_and_keeps_its_copies_out_of_the_l
     assert report["continue-on-error"] is True
     assert "held=$(mktemp -d)" in report["run"] and "trap 'rm -rf \"$held\"' EXIT" in report["run"]
     assert '--lake "$held"' in report["run"] and "HDR_LAKE" not in report["run"]
+
+
+@pytest.mark.parametrize(
+    ("left_out", "named"), [('["a","b"]', "leaves them out: a, b."), ("[]", ""), ("", "")]
+)
+def test_the_failure_issue_names_the_sources_left_out(tmp_path: Path, left_out: str, named: str) -> None:
+    (tmp_path / "scripts").mkdir()
+    alert = tmp_path / "scripts" / "alert_issue.sh"
+    alert.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > said\n')
+    alert.chmod(0o755)
+    told = step("report-failure", "Open or comment")
+    assert told["env"]["LEFT_OUT"] == "${{ needs.last-good.outputs.left_out }}"
+    (tmp_path / "step.sh").write_text(told["run"])
+    env = {"PATH": os.environ["PATH"], "LEFT_OUT": left_out, "RUN_URL": "url"}
+    subprocess.run(["/bin/bash", "-eo", "pipefail", "step.sh"], cwd=tmp_path, env=env, check=True)
+    said = (tmp_path / "said").read_text()
+    assert (named in said) if named else ("Never published" not in said)
+
+
+def test_every_export_and_both_build_jobs_are_told_what_was_left_out() -> None:
+    exports = [s["run"] for s in JOBS["publish"]["steps"] if "export-public" in s.get("run", "")]
+    assert len(exports) == 2 and all('--left-out "$HDR_LEFT_OUT"' in run for run in exports)
+    for job in ("transform", "publish"):
+        assert JOBS[job]["env"]["HDR_LEFT_OUT"] == "${{ needs.last-good.outputs.left_out }}", job
+        assert "last-good" in JOBS[job]["needs"], job
+
+
+@pytest.mark.parametrize(("left_out", "code"), [('["two"]', 0), ("[]", 1), ("", 1), ("two", 1)])
+def test_the_snapshot_check_never_passes_on_a_list_it_cant_read(
+    tmp_path: Path, left_out: str, code: int
+) -> None:
+    held = step("publish", "Every public source has a snapshot")
+    assert held["shell"] == "bash"  # GitHub then runs it with pipefail
+    (tmp_path / "lake" / "datasets" / "one").mkdir(parents=True)
+    (tmp_path / "lake" / "datasets" / "one" / "LATEST").write_text("x")
+    (tmp_path / "step.sh").write_text(held["run"])
+    env = {"PATH": os.environ["PATH"], "SOURCES": '["one","two"]', "HDR_LEFT_OUT": left_out}
+    ran = subprocess.run(["/bin/bash", "-eo", "pipefail", "step.sh"], cwd=tmp_path, env=env, check=False)
+    assert (ran.returncode != 0) == bool(code)

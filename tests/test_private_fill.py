@@ -539,3 +539,110 @@ def test_a_place_whose_page_names_another_place_is_not_stored_and_its_pages_are_
     saved = crawl.saved(url("C", "42", "N"))
     assert saved is not None and saved.content == page("C", "82", "N")
     assert private.read_manifest(private.area(tmp_path, DS), "c-42") is None
+
+
+def test_a_filled_store_is_listed_and_described_from_its_copy(reg: Registry, tmp_path: Path) -> None:
+    _fill(reg, tmp_path, Site(site_pages()))
+
+    def hosted() -> Engine:
+        return Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=True, hosted=True)
+
+    read = hosted().manifest(DS)
+    listed = hosted()
+    listed.look_up([reg.get(DS)])
+    summary = listed.held_manifest(DS)
+    assert summary is not None and DS not in listed.manifests  # from the manifests, nothing loaded
+    assert (summary.snapshot_id, summary.retrieved_at, summary.raw_sha256) == (
+        read.snapshot_id,
+        read.retrieved_at,
+        read.raw_sha256,
+    )
+    out = str(tools.describe_dataset(reg, DS, hosted(), fmt="json"))
+    assert read.retrieved_at[:10] in out
+    assert not any(
+        w in out for w in ("not fetched yet", "no copy loaded", "not loaded yet", "no copy of the data")
+    )
+
+
+def _hosted(reg: Registry, lake: Path, missed: list[str]) -> Engine:
+    return Engine(
+        registry=reg,
+        lake=lake,
+        hub=None,
+        fetch_at_run_time=True,
+        hosted=True,
+        getter=Site({}),
+        on_not_loaded=missed.append,
+    )
+
+
+def test_a_hosted_county_the_store_lacks_is_named_first_and_the_state_is_called_the_state(
+    reg: Registry, tmp_path: Path
+) -> None:
+    _fill(reg, tmp_path, Site(site_pages()), only=["s-0", "c-42"])  # no Wayne
+    missed: list[str] = []
+    out = _series(reg, _hosted(reg, tmp_path, missed), ["Wayne County, Michigan"])
+    assert isinstance(out, dict) and {r[0] for r in out["rows"]} == {"Michigan"}, out
+    first = out["notes"][0]
+    assert first.startswith("Wayne County, Michigan is not loaded here yet")
+    assert "Michigan's own figures, not figures for Wayne County, Michigan" in first
+    assert missed == [DS]
+
+
+def test_a_hosted_county_with_no_state_figures_either_is_refused_by_name(
+    reg: Registry, tmp_path: Path
+) -> None:
+    _fill(reg, tmp_path, Site(site_pages()), only=["c-42"])  # neither Michigan nor Wayne
+    missed: list[str] = []
+    out = _series(reg, _hosted(reg, tmp_path, missed), ["Wayne County, Michigan"])
+    text = json.dumps(out)
+    assert not out.get("rows") and "for Wayne County, Michigan aren't loaded here yet" in text, out
+    assert missed and set(missed) == {DS}
+
+
+def test_a_year_a_source_never_covers_is_not_called_not_loaded(reg: Registry, tmp_path: Path) -> None:
+    missed: list[str] = []
+    out = tools.get_series(
+        reg,
+        _hosted(reg, tmp_path, missed),
+        condition="Chlamydia",
+        locations=["Michigan"],
+        year_start=1990,
+        year_end=1991,
+        source_id=DS,
+        fmt="json",
+    )
+    text = json.dumps(out)
+    assert "doesn't cover the years asked" in text and "loaded" not in text, out
+    assert missed == []
+
+
+def test_a_listing_of_a_store_of_rows_dates_it_by_its_rows_or_not_at_all() -> None:
+    from health_data_registry.query import _store_summary
+
+    ds = load_registry().get("idweek_abstracts")
+    part = {"sha256": "a" * 64, "rows": 1, "complete": True, "written_at": "2026-12-30T00:00:00+00:00"}
+    dated = {**part, "rows_retrieved_at": "2026-11-02T00:00:00+00:00"}
+    got = private.PrivateRows([], "hub", [dated, {**dated, "rows_retrieved_at": "2026-11-01T00:00:00+00:00"}])
+    assert _store_summary(ds, got).retrieved_at == "2026-11-02T00:00:00+00:00"
+    assert _store_summary(ds, private.PrivateRows([], "hub", [dated, part])).retrieved_at == ""
+    left = private.PrivateRows([], "hub", [dated], skipped=[("y2020", "saved earlier")])
+    assert _store_summary(ds, left).partial
+
+
+def test_only_a_store_with_an_unread_part_is_listed_to_fill(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry import ingest
+
+    _fill(reg, tmp_path, Site(site_pages()), only=["s-0", "c-42"])
+    assert ingest.unread_jobs(reg, tmp_path, [DS]) == [DS]  # Wayne isn't stored
+    _fill(reg, tmp_path, Site(site_pages()))
+    held = private.read_summary(tmp_path, reg.get(DS))
+    assert held is not None
+    stored = {str(m["partition"]) for m in held.manifests}
+    monkeypatch.setattr(
+        "health_data_registry.private_fill.parts",
+        lambda _ds: [p for p in parts(reg.get(DS)) if p.name in stored],
+    )
+    assert ingest.unread_jobs(reg, tmp_path, [DS]) == []

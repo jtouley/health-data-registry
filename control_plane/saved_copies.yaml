@@ -1,0 +1,7 @@
+# The hosted server's reading of the saved copies of sources read live (hard rule 16; kept_live.py).
+#
+# keep-live.yml writes an index beside each source's copies, and the server reads the copy it names. A folder saved
+# before there was an index is looked at this many copies back from the newest, in one download, until a scheduled
+# run writes its index; so no question ever walks a source's history. 3 covers the copy a deploy saves beside the
+# served one and a change on the day before or after it.
+newest_copies_without_index: 3

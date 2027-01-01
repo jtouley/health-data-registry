@@ -4,7 +4,7 @@
 # the right of a mapping is a name the semantic models already declare (a series measure, a breakdown kind) or a
 # measure name the IHME GBD connector documents; the words on the left are plain English. Nothing here is a fact
 # about a source: which source holds what still comes only from its catalog entry, contract and semantic model.
-version: 0.10.0
+version: 0.13.0
 
 # Words that ask for one of the series measures the models declare (registry.SeriesMeasure). suggest_datasets ranks a
 # source that declares the measure asked first; it never decides a fit on these words alone.
@@ -106,6 +106,30 @@ positivity_words: [positivity, "percent positive", "per cent positive", "percent
 # Words that ask for positivity only beside a percent word above ("what percent of tests were positive"): alone they
 # ask for a count ("how many people tested positive", "how many tests were positive").
 positive_words: [positive]
+
+# Words for what a surveillance count never answers: suggest_datasets adds the OpenAlex connector's search for
+# published papers to such a question (#1300), beside whatever figures fit.
+paper_phrases: ["risk factor", "risk factors", "predict", "predicts", "predictors", "prognosis", "outcomes", "therapy",
+  "regimen", "management of", "work for"]
+# A question that asks how many or what rate gets no paper search, whatever other words it holds.
+count_phrases: ["how many", "how much", "how common", "number of", "count of", "counts of", "rate of", "rates of"]
+# Clinical words that a search or link sent to another service may carry, beside the declared condition names and
+# search_organisms below. Anything else in a question is left out, so no name, town or record number can be in it
+# (hard rule 4).
+search_terms: ["treatment", "therapy", "treatment duration", "regimen", "resistance", "antifungal resistance",
+  "antimicrobial resistance", "susceptibility", "prophylaxis", "vaccination", "vaccine", "diagnosis", "screening",
+  "prevention", "infection control", "outbreak", "mortality", "death", "outcomes", "prognosis", "risk factors",
+  "predictors", "complications", "relapse", "recurrence", "transplant", "solid organ transplant",
+  "lung transplant", "kidney transplant", "liver transplant", "heart transplant", "stem cell transplant",
+  "immunocompromised", "immunosuppression", "cancer", "leukemia", "neutropenia", "diabetes", "dialysis",
+  "pregnancy", "pregnant", "children", "pediatric", "infants", "neonates", "older adults", "travel",
+  "bloodstream infection", "pneumonia", "endocarditis", "meningitis", "osteomyelitis", "intensive care",
+  "isavuconazole", "voriconazole", "posaconazole", "amphotericin", "echinocandin", "fluconazole", "vancomycin",
+  "daptomycin", "doxycycline", "rifampin", "linezolid", "post-exposure prophylaxis", "pre-exposure prophylaxis"]
+# Organisms and diseases no source here declares that may still be searched for, and passed to GBD by name.
+search_organisms: ["nocardia", "nocardiosis", "Scedosporium", "scedosporiosis", "aspergillosis", "Aspergillus",
+  "mucormycosis", "Fusarium", "cryptococcosis", "Cryptococcus", "histoplasmosis", "Bartonella", "Coxiella", "Q fever", "Brucella", "brucellosis",
+  "Enterococcus", "Acinetobacter", "Stenotrophomonas", "diarrhoeal disease", "diarrhoeal", "diarrhoea"]
 
 # Words that say how, when or where a figure is wanted but never name a condition, so suggest_datasets reads the
 # condition from the other words. A word naming a place, a year or a measure above is left out the same way.

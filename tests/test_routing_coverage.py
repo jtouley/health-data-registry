@@ -280,7 +280,7 @@ def test_the_hand_off_carries_the_topic_not_the_question_words(catalogue: Regist
     )
     assert out["notes"][2] == (
         "For published papers beyond those, search your PubMed connector (or OpenAlex, if you have it) for "
-        "'doxycycline post-exposure prophylaxis'."
+        "'doxycycline AND \"post-exposure prophylaxis\"'."
     )
     c_auris = _json(tools.suggest_datasets(catalogue, "Prior work on C. auris in Michigan", fmt="json"))
     assert "about 'C. auris Michigan'" in c_auris["notes"][0]

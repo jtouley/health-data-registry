@@ -1,4 +1,4 @@
-"""One reader per host, list first, small batches and a stop for everyone (ingest.py): an in-process fake publisher
+"""One reader per host, list first, only what isn't held and a stop for everyone (ingest.py): an in-process fake publisher
 and made-up files. Nothing is fetched and no store is real."""
 
 from __future__ import annotations
@@ -134,18 +134,6 @@ def crawl_jobs(sources: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     return Jobs(sources, tmp_path, monkeypatch)
 
 
-class SimpleDay:
-    """``datetime`` as ingest reads it, on a day the test moves."""
-
-    def __init__(self, at: list[datetime]) -> None:
-        self.at = at
-
-    def now(self, tz: Any = None) -> datetime:
-        return self.at[0]
-
-    fromisoformat = staticmethod(datetime.fromisoformat)
-
-
 def declare(sources: Registry, source: str, field: str, value: Any) -> None:
     """Change one of a source's declarations, on this test's own registry."""
     object.__setattr__(sources.get(source).entry.source.fetching, field, value)
@@ -178,32 +166,38 @@ def test_a_new_edition_is_the_only_file_asked_for(crawl_jobs: Jobs, site: Publis
     assert site.files == ["c.pdf?rev=c2"]
 
 
-def test_a_run_takes_its_batch_in_order_and_the_next_carries_on(
-    crawl_jobs: Jobs, site: Publisher, monkeypatch: pytest.MonkeyPatch
+def test_a_run_reads_every_file_however_many(crawl_jobs: Jobs, site: Publisher) -> None:
+    sources = crawl_jobs.sources
+    listing = sources.get(FIRST).entry.source.api_url
+    names = [f"{n:02}.pdf?rev={n}" for n in range(45)]
+    made = Publisher(listing, names)
+    site.pages.update(made.pages)
+    assert crawl_jobs.run(1) == 0
+    assert site.files == names
+    assert private.partitions(crawl_jobs.lake(1), sources.get(FIRST)) == ["all"]
+
+
+def test_a_stopped_run_is_carried_on_without_asking_for_a_held_file_again(
+    crawl_jobs: Jobs, site: Publisher, capsys: pytest.CaptureFixture[str]
 ) -> None:
     sources = crawl_jobs.sources
-    declare(sources, FIRST, "files_per_run", 2)
-    today = [datetime.now(UTC)]
-    monkeypatch.setattr(ingest, "datetime", SimpleDay(today))
-    taken = []
-    for number in (1, 2, 3):
-        today[0] += timedelta(days=1)
-        site.asked.clear()
-        assert crawl_jobs.run(number) == 0
-        taken.append([name[0] for name in site.files])
-    assert taken == [["a", "b"], ["c", "d"], ["e"]]
-    assert private.partitions(crawl_jobs.lake(3), sources.get(FIRST)) == ["all"]
-    assert not private.partitions(crawl_jobs.lake(2), sources.get(FIRST))  # nothing half read is stored
+    broken = f"{MEDIA}/c.pdf?rev=c"
+    site.refuse[broken] = 500
+    assert crawl_jobs.run(1) == 1
+    assert not private.partitions(crawl_jobs.lake(1), sources.get(FIRST))  # nothing half read is stored
+    assert "and 2 files saved" in capsys.readouterr().err
+    del site.refuse[broken]
+    site.asked.clear()
+    assert crawl_jobs.run(2) == 0
+    assert [name[0] for name in site.files] == ["c", "d", "e"]
+    assert private.partitions(crawl_jobs.lake(2), sources.get(FIRST)) == ["all"]
 
 
-def test_one_runs_jobs_on_a_host_share_the_listing_and_the_batch(crawl_jobs: Jobs, site: Publisher) -> None:
+def test_one_runs_jobs_on_a_host_share_the_listing(crawl_jobs: Jobs, site: Publisher) -> None:
     sources = crawl_jobs.sources
     for source in (FIRST, SECOND):
-        declare(sources, source, "files_per_run", 3)
-    assert crawl_jobs.run(1, FIRST, lake=crawl_jobs.tmp_path / "a") == 0
-    assert crawl_jobs.run(1, SECOND, lake=crawl_jobs.tmp_path / "b") == 0
+        assert crawl_jobs.run(1, source, lake=crawl_jobs.tmp_path / source) == 0
     assert site.asked.count(sources.get(FIRST).entry.source.api_url) == 1
-    assert len(site.files) == 3
 
 
 def _stop(lake: Path, host: str = HOST) -> dict[str, Any]:
@@ -302,10 +296,9 @@ def test_a_record_that_cannot_be_sent_does_not_lose_what_was_read(
     assert "all.manifest.json" in store
 
 
-def test_a_re_run_reads_the_listing_again_and_gets_no_fresh_batch(
+def test_a_re_run_reads_the_listing_again(
     crawl_jobs: Jobs, site: Publisher, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    declare(crawl_jobs.sources, FIRST, "files_per_run", 2)
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
     assert crawl_jobs.run(1) == 0
     site.asked.clear()
@@ -396,6 +389,9 @@ def test_the_browser_asks_conditionally_and_reads_a_304(monkeypatch: pytest.Monk
         def route(self, pattern: str, handler: Any) -> None:
             self.handler = handler
 
+        def add_init_script(self, script: str) -> None:
+            return None
+
         def route_web_socket(self, pattern: str, handler: Any) -> None:
             return None
 
@@ -411,6 +407,7 @@ def test_the_browser_asks_conditionally_and_reads_a_304(monkeypatch: pytest.Monk
         def goto(self, target: str, **kwargs: Any) -> None:
             request = type("Request", (), {"url": target, "resource_type": "document",
                                            "headers": {"accept": "*/*"},
+                                           "frame": type("Frame", (), {"parent_frame": None})(),
                                            "is_navigation_request": lambda self: True})()  # fmt: skip
             route = type("Route", (), {"request": request, "abort": lambda self: None,
                                        "continue_": lambda self, headers=None: sent.append(headers)})()  # fmt: skip
@@ -437,6 +434,7 @@ def test_the_later_days_wait_for_a_release_that_reads_in_batches() -> None:
 def test_the_jobs_that_read_government_sites_take_turns(sources: Registry) -> None:
     for name, job_id in (("fill-private.yml", "fill"), ("sitemaps.yml", "snapshot"),
                          ("dashboard-scan.yml", "scan"), ("document-watch.yml", "watch"),
+                         ("dashboard-scan.yml", "trial"), ("dashboard-scan.yml", "crawl-shared"),
                          ("live-checks.yml", "live")):  # fmt: skip
         assert workflow_jobs(name)[job_id]["concurrency"] == {
             "group": "publisher-reads",

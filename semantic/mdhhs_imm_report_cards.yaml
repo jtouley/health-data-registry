@@ -692,7 +692,7 @@ series:
   - exemption
   - exemptions
 - condition: School waivers
-  label: Percent of kindergarten students with a waiver (the all-counties workbook carries no date)
+  label: 'Percent of kindergarten students with a waiver (all-counties workbook, which prints no date: the date shown is the day it was read)'
   metric: school_waiver_percent
   measure: percent
   filters:
@@ -713,7 +713,7 @@ series:
     - kindergarten
     said: kindergartners
 - condition: School waivers
-  label: Percent of seventh grade students with a waiver (the all-counties workbook carries no date)
+  label: 'Percent of seventh grade students with a waiver (all-counties workbook, which prints no date: the date shown is the day it was read)'
   metric: school_waiver_percent
   measure: percent
   filters:
@@ -730,7 +730,7 @@ series:
   - exemption
   - exemptions
 - condition: School waivers
-  label: Percent of new entrants students with a waiver (the all-counties workbook carries no date)
+  label: 'Percent of new entrants with a waiver (all-counties workbook, which prints no date: the date shown is the day it was read)'
   metric: school_waiver_percent
   measure: percent
   filters:

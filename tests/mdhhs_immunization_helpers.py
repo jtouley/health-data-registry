@@ -69,7 +69,7 @@ def table(rows: list[list[str | float | None]]) -> Cells:
     }
 
 
-def all_counties(mmr: float) -> bytes:
+def all_counties(mmr: float, extra: dict[str, Cells] | None = None) -> bytes:
     return workbook(
         {
             "Child_Covg": table(
@@ -81,6 +81,7 @@ def all_counties(mmr: float) -> bytes:
                 ]
             ),
             "Schools": table([["cntyname", "waiv_K"], ["Bay", 4.5], ["Keweenaw", 50]]),
+            **(extra or {}),
         }
     )
 

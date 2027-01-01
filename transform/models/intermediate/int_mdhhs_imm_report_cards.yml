@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_imm_report_cards.odcs.yaml
     contract_id: mdhhs_imm_report_cards
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   data_tests:
   - odcs_check:
       name: mdhhs_imm_report_cards_has_rows
@@ -243,7 +243,8 @@ models:
       missing_codes: []
   - name: place
     data_type: varchar
-    description: Michigan, a county, or Detroit, as MDHHS names it.
+    description: Michigan, a county, or Detroit, as MDHHS names it. Empty on a row that is for no county (a label
+      starting "No").
     meta:
       logical_type: string
       physical_type: VARCHAR

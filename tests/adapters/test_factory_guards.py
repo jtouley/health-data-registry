@@ -35,7 +35,12 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "health_data_registry"
 ADAPTERS = SRC / "adapters"
 # Hosts an adapter type owns itself: the same for every source of the type, never one source's (the DOI type's
 # bibliographic APIs).
-TYPE_OWNED_HOSTS = {"doi_abstracts.py": {"api.crossref.org", "api.openalex.org", "www.ebi.ac.uk"}}
+TYPE_OWNED_HOSTS = {
+    "doi_abstracts.py": {"api.crossref.org", "api.openalex.org", "www.ebi.ac.uk"},
+    # The openalex type reads one service, and its key goes to that host alone (ADR 0032).
+    "openalex.py": {"api.openalex.org"},
+    "_types.py": {"api.openalex.org"},
+}
 # The files this PR converted from portal tests to declared capabilities.
 CONVERTED = ["adapters/__init__.py", "adapters/_types.py", "crawl.py", "cli.py", "live.py", "store.py", "staging.py",
              "sitemaps.py", "doi_harvest.py", "registry.py", "access.py", "listing.py", "transform_gen.py"]  # fmt: skip
@@ -257,6 +262,7 @@ def _entry_of(kind: str) -> CatalogEntry:
         "html_table": {"shape": "table", "table_selector": "table"},
         "pdf_table": {"index_link_pattern": "/x"},
         "eutils": {"database": "pubmed", "term": "x", "first_year": 2000},
+        "openalex": {"store_of": "toy_works"},
         "dashboard_export": {"flavour": "atlasplus", "atlasplus": {
             "codebook_url": "https://data.example.gov/api/book", "notes_url": "https://data.example.gov/api/notes",
             "row_width": 3, "request": {"method": "POST", "encoding": "json",

@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.4.2
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -215,7 +215,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.3.5
+      raw_contract_version: 0.3.6
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []
@@ -8526,7 +8526,7 @@ sources:
       each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
       var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nwss_h5.odcs.yaml
       load: snapshot
       load_key: []
@@ -8650,7 +8650,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nwss_measles.odcs.yaml
       load: snapshot
       load_key: []
@@ -8774,7 +8774,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nwss_mpox.odcs.yaml
       load: snapshot
       load_key: []
@@ -9008,7 +9008,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
       load: snapshot
       load_key: []
@@ -11241,7 +11241,7 @@ sources:
       hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.5.1
+      raw_contract_version: 0.5.2
       contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -11310,7 +11310,7 @@ sources:
       copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
       with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -11382,7 +11382,7 @@ sources:
       CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
       source whose models run in memory).'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -11533,7 +11533,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
       load: snapshot
       load_key: []
@@ -11586,7 +11586,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -11637,7 +11637,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
       load: snapshot
       load_key: []
@@ -11725,7 +11725,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
       load: snapshot
       load_key: []
@@ -11833,7 +11833,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
       load: snapshot
       load_key: []
@@ -11891,7 +11891,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_covid_zip.odcs.yaml
       load: snapshot
       load_key: []
@@ -11948,7 +11948,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_ehe.odcs.yaml
       load: snapshot
       load_key: []
@@ -12003,7 +12003,7 @@ sources:
       copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
       with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.6.0
+      raw_contract_version: 0.6.1
       contract: contracts/detroit_dhd_epi_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -12081,7 +12081,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_measles_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -12156,7 +12156,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
       load: snapshot
       load_key: []
@@ -12210,7 +12210,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -12266,7 +12266,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.5.1
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -12337,7 +12337,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
       load: snapshot
       load_key: []
@@ -12405,7 +12405,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_ryan_white.odcs.yaml
       load: snapshot
       load_key: []
@@ -13193,7 +13193,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/mdhhs_imm_report_cards.odcs.yaml
       load: snapshot
       load_key: []
@@ -13753,7 +13753,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
       load: snapshot
       load_key: []
@@ -13811,7 +13811,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.5
+      raw_contract_version: 0.1.6
       contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -13895,7 +13895,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.4
+      raw_contract_version: 0.1.5
       contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -13959,7 +13959,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.5
+      raw_contract_version: 0.1.6
       contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -14043,7 +14043,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.4
+      raw_contract_version: 0.1.5
       contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -14107,7 +14107,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.4
+      raw_contract_version: 0.1.5
       contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
       load: snapshot
       load_key: []
@@ -14207,7 +14207,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
       load: snapshot
       load_key: []
@@ -14308,7 +14308,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -14388,7 +14388,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
       load: snapshot
       load_key: []
@@ -14456,7 +14456,7 @@ sources:
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
       load: snapshot
       load_key: []
@@ -15878,7 +15878,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_amr_ecoli_3gc.odcs.yaml
       load: snapshot
       load_key: []
@@ -15956,7 +15956,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_amr_mrsa.odcs.yaml
       load: snapshot
       load_key: []
@@ -16034,7 +16034,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_art_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -16122,7 +16122,7 @@ sources:
       each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
       var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_congenital_syphilis_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -16254,7 +16254,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_diphtheria_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -16333,7 +16333,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_dtp3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -16412,7 +16412,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/who_gho_gonorrhoea_isolates_tested.odcs.yaml
       load: snapshot
       load_key: []
@@ -16503,7 +16503,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/who_gho_gonorrhoea_resistance.odcs.yaml
       load: snapshot
       load_key: []
@@ -16593,7 +16593,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/who_gho_hbsag_under5.odcs.yaml
       load: snapshot
       load_key: []
@@ -16691,7 +16691,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/who_gho_hbv_new_infections.odcs.yaml
       load: snapshot
       load_key: []
@@ -16786,7 +16786,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/who_gho_hcv_new_infections.odcs.yaml
       load: snapshot
       load_key: []
@@ -16881,7 +16881,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/who_gho_hepatitis_bc_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -16976,7 +16976,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_hepb3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17055,7 +17055,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_hib3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17230,7 +17230,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_hpv_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17309,7 +17309,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_leprosy_new_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -17388,7 +17388,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_malaria_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -17476,7 +17476,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_malaria_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -17562,7 +17562,7 @@ sources:
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_mcv1_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17641,7 +17641,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_mcv2_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17720,7 +17720,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_measles_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -17799,7 +17799,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_pcv_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17879,7 +17879,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_pertussis_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -17958,7 +17958,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_rabies_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -18036,7 +18036,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_rr_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -18122,7 +18122,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_rr_tb_testing_new.odcs.yaml
       load: snapshot
       load_key: []
@@ -18201,7 +18201,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_rr_tb_treatment_success.odcs.yaml
       load: snapshot
       load_key: []
@@ -18280,7 +18280,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_tb_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -18459,7 +18459,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -18546,7 +18546,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_yellow_fever_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -20217,6 +20217,217 @@ sources:
       data_type: varchar
       description: The sha256 fingerprint of the private partition file this row was read from, checked against
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: openalex_lookups
+    description: 'Raw records of What OpenAlex was asked, when, and what came back as its harvester stored them,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
+      private store on this machine, complete partitions only, and only by a build that turns the private tier on
+      (the private_tier var).'
+    meta:
+      raw_contract_version: 0.2.1
+      contract: contracts/openalex_lookups.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - asked_id
+      - not_settled
+      - raw_sha256
+      - retrieved_at
+      - source_url
+      - unread
+      - work_ids
+      - works_found
+      - works_unread
+      live_only: false
+      stored_as: {}
+      private_store: rows
+    columns:
+    - name: asked_id
+      data_type: varchar
+      description: 'Publisher field asked_id, as text; read into asked_id (What was asked: doi:<doi> (lower case,
+        no address) or pmid:<digits> for a record; author:<author id>@<year> for the later works of the first author
+        of an abstract of that year.)'
+    - name: not_settled
+      data_type: varchar
+      description: Publisher field not_settled, as text; read into not_settled (Why it can't be said what there
+        is to find for this id, so no row here means "none found"; empty where the answer is complete and every
+        work in it is accounted for.)
+    - name: raw_sha256
+      data_type: varchar
+      description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that response as received;
+        the bytes are kept in the source's private area. Empty where OpenAlex refused the request, so there is no
+        answer to keep.)
+    - name: retrieved_at
+      data_type: varchar
+      description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
+        read it from OpenAlex, as text such as 2026-12-26T12:00:00+00:00.)
+    - name: source_url
+      data_type: varchar
+      description: Publisher field source_url, as text; read into source_url (The OpenAlex request that returned
+        this row.)
+    - name: unread
+      data_type: varchar
+      description: Publisher field unread, as text; read into unread (Those works as a JSON array, each with the
+        sha256 of its text and why it couldn't be read; empty array where all were read.)
+    - name: work_ids
+      data_type: varchar
+      description: Publisher field work_ids, as text; read into work_ids (The ids of those stored, as a JSON array
+        (W and digits), each the work_id of a row of openalex_works.)
+    - name: works_found
+      data_type: varchar
+      description: Publisher field works_found, as text; read into works_found (How many works came back (works,
+        not ids asked); 0 means none found on that date.)
+    - name: works_unread
+      data_type: varchar
+      description: Publisher field works_unread, as text; read into works_unread (How many of them couldn't be read,
+        so aren't in openalex_works; their answer is kept.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: openalex_works
+    description: 'Raw records of OpenAlex records of the abstracts and case reports held here as its harvester stored
+      them, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
+      private store on this machine, complete partitions only, and only by a build that turns the private tier on
+      (the private_tier var).'
+    meta:
+      raw_contract_version: 0.1.1
+      contract: contracts/openalex_works.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - authors_total
+      - authorships
+      - biblio
+      - cited_by_count
+      - doi
+      - id
+      - ids
+      - is_authors_truncated
+      - is_pulled
+      - is_retracted
+      - language
+      - primary_location
+      - publication_date
+      - publication_year
+      - pull_notice_works
+      - raw_sha256
+      - referenced_works
+      - retrieved_at
+      - source_url
+      - title
+      - type
+      - updated_date
+      - work_id
+      live_only: false
+      stored_as: {}
+      private_store: rows
+    columns:
+    - name: authors_total
+      data_type: varchar
+      description: 'Publisher field authors_total, as text; read into authors_total (How many authors the work has,
+        counted by this registry: from authorships, or from the work''s own record where the list is cut at 100.)'
+    - name: authorships
+      data_type: varchar
+      description: 'Publisher field authorships, as text; read into authorships (The authors as a JSON array in
+        order: each one''s position, printed name, OpenAlex author id, name and ORCID. Affiliations are not stored.
+        At most the first 100: see is_authors_truncated.)'
+    - name: biblio
+      data_type: varchar
+      description: Publisher field biblio, as text; read into biblio (Volume, issue and pages as a JSON object.)
+    - name: cited_by_count
+      data_type: varchar
+      description: Publisher field cited_by_count, as text; read into cited_by_count (Works OpenAlex counts as citing
+        this one, on the date read.)
+    - name: doi
+      data_type: varchar
+      description: Publisher field doi, as text; read into doi (The work's DOI as OpenAlex writes it (a https://doi.org/
+        address); empty where it has none. A work with several DOIs shows one.)
+    - name: id
+      data_type: varchar
+      description: Publisher field id, as text; read into id (OpenAlex's id of the work, as an address (https://openalex.org/W...).)
+    - name: ids
+      data_type: varchar
+      description: 'Publisher field ids, as text; read into ids (OpenAlex''s ids object as JSON: the work''s ids
+        elsewhere (DOI, PMID, PMCID), as addresses.)'
+    - name: is_authors_truncated
+      data_type: varchar
+      description: Publisher field is_authors_truncated, as text; read into is_authors_truncated (True where authorships
+        holds only the work's first 100 authors, as OpenAlex cuts a list of works; the last author is then not there.)
+    - name: is_pulled
+      data_type: varchar
+      description: Publisher field is_pulled, as text; read into is_pulled (True where the publisher, host or authors
+        retracted, withdrew or removed the work.)
+    - name: is_retracted
+      data_type: varchar
+      description: Publisher field is_retracted, as text; read into is_retracted (True where OpenAlex marks the
+        work retracted.)
+    - name: language
+      data_type: varchar
+      description: Publisher field language, as text; read into language (Language code of the title and abstract,
+        as OpenAlex detects or is told it.)
+    - name: primary_location
+      data_type: varchar
+      description: 'Publisher field primary_location, as text; read into primary_location (Where the version of
+        record is, as a JSON object: the journal or other source, its licence and version.)'
+    - name: publication_date
+      data_type: varchar
+      description: Publisher field publication_date, as text; read into publication_date (The date OpenAlex gives
+        for first publication.)
+    - name: publication_year
+      data_type: varchar
+      description: Publisher field publication_year, as text; read into publication_year (The year of that date.)
+    - name: pull_notice_works
+      data_type: varchar
+      description: Publisher field pull_notice_works, as text; read into pull_notice_works (The retraction, withdrawal
+        or removal notices OpenAlex holds, as a JSON array; empty means it holds none, not that none exists.)
+    - name: raw_sha256
+      data_type: varchar
+      description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that response as received;
+        the bytes are kept in the source's private area.)
+    - name: referenced_works
+      data_type: varchar
+      description: Publisher field referenced_works, as text; read into referenced_works (OpenAlex ids of the works
+        this one cites, as a JSON array; empty where none are matched, which does not mean it cites nothing.)
+    - name: retrieved_at
+      data_type: varchar
+      description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
+        read it from OpenAlex, as text such as 2026-12-26T12:00:00+00:00.)
+    - name: source_url
+      data_type: varchar
+      description: Publisher field source_url, as text; read into source_url (The OpenAlex request that returned
+        this row.)
+    - name: title
+      data_type: varchar
+      description: Publisher field title, as text; read into title (The work's title as OpenAlex holds it.)
+    - name: type
+      data_type: varchar
+      description: Publisher field type, as text; read into type (OpenAlex's work type, e.g. article, review, conference-abstract.)
+    - name: updated_date
+      data_type: varchar
+      description: Publisher field updated_date, as text; read into updated_date (When OpenAlex last changed its
+        record.)
+    - name: work_id
+      data_type: varchar
+      description: Publisher field work_id, as text; read into work_id (The work's OpenAlex id, W and digits (added
+        by this registry from id). One row per work.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: pubmed_case_reports
     description: 'Raw records of PubMed case reports: heart and vessel infections, and infections in transplant,
       pregnancy, travel and immunosuppression as its harvester stored them, every value as text: the columns staging
@@ -20224,7 +20435,7 @@ sources:
       or a release. Read from the source''s own private store on this machine, complete partitions only, and only
       by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.2.0
       contract: contracts/pubmed_case_reports.odcs.yaml
       load: snapshot
       load_key: []
@@ -20249,14 +20460,17 @@ sources:
       - language_list
       - medline_pgn
       - mesh_heading_list
+      - other_abstracts
       - pmid
       - pub_date
       - publication_type_list
       - raw_sha256
       - record_status
+      - request_url
       - retrieved_at
       - search_year
       - source_url
+      - vernacular_title
       - volume
       live_only: false
       stored_as: {}
@@ -20347,6 +20561,11 @@ sources:
       description: 'Publisher field mesh_heading_list, as text; read into mesh_heading_list (PubMed''s MeshHeadingList
         element: the subject headings and their qualifiers as a JSON array. Names and text as PubMed sends them,
         inline markup included; an element''s other attributes are left out. Not for display.)'
+    - name: other_abstracts
+      data_type: varchar
+      description: 'Publisher field other_abstracts, as text; read into other_abstracts (PubMed''s OtherAbstract
+        elements as a JSON array: each with its Type (e.g. Publisher), its Language where given, its parts and its
+        copyright line. Text with inline markup, as PubMed sends it. Not for display.)'
     - name: pmid
       data_type: varchar
       description: Publisher field pmid, as text; read into pmid (PubMed's identifier of the record (PMID). One
@@ -20369,6 +20588,11 @@ sources:
       data_type: varchar
       description: Publisher field record_status, as text; read into record_status (PubMed's processing status of
         the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).)
+    - name: request_url
+      data_type: varchar
+      description: Publisher field request_url, as text; read into request_url (The E-utilities request that returned
+        this record, one for up to 200 records; raw_sha256 is the hash of what it returned. Empty for a year stored
+        before the two addresses were kept apart.)
     - name: retrieved_at
       data_type: varchar
       description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
@@ -20379,8 +20603,13 @@ sources:
         that found the record (added by this registry).)
     - name: source_url
       data_type: varchar
-      description: Publisher field source_url, as text; read into source_url (The E-utilities request that returned
-        this record.)
+      description: Publisher field source_url, as text; read into source_url (The record's page on PubMed. A year
+        stored before 26 Dec 2026 holds here the request that returned the record, again.)
+    - name: vernacular_title
+      data_type: varchar
+      description: 'Publisher field vernacular_title, as text; read into vernacular_title (PubMed''s VernacularTitle
+        element: the title in the article''s own language, with its inline markup. Names and text as PubMed sends
+        them. Not for display.)'
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume.)
