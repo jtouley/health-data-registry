@@ -141,6 +141,7 @@ SERVER_ENV_BLOCK = frozenset(
         "HDR_CHECKS_QUALIFY",
         "HDR_LEFT_OUT",
         "HDR_TRANSFORM_DB",
+        "HDR_BUILD_PIN",  # set for dbt by the lookup job's follow-on build
         "HDR_SETTINGS_DIR",
         "HDR_RETRY_UNTIL",
         "HDR_HOST_STOPS",  # a scheduled job's copy of the recorded refusals
