@@ -349,9 +349,9 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
+  - food insecurity
   - food
   - hunger
-  - food insecurity
 - condition: HIV
   label: 'Adults with diagnosed HIV: median HIV stigma score for the past 12 months (95% interval), United States (CDC Medical Monitoring Project, trend tables of the 2022 report)'
   metric: stigma_past_12_months

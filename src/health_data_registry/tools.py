@@ -1089,26 +1089,70 @@ def table_only_sources(registry: Registry, condition: str) -> list[str]:
     ]
 
 
+def _is_code(condition: str) -> bool:
+    """Whether a series' condition is a publisher's indicator code ("AMR_INFECT_MRSA"), never said to a doctor."""
+    return re.search(r"_|^[A-Z]{9,}$", condition) is not None
+
+
+def _beside(base: str, word: str) -> str:
+    """base and word as one question, the word left off where base already says it."""
+    return base if set(norm_label(word).split()) <= set(norm_label(base).split()) else f"{base} {word}"
+
+
+def _says_twice(ask: str, name: str, connectors: Collection[str]) -> bool:
+    """Whether ask holds a word more often than once and than the condition's own name does ("non-primary
+    non-secondary" is a name; "deaths deaths" is not)."""
+    named = Counter(norm_label(name).split())
+    return any(
+        n > max(1, named[w]) for w, n in Counter(norm_label(ask).split()).items() if w not in connectors
+    )
+
+
+def _pointer(
+    registry: Registry, ds: Dataset, s: Series, condition: str, measure: str | None, source_id: str | None
+) -> str | None:
+    """The question that reaches a series left out for its words: the first of these that reads it and holds no
+    indicator code and no word twice. A question that is only the series' own words ("homelessness") is asked
+    beside the condition's name ("HIV homelessness"). None: no wording reaches it."""
+    said = set(norm_label(condition).split())
+    # The words to use: the condition asked plus the series' word, or, when the words asked are already its
+    # word ("vaccination"), the series' own condition with it ("COVID-19 vaccination").
+    words = set(norm_label(s.asked_with[0]).split())
+    base, word = condition, s.asked_with[0]
+    if words <= said:
+        base = s.condition
+    elif said <= _gate_words(s) | ds.matching.connectors:
+        base = s.condition
+        if any(set(norm_label(w).split()) <= said for w in s.asked_with):
+            word = condition
+    ask = _hint_wording(registry, ds, s, base, _beside(base, word), measure, source_id)
+    # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
+    # name it (an earlier edition's).
+    unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
+    if s.offered_when_pinned and (words & said or unnamed):
+        ask = s.condition
+    named = s.label.split(" (")[0].split(", ")[0]
+    for x in (ask, *(_beside(s.condition, w) for w in s.asked_with), s.condition, named, s.label):
+        if (
+            not _says_twice(x, s.condition, ds.matching.connectors)
+            and not (_is_code(s.condition) and s.condition in x)
+            and s in _series_named(registry, ds, _as_vaccination(registry, x), s.__eq__, measure, source_id)
+            # One group's coverage is left out of a question that doesn't say vaccination (series_for).
+            and (source_id or not _group_without_vaccination(registry, ds, s, norm_label(x)))
+        ):
+            return x
+    return None
+
+
 def gated_hints(
     registry: Registry, condition: str, source_id: str | None = None, measure: str | None = None
 ) -> list[str]:
     """The series left out because the question didn't use their words, each with the question to ask instead: one
     line for each question, so a source with many series under one word doesn't crowd out its others."""
-    said = set(norm_label(condition).split())
     asks: dict[tuple[str, str], list[Series]] = {}
     for ds, s in gated_out(registry, condition, source_id, measure):
-        # The words to use: the condition asked plus the series' word, or, when the words asked are already its
-        # word ("vaccination"), the series' own condition with it ("COVID-19 vaccination").
-        words = set(norm_label(s.asked_with[0]).split())
-        base = s.condition if words <= said else condition
-        ask = f"{base} {s.asked_with[0]}"
-        ask = _hint_wording(registry, ds, s, base, ask, measure, source_id)
-        # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
-        # name it (an earlier edition's).
-        unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
-        if s.offered_when_pinned and (words & said or unnamed):
-            ask = s.condition
-        asks.setdefault((ds.id, ask), []).append(s)
+        if (ask := _pointer(registry, ds, s, condition, measure, source_id)) is not None:
+            asks.setdefault((ds.id, ask), []).append(s)
     out = []
     for (sid, ask), series in asks.items():
         said_of = list(dict.fromkeys(f"{s.label} ({sid}, a {s.measure})" for s in series))
@@ -1268,6 +1312,16 @@ def other_sources(
         return []
     found = _found_elsewhere(registry, condition, source_id, locations, **ask)
     return _closest([(d, s) for _, d, s in found], locations)[:6]
+
+
+def _elsewhere_or_left_out(
+    registry: Registry, condition: str, source_id: str | None, locations: Sequence[str], **ask: Any
+) -> list[str]:
+    """What a question that matched no row is pointed to: other_sources, else the series left out for its words."""
+    return (
+        other_sources(registry, condition, source_id, locations, **ask)
+        or gated_hints(registry, condition, source_id, ask.get("measure"))[:6]
+    )
 
 
 def _split_by(ds: Dataset, s: Series, kind: str) -> Breakdown | None:
@@ -6780,7 +6834,7 @@ def get_series(
             ][:8],  # fmt: skip
         )
     if not rows and ran and not refused:
-        others = other_sources(
+        others = _elsewhere_or_left_out(
             registry, condition, source_id, locations, measure=measure, years=(year_start, year_end)
         )
         return matched_nothing(
@@ -6789,7 +6843,10 @@ def get_series(
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
     if not rows and not ran:
-        return nothing_read(columns, notes)
+        # A figure left out for the question's words may be one that can be read ("viral suppression").
+        return nothing_read(
+            columns, notes + offered_note(gated_hints(registry, condition, source_id, measure), source_id)
+        )
     if placeless:
         notes.append(
             "Also served, as one figure for a whole area rather than by place, so not in this table (ask again "
