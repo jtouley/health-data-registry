@@ -82,9 +82,9 @@ Before the release PR opens:
 3. **Read.** Two fresh readers (people or subagents) who didn't write the entries look at the branch: one reads
    them cold, as a doctor; one judges the page's look by the
    [site-design](../../.claude/skills/site-design/SKILL.md) criteria. Their notes go to whoever drafts, not onto the
-   PR, which keeps its one `/code-review`.
-4. **Approval.** Whoever prepares the release asks the maintainer to merge the release PR, with each entry's final
-   `title`, `text` and `ask` in the request. It merges only once the maintainer approves.
+   PR. These editorial checks supplement independent review.
+4. **Approval.** Obtain maintainer approval for each entry's final `title`, `text` and `ask` before the
+   orchestrator merges the release PR.
 
 ### The launcher (`npm/lib/launcher.js`)
 

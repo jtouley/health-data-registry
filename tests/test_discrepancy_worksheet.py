@@ -462,8 +462,9 @@ def test_the_prior_work_line_words_each_answer(
 ) -> None:
     from health_data_registry import tools
 
+    served = _offsetting(tmp_path)
     monkeypatch.setattr(tools, "find_prior_work", lambda *a, **k: answer)
-    assert says in _text(_sheet(_offsetting(tmp_path)))
+    assert says in _text(_sheet(served))
 
 
 def test_find_prior_works_found_answer_is_a_dict_with_rows() -> None:
@@ -483,8 +484,9 @@ def test_a_prior_work_failure_drops_only_its_own_line(
     def broken(*a: Any, **k: Any) -> Any:
         raise OSError("the private store can't be read")
 
+    served = _offsetting(tmp_path)
     monkeypatch.setattr(tools, "find_prior_work", broken)
-    text = _text(_sheet(_offsetting(tmp_path)))
+    text = _text(_sheet(served))
     assert "conference abstract index isn't available here" in text and "Changes by size" in text
 
 

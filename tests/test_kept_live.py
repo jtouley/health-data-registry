@@ -29,7 +29,7 @@ from health_data_registry.landing import ingestion
 from health_data_registry.live import LiveTable
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import load_registry
+from health_data_registry.registry import Dataset, load_registry
 from health_data_registry.store import Manifest, RawFetch
 from tests.conftest import raw_fetch
 from tests.fixture_lake_helpers import fixture_records, registry, series
@@ -68,10 +68,9 @@ def _forget_the_hub() -> None:
     kept_live.forget()
 
 
-def _read(dataset_id: str, fetched: str) -> LiveTable:
+def _read(ds: Dataset, fetched: str) -> LiveTable:
     """A whole read of a source's fixture records, as live.fetch_live would give it at `fetched`."""
-    ds = registry().get(dataset_id)
-    records = fixture_records(dataset_id)
+    records = fixture_records(ds.id)
     if any("document_retrieved_at" in r for r in records):  # the adapter stamps each fetch's own time
         records = [{**r, "document_retrieved_at": fetched} for r in records]
     manifest = Manifest(
@@ -153,14 +152,13 @@ def test_only_a_source_read_live_is_saved_this_way(tmp_path: Path, dataset_id: s
 
 @pytest.mark.parametrize("dataset_id", LIVE)
 def test_every_live_source_saves_once_and_reloads(tmp_path: Path, dataset_id: str) -> None:
-    ds = registry().get(dataset_id)
-    assert kept_live.save(tmp_path, ds, _read(dataset_id, "2026-01-08T00:00:00+00:00")) is not None
-    assert (
-        kept_live.save(tmp_path, ds, _read(dataset_id, "2026-01-15T00:00:00+00:00")) is None
-    )  # same figures
+    reg = registry()
+    ds = reg.get(dataset_id)
+    assert kept_live.save(tmp_path, ds, _read(ds, "2026-01-08T00:00:00+00:00")) is not None
+    assert kept_live.save(tmp_path, ds, _read(ds, "2026-01-15T00:00:00+00:00")) is None  # same figures
     copy = kept_live.newest(tmp_path, ds)
     assert copy is not None
-    held = kept_live.as_read(registry(), ds, copy)
+    held = kept_live.as_read(reg, ds, copy)
     con = duckdb.connect()
     kept_live.load(con, ds, copy)
     row = con.execute(f'SELECT COUNT(*) FROM "{ds.id}"').fetchone()
@@ -173,7 +171,7 @@ def test_an_empty_read_is_not_saved_over_the_newest_copy(tmp_path: Path) -> None
     _keep(tmp_path)
     before = _files(tmp_path / "private")
     ds = registry().get(DS)
-    empty = replace(_read(DS, "2026-02-01T00:00:00+00:00"), records=[])
+    empty = replace(_read(ds, "2026-02-01T00:00:00+00:00"), records=[])
     with pytest.raises((kept_live.NotKept, ValueError)):
         kept_live.save(tmp_path, ds, empty)
     assert _files(tmp_path / "private") == before
@@ -252,7 +250,7 @@ def test_a_hosted_question_without_a_copy_says_so_plainly_and_reads_no_publisher
     out = tools.get_series(engine.registry, engine, fmt="json", **ASK)
     assert isinstance(out, dict) and out.get("refused") == ["source_unreadable"] and not out.get("rows"), out
     said = json.dumps(out, default=str)
-    ds = registry().get(DS)
+    ds = engine.registry.get(DS)
     assert "aren't loaded here yet" in said and ds.entry.source.landing_url in said
     assert "suggest_datasets" in said
     assert not any(
@@ -489,9 +487,10 @@ def _ingest(
     lake: Path, api: Any, get: Any, *, scheduled: bool = False, waited: list[float] | None = None
 ) -> int:
     """`health-data-registry ingest <live source>`, with a fake publisher and hub."""
-    config = ingestion(registry().root)
+    reg = registry()
+    config = ingestion(reg.root)
     assert config is not None
-    job = ingest.Job(registry(), lake, registry().get(DS), config.crawl, scheduled=scheduled, get=get)
+    job = ingest.Job(reg, lake, reg.get(DS), config.crawl, scheduled=scheduled, get=get)
     return ingest.ingest(job, api=api, sleep=(lambda _s: None) if waited is None else waited.append)
 
 
@@ -555,7 +554,7 @@ def test_a_copy_is_due_at_the_sooner_of_its_cadence_and_the_configured_age(
     annual = "who_gho_hiv_incidence"
     ds = registry().get(annual)
     assert ds.entry.refresh == "annual"
-    read = _read(annual, datetime.now(UTC).isoformat())
+    read = _read(ds, datetime.now(UTC).isoformat())
     kept_live.save(tmp_path, ds, read)
     dated = private.kept_area(tmp_path, annual) / kept_live.CHECKED
     today = datetime.now(UTC).date()
@@ -824,9 +823,10 @@ def test_no_live_sources_catalog_text_describes_how_the_registry_stores_or_reads
     ours = re.compile(
         r"(?i)read live|live from|never (?:stored|copied|mirrored|republished)|read (?:live )?at run time"
     )
+    reg = registry()
     said = [
         (ds.id, text)
-        for ds in (registry().get(i) for i in LIVE)
+        for ds in (reg.get(i) for i in LIVE)
         for text in (ds.entry.summary or "", ds.entry.licence.name or "", *ds.entry.caveats)
         if ours.search(text)
     ]
