@@ -3,16 +3,21 @@ runs into the limit waits an hour."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx2
 import huggingface_hub
 import pytest
 from huggingface_hub import _commit_api, _upload_pipeline
 
-from health_data_registry import ingest, private
+from health_data_registry import ingest, listing, private
+from health_data_registry.adapters.html_table import ListingItem
+from health_data_registry.store import RawFetch, write_raw
 from tests.ingest_helpers import FakeHub
 
 OWNER = "someone"
@@ -156,18 +161,18 @@ class Refused(Exception):
         self.response = SimpleNamespace(status_code=status, headers=headers or {})
 
 
-class TimeoutException(Exception):
-    """As httpx's, which has no answer to read."""
-
-
 @pytest.mark.parametrize(
     ("error", "waits"),
     [
         (Refused(429, {"ratelimit": '"api";r=0;t=3600'}), [3601.0]),
         (Refused(429, {"retry-after": "30"}), [31.0]),
         (Refused(503), [1.0]),
-        (TimeoutException(), [1.0]),
+        (Refused(408), [1.0]),
+        (httpx2.ReadTimeout("t"), [1.0]),
+        (httpx2.ConnectError("c"), [1.0]),
+        (httpx2.RemoteProtocolError("r"), [1.0]),
         (Refused(403), None),
+        (httpx2.UnsupportedProtocol("u"), None),
         (ValueError("not the Hub's"), None),
     ],
 )
@@ -194,13 +199,94 @@ def test_a_commit_the_hub_did_not_take_is_sent_again_only_when_that_can_help(
         assert len(hub.commits) == 1 and slept == waits
 
 
-def test_a_hub_that_stays_down_is_given_up_on(tmp_path: Path) -> None:
-    class Down(FakeHub):
-        def create_commit(self, **_kw: Any) -> None:
-            raise Refused(503)
+@pytest.mark.parametrize("error", [Refused(504), httpx2.WriteTimeout("t")])
+def test_a_commit_too_big_to_finish_is_halved_and_sent_in_order(tmp_path: Path, error: Exception) -> None:
+    class Small(FakeHub):
+        def create_commit(self, **kw: Any) -> None:
+            if len(kw["operations"]) > 2:
+                raise error
+            super().create_commit(**kw)
 
-    (tmp_path / "a").write_text("a", encoding="utf-8")
+    for name in "abcde":
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    hub = Small()
+    ingest.commit_folder(hub, STATE, tmp_path, [["e"], ["*"]], sleep=lambda _s: None)
+    assert [sorted(names) for _, names in hub.commits] == [["a", "e"], ["b"], ["c", "d"]]
+
+
+@pytest.mark.parametrize(("status", "files"), [(503, 1), (429, 3)])
+def test_a_hub_that_stays_down_is_given_up_on(tmp_path: Path, status: int, files: int) -> None:
+    """A single file, or a rate limit, is not halved."""
+    offered: list[int] = []
+
+    class Down(FakeHub):
+        def create_commit(self, **kw: Any) -> None:
+            offered.append(len(kw["operations"]))
+            raise Refused(status)
+
+    for i in range(files):
+        (tmp_path / str(i)).write_text("a", encoding="utf-8")
     slept: list[float] = []
     with pytest.raises(Refused):
-        ingest.commit_folder(Down(), STATE, tmp_path, [["a"]], sleep=slept.append)
-    assert slept == list(ingest.COMMIT_RETRY_WAITS_S)
+        ingest.commit_folder(Down(), STATE, tmp_path, [["*"]], sleep=slept.append)
+    assert slept == list(ingest.COMMIT_RETRY_WAITS_S) and set(offered) == {files}
+
+
+def listing_crawl(lake: Path, count: int) -> None:
+    """A listing crawl's own layout, as listing.py writes it: bytes, item records, then the checkpoint."""
+    root = lake / "private" / "_crawl"
+    state = listing.ListingState(root, SOURCE)
+    ck = state.load("2022", 1)
+    for i in range(len(ck.done), count):
+        url = f"https://example.org/item/{i}"
+        page = RawFetch(url, url.encode(), hashlib.sha256(url.encode()).hexdigest(), datetime.now(UTC))
+        write_raw(root, [page])
+        ck.done[url] = state.save_item("2022", url, page, ListingItem(url, "an item"))
+        state.save(ck)
+
+
+def readable_items(lake: Path) -> int:
+    """How many items the checkpoint marks done, each read back with its page."""
+    state = listing.ListingState(lake / "private" / "_crawl", SOURCE)
+    ck = state.checkpoint("2022")
+    for name in [] if ck is None else ck.done.values():
+        state.item("2022", name)
+    return 0 if ck is None else len(ck.done)
+
+
+def test_a_listing_crawl_split_and_stopped_between_commits_can_be_resumed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Stops(FakeHub):
+        left = 0
+
+        def create_commit(self, **kw: Any) -> None:
+            if not self.left:
+                raise KeyboardInterrupt
+            self.left -= 1
+            super().create_commit(**kw)
+
+    monkeypatch.setattr(ingest, "COMMIT_MAX_FILES", 3)
+    listing_crawl(tmp_path / "crawled", 4)  # 4 pages, 4 item records, 1 checkpoint: 3 commits
+    resumed = []
+    for stop_after in range(4):
+        hub = Stops()
+        hub.left = stop_after
+        with contextlib.suppress(KeyboardInterrupt):
+            storage(hub, tmp_path / "crawled").save()
+        storage(hub, tmp_path / f"next{stop_after}").restore()
+        resumed.append(readable_items(tmp_path / f"next{stop_after}"))
+    assert resumed == [0, 0, 0, 4]
+
+
+def test_a_listing_crawls_saved_pages_are_not_offered_again(tmp_path: Path) -> None:
+    hub = FakeHub()
+    listing_crawl(tmp_path / "first", 3)
+    storage(hub, tmp_path / "first").save()
+    saving = storage(hub, tmp_path / "next")
+    saving.restore()
+    listing_crawl(tmp_path / "next", 4)
+    saving.save()
+    assert sorted(name.split("/")[-2] for name in hub.calls[-1][2]) == ["2022", "items", "raw"]
+    saving.save()
+    assert [name.split("/")[-1] for name in hub.calls[-1][2]] == ["checkpoint.json"]

@@ -80,6 +80,9 @@ PAGE_RECORDS: Final = "pages/*.page.json"
 # What of a lake is the crawl's state: its checkpoints and the fetch log that keeps the pace. The saved bytes are
 # each store's raw folder (Storage._raw).
 STATE_FILES: Final = ["private/_crawl/**", "fetch_log/**", "crawl_state/**"]
+# The listing crawl's own saved bytes, and the item records that name them (listing.py, under private/_crawl/).
+CRAWL_RAW: Final = f"private/_crawl/{private.RAW_DIR}/*"
+CRAWL_ITEMS: Final = "private/_crawl/**/items/*"
 HOST_STATE: Final = "host-state"  # the ops dataset the jobs share (HostState)
 # What a link names when it is a file rather than a page (the types the document watch reads, and archives).
 FILE_TYPES: Final = frozenset({"pdf", "xls", "xlsx", "csv", "zip", "doc", "docx", "ppt", "pptx", "rtf"})
@@ -88,9 +91,10 @@ FILE_TYPES: Final = frozenset({"pdf", "xls", "xlsx", "csv", "zip", "doc", "docx"
 # upload sends (_upload_pipeline.COMMIT_SIZE_SCALE and REGULAR_CONTENT_BYTES_BUDGET).
 COMMIT_MAX_FILES: Final = 1000
 COMMIT_MAX_BYTES: Final = 100 * 1024 * 1024
-# The answers a commit is sent again after, and the waits: huggingface_hub.utils.http_backoff's own defaults.
+# The answers a commit is sent again after (with timeouts, network errors and dropped connections, in
+# _commit_wait), and the waits: huggingface_hub.utils.http_backoff's own defaults.
 # HfApi.create_commit, unlike upload_folder, doesn't try again by itself.
-COMMIT_RETRY_STATUSES: Final = frozenset({429, 500, 502, 503, 504})
+COMMIT_RETRY_STATUSES: Final = frozenset({408, 429, 500, 502, 503, 504})
 COMMIT_RETRY_WAITS_S: Final = (1.0, 2.0, 4.0, 8.0, 8.0)
 
 
@@ -202,12 +206,14 @@ def commit_folder(
 
     held = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
     left_out = [*ignore, *DEFAULT_IGNORE_PATTERNS]
-    names = [
-        name
-        for group in allow
-        for name in filter_repo_objects(held, allow_patterns=list(group), ignore_patterns=left_out)
-        if name not in skip
-    ]
+    names = list(
+        dict.fromkeys(  # a file goes with the first group that names it
+            name
+            for group in allow
+            for name in filter_repo_objects(held, allow_patterns=list(group), ignore_patterns=left_out)
+            if name not in skip
+        )
+    )
     batch: list[str] = []
     size = 0
     for name in names:
@@ -225,6 +231,19 @@ def commit_folder(
 def _commit(
     api: Any, repo_id: str, folder: Path, names: Sequence[str], sleep: Callable[[float], None]
 ) -> None:
+    """One commit of these files, or, when a commit of them never finishes, their halves in order."""
+    if _taken(api, repo_id, folder, names, sleep):
+        return
+    half = len(names) // 2
+    print(f"the Hub still didn't take a commit of {len(names)} files; sending it in two")
+    _commit(api, repo_id, folder, names[:half], sleep)
+    _commit(api, repo_id, folder, names[half:], sleep)
+
+
+def _taken(
+    api: Any, repo_id: str, folder: Path, names: Sequence[str], sleep: Callable[[float], None]
+) -> bool:
+    """Send one commit, again after each wait while that can help; False when it is worth sending in halves."""
     from huggingface_hub import CommitOperationAdd
 
     waits = list(COMMIT_RETRY_WAITS_S)
@@ -236,30 +255,38 @@ def _commit(
             api.create_commit(
                 repo_id=repo_id, repo_type="dataset", operations=operations, commit_message="ingest"
             )
-            return
+            return True
         except Exception as e:  # noqa: BLE001 - only a passing Hub error is tried again, anything else raises
-            wait = _commit_wait(e, waits[0]) if waits else None
-            if wait is None:
+            wait = _commit_wait(e, waits[0] if waits else 0)
+            # A commit too big to finish in time fails every time, so once the waits are spent it is sent in
+            # halves. That can't help a rate limit or a single file.
+            halve = not waits and len(names) > 1 and _status(e) != 429
+            if wait is None or not (waits or halve):
                 raise
+            if halve:
+                return False
             waits.pop(0)
             print(f"the Hub didn't take a commit ({type(e).__name__}); sending it again in {wait:.0f} s")
             sleep(wait)
+
+
+def _status(error: Exception) -> int | None:
+    return getattr(getattr(error, "response", None), "status_code", None)
 
 
 def _commit_wait(error: Exception, backoff_s: float) -> float | None:
     """How long to wait before sending a commit again, or None when sending it again won't help."""
     from huggingface_hub.utils._http import parse_ratelimit_headers
 
-    response = getattr(error, "response", None)
-    status = getattr(response, "status_code", None)
+    status = _status(error)
     if (
         status is None
-    ):  # no answer at all: httpx's timeouts and network errors, whichever httpx the client uses
+    ):  # no answer at all: what http_backoff retries, by name, whichever httpx the client uses
         kinds = {c.__name__ for c in type(error).__mro__}
-        return backoff_s if kinds & {"TimeoutException", "NetworkError"} else None
+        return backoff_s if kinds & {"TimeoutException", "NetworkError", "RemoteProtocolError"} else None
     if status not in COMMIT_RETRY_STATUSES:
         return None
-    headers = getattr(response, "headers", None) or {}
+    headers = getattr(getattr(error, "response", None), "headers", None) or {}
     if status == 429:  # wait until the Hub's limit resets, as its own client does
         limit = parse_ratelimit_headers(headers)
         if limit is not None and limit.remaining == 0:
@@ -278,9 +305,9 @@ class Storage:
     state: str  # the dataset that holds the crawl state
     reads: list[str] = field(default_factory=list)  # other sources' stores the run reads and never writes
     named_raw: bool = False  # restore only the saved answers a checkpoint names, never every one ever saved
-    # Saved bytes the state dataset is known to hold. Each is named for its sha256 and never changes, so it is not
-    # read or offered again; every other file is offered each time.
-    held_raw: set[str] = field(default_factory=set)
+    # Saved bytes and item records the state dataset is known to hold, each with its modification time then. One
+    # not written since is not read or offered again; every other file is offered each time.
+    held: dict[str, int] = field(default_factory=dict)
 
     def _repo(self, repo_id: str) -> str:
         return naming.assert_private(self.api, repo_id)  # before every read and write
@@ -305,18 +332,20 @@ class Storage:
             )
 
     def _state(self, allow: list[str]) -> None:
-        before = self._raw_on_disk()
+        before = self._data_on_disk()
         self.api.snapshot_download(
             self._repo(self.state), repo_type="dataset", local_dir=self.lake, allow_patterns=allow
         )
         # Only what the download brought: a file already here may be one an earlier run never sent.
-        self.held_raw |= self._raw_on_disk() - before
+        self.held |= {n: at for n, at in self._data_on_disk().items() if before.get(n) != at}
 
-    def _raw_on_disk(self) -> set[str]:
+    def _data_on_disk(self) -> dict[str, int]:
+        """The files a checkpoint names (saved bytes, item records), each with its modification time."""
+        patterns = [*self._raw(), CRAWL_RAW, CRAWL_ITEMS]
         return {
-            path.relative_to(self.lake).as_posix()
-            for source_id in self.stores
-            for path in (private.area(self.lake, source_id) / private.RAW_DIR).glob("*")
+            path.relative_to(self.lake).as_posix(): path.stat().st_mtime_ns
+            for pattern in patterns
+            for path in self.lake.glob(pattern)
             if path.is_file() and path.suffix != ".tmp"
         }
 
@@ -330,18 +359,19 @@ class Storage:
         return [f"private/{s}/{private.RAW_DIR}/{sha}" for s in self.stores for sha in sorted(shas)]
 
     def save(self) -> None:
-        """The stores, then the crawl state: its saved bytes and its checkpoints in one commit, so a checkpoint
-        never names bytes not yet sent."""
+        """The stores, then the crawl state in one commit: saved bytes, then the item records that name them, then
+        the checkpoints. Split or not, a checkpoint never names what isn't sent yet."""
         for source_id in self.stores:
             folder = private.area(self.lake, source_id)
             if folder.is_dir():
                 commit_folder(
                     self.api, self._store_repo(source_id), folder, [STORE_FILES], ["raw/*", "*.tmp"]
                 )
-        sent = commit_folder(
-            self.api, self._repo(self.state), self.lake, [self._raw(), STATE_FILES], skip=self.held_raw
-        )
-        self.held_raw |= self._raw_on_disk() & set(sent)
+        now = self._data_on_disk()
+        groups = [[*self._raw(), CRAWL_RAW], [CRAWL_ITEMS], STATE_FILES]
+        skip = {name for name, at in now.items() if self.held.get(name) == at}
+        sent = commit_folder(self.api, self._repo(self.state), self.lake, groups, skip=skip)
+        self.held |= {name: now[name] for name in sent if name in now}
 
     def save_pages(self) -> None:
         """The page pictures and their records, each store's own."""
