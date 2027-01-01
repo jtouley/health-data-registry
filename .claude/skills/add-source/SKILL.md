@@ -39,8 +39,8 @@ without looking. Today:
 | `odata` | nested fields dropped; numbers re-written (1.50 → 1.5) |
 
 **What you write by hand:** the catalog entry (step 3), the contract with its context block (steps 4 and 5), the
-semantic model (step 6), corrections to the fixture rows `make source` drafts, a test that each `sql` rule can fail,
-and a changelog note (step 8). `make source ID=<id>` (step 9) generates the rest, the mart included, and checks it.
+semantic model (step 6), corrections to the fixture rows `make source` drafts, and a changelog note (step 8).
+`make source ID=<id>` (step 9) generates the rest, the mart included, and checks it.
 
 Set up once: a branch from main, `make install`, `make hooks`. In a shallow clone, `git fetch --unshallow` first, or
 the contract-version check fails on history it can't see.
@@ -186,11 +186,9 @@ rests on. Go down this list and, for each line, write the rule or say in the PR 
   (`quality.py`). `custom` rules run in dbt only (`dq_checks.py`). Has-rows and fill-rate checks are generated.
 - A failed check qualifies answers with a caveat. It never drops or changes a row (hard rules 2, 15). A check that
   could not run does block (`release_gate.py`).
-- **Prove the rules can fail.** `tests/test_rules_seen_failing.py` does it for `library` rules from your fixture.
-  For each `sql` rule that matters, add a test in `tests/test_source_<id>.py` that breaks a copy of the fixture
-  records (`fixture_lake_helpers.built(tmp_path, DS, records)`) and asserts `fail` or `warn` in
-  `manifest.quality["results"]` (each result has `test`, the rule's `id`, and `status`), never a rule error. A rule no broken input can trip is not worth writing.
-  (`custom` rules are exercised by `scripts/dq_bad_fixtures.py`, a script: adding a scenario is not config.)
+- **Prove the rules can fail.** `tests/test_rules_seen_failing.py` does it generically for `library` rules from your
+  fixture, and `scripts/dq_bad_fixtures.py` exercises `custom` rules in dbt. Do not add a per-dataset
+  `tests/test_source_<id>.py` file: dataset-level checks belong in dbt (`transform/`) and Covenant (#1358).
 
 ## 6. Semantic model: `semantic/<id>.yaml`
 
@@ -234,11 +232,10 @@ total row if the source has them.
   publisher sends them (text stays text), `row_count` matching. It never overwrites a fixture. For a source with a
   staging extension, write it by hand from a neighbour's: `LATEST` names the snapshot, and
   `manifest.json` needs your source's id, that same new `snapshot_id`, `row_count` and a final newline.
-- **No tests to copy for a plain source.** Shared tests read every stored source's fixture through its models
-  (`tests/test_every_source_read.py`) and every source live (`tests/integration/test_live_every_source.py`).
-- `tests/test_source_<id>.py` for what is this source's own: that its `sql` rules can fail (step 5), or an answer that
-  must keep a flag. Shared setup is in `tests/fixture_lake_helpers.py` (`live_engine` is only for a source read live;
-  use `built` or `passing` otherwise). `make source` runs this file when it exists.
+- **No per-dataset offline pytest files (#1358).** Shared tests read every stored source's fixture through its models
+  (`tests/test_every_source_read.py`), verify library rules (`tests/test_rules_seen_failing.py`), and check every
+  source live (`tests/integration/test_live_every_source.py`). Do not add `tests/test_source_<id>.py` (enforced by
+  `tests/test_no_dataset_specific_tests.py`); dataset-level checks belong in dbt (`transform/`) and Covenant.
 - `transform/models/unit_tests/<id>.yml` only for a mart you wrote by hand: one test for each thing it derives.
 - `tests/integration/test_live_<id>.py` (marker `network`) only where the live check needs more than the contract's
   rules and key, or the source is read with a browser. Use the helpers in `_live.py`; copying another file's `live`
