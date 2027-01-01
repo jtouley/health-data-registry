@@ -76,15 +76,13 @@ def test_every_step_runs_and_a_clean_run_exits_0(tmp_path: Path, capsys: pytest.
     assert "eval/sealed" not in ran
 
 
-def test_a_source_with_its_own_tests_has_them_run(tmp_path: Path) -> None:
-    own = "cdc_nvsn_positivity"
-    assert (check.ROOT / f"tests/test_source_{own}.py").is_file()
+def test_shared_source_tests_run_without_per_source_test_files(tmp_path: Path) -> None:
     commands = Commands()
     run = _check(tmp_path, commands)
-    run.ids = [own, SOURCE]
+    run.ids = [SOURCE]
     run.tests()
-    assert f"tests/test_source_{own}.py" in commands.ran[0]
-    assert f"tests/test_source_{SOURCE}.py" not in commands.ran[0]  # it has none
+    assert f"tests/test_source_{SOURCE}.py" not in commands.ran[0]
+    assert "tests/test_every_source_read.py" in commands.ran[0]
 
 
 def test_a_failed_fetch_is_one_fail_line_and_the_rest_goes_on(
