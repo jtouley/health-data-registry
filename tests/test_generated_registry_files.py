@@ -13,7 +13,7 @@ import yaml
 from health_data_registry import product
 from health_data_registry import transform_gen as tg
 from health_data_registry.registry import Contract, load_registry, load_yaml, parse_contract
-from tests.conftest import CATALOG, CONTRACT, SEMANTIC
+from tests.conftest import CATALOG, CONTRACT, SEMANTIC, write_registry
 
 REPO = Path(__file__).resolve().parents[1]
 STI = Path("contracts/products/sti.odps.yaml")
@@ -176,16 +176,31 @@ def test_two_view_columns_never_read_one_mart_column(root: Path) -> None:
         tg.generate(load_registry(root))
 
 
+@pytest.fixture
+def edit_root(tmp_path: Path, path: Path) -> Path:
+    """Only the file under test needs to be real. Keep the CLI's registry small and private to each edit."""
+    root = write_registry(tmp_path)
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPO / path, root / path)
+    return root
+
+
+def _files(root: Path) -> dict[Path, bytes]:
+    return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
 @pytest.mark.parametrize("path", [product.PRODUCT_FILE, STI])
 @pytest.mark.parametrize("marker", [product.PORTS_START, product.PORTS_END])
 @pytest.mark.parametrize("altered", ["", "{} "])
 def test_a_product_file_without_its_marker_lines_is_refused(
-    root: Path, capsys: pytest.CaptureFixture[str], path: Path, marker: str, altered: str
+    edit_root: Path, capsys: pytest.CaptureFixture[str], path: Path, marker: str, altered: str
 ) -> None:
-    _edit(root / path, marker + "\n", altered.format(marker) + "\n")
+    _edit(edit_root / path, marker + "\n", altered.format(marker) + "\n")
+    before = _files(edit_root)
     for args in (["--check"], []):
-        assert tg.main([*args, "--root", str(root)]) == 1
+        assert tg.main([*args, "--root", str(edit_root)]) == 1
         assert f"make contracts stopped: {path}: its generated ports go between" in capsys.readouterr().err
+        assert _files(edit_root) == before
 
 
 @pytest.mark.parametrize("port", [
@@ -208,13 +223,15 @@ def test_an_output_ports_version_is_written_however_the_port_is_laid_out(root: P
     (VIEW, "kind: DataContract", "kind: Contract", "kind must be DataContract"),
 ])  # fmt: skip
 def test_a_hand_editing_mistake_is_said_plainly(
-    root: Path, capsys: pytest.CaptureFixture[str], path: Path, old: str, new: str, said: str
+    edit_root: Path, capsys: pytest.CaptureFixture[str], path: Path, old: str, new: str, said: str
 ) -> None:
-    _edit(root / path, old, new)
+    _edit(edit_root / path, old, new)
+    before = _files(edit_root)
     for args in (["--check"], []):
-        assert tg.main([*args, "--root", str(root)]) == 1
+        assert tg.main([*args, "--root", str(edit_root)]) == 1
         err = capsys.readouterr().err
         assert err.startswith("make contracts stopped: ") and said in err and path.name.split(".")[0] in err
+        assert _files(edit_root) == before
 
 
 def test_an_output_port_without_a_version_is_refused(root: Path) -> None:
