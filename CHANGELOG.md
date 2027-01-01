@@ -42,6 +42,9 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
   seasons back to 2019-2020 (immunization weekly coverage and doses back to 2023-2024). The seasons come from the
   dashboard's own season list: an earlier one is read once, one that has just ended once more, and only the current
   one each week. Every respiratory row says its season.
+- New sources: childhood MMR and varicella vaccination by Michigan Senate and House district, from MDHHS's
+  legislative district dashboards (Immunizations tabs). Kept privately and never published. A district is asked for
+  by its chamber and number ("Senate District 23").
 
 ### Changed
 
@@ -83,6 +86,8 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 - A suppression marker such as "<6" in a Tableau chart's `Measure Values` field is now read as a marker, as in
   other figure fields: the figure is left empty and the marker is kept beside it. The weekly contract check no
   longer reports that flag as missing.
+- A question that names a legislative district and its state is no longer answered "no" by the source suggestions.
+- A comparison where one side has no figure now says which, instead of saying the two sides share no period.
 
 ## [0.1.9] - 2026-12-30
 
