@@ -597,7 +597,7 @@ def test_changed_models_carry_a_new_version() -> None:
     assert reg.get("detroit_dhd_epi_annual").semantic.version == "0.5.0"
     # 0.3.0: its shares are Detroit's (place_is)
     # 0.5.0: hospitalizations, earlier seasons, and shares served as the page's percents
-    assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.5.0"
+    assert reg.get("detroit_dhd_resp_ed_weekly").semantic.version == "0.5.1"
 
 
 PCT = SEMANTIC.replace(

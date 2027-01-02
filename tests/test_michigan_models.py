@@ -24,6 +24,7 @@ from health_data_registry import analysis, tools
 from health_data_registry.quality import run_rules
 from health_data_registry.query import QueryRefused, compile_metric
 from health_data_registry.registry import Registry, load_registry
+from tests.cdc_data_catalog_lake_helpers import rule_status
 from tests.fixture_lake_helpers import fixture_records
 from tests.michigan_models_helpers import COVID_ROWS, ROOT, engine
 
@@ -407,6 +408,16 @@ def test_a_question_about_hiv_never_reads_the_death_rate_unasked(
         assert "HIV death rate" not in said["HIV"], name
         assert "HIV death rate" in said["HIV deaths"], name
         assert "New HIV diagnosis rate" not in said["HIV deaths"], name
+
+
+def test_one_week_under_two_seasons_repeats_the_key_and_fails_the_grain_check() -> None:
+    """The contract's key is illness, week and visit type, with no season, so the same week under two seasons
+    repeats it. Its grain rule has to fail on that, as it says in plain words; neither row is dropped."""
+    week = {"diagnosis": "COVID", "week_ending": "2026-10-03", "visit_type": "Emergency department visits"}
+    twice = [{**week, "season": s} for s in ("2025-2026", "2026-2027")]
+    source, rule = "detroit_dhd_resp_ed_weekly", "one_row_per_diagnosis_week"
+    assert rule_status(source, twice, rule) == "fail"
+    assert rule_status(source, twice[:1], rule) == "pass"
 
 
 def test_the_visit_type_comes_from_the_filter_read_never_the_axis_title(

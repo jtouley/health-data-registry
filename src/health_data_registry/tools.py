@@ -2400,7 +2400,7 @@ def describe_dataset(
             {
                 "name": col.name,
                 "means": as_fact(col.description),
-                "unit": col.unit,
+                "unit": col.unit_said,
                 "missing_codes": list(col.missing_codes),
                 "flag_codes": dict(col.flag_codes),
                 "partial_places": dict(col.partial_places),

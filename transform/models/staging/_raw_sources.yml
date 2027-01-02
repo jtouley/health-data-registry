@@ -9803,7 +9803,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.3.3
       contract: contracts/cdc_sti_state_rates.odcs.yaml
       load: snapshot
       load_key: []
@@ -12617,7 +12617,7 @@ sources:
       fixture lake, with the var live_only_models set (the var and the live_only tag cover every source whose models
       run in memory).'
     meta:
-      raw_contract_version: 0.6.0
+      raw_contract_version: 0.7.0
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []

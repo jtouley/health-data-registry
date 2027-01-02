@@ -3283,9 +3283,9 @@ datasets:
   # detroit_dhd_resp_ed_weekly
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-    contract_version: 0.6.0
+    contract_version: 0.7.0
     # what the live read of detroit_dhd_resp_ed_weekly runs
-    contract_sha256: bbc4fc71ac8be070acfde27e822603c56358cd866e4764779916a64f87e5713b
+    contract_sha256: ed287895a1e0632426d340546ed9849ed49dd819cedb39dfd64eeb5e1dae8345
     mart_contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
     mart_contract_sha256: 7f39f322530c340bc741205403d9306b69e92f1b66a419be63f6796d36dce4cc
     staging_steps_sha256: dd57fe9ef9a00904db8b02a6adf8e252e99d9a881b78c2720711b5aad24be570

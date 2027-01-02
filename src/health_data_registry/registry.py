@@ -1463,6 +1463,9 @@ class Column:
     role: Role
     source_field: str
     unit: str | None = None
+    # The unit property's own description: what the unit is counted in where that differs by row ("per 100,000 live
+    # births for congenital syphilis; ..."). Said beside the unit wherever the unit is shown.
+    unit_note: str | None = None
     missing_codes: tuple[str, ...] = ()
     flag_for: str | None = None
     # customProperties.displayFor: the numeric column whose figure this text column prints as the publisher shows it
@@ -1566,6 +1569,11 @@ class Column:
     printed_under: PrintedUnder | None = None
     # customProperties.excerpt: {maxChars, maxShare}, declared on a text column and no longer applied (Excerpt).
     excerpt: Excerpt | None = None
+
+    @property
+    def unit_said(self) -> str | None:
+        """The unit as a reader sees it: with its note, where the contract gives one."""
+        return f"{self.unit} ({self.unit_note})" if self.unit_note else self.unit
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
         """The declared mark a period value ends with and what it means, or None."""
@@ -3153,6 +3161,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 role=role,
                 source_field=source_field,
                 unit=None if cp.get("unit") is None else as_fact(str(cp.get("unit"))),
+                unit_note=_unit_note(p.get("customProperties")),
                 missing_codes=tuple(str(m) for m in missing),
                 flag_for=None if cp.get("flagFor") is None else str(cp.get("flagFor")),
                 display_for=_text(cp.get("displayFor")),
@@ -3496,6 +3505,14 @@ def _checks(doc: Mapping[str, Any], where: str) -> tuple[Any, ...]:
 
 def _text(value: Any) -> str | None:
     return None if value is None else str(value)
+
+
+def _unit_note(cp_list: Any) -> str | None:
+    """The `description` of a column's `unit` custom property, or None."""
+    for c in cp_list or []:
+        if c.get("property") == "unit" and c.get("description"):
+            return as_fact(str(c["description"]))
+    return None
 
 
 # --------------------------------------------------------------------------------------------- semantic

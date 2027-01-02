@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_detroit_dhd_resp_ed_weekly
-  description: One row per diagnosis, week, visit type and season.
+  description: One row per diagnosis, week and visit type, with the dashboard season it was read under.
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.6.0
+    contract_version: 0.7.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_has_rows
@@ -44,8 +44,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type, season FROM {object} GROUP
-          BY diagnosis, week_ending, visit_type, season HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type FROM {object} GROUP BY diagnosis,
+          week_ending, visit_type HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -53,7 +53,7 @@ models:
           dimension: uniqueness
           rule: one_row_per_diagnosis_week
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-          checks: 'Grain: one row per diagnosis, week, visit type and season.'
+          checks: 'Grain: one row per diagnosis, week and visit type. A week held under two seasons is a repeat.'
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_some_shares_present
       arguments:
