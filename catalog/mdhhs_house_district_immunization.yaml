@@ -123,6 +123,11 @@ conditions:
   dimension: vaccine
   source: MDHHS's own names in the dashboards' Vaccine Name filter, read 26 December 2026.
   labels: *id001
+  aliases:
+  - alias: MMR
+    label: Measles, Mumps, and Rubella (MMR) Vaccination
+    source: MDHHS's abbreviation inside its own name for this vaccine, in the dashboard's Vaccine Name filter
+    review: pending_maintainer_review
 contract: contracts/mdhhs_house_district_immunization.odcs.yaml
 semantic_model: semantic/mdhhs_house_district_immunization.yaml
 status: draft
