@@ -27,7 +27,7 @@ from typing import Any
 
 import duckdb
 
-from health_data_registry import geo, stats
+from health_data_registry import coverage, geo, stats
 from health_data_registry.period_status import row_status, year_not_over
 from health_data_registry.publisher_advice import (
     TREND,
@@ -263,7 +263,22 @@ def _other_places(s: Series, locations: Sequence[str], area: str | None) -> list
     """The places asked that a series with one figure for `area` is not the figure for."""
     if s.place_is is not None:
         return elsewhere(s, locations)
-    return [p for p in locations if geo.key_for(p) is not None and _place_key(p) != area]
+    # Anything that is not the area or its own name is another place, whether or not it is a place this module knows
+    # ("Toronto", "Senate District 23"): the one figure is never read as theirs.
+    return [p for p in locations if _place_key(_without_the(p)) != area and not names_the_area(s, p)]
+
+
+def _without_the(asked: str) -> str:
+    return re.sub(r"^\s*the\s+", "", asked, flags=re.IGNORECASE)
+
+
+def names_the_area(s: Series, asked: str) -> bool:
+    """Whether words that name no known place are the series' own name for its area ("FoodNet sites"): every one is a
+    word of its place_coverage. A misspelt or foreign place ("Michgan", "Toronto") is not, and gets no figure, and
+    neither is a known place the coverage only mentions ("the United States" in "not the United States")."""
+    said = coverage.words(asked)
+    known = geo.key_for(asked) or geo.key_for(_without_the(asked))
+    return not known and bool(said) and said <= coverage.words(s.place_coverage or "")
 
 
 def _no_rows_for(ds: Dataset, asked: str) -> str:

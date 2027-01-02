@@ -292,3 +292,11 @@ def test_michigans_own_forms_still_read_its_district(districts: Engine, asked: s
 def test_a_short_or_congressional_district_number_is_not_a_state_code(written: str) -> None:
     assert geo.key_for(written) is None
     assert geo.key_for(f"Ohio {written}") == "US-39"
+
+
+@pytest.mark.parametrize("read", [tools.get_series, tools.get_aligned_with_gbd])
+def test_a_short_district_listed_with_another_state_still_says_michigan_only(
+    districts: Engine, read: Callable[..., Any]
+) -> None:
+    out = read(districts.registry, districts, condition=MMR, locations=["HD 23", "Ohio"], fmt="json")
+    assert not out.get("rows") and "covers Michigan only" in str(out)
