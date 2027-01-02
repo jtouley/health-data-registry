@@ -50,6 +50,10 @@ classes:
       The snapshot's rows and every number read from them
       are unchanged, so a reader of the new version reads a release built with the old one with no decision, when the
       old text is kept in contracts/_history (ADR 0026).
+      Also the other names of a table or a column (ODCS synonyms; the maintainer's decision of 2 Jan 2027, relayed in
+      the lead session session_01TipAHLZan3wdSdyhFTcNzr): a hub release's tables hold no synonyms, so a rebuild checks
+      nothing about them. Each synonym is to name its source, and review and the question set guard the reader; this
+      file checks neither.
   - name: rules
     bumps: [minor, major]
     compatible: false
@@ -88,6 +92,10 @@ rules:
       - "schema[*].properties[*].examples"
       - "schema[*].properties[*].authoritativeDefinitions**"
       - "schema[*].properties[*].businessName"
+      # ODCS synonyms of a table or a column (the maintainer's decision of 2 Jan 2027). Only inside a listed synonym:
+      # a `synonyms` key that isn't a list of synonym objects, or sits anywhere else, takes the default.
+      - "schema[*].synonyms[*].**"
+      - "schema[*].properties[*].synonyms[*].**"
       - "schema[*].properties[*].customProperties[measureMeaning].**"
       - "**.customProperties[*].description"
       - "**.quality[*].description"
