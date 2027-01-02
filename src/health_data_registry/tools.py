@@ -1413,8 +1413,9 @@ _STAGES = {"acute", "chronic", "perinatal"}
 
 
 def _only_negated(name_words: str, words: set[str]) -> bool:
-    """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, and an acute infection is
-    not the chronic or perinatal one asked for, nor a chronic one the acute one. A question naming both keeps both."""
+    """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, "non-congenital" is another
+    word than "congenital", and an acute infection is not the chronic or perinatal one asked for, nor a chronic one
+    the acute one. A question naming both keeps both."""
     said = name_words.split()
     asked, held = words & _STAGES, set(said) & _STAGES
     if asked and held and not asked & held:
@@ -1423,7 +1424,22 @@ def _only_negated(name_words: str, words: set[str]) -> bool:
         after = [said[i + 1] if i + 1 < len(said) else "" for i, w in enumerate(said) if w == word]
         if after and "negative" not in words and all(x == "negative" for x in after):
             return True
-    return False
+    return _negated_by_non(said, words)
+
+
+def _negated_by_non(said: list[str], words: set[str]) -> bool:
+    """Whether a word asked follows "non" in the name, which leaves it out: unless the name also says it on its own
+    ("Hantavirus infection, non-hantavirus pulmonary syndrome" is a hantavirus infection) and the words asked don't
+    go on to what it negates."""
+    if "non" in words:
+        return False
+    alone = {w for before, w in zip(["", *said], said, strict=False) if before != "non"}
+    return any(
+        before == "non"
+        and denied in words
+        and (denied not in alone or bool(words & set(said[i + 2 : i + 3])))
+        for i, (before, denied) in enumerate(zip(said, said[1:], strict=False))
+    )
 
 
 def _type_letters(want: str, general: set[str]) -> set[str]:
@@ -6851,6 +6867,7 @@ def get_series(
             fmt,
             [*not_read.values(), *left_out],
             others,
+            whole_area=_only_whole_area(placeless, ran, locations),
         )
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
@@ -7465,6 +7482,36 @@ def left_out_of(engine: Engine, sources: Iterable[Dataset]) -> list[str]:
     return [n for ds, m in held if m is not None for n in left_out_notes(ds, getattr(m, "notes", ()))]
 
 
+def _only_whole_area(
+    placeless: Sequence[tuple[Dataset, Series]],
+    ran: Sequence[tuple[Dataset, Series, list[str]]],
+    locations: Sequence[str],
+) -> Sequence[tuple[Dataset, Series]]:
+    """The whole-area series matched, when no series by place holds any of the places asked; else none."""
+    return placeless if all(len(unmatched) == len(locations) for _, _, unmatched in ran) else ()
+
+
+def _whole_area_lead(
+    condition: str, whole_area: Sequence[tuple[Dataset, Series]], locations: Sequence[str]
+) -> tuple[list[str], dict[str, str]]:
+    """What a decline says first, and the next step, when only a whole-area figure is there to give."""
+    if not whole_area or not locations:
+        return [], {}
+    named, maybe = split_unconfirmed([s for _, s in whole_area], locations)
+    clauses = [f"nothing is shown for {_listed(named, 'or')}"] if named else []
+    if maybe:
+        clauses.append(unconfirmed_clause(maybe))
+    held = "; ".join(
+        f"{s.label}: {s.place_coverage or 'the publisher areas combined'} ({ds.id})"
+        for ds, s in whole_area[:6]
+    )
+    lead = (
+        f"'{condition}' has no figure by place here for what was asked, so {', and '.join(clauses)}. It is "
+        f"served as one figure for a whole area: {held}."
+    )
+    return [lead], {"next_step": "Ask again without places to see the whole-area figure."}
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -7475,10 +7522,13 @@ def matched_nothing(
     fmt: Fmt,
     not_read: Sequence[str] = (),
     others: Sequence[str] = (),
+    whole_area: Sequence[tuple[Dataset, Series]] = (),
 ) -> Out:
     """A condition that is served, filtered by places or years that match no row: decline with the values that
     exist (available), the state that contains a county or city asked for (nearest_served), the publisher's own
-    page when the years asked fall outside this copy (served_elsewhere), and each source left unread (not_read)."""
+    page when the years asked fall outside this copy (served_elsewhere), and each source left unread (not_read).
+    With a series that is one figure for a whole area (whole_area) and none by place for what was asked, the
+    decline says that first and names it."""
     available: dict[str, str] = {}
     nearest: list[str] = []
     elsewhere: list[str] = [*others]  # other sources here come before the publisher's own page
@@ -7515,9 +7565,11 @@ def matched_nothing(
     asked = ", ".join(
         [*(f"'{x}'" for x in locations), *dict.fromkeys(str(y) for y in (year_start, year_end) if y)]
     )
+    lead, step = _whole_area_lead(condition, whole_area, locations)
     return message(
         " ".join(
             [
+                *lead,
                 f"'{condition}' is served here, but no row matches {asked or 'what was asked'}.",
                 *dict.fromkeys(not_read),
             ]
@@ -7527,6 +7579,7 @@ def matched_nothing(
         nearest_served=list(dict.fromkeys(nearest)),
         served_elsewhere=list(dict.fromkeys(elsewhere)),
         available=available,
+        **step,
     )
 
 

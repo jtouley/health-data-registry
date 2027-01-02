@@ -734,3 +734,89 @@ def test_a_synonym_reads_its_labels_named_series_and_never_opens_a_gate_for_them
     # The label holds the gate word and the synonym doesn't: unpinned, only the words typed open the gate.
     assert "Tularemia screening positivity" in named("Tularemia screening")
     assert "Tularemia screening positivity" not in named("hunter check")
+
+
+# ------------------------------------------------------------------------------- "non-" labels (#1377)
+
+# Every catalogued label with a "non-" word, and the dataset that publishes it (read from the catalog).
+NEGATED = [
+    (ds.id, label)
+    for ds in load_registry(ROOT)
+    for label in ds.entry.conditions.labels
+    if " non " in f" {norm_label(label)} "
+]
+
+
+def _without_non(label: str) -> str:
+    return " ".join(w for w in norm_label(label).split() if w != "non")
+
+
+@pytest.mark.parametrize(("source", "label"), NEGATED)
+def test_a_non_word_is_not_the_word_it_negates(catalogue: Registry, source: str, label: str) -> None:
+    ds = catalogue.get(source)
+    plain = _without_non(label)
+    assert label not in tools.catalogued_labels(catalogue, ds, plain)
+    # And back: the label's own name reads it, never the label it negates.
+    own = tools.catalogued_labels(catalogue, ds, label)
+    assert label in own
+    assert not [x for x in own if norm_label(x) == plain]
+
+
+@pytest.mark.parametrize(
+    ("asked", "source", "read"),
+    [
+        ("congenital Zika", "cdc_nndss_weekly", []),
+        (
+            "congenital Zika",
+            "cdc_nndss_annual_tables",
+            [
+                "Zika virus, Zika virus disease, congenital\u2020",
+                "Zika virus, Zika virus infection, congenital\u2020",
+            ],
+        ),
+        ("non-congenital Zika", "cdc_nndss_weekly", ["Zika virus disease, non-congenital"]),
+        ("Zika", "cdc_nndss_weekly", ["Zika virus disease, non-congenital"]),
+        ("congenital Oropouche", "cdc_nndss_weekly", []),
+        ("hantavirus pulmonary syndrome cases", "cdc_nndss_weekly", ["Hantavirus pulmonary syndrome"]),
+        # Still a hantavirus infection: the label says so apart from what it negates.
+        (
+            "hantavirus infection",
+            "cdc_nndss_weekly",
+            ["Hantavirus infection, non-hantavirus pulmonary syndrome"],
+        ),
+    ],
+)
+def test_questions_beside_non_labels(catalogue: Registry, asked: str, source: str, read: list[str]) -> None:
+    assert tools.catalogued_labels(catalogue, catalogue.get(source), asked) == read
+
+
+def test_congenital_zika_by_place_says_first_that_only_a_whole_area_figure_is_served(
+    tmp_path: Path, catalogue: Registry
+) -> None:
+    """#1377: every row returned was "non-congenital". The congenital series has no "United States" row; CDC's
+    printed Total is where it is."""
+    cells = fixture_records("cdc_nndss_annual_tables")
+    zika = [
+        {**cells[0], "column_header": label, "Reporting Area": area}
+        for label in catalogue.get("cdc_nndss_annual_tables").entry.conditions.labels
+        if label.startswith("Zika")
+        for area in ("Michigan", "Total")
+    ]
+    part = tmp_path / "annual.ndjson"
+    write_ndjson(part, cells + zika)
+    build_snapshot(
+        tmp_path / "held",
+        catalogue.get("cdc_nndss_annual_tables"),
+        [raw_fetch("https://stacks.cdc.gov/view/cdc/251098", cells + zika)],
+        [part],
+    )
+    engine = Engine(registry=catalogue, lake=tmp_path / "held", hub=None, fetch_at_run_time=False)
+    ask = {"condition": "congenital Zika", "source_id": "cdc_nndss_annual_tables", "fmt": "json"}
+    out = _json(tools.get_series(catalogue, engine, locations=["United States"], **ask))
+    assert "rows" not in out
+    assert out["message"].startswith("'congenital Zika' has no figure by place here")
+    assert "Total row" in out["message"]
+    assert out["next_step"] == "Ask again without places to see the whole-area figure."
+    got = tools.get_series(catalogue, engine, **ask)
+    rows = [dict(zip(got["columns"], r, strict=True)) for r in _json(got)["rows"]]
+    assert rows and not [r for r in rows if "non-" in r["condition"]]
