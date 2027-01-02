@@ -67,8 +67,9 @@ def comparable(engine: Engine, ds: Dataset, s: Series, d: Dimension) -> bool:
 
 def not_available(ds: Dataset, s: Series, group_by: str) -> str:
     return (
-        f"'{s.label}' ({ds.id}): {group_by.replace('_', ' ')} isn't available as a group through this tool. What to "
-        "do next: describe_dataset lists the source's groups, and query_sql reads the table's own rows."
+        f"'{s.label}', {s.measure} ({ds.id}): {group_by.replace('_', ' ')} isn't available as a group through "
+        "this tool. What to do next: describe_dataset lists the source's groups, and query_sql reads the table's "
+        "own rows."
     )
 
 

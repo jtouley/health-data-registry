@@ -146,3 +146,30 @@ def test_query_sql_says_a_change_only_between_the_years_read(ar_eng: Engine, whe
 def test_query_sql_picking_a_phenotype_by_pattern_carries_the_change(ar_eng: Engine) -> None:
     sql = f"SELECT year, percent_resistant FROM {DS} WHERE phenotype ILIKE 'cefepime%'"
     assert CHANGED in _text(tools.query_sql(ar_eng, sql))
+
+
+# Cefepime-resistant Enterobacter's all-groups rows of the synthetic lake, one a year.
+_ALL_GROUPS = (
+    f"phenotype = '{CEFEPIME}' AND event_type = 'All Infectious Event Type Data' AND age_category = 'All Ages Data' "
+    "AND sex = 'All Sexes (total)' AND facility = 'All Facility Data'"
+)
+_PICK = f"SELECT percent_resistant FROM {DS} WHERE {_ALL_GROUPS}"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"SELECT max(CASE WHEN year = 2019 THEN percent_resistant END) AS a, "
+        f"max(CASE WHEN year = 2025 THEN percent_resistant END) AS b FROM {DS} WHERE {_ALL_GROUPS}",
+        f"{_PICK} AND year = 2019 UNION ALL {_PICK} AND year = 2025",
+        f"SELECT max(year) AS year, avg(percent_resistant) AS m FROM {DS} WHERE {_ALL_GROUPS}",
+    ],
+    ids=["pivot", "union", "average"],
+)
+def test_query_sql_setting_both_sides_of_a_change_together_says_it(ar_eng: Engine, sql: str) -> None:
+    assert CHANGED in _text(tools.query_sql(ar_eng, sql))
+
+
+def test_query_sql_says_no_change_of_a_phenotype_its_pattern_leaves_out(ar_eng: Engine) -> None:
+    sql = f"SELECT percent_resistant FROM {DS} WHERE phenotype NOT ILIKE 'cefepime%' AND phenotype = '{MRSA}'"
+    assert CHANGED not in _text(tools.query_sql(ar_eng, sql))

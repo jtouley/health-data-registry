@@ -9908,7 +9908,7 @@ def _definitions_read(
         tree = sqlglot.parse_one(sql, read="duckdb")
     except sqlglot.errors.ParseError:
         return []
-    named = {str(x.this) for x in tree.find_all(exp.Literal) if x.is_string}
+    named = {str(x.this) for x in tree.find_all(exp.Literal) if x.is_string and not _named_to_exclude(x)}
     named |= {v for row in rows for v in row if isinstance(v, str)}
     named |= _labels_like(ds, tree)
     columns = {d.column.lower() for d in ds.semantic.dimensions if d.type == "time"}
@@ -9935,32 +9935,65 @@ def _labels_like(ds: Dataset, tree: Any) -> set[str]:
             re.IGNORECASE if isinstance(x, exp.ILike) else 0,
         )
         for x in tree.find_all(exp.Like, exp.ILike)
-        if isinstance(x.expression, exp.Literal)
+        if isinstance(x.expression, exp.Literal) and not _named_to_exclude(x)
     ]
     declared = contract_property(ds, CASE_DEFINITIONS) or [] if patterns else []
     labels = {str(i["condition"]) for i in declared}
     return {label for label in labels if any(p.fullmatch(label) for p in patterns)}
 
 
+def _named_to_exclude(node: Any) -> bool:
+    """Whether the query names this value to leave it out (under NOT or <>)."""
+    negated = (exp.Like, exp.ILike)
+    return node.find_ancestor(exp.Not, exp.NEQ) is not None or any(
+        x.args.get("negate") for x in (node, node.parent) if isinstance(x, negated)
+    )
+
+
+def _reads_row_by_row(tree: Any) -> bool:
+    """One SELECT over one table with no aggregate: only then do its result and its WHERE say which years it reads
+    together. A pivot, a UNION, a subquery or a join sets years apart that no one bound describes."""
+    return (
+        isinstance(tree, exp.Select)
+        and len(list(tree.find_all(exp.Select))) == 1
+        and not tree.args.get("joins")
+        and tree.find(exp.AggFunc) is None
+    )
+
+
+def _anded(node: Any) -> Iterable[Any]:
+    """The terms a WHERE requires together."""
+    if isinstance(node, exp.Paren):
+        yield from _anded(node.this)
+    elif isinstance(node, exp.And):
+        yield from _anded(node.this)
+        yield from _anded(node.expression)
+    else:
+        yield node
+
+
 def _years_queried(
     tree: Any, columns: set[str], names: Sequence[str], rows: Sequence[Sequence[Any]]
 ) -> tuple[float, float]:
-    """The first and last year a query reads: the years its result shows, else the bounds its filters put on the
-    year column. Where neither says (no year filter, or an OR or NOT the bounds can't follow), every year."""
+    """The first and last year a query reads: for a query read row by row, the years its result shows, else the
+    bounds its WHERE puts on the year column. Otherwise every year."""
+    first, last = float("-inf"), float("inf")
+    if not _reads_row_by_row(tree):
+        return first, last
+    as_read = {p.alias_or_name.lower() for p in tree.expressions if isinstance(p, exp.Column | exp.Star)}
     shown = [
         int(str(row[i]))
         for i, name in enumerate(names)
-        if name.lower() in columns
+        if name.lower() in columns and (name.lower() in as_read or "*" in as_read)
         for row in rows
         if str(row[i]).isdigit()
     ]
     if shown:
         return min(shown), max(shown)
-    first, last = float("-inf"), float("inf")
-    if tree.find(exp.Or, exp.Not):
-        return first, last
-    for node in tree.find_all(exp.EQ, exp.In, exp.Between, exp.GT, exp.GTE, exp.LT, exp.LTE):
-        if isinstance(node.this, exp.Column) and node.this.name.lower() in columns:
+    where = tree.args.get("where")
+    for node in _anded(where.this) if where else ():
+        compares = isinstance(node, exp.EQ | exp.In | exp.Between | exp.GT | exp.GTE | exp.LT | exp.LTE)
+        if compares and isinstance(node.this, exp.Column) and node.this.name.lower() in columns:
             low, high = _year_bounds(node)
             first, last = max(first, low), min(last, high)
     return first, last
