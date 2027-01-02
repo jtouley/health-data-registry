@@ -11,6 +11,7 @@ import duckdb
 import pytest
 import yaml
 
+from health_data_registry import tools
 from health_data_registry.registry import (
     Dataset,
     GenericSeries,
@@ -31,6 +32,19 @@ def test_a_congenital_syphilis_question_binds_only_the_live_birth_rate() -> None
     for label in ds.entry.conditions.labels:
         if label != "Congenital syphilis":
             assert [s.metric for s in ds.condition_series(label)] == ["state_rate"], label
+
+
+def test_the_rate_columns_unit_says_what_each_kind_of_row_is_counted_per() -> None:
+    """One column holds rates per 100,000 population and, for congenital syphilis, per 100,000 live births: its
+    unit, as describe_dataset gives it, names every base its measures declare."""
+    reg = load_registry(ROOT)
+    ds = reg.get(DS)
+    bases = {m.unit for m in ds.semantic.measures if m.column == "rate"}
+    assert len(bases) == 2
+    out = tools.describe_dataset(reg, DS, fmt="json")
+    assert isinstance(out, dict)
+    (unit,) = [c["unit"] for c in out["columns"] if c["name"] == "rate"]
+    assert unit.startswith("/100000 (") and all(base in unit for base in bases), unit
 
 
 def test_a_template_without_labels_serves_every_label() -> None:

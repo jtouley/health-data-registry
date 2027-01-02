@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_weekly
 name: Share of Detroit emergency department visits and hospitalizations for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-version: 0.6.0
+version: 0.7.0
 status: draft
 domain: infectious_disease
 description:
@@ -24,8 +24,8 @@ schema:
     physicalName: detroit_dhd_resp_ed_weekly
     physicalType: table
     logicalType: object
-    description: "One row per diagnosis, week, visit type and season."
-    dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date x visit type (emergency department visits, hospitalizations) x season"
+    description: "One row per diagnosis, week and visit type, with the dashboard season it was read under."
+    dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date x visit type (emergency department visits, hospitalizations). The season a row was read under is not part of it."
     context:
       instructions: "Read one illness in one week for one visit type, or follow one illness over the weeks held. Visits and hospitalizations have different bases."
       constraints:
@@ -193,8 +193,8 @@ schema:
         dimension: uniqueness
         severity: error
         type: sql
-        description: "Grain: one row per diagnosis, week, visit type and season."
-        query: "SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type, season FROM {object} GROUP BY diagnosis, week_ending, visit_type, season HAVING COUNT(*) > 1)"
+        description: "Grain: one row per diagnosis, week and visit type. A week held under two seasons is a repeat."
+        query: "SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type FROM {object} GROUP BY diagnosis, week_ending, visit_type HAVING COUNT(*) > 1)"
         mustBe: 0
       - id: some_shares_present
         dimension: completeness
@@ -254,4 +254,5 @@ customProperties:
       - "Diagnosis definition: settled in part by the dashboard's Notes, 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see evidence). Still open: which diagnosis codes. A visit classed by diagnosis is not a case, so no case status is stated for the series."
       - "History: the Season filter goes back to 2019-2020; are weeks before January 2020, or figures revised after a season was read, published anywhere by DHD?"
       - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."
+      - "Seasons: can the dashboard show one week under two seasons? The key holds no season, and no statement of the dashboard's that a week belongs to only one was found."
       - "GBD alignment: an ED-visit share is not an incidence; COVID-19, influenza and RSV map to GBD causes for keying only, and no comparison with GBD estimates is implied."

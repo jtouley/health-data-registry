@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_state_rates
 name: STI Surveillance 2023 - Rates by State and Territory
-version: 0.3.2
+version: 0.3.3
 status: draft
 domain: infectious_disease
 description:
@@ -176,7 +176,7 @@ schema:
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: Rate}
-          - {property: unit, value: "/100000"}
+          - {property: unit, value: "/100000", description: "per 100,000 live births for congenital syphilis; per 100,000 population for the other three"}
           - {property: missingCodes, value: ["NA"], description: "Written in place of a rate where CDC published none; the row's map category reads 'Unavailable' (the files, 2026-12-02). Stored as no value, never as zero; the code is kept in rate_flag."}
           - {property: thousandsSeparator, value: ","}
         quality:

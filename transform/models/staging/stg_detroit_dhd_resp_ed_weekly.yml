@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: stg_detroit_dhd_resp_ed_weekly
-  description: 'One row per diagnosis, week, visit type and season. Staging reshapes the raw load (label_columns):
-    one row per raw row; no row is dropped.'
+  description: 'One row per diagnosis, week and visit type, with the dashboard season it was read under. Staging
+    reshapes the raw load (label_columns): one row per raw row; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.6.0
+    contract_version: 0.7.0
     primary_key: &id001
     - diagnosis
     - week_ending

@@ -370,7 +370,7 @@ def hosted_card(
     }
     where = f"hf://datasets/{repo}/{path}" if repo else path
     cols = ["| Column | What it means | Unit |", "|---|---|---|"]
-    cols += [f"| `{c.name}` | {as_fact(c.description)} | {c.unit or ''} |" for c in ds.contract.columns]
+    cols += [f"| `{c.name}` | {as_fact(c.description)} | {c.unit_said or ''} |" for c in ds.contract.columns]
     body = [
         f"# {e.title}",
         "",
