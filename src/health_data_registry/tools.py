@@ -5274,7 +5274,7 @@ def row_case_definition(ds: Dataset, s: Series, r: SeriesRow) -> str:
     year = _year_of(r.year)
     if s.case_definition or year is None:
         return s.case_definition or ""
-    dated = case_definition_years(ds, s.condition)
+    dated = case_definition_years(ds, s.condition, whole=True)
 
     def in_force(y: int) -> str:
         found = [d for start, d in dated if start <= y]
@@ -5747,7 +5747,7 @@ def _dataset_notes(
     return notes
 
 
-def _failure_note(ds: Dataset, e: Exception) -> str:
+def failure_note(ds: Dataset, e: Exception) -> str:
     """One source that couldn't be read, in plain words, with its own next step, never a bare error."""
     step = getattr(e, "next_step", None) or (next_step_for(e.code) if isinstance(e, QueryRefused) else None)
     text = plain(e)
@@ -6086,7 +6086,7 @@ def _read_together(
     try:
         values = _group_values(engine, ds, s, c, s.metric)
     except (QueryRefused, duckdb.Error, OSError) as e:
-        return [], [_failure_note(ds, e)], {}
+        return [], [failure_note(ds, e)], {}
     hits = _combined_hits(registry, c, values, asked)
     if hits:
         return [(ds, c.bind(s, v)) for v in hits], [f"{ds.id}: {c.note}"] if c.note else [], {}
@@ -6194,7 +6194,7 @@ def with_breakdowns(
                 duckdb.Error,
                 OSError,
             ) as e:  # one source failing never hides the others' rows
-                notes.append(_failure_note(ds, e))
+                notes.append(failure_note(ds, e))
                 bound = []
                 break
             keys = _subgroup_keys(registry, kind, text)
@@ -6301,7 +6301,7 @@ def _groups_of(
     try:
         values = _group_values(engine, ds, s, b, s.metric)
     except (QueryRefused, duckdb.Error, OSError) as e:
-        return [], [_failure_note(ds, e)], True
+        return [], [failure_note(ds, e)], True
     everyone = NO_SUBGROUP | {norm_label(w) for w in registry.words.no_subgroup_words.get(kind, [])}
     found = [b.bind(s, v) for v in values if norm_label(v) not in everyone]  # "All" is never one group
     return found, note if found else [], bool(found)
@@ -6317,7 +6317,7 @@ def _combined_groups(
     try:
         values = _group_values(engine, ds, s, c, s.metric)
     except (QueryRefused, duckdb.Error, OSError) as e:
-        notes.append(_failure_note(ds, e))
+        notes.append(failure_note(ds, e))
         return []
     found = [c.bind(s, v) for v in values]
     groups.update(x.label for x in found)
@@ -6688,43 +6688,34 @@ def _rows_read_alike_note(ds: Dataset, s: Series, rows: Sequence[SeriesRow]) -> 
     return [f"{ds.id}: {s.shared_names}"] if any(n > 1 for n in seen.values()) else []
 
 
-@asks_places("locations")
-@paged("get_series")
-@_or_nearest
-def get_series(
+def _subgroups_read(
     registry: Registry,
     engine: Engine,
+    matches: list[tuple[Dataset, Series]],
+    asked: Mapping[str, str],
+    group_by: str | None,
+    group: str | None,
     *,
     condition: str,
-    locations: Sequence[str] = (),
-    year_start: int | None = None,
-    year_end: int | None = None,
-    measure: str | None = None,
-    sex: str | None = None,
-    age_group: str | None = None,
-    race_ethnicity: str | None = None,
-    source_id: str | None = None,
-    fmt: Fmt = "csv",
-) -> Result | Out:
-    modelled = read_question(registry, condition).modelled
-    if modelled:
-        return gbd_handoff(registry, condition, locations, year_end or year_start, modelled, fmt)
-    if source_id and (no_series := source_without_series(registry, source_id, fmt)) is not None:
-        return no_series
-    asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
-    # A question naming a grouping and no one group ("by race") gets every group side by side. From here on
-    # condition is the words without the grouping, so synonyms, gates and notes read as for the plain question.
-    matches, named, unsplit, condition = _series_asked(registry, condition, asked, measure, source_id)
-    if not matches:
-        return unknown_condition(
-            registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
+    measure: str | None,
+    source_id: str | None,
+    locations: Sequence[str],
+    years: tuple[int | None, int | None],
+    hints: Sequence[str],
+    fmt: Fmt,
+) -> tuple[list[tuple[Dataset, Series]], list[str]] | Result | Out:
+    """get_series' series read for the subgroups or the group asked, with the notes on those left out; or the
+    decline when none publishes it."""
+    from health_data_registry.groups import of_group  # groups imports this module
+
+    if (group_by is None) != (group is None):
+        return message(
+            "To read one group, give both group_by (a dimension describe_dataset lists) and group.",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with group_by and group.",
         )
-    matches = with_linked(registry, matches, measure)
-    hints = gated_hints(registry, condition, source_id, measure)
-    notes: list[str] = _conditions_named(condition, matches, hints) + unsplit
-    notes += age_mismatch_notes(registry, condition, matches)
-    matches, grouped, groups = every_group(registry, engine, matches, named)
-    notes += grouped
+    notes: list[str] = []
     if asked:
         reporting = matches
         matches, split_notes, available = with_groups(registry, engine, matches, asked)
@@ -6746,11 +6737,71 @@ def get_series(
                     source_id,
                     locations,
                     measure=measure,
-                    years=(year_start, year_end),
+                    years=years,
                     groups=asked,
                 ),
             )
         notes += split_notes
+    if group_by is not None:
+        matches, ungrouped = of_group(registry, engine, matches, group_by, str(group), "get_series")
+        notes += ungrouped
+        if not matches:
+            return message(
+                " ".join(ungrouped) or f"No series of '{condition}' can be read by {group_by}.",
+                fmt,
+                refused="group_not_available",
+                next_step="Ask again without group_by and group, or use describe_dataset for the source's groups.",
+            )
+    return matches, notes
+
+
+@asks_places("locations")
+@paged("get_series")
+@_or_nearest
+def get_series(
+    registry: Registry,
+    engine: Engine,
+    *,
+    condition: str,
+    locations: Sequence[str] = (),
+    year_start: int | None = None,
+    year_end: int | None = None,
+    measure: str | None = None,
+    sex: str | None = None,
+    age_group: str | None = None,
+    race_ethnicity: str | None = None,
+    source_id: str | None = None,
+    group_by: str | None = None,
+    group: str | None = None,
+    fmt: Fmt = "csv",
+) -> Result | Out:
+    modelled = read_question(registry, condition).modelled
+    if modelled:
+        return gbd_handoff(registry, condition, locations, year_end or year_start, modelled, fmt)
+    if source_id and (no_series := source_without_series(registry, source_id, fmt)) is not None:
+        return no_series
+    asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
+    # A question naming a grouping and no one group ("by race") gets every group side by side. From here on
+    # condition is the words without the grouping, so synonyms, gates and notes read as for the plain question.
+    matches, named, unsplit, condition = _series_asked(registry, condition, asked, measure, source_id)
+    if not matches:
+        return unknown_condition(
+            registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
+        )
+    matches = with_linked(registry, matches, measure)
+    hints = gated_hints(registry, condition, source_id, measure)
+    notes: list[str] = _conditions_named(condition, matches, hints) + unsplit
+    notes += age_mismatch_notes(registry, condition, matches)
+    matches, grouped, groups = every_group(registry, engine, matches, named)
+    notes += grouped
+    narrowed = _subgroups_read(
+        registry, engine, matches, asked, group_by, group, condition=condition, measure=measure,
+        source_id=source_id, locations=locations, years=(year_start, year_end), hints=hints, fmt=fmt,
+    )  # fmt: skip
+    if not isinstance(narrowed, tuple):
+        return narrowed
+    matches, said = narrowed
+    notes += said
     columns = ["location", "year", "value", "lower", "upper", "observation_type", "period_status", "flag",
                "measure", "condition", "case_status", "case_definition", "source_id", "retrieved_at"]  # fmt: skip
     rows: list[list[Any]] = []
@@ -6781,7 +6832,7 @@ def get_series(
             except DeadlineExceeded:
                 raise  # out of time: no partial answer, whose pages could not be matched up later
             except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
-                notes.append(_failure_note(ds, e))
+                notes.append(failure_note(ds, e))
                 refused = True
                 if not _series_only(e):
                     failed.add(ds.id)
@@ -6804,6 +6855,7 @@ def get_series(
                 notes += _rows_read_alike_note(ds, s, got)
                 notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
+                notes += definition_change_notes(ds, s, [r.year for r in got])
                 notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
     notes += not_read.values()
     left_out = left_out_of(engine, (ds for ds, _, _ in ran))
@@ -6900,6 +6952,15 @@ def get_series(
         "counts have none, and a source whose published range is not returned yet says so in its notes above. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes, shown={ds.id for ds, _ in answered})
+
+
+def definition_change_notes(ds: Dataset, s: Series, periods: Sequence[object]) -> list[str]:
+    """Said when the years shown for a series fall on both sides of a change of its definition."""
+    from health_data_registry.analysis import crossed_definition_note  # analysis imports this module
+
+    years = [y for p in periods if (y := _plain_year(ds, s, p)) is not None]
+    said = crossed_definition_note(ds, s.condition, s.label, years, "within the years shown")
+    return [said] if said else []
 
 
 def condition_label_notes(answered: Sequence[tuple[Dataset, Series]], labels: Sequence[str]) -> list[str]:
@@ -7957,7 +8018,7 @@ def get_aligned_with_gbd(
             except DeadlineExceeded:
                 raise  # out of time: no partial answer, whose pages could not be matched up later
             except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
-                notes.append(_failure_note(ds, e))
+                notes.append(failure_note(ds, e))
                 failed_any = True
                 if not _series_only(e):
                     skipped.add(ds.id)
@@ -8035,6 +8096,7 @@ def get_aligned_with_gbd(
                      call]
                 )  # fmt: skip
             notes += case_status_change_notes(ds, s, got)
+            notes += definition_change_notes(ds, s, [r.year for r in got])
             if xw is None and got:
                 # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
                 why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"
@@ -9834,6 +9896,126 @@ def _bounds_read(ds: Dataset, sql: str) -> list[str]:
     return [f"{ds.id}: {column} is: {'; or '.join(words)}." for column, words in said.items()]
 
 
+def _definitions_read(
+    ds: Dataset, sql: str, names: Sequence[str], rows: Sequence[Sequence[Any]]
+) -> list[str]:
+    """The definition changes between the years a query reads, for each condition label it names (a string or a LIKE
+    pattern in it) or shows (a value in its result), in the publisher's words, so a breakdown read by SQL carries
+    what get_series would say."""
+    from health_data_registry.analysis import case_definition_years, definition_change_words
+
+    try:
+        tree = sqlglot.parse_one(sql, read="duckdb")
+    except sqlglot.errors.ParseError:
+        return []
+    named = {str(x.this) for x in tree.find_all(exp.Literal) if x.is_string and not _named_to_exclude(x)}
+    named |= {v for row in rows for v in row if isinstance(v, str)}
+    named |= _labels_like(ds, tree)
+    columns = {d.column.lower() for d in ds.semantic.dimensions if d.type == "time"}
+    first, last = _years_queried(tree, columns, names, rows)
+    changed = {
+        label: crossed
+        for label in sorted(named)
+        if (crossed := [c for c in case_definition_years(ds, label) if first < c[0] <= last])
+    }
+    return [
+        f"{ds.id}: the definition of '{label}' changed between the years read, so figures from before and after are "
+        f"not counted the same way. In the publisher's words: {definition_change_words(found)}"
+        for label, found in changed.items()
+    ]
+
+
+def _labels_like(ds: Dataset, tree: Any) -> set[str]:
+    """The labels with a dated definition that a LIKE or ILIKE pattern in the query matches."""
+    from health_data_registry.analysis import CASE_DEFINITIONS, contract_property
+
+    patterns = [
+        re.compile(
+            "".join({"%": ".*", "_": "."}.get(c, re.escape(c)) for c in str(x.expression.this)),
+            re.IGNORECASE if isinstance(x, exp.ILike) else 0,
+        )
+        for x in tree.find_all(exp.Like, exp.ILike)
+        if isinstance(x.expression, exp.Literal) and not _named_to_exclude(x)
+    ]
+    declared = contract_property(ds, CASE_DEFINITIONS) or [] if patterns else []
+    labels = {str(i["condition"]) for i in declared}
+    return {label for label in labels if any(p.fullmatch(label) for p in patterns)}
+
+
+def _named_to_exclude(node: Any) -> bool:
+    """Whether the query names this value to leave it out (under NOT or <>)."""
+    negated = (exp.Like, exp.ILike)
+    return node.find_ancestor(exp.Not, exp.NEQ) is not None or any(
+        x.args.get("negate") for x in (node, node.parent) if isinstance(x, negated)
+    )
+
+
+def _reads_row_by_row(tree: Any) -> bool:
+    """One SELECT over one table with no aggregate: only then do its result and its WHERE say which years it reads
+    together. A pivot, a UNION, a subquery or a join sets years apart that no one bound describes."""
+    return (
+        isinstance(tree, exp.Select)
+        and len(list(tree.find_all(exp.Select))) == 1
+        and not tree.args.get("joins")
+        and tree.find(exp.AggFunc) is None
+    )
+
+
+def _anded(node: Any) -> Iterable[Any]:
+    """The terms a WHERE requires together."""
+    if isinstance(node, exp.Paren):
+        yield from _anded(node.this)
+    elif isinstance(node, exp.And):
+        yield from _anded(node.this)
+        yield from _anded(node.expression)
+    else:
+        yield node
+
+
+def _years_queried(
+    tree: Any, columns: set[str], names: Sequence[str], rows: Sequence[Sequence[Any]]
+) -> tuple[float, float]:
+    """The first and last year a query reads: for a query read row by row, the years its result shows, else the
+    bounds its WHERE puts on the year column. Otherwise every year."""
+    first, last = float("-inf"), float("inf")
+    if not _reads_row_by_row(tree):
+        return first, last
+    as_read = {p.alias_or_name.lower() for p in tree.expressions if isinstance(p, exp.Column | exp.Star)}
+    shown = [
+        int(str(row[i]))
+        for i, name in enumerate(names)
+        if name.lower() in columns and (name.lower() in as_read or "*" in as_read)
+        for row in rows
+        if str(row[i]).isdigit()
+    ]
+    if shown:
+        return min(shown), max(shown)
+    where = tree.args.get("where")
+    for node in _anded(where.this) if where else ():
+        compares = isinstance(node, exp.EQ | exp.In | exp.Between | exp.GT | exp.GTE | exp.LT | exp.LTE)
+        if compares and isinstance(node.this, exp.Column) and node.this.name.lower() in columns:
+            low, high = _year_bounds(node)
+            first, last = max(first, low), min(last, high)
+    return first, last
+
+
+def _year_bounds(node: Any) -> tuple[float, float]:
+    """The years one comparison of the year column lets through."""
+    given = {
+        exp.Between: [node.args.get("low"), node.args.get("high")],
+        exp.In: list(node.expressions),
+    }.get(type(node), [node.args.get("expression")])
+    years = [int(x.this) for x in given if isinstance(x, exp.Literal) and str(x.this).isdigit()]
+    if not years:
+        return float("-inf"), float("inf")
+    low, high = min(years), max(years)
+    if isinstance(node, exp.GT | exp.GTE):
+        return low + isinstance(node, exp.GT), float("inf")
+    if isinstance(node, exp.LT | exp.LTE):
+        return float("-inf"), high - isinstance(node, exp.LT)
+    return low, high
+
+
 def _retracted_in(engine: Engine, ds: Dataset, rows: Sequence[Sequence[Any]]) -> list[str]:
     """A note naming the retracted records a query's result shows: a query picks its own columns, so a row is known
     by its id, DOI, link, title or abstract."""
@@ -9925,4 +10107,5 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             )
         )
         notes += _bounds_read(ds, out["sql"])
+        notes += _definitions_read(ds, out["sql"], out["columns"], out["rows"])
     return Result(out["columns"], out["rows"], notes + list(out.get("caveats", [])), raw_headers=True)

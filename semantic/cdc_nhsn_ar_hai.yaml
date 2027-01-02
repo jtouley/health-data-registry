@@ -5,21 +5,23 @@ dataset: cdc_nhsn_ar_hai
 # with every other stratifier at its All margin, declared as breakdowns, so get_series answers a question about
 # women or children from NHSN's own rows.
 # 0.5.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
-version: 0.5.0
+# 0.6.0: each stratifier declares its 'All' label (all_value) and each series its group_metric, so a group is compared
+# and trended from NHSN's own rows (#1272). No number changes.
+version: 0.6.0
 # Years are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: geography, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States and census divisions sit beside the states they include", description: "United States, census division, or state (incl. DC and Puerto Rico)."}
   - {name: geographic_level, column: source, type: categorical, non_additive: true, non_additive_reason: "national and regional rows include the state rows", description: "national, region or state."}
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Calendar year of the reported HAI isolates."}
   - {name: phenotype, column: phenotype, type: categorical, non_additive: true, non_additive_reason: "each is a different organism and resistance pattern", description: "Organism and resistance pattern, e.g. MRSA, carbapenem-resistant Enterobacterales."}
-  - {name: hai_type, column: event_type, type: categorical, non_additive: true, non_additive_reason: "all infection types combined sits beside each type", description: "CLABSI, CAUTI, SSI or all combined."}
-  - {name: age_group, column: age_category, type: categorical, non_additive: true, non_additive_reason: "all ages sits beside each age group", description: "Adults, pediatric or all ages."}
-  - {name: sex, column: sex, type: categorical, non_additive: true, non_additive_reason: "all sexes sits beside each sex", description: "Male, female or all."}
-  - {name: teaching_status, column: teaching_hospital, type: categorical, non_additive: true, non_additive_reason: "all hospitals sits beside each teaching status", description: "Teaching hospital status (general acute care hospitals only) or all."}
-  - {name: hospital_size, column: hospital_size, type: categorical, non_additive: true, non_additive_reason: "all sizes sits beside each size", description: "200 or more beds vs fewer, or all."}
-  - {name: facility_type, column: facility, type: categorical, non_additive: true, non_additive_reason: "all facilities sits beside each facility type", description: "Acute care, inpatient rehabilitation, long-term acute care, or all."}
-  - {name: surgical_procedure, column: procedure, type: categorical, non_additive: true, non_additive_reason: "all procedures sits beside each procedure", description: "NHSN procedure type for SSI, or all."}
-  - {name: unit_type, column: location, type: categorical, non_additive: true, non_additive_reason: "all units sits beside each unit", description: "ICU, NICU, oncology, other unit, or all."}
+  - {name: hai_type, column: event_type, type: categorical, all_value: "All Infectious Event Type Data", words: "infection type", non_additive: true, non_additive_reason: "all infection types combined sits beside each type", description: "CLABSI, CAUTI, SSI or all combined."}
+  - {name: age_group, column: age_category, type: categorical, all_value: "All Ages Data", non_additive: true, non_additive_reason: "all ages sits beside each age group", description: "Adults, pediatric or all ages."}
+  - {name: sex, column: sex, type: categorical, all_value: "All Sexes (total)", non_additive: true, non_additive_reason: "all sexes sits beside each sex", description: "Male, female or all."}
+  - {name: teaching_status, column: teaching_hospital, type: categorical, all_value: "All Teaching Hospitals Data", non_additive: true, non_additive_reason: "all hospitals sits beside each teaching status", description: "Teaching hospital status (general acute care hospitals only) or all."}
+  - {name: hospital_size, column: hospital_size, type: categorical, all_value: "All Hospital Size Data", non_additive: true, non_additive_reason: "all sizes sits beside each size", description: "200 or more beds vs fewer, or all."}
+  - {name: facility_type, column: facility, type: categorical, all_value: "All Facility Data", non_additive: true, non_additive_reason: "all facilities sits beside each facility type", description: "Acute care, inpatient rehabilitation, long-term acute care, or all."}
+  - {name: surgical_procedure, column: procedure, type: categorical, all_value: "All Procedure Data", non_additive: true, non_additive_reason: "all procedures sits beside each procedure", description: "NHSN procedure type for SSI, or all."}
+  - {name: unit_type, column: location, type: categorical, all_value: "All Location within Hospital Data", words: "unit type", non_additive: true, non_additive_reason: "all units sits beside each unit", description: "ICU, NICU, oncology, other unit, or all."}
 measures:
   - {name: percent_resistant, column: percent_resistant, kind: percent, unit: "%", description: "Percent of tested isolates resistant."}
   - {name: percent_resistant_lower, column: lower_confidence_interval, kind: lower_bound, unit: "%", description: "Lower 95% confidence bound of percent resistant."}
@@ -116,6 +118,7 @@ series:
   - condition: "Methicillin-resistant Staphylococcus aureus"
     label: "MRSA (percent of S. aureus HAI isolates resistant)"
     metric: percent_resistant_overall
+    group_metric: percent_resistant
     measure: percent
     filters: {phenotype: "Methicillin-resistant Staphylococcus aureus"}
     location_dimension: geography
@@ -123,6 +126,7 @@ series:
   - condition: "Carbapenem-resistant Klebsiella"
     label: "Carbapenem-resistant Klebsiella (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
+    group_metric: percent_resistant
     measure: percent
     filters: {phenotype: "Carbapenem-resistant Klebsiella"}
     location_dimension: geography
@@ -130,6 +134,7 @@ series:
   - condition: "Carbapenem-resistant E.coli"
     label: "Carbapenem-resistant E.coli (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
+    group_metric: percent_resistant
     measure: percent
     filters: {phenotype: "Carbapenem-resistant E.coli"}
     location_dimension: geography
@@ -137,6 +142,7 @@ series:
   - condition: "Carbapenem-resistant Enterobacter"
     label: "Carbapenem-resistant Enterobacter (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
+    group_metric: percent_resistant
     measure: percent
     filters: {phenotype: "Carbapenem-resistant Enterobacter"}
     location_dimension: geography
@@ -144,6 +150,7 @@ series:
   - condition: "Carbapenem-resistant Acinetobacter"
     label: "Carbapenem-resistant Acinetobacter (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
+    group_metric: percent_resistant
     measure: percent
     filters: {phenotype: "Carbapenem-resistant Acinetobacter"}
     location_dimension: geography
@@ -151,6 +158,7 @@ series:
   - condition: "Carbapenem-resistant Pseudomonas aeruginosa"
     label: "Carbapenem-resistant Pseudomonas aeruginosa (percent of HAI isolates resistant)"
     metric: percent_resistant_overall
+    group_metric: percent_resistant
     measure: percent
     filters: {phenotype: "Carbapenem-resistant Pseudomonas aeruginosa"}
     location_dimension: geography
@@ -158,6 +166,7 @@ series:
 # Any phenotype in the catalog (conditions.labels): the overall percent resistant, as published, never added.
 generic_series:
   - metric: percent_resistant_overall
+    group_metric: percent_resistant
     measure: percent
     location_dimension: geography
     time_dimension: year

@@ -413,12 +413,15 @@ def build_server(
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
+        group_by: str | None = None,
+        group: str | None = None,
     ) -> Out:
         """Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio",
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
         measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and
         race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it
-        publishes them. Naming the grouping in condition instead ("tuberculosis by race") lists each group's figure
+        publishes them. group_by (a dimension describe_dataset lists, e.g. hai_type or unit_type) with group (e.g.
+        "CAUTI") reads any other group the publisher splits its figures by. Naming the grouping in condition instead ("tuberculosis by race") lists each group's figure
         side by side, where the publisher splits it. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
@@ -431,7 +434,7 @@ def build_server(
             lambda: tools.get_series(
                 reg, eng, condition=condition, locations=locations or [], year_start=year_start, year_end=year_end,
                 measure=measure, sex=sex, age_group=age_group, race_ethnicity=race_ethnicity, source_id=source_id,
-                page=page, pin=pin, fmt=fmt,
+                page=page, pin=pin, fmt=fmt, group_by=group_by, group=group,
             ),
             fmt,
         )  # fmt: skip
@@ -547,6 +550,8 @@ def build_server(
         location: str,
         year_start: int | None = None,
         year_end: int | None = None,
+        group_by: str | None = None,
+        group: str | None = None,
         include_provisional: bool = False,
         fit_on: Literal["rates", "counts"] = "rates",
         source_id: str | None = None,
@@ -566,13 +571,16 @@ def build_server(
         (default 8). include_provisional: for counts, kept for older calls (it adds nothing); for a publisher's own
         weekly figures, true also fits a week still in progress; a part year is never fitted.
 
+        group_by with group: the trend for one group the publisher splits its own figures by (e.g.
+        group_by="hai_type", group="CAUTI").
+
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
             "get_trend",
             lambda: analysis.get_trend(
                 reg, eng, condition=condition, location=location, year_start=year_start, year_end=year_end,
                 include_provisional=include_provisional, fit_on=fit_on, source_id=source_id, weeks=weeks, page=page,
-                pin=pin, fmt=fmt,
+                pin=pin, fmt=fmt, group_by=group_by, group=group,
             ),
             fmt,
         )  # fmt: skip
