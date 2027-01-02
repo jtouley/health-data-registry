@@ -1,5 +1,7 @@
 # Working in this repo
 
+@AGENTS.md
+
 health-data-registry (a working name; never put "GBD" in the project's name) is a read-only MCP server that answers
 clinician-researchers' plain questions about infectious disease with public, population-level data from CDC, WHO
 and other publishers. It works next to the IHME GBD and PubMed connectors and returns observed numbers keyed to GBD
@@ -42,37 +44,15 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 
 ## How changes land
 
-The goal: nothing red merges, and every PR gets one independent review round and one fix round before it merges.
-Every finding is either fixed in the PR or noted in the PR as a nit, and nothing else: no follow-up issues (the
-maintainer's rule of 20 Dec 2026).
+Follow Playbook for review, fixes and merging. The required check here is "CI result".
 
 One PR per workstream, one commit per section, squash-merged (the maintainer's decision of 20 Dec 2026). Split a
 workstream into more PRs only where a hard rule or the Trusted gate's gate-file rule requires it (a change to
 `trusted-gate.yml` or `ratchet.py` comes only with tests, the allowlist and `docs/`).
 
-A change goes straight to its PR branch, and the PR's own CI is the gate (the maintainer's decisions of
-9 Dec 2026, which dropped the separate CI run before the PR and the push hook). In this order:
-
-1. **Commit through the pre-commit hooks** (`make hooks`, once per checkout), on a branch from main.
-2. **Merge `origin/main` in only when the branch conflicts with it.** A PR's CI tests the branch merged with main
-   as main stood when that run started. A conflicting branch can't be merged that way, so it merges main in first.
-   A branch without conflicts is not tested against later main commits; step 7's local check covers those.
-3. **Push to the PR branch** and open the PR, as a draft while it is unfinished, if that helps.
-4. **The PR's CI is the gate.** "CI result" is the one required CI check; a red run is fixed with a new commit on
-   the same branch.
-5. **One review round is posted** on the PR ([below](#review-round)).
-6. **One fix round answers every posted finding** ([below](#fix-round)).
-7. **Merge only on a green "CI result"** for the PR's head commit. The head may be behind main (the maintainer's
-   decision of 11 Dec 2026) if the PR doesn't conflict with main and whoever merges it (never its builder or
-   fix-round agent) first runs the local check of the merged tree in
-   [the PR gate](docs/dev/README.md#the-pr-gate), step 4, against the main it will merge into. If the check fails,
-   merge main into the branch and wait for a new green "CI result" first. The check is narrower than CI, so main's
-   own CI run after the merge is what catches the rest.
-
-Then Claude may approve it (the maintainer's decision, 24 Nov 2026; GitHub doesn't let a PR's author approve their
-own PR, and Scorecard counts only approvals from people with write access), and it is squash-merged into main. The
-agent that built a PR or ran its fix round never approves or merges it: someone who didn't answer the findings
-checks that they were answered.
+Install hooks with `make hooks`. If the branch trails main, run the merged-tree check in
+[the PR gate](docs/dev/README.md#the-pr-gate), step 4. On conflict or failure, merge main into the branch
+and repeat checks and independent review on the new head. Squash when eligible.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
 and generated files), refuse a commit on main, and run the tests the staged files affect
@@ -82,49 +62,17 @@ of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only 
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
 machine. [The PR gate](docs/dev/README.md#the-pr-gate) covers the rest: CodeQL and the required check. Every CI run
-runs everything; main has no merge queue.
+runs everything, except that a docs-only pull request skips the dbt build and the tests; main has no merge queue.
 
 ### Review round
 
-A review is worth most as an unanchored read: an agent that hasn't seen the builder's reasoning reads the diff as
-it is, not as it was meant. So each review comes from a fresh agent whose entire prompt is the skill name and the
-PR number (`/code-review 98`, `/sharp-edges 98`), and that agent posts its full review on the PR as a GitHub review
-naming the skill. The builder first sees a review there, unedited. Builders never review their own PR, themselves
-or through a fork, which carries their context.
-
-A round is up to three reviews:
-
-1. `/code-review <PR number>`, always.
-2. One area review, the first that applies to the paths the PR touches:
-   - Security (fetchers, the SQL sandbox, workflows, tokens, the hosted server): sharp-edges.
-   - ODCS (any `*.odcs.yaml`, or the code that reads or generates them): odcs-data-contracts, whose reviewer also
-     reads odcs-context when the PR touches a `context` block.
-   - Data (`catalog/`, `contracts/`, `semantic/`, `transform/`, adapters, store, snapshot and export code,
-     contract quality rules and dbt tests): using-dbt-for-analytics-engineering.
-   - CI and merge gating (workflows, the ruleset): github-actions-templates.
-   - Docs (the README, `docs/`, CONTRIBUTING, tool descriptions and helper text in `helpers.py`): better-writing.
-3. A second area review only when the PR spans two or more of those areas: the next that applies, in the same
-   order, so the ODCS review is never one of those left out. A workflow is in both Security and CI and merge gating,
-   so a PR that changes one gets sharp-edges and github-actions-templates. A contract in `contracts/` is in both
-   ODCS and Data.
-
-A PR in none of the areas, such as a change to `analysis.py` alone, gets `/code-review` only. So does a mechanical
-PR: a release PR, a Dependabot PR, an allowlist-only PR whose entries are not main-only, or a PR that changes one
-control-plane config value (the gate audit's G10, the maintainer's decision of 20 Dec 2026). A mechanical PR that
-touches `.github/workflows/`, the ruleset, a main-only allowlist entry (a loosened required check or a removed hook),
-or the fetch, SQL-sandbox or hosted-server code still gets one area review, the first that applies (sharp-edges or
-github-actions-templates), so nothing weakens the OpenSSF posture. For data PRs, the
-evaluation's sealed question sets (`make eval`) are the functional review. An agent started as
-`/<outside skill> <PR number>`, the two ODCS skills included, uses that skill as review criteria for the diff only
-and runs none of its workflow (no scripts, installers, suites, builds or file edits).
+Use the relevant [project skills](#skills-and-how-to-use-them) as review criteria. Include sharp-edges for security,
+github-actions-templates for workflows, both ODCS skills for contract context and dbt guidance for data changes.
+For data PRs, use the sealed evaluation (`make eval`) for functional review.
 
 ### Fix round
 
-Once the reviews are posted, the builder answers every finding once (the maintainer's decision, 9 Dec 2026, after
-an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
-[the fix-round skill](.claude/skills/fix-round/SKILL.md): every finding is either fixed in the PR or noted in the PR
-as a nit, and nothing else: no follow-up issues. A finding posted later is handled the same way, in the same PR; it
-never starts a second review round. The round ends when the PR's head has a green "CI result".
+Use the local fix-round skill for project checks within Playbook’s review process.
 
 ### Boundaries
 
@@ -162,7 +110,7 @@ These hold for every change:
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, ingest <source>, ingest-jobs <kind>,
-                  discover, export-public --to,
+                  discover, link-score, link-trial, link-check, link-groups, link-crawl, link-merge, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit, host-state,
                   and one command per data and analysis tool
@@ -183,6 +131,8 @@ src/health_data_registry/
   publisher_advice.py  what a publisher advises against (comparing places or years, reading a trend), declared in the
                   semantic model (publisher_advice) and said once beside an analysis answer
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
+  search_words.py what may be read out of a question into another connector's search: declared names and listed
+                  clinical words, years, a first author's surname; never the question's sentence
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
   format_choice.py  choose_output_format: a repeatable choice between output formats from format_rubric.yaml (status
                   draft): every rule sourced, unknowns named, never a prediction of publication
@@ -236,7 +186,7 @@ src/health_data_registry/
   ingest.py       the one job behind every crawl and private fill (ADR 0029): job lists from the catalog,
                   restore, read, keep; checkpoint.py is the checkpoint they share (one saved response per unit).
                   One reader per host: a private record of each host's pace and refusals that every such job reads,
-                  the listing page first, files in small batches (source.fetching in the catalog)
+                  the listing page first, then only the files not already held (source.fetching in the catalog)
   listing.py      the resumable listing crawl (html_table, shape listing): checkpoints in the lake, data first
                   and checkpoint last, a snapshot only when the crawl matches the listing's own total
   source_config.py  the crawler factory's catalog schema (ADR 0016): type names, strict per-type config blocks
@@ -276,6 +226,14 @@ src/health_data_registry/
                   through each portal's own catalog API, marks what the catalog holds, asks an automated screen
                   about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
                   dataset
+  link_finder.py  links off the dashboard scan's pages, scored by rules then the discovery screen (#1293, ADR 0025's
+                  note); on only with the private link_finder.yaml
+  site_crawl.py   every page of each site those settings name, keeping the private link inventory, coverage per site
+                  and newly joined sites
+  crawl_jobs.py   the crawl's jobs after the scan (one per group of sites, then a merge of their parts)
+  link_trial.py   one fetch of each of the best new links, kept privately with its profile (link_profile.py: tables,
+                  periods, places, flags, the row guard) and, when population-level, a draft catalog entry, contract
+                  and semantic model (link_drafts.py)
   discovered.py   find_unloaded_data's read side (ADR 0025): the discovery run and the Michigan source index, read
                   from a local copy or the private ops dataset (private only), with the person-level mark, currency
                   and the screen's suggestion labelled as such
@@ -300,8 +258,8 @@ src/health_data_registry/
                   PubMed records by search term into a private store, a publication year at a time (ADR 0031,
                   adapters/eutils.py): the `ingest` harvest job runs it, never a question
   openalex_harvest.py
-                  the OpenAlex works behind records other private stores hold, asked by DOI or PMID within a daily
-                  spend limit (ADR 0032): the `ingest` lookup job runs it, never a question
+                  the OpenAlex works behind records other private stores hold, asked by DOI or PMID
+                  (ADR 0032): the `ingest` lookup job runs it, never a question
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; pdf_titled.py finds undrawn tables by their captions; reconcile.py checks printed totals as
@@ -344,7 +302,7 @@ The tools the server registers (generated by `make docs`; a test fails if this l
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched, and each licence named once in the notes. geography_level: nation (the United States as a whole); region (a group of states, such as an HHS or Census region); state (a US state or territory); county (a US county); city (a city or other local area); country (a country or area, as WHO or a reporting-area table lists it); who_region (a WHO region); world (no one place: conference abstracts and published case reports); surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place); sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place); hospital (one hospital building, not the place its patients live in). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched, and each licence named once in the notes. geography_level: nation (the United States as a whole); region (a group of states, such as an HHS or Census region); state (a US state or territory); county (a US county); city (a city or other local area); country (a country or area, as WHO or a reporting-area table lists it); who_region (a WHO region); world (no one place: conference abstracts and published case reports); surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place); sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place); legislative_district (a state legislative district, named by its chamber and number; not a county or city); hospital (one hospital building, not the place its patients live in). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
@@ -538,12 +496,13 @@ deployment-pipeline-design is a builder criterion. The two ODCS skills are here 
 Rules for every skill:
 
 - Read a skill's files before first use, as third-party code. Use it as review criteria only: never run its
-  scripts, installers or agent workflows, and skip any skill that needs an API key or a network install.
+  scripts, installers or agent workflows, and skip any skill that needs an API key or a network install. One
+  exception, even to "criteria only" (the maintainer's decision of 29 Dec 2026): a script in the maintainer's own
+  private jtouley/playbook may be run the way its skill says, after you read the version you will run.
 - Builders apply the matching skills while writing, not only at review, because a finding caught while writing
   costs no review.
-- A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
-  `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
-  the files it touches.
+- Apply relevant criteria during fixes as well.
+
 - Five skills are versioned in the repo, under `.claude/skills/`: our own add-source, fix-round and site-design, and
   odcs-data-contracts and odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
   are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table below: their
@@ -574,7 +533,6 @@ Rules for every skill:
 | Start page and guide | site-design (this repo, [.claude/skills/site-design/](.claude/skills/site-design/SKILL.md)) | Every change to `site/`, `docs/site.yaml` or `webpages.py`: open every screenshot and judge the look by eye |
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
 | CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [Review round](#review-round)). Unrated (on trial) |
-| Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, odcs-data-contracts, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, up to three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, ODCS, data, CI and merge gating, docs), and a second only when the PR spans two or more areas ([Review round](#review-round)). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
 | Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only, run by the builder once the reviews are posted ([Fix round](#fix-round)) |
 | Fix round | simplify (built into Claude Code) | Optional, inside the one fix round only; never a separate round |
 

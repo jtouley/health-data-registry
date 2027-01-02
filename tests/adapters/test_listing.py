@@ -4,13 +4,12 @@ checkpoint last, the pace written before each request, one crawler per host, red
 from __future__ import annotations
 
 import json
-import multiprocessing
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry.access import CrawlStopped, HostLock
+from health_data_registry.access import CrawlStopped
 from health_data_registry.adapters import LayoutError, pages
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.listing import CrawlIncomplete, ListingState, crawl_pages, partitions
@@ -18,6 +17,7 @@ from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import HtmlTableConfig
 from tests.adapters.helpers import HOST, Site, config_of, published
 from tests.adapters.listing_helpers import LISTING, item, item_html, listing_entry
+from tests.host_lock_helpers import holding
 
 
 def listing_html(total: int, slugs: list[str]) -> bytes:
@@ -295,25 +295,12 @@ def test_a_saved_pace_that_cannot_be_trusted_is_refused(tmp_path: Path) -> None:
         run(listing_entry(), site(), tmp_path, Clock())
 
 
-def _hold(path: str, ready: Any, done: Any) -> None:
-    lock = HostLock(HOST, Path(path))
-    ready.set()
-    done.wait(10)
-    lock.release()
-
-
 def test_one_crawler_per_host_across_processes(tmp_path: Path) -> None:
-    ctx = multiprocessing.get_context("fork")
-    ready, done = ctx.Event(), ctx.Event()
-    p = ctx.Process(target=_hold, args=(str(tmp_path / "locks" / f"{HOST}.lock"), ready, done))
-    p.start()
-    try:
-        assert ready.wait(10)
-        with pytest.raises(CrawlStopped, match="another crawler"):
-            run(listing_entry(), site(), tmp_path, Clock())
-    finally:
-        done.set()
-        p.join(10)
+    with (
+        holding(HOST, tmp_path / "locks" / f"{HOST}.lock"),
+        pytest.raises(CrawlStopped, match="another crawler"),
+    ):
+        run(listing_entry(), site(), tmp_path, Clock())
     assert len(run(listing_entry(), site(), tmp_path, Clock())) == 3  # the lock went with the process
 
 
@@ -448,13 +435,15 @@ def test_a_listed_item_that_is_gone_leaves_the_crawl_incomplete(tmp_path: Path) 
     ):
         run(listing_entry(), s, tmp_path, clock)
     s.calls.clear()
-    with pytest.raises(CrawlIncomplete):  # still gone: only that page is asked for, not the whole listing
+    with pytest.raises(
+        CrawlIncomplete
+    ):  # still gone: the total and that page are asked for, not the whole listing
         run(listing_entry(), s, tmp_path, clock)
-    assert s.calls == [item("b")]
+    assert s.calls == [search(1), item("b")]
     s.pages[item("b")] = item_html("b")  # back again: the next run reads it and completes
     s.calls.clear()
     assert len(run(listing_entry(), s, tmp_path, clock)) == 3
-    assert s.calls == [item("b")]
+    assert s.calls == [search(1), item("b")]
 
 
 def test_a_partition_that_cannot_finish_does_not_hold_back_the_others(tmp_path: Path) -> None:

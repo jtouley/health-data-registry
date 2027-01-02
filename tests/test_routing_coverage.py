@@ -188,19 +188,21 @@ def test_a_hepatitis_b_label_is_no_hit_for_hepatitis_c() -> None:
 def test_a_long_question_is_read_in_linear_time(catalogue: Registry) -> None:
     """No question is refused for its length (the maintainer's decision of 12 Dec 2026), so its patterns must stay
     linear: every earlier attack shape, at 50,000 and at 200,000 characters, takes about 4 times as long, never the
-    16 times a quadratic pattern would (the "A'" shape took 37 s at 100,000 before coverage.words was anchored)."""
+    16 times a quadratic pattern would (the "A'" shape took 37 s at 100,000 before coverage.words was anchored).
+    CPU time and growth only: a fixed number of seconds measures how busy the runner is."""
     import time
 
     def seconds(q: str) -> float:
-        t = time.perf_counter()
+        t = time.thread_time()
         out = _json(tools.suggest_datasets(catalogue, q, fmt="json"))
         assert out.get("refused") != "question_too_long"
-        return time.perf_counter() - t
+        return time.thread_time() - t
 
+    seconds("A'" * 25_000)  # one-time costs, so they don't inflate the first shape's small time
     for unit in ("A'", "in A'", "abstract became ", "a-", "-"):
         short, long = ((unit * (n // len(unit) + 1))[:n] for n in (50_000, 200_000))
         small, big = seconds(short), seconds(long)
-        assert big < 10 and big < max(8 * small, 0.5), (unit, small, big)
+        assert big < max(8 * small, 0.5), (unit, small, big)
 
 
 def test_word_pairs_are_the_same_as_before_the_anchor() -> None:
@@ -280,7 +282,7 @@ def test_the_hand_off_carries_the_topic_not_the_question_words(catalogue: Regist
     )
     assert out["notes"][2] == (
         "For published papers beyond those, search your PubMed connector (or OpenAlex, if you have it) for "
-        "'doxycycline post-exposure prophylaxis'."
+        "'doxycycline AND \"post-exposure prophylaxis\"'."
     )
     c_auris = _json(tools.suggest_datasets(catalogue, "Prior work on C. auris in Michigan", fmt="json"))
     assert "about 'C. auris Michigan'" in c_auris["notes"][0]

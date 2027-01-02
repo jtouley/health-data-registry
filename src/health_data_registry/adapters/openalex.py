@@ -82,6 +82,60 @@ def works_url(base: str, kind: str, values: Sequence[str], select: Sequence[str]
     return f"{base.rstrip('/')}/works?{query}"
 
 
+def author_works_url(
+    base: str, authors: Sequence[str], first: str, last: str, select: Sequence[str], cursor: str
+) -> str:
+    """The works any of ``authors`` is on, published from ``first`` to ``last``, a page at a time."""
+    query = urlencode(
+        {
+            "filter": f"authorships.author.id:{'|'.join(authors)},from_publication_date:{first},"
+            f"to_publication_date:{last}",
+            "per_page": "100",
+            "include_pulled": "true",
+            "select": ",".join(select),
+            "cursor": cursor,
+        },
+        safe=":|/,*",
+    )
+    return f"{base.rstrip('/')}/works?{query}"
+
+
+def walk_of(url: str) -> tuple[int, tuple[str, ...]]:
+    """(the abstracts' year, the authors) of one page address ``author_works_url`` made."""
+    authors, first, _last = parse_qs(urlsplit(url).query)["filter"][0].split(",")
+    return int(first.partition(":")[2][:4]) + 1, tuple(authors.partition(":")[2].split("|"))
+
+
+def next_cursor(content: bytes) -> str | None:
+    """Where the next page starts; None after the last."""
+    body = _json(content, "not JSON")
+    meta = body.get("meta") if isinstance(body, Mapping) else None
+    if not isinstance(meta, Mapping) or "next_cursor" not in meta:
+        raise OpenAlexLayoutError("a page that doesn't say where the next one starts")
+    cursor = meta["next_cursor"]
+    return None if cursor is None else str(cursor)
+
+
+def author_key(author_id: Any) -> str | None:
+    """``https://openalex.org/A123`` as ``A123``; None for anything else."""
+    key = str(author_id or "").rsplit("/", 1)[-1]
+    return key if key.startswith("A") and key[1:].isdigit() else None
+
+
+def authors_of(work: Any) -> list[tuple[str, str]]:
+    """(position, author key) of each authorship of a work that names an author, as sent or as stored."""
+    authorships = work.get("authorships") if isinstance(work, Mapping) else None
+    if isinstance(authorships, str):
+        authorships = _json(authorships.encode(), "authorships that are not JSON")
+    out = []
+    for entry in authorships if isinstance(authorships, list) else []:
+        author = entry.get("author") if isinstance(entry, Mapping) else None
+        key = author_key(author.get("id")) if isinstance(author, Mapping) else None
+        if key:
+            out.append((str(entry.get("author_position") or ""), key))
+    return out
+
+
 def asked_of(url: str) -> tuple[str, list[str]]:
     """(doi or pmid, the ids) a ``works_url`` asks for."""
     kind, _, values = parse_qs(urlsplit(url).query)["filter"][0].partition(":")
@@ -100,25 +154,29 @@ def _json(content: bytes, what: str) -> Any:
 
 
 def _money(value: Any) -> float:
-    """A sum of US dollars as OpenAlex states one. NaN, infinity or a negative one would turn the spend checks off,
-    so it is refused."""
+    """A sum of US dollars as OpenAlex states one. NaN, infinity or a negative one is not a sum, so it is
+    refused."""
     got = float(value)
     if not (math.isfinite(got) and got >= 0):
         raise OpenAlexLayoutError("a sum of money that is not a number of 0 or more")
     return got
 
 
-def parse_works(content: bytes) -> tuple[int, float, list[Any]]:
-    """(how many works match, what the request cost in US dollars, the works on this page)."""
+def parse_works(content: bytes) -> tuple[int, float | None, list[Any]]:
+    """(how many works match, what the request cost in US dollars, the works on this page). The cost is only
+    counted (telemetry), so one that isn't stated, or isn't a sum, is None and the works are still read."""
     body = _json(content, "not JSON")
     try:
         meta, works = body["meta"], body["results"]
         count = int(meta["count"])
-        cost = _money(meta["cost_usd"])
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise OpenAlexLayoutError("no results") from e
     if not isinstance(works, list):
         raise OpenAlexLayoutError("results that are not a list")
+    try:
+        cost: float | None = _money(meta["cost_usd"])
+    except (KeyError, TypeError, ValueError):
+        cost = None
     return count, cost, works
 
 

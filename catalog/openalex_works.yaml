@@ -10,7 +10,7 @@ years:
   end: null
 geography: [world]
 shape: registry
-grain: "One row is one OpenAlex work: the record of a held conference abstract or PubMed case report, as OpenAlex gives it: title, authors, dates, journal, citation count, the works it cites and whether it was retracted."
+grain: "One row is one OpenAlex work: the record of a held conference abstract or PubMed case report, or a later work of a held abstract's first author, as OpenAlex gives it: title, authors, dates, journal, citation count, the works it cites and whether it was retracted."
 summary: "OpenAlex's records of the conference abstracts and case reports held here: authors, journal, citation counts, references and retractions."
 refresh: daily
 # OpenAlex's data is CC0. This copy is kept private all the same: the records it was looked up from are held in
@@ -36,28 +36,33 @@ source:
     # The records held elsewhere whose works are looked up: each conference's abstracts by DOI, the case reports by
     # PMID. Not a copy of OpenAlex.
     seeds:
-      - {source: apic_abstracts, column: doi, id: doi}
-      - {source: bashh_abstracts, column: doi, id: doi}
-      - {source: hivglasgow_abstracts, column: doi, id: doi}
-      - {source: icid_abstracts, column: doi, id: doi}
-      - {source: idweek_abstracts, column: doi, id: doi}
-      - {source: ipasc_abstracts, column: doi, id: doi}
-      - {source: shea_abstracts, column: doi, id: doi}
-      - {source: stihiv_abstracts, column: doi, id: doi}
-      - {source: stjude_abstracts, column: doi, id: doi}
+      - {source: apic_abstracts, column: doi, id: doi, follow_on: true}
+      - {source: bashh_abstracts, column: doi, id: doi, follow_on: true}
+      - {source: hivglasgow_abstracts, column: doi, id: doi, follow_on: true}
+      - {source: icid_abstracts, column: doi, id: doi, follow_on: true}
+      - {source: idweek_abstracts, column: doi, id: doi, follow_on: true}
+      - {source: ipasc_abstracts, column: doi, id: doi, follow_on: true}
+      - {source: shea_abstracts, column: doi, id: doi, follow_on: true}
+      - {source: stihiv_abstracts, column: doi, id: doi, follow_on: true}
+      - {source: stjude_abstracts, column: doi, id: doi, follow_on: true}
       - {source: pubmed_case_reports, column: pmid, id: pmid}
     lookups: openalex_lookups
+    # An abstract's first author's works from the year before its record to three years after (follow_on seeds).
+    follow_on_years: 3
+    authors_per_request: 25
     select: [id, doi, ids, title, type, publication_date, publication_year, language, authorships, is_authors_truncated, biblio, primary_location, cited_by_count, referenced_works, is_retracted, is_pulled, pull_notice_works, updated_date]
     ids_per_request: 50
-    # A free key has $1 of use a day and the OpenAlex connector may draw on the same account, so the job stops at
-    # half of it, and whenever the account has under a quarter left (help.openalex.org/access/pricing, 26 Dec 2026).
-    daily_budget_usd: 0.5
-    account_reserve_usd: 0.25
-    request_cost_usd: 0.0001   # one filter request (help.openalex.org/access/example-costs, 26 Dec 2026)
     recheck_days: 90
+    # Its model is built by dbt after the walks and kept privately (contracts/models/fct_openalex_followups).
+    mart: fct_openalex_followups
+    # Once every first author has been asked, candidate pairs are drawn from each group (title words shared by
+    # authors shared) and kept privately, to be judged when the match thresholds are measured.
+    sample_per_group: 80
+    sample_bands: [0.25, 0.5, 0.75]
+    sample_seed: 1301
 codebook_url: https://help.openalex.org/data/works/attributes/
 caveats:
-  - "Holds only works behind records held here. A work not here was not necessarily missing from OpenAlex: see the lookups."
+  - "Holds only works behind records held here and the later works of held abstracts' first authors. A work not here was not necessarily missing from OpenAlex: see the lookups."
   - "OpenAlex builds its records by matching many sources, so a title, author or date can be wrong: check the publisher's or PubMed's record, which comes first where both exist."
   - "No abstract text is held."
   - "A citation count is OpenAlex's on the date read, and differs from other indexes'."

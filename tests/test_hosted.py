@@ -22,7 +22,7 @@ from starlette.requests import ClientDisconnect
 
 from health_data_registry import cli, crawl, deadline, hosted, tools
 from health_data_registry.deadline import DeadlineExceeded, call_deadline
-from health_data_registry.fetch import PROXY_ENV, FetchRefused
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.hosted import (
     CallGuard,
     HostedConfig,
@@ -767,188 +767,13 @@ def test_deadline_words_and_edges(monkeypatch: pytest.MonkeyPatch) -> None:
     assert deadline.cap(30.0) == 30.0
 
 
-# --- #270: fail closed under an egress proxy -------------------------------------------------------------------
-
-
-def test_no_proxy_starts_without_the_opt_in(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
-        hosted.check_egress({})
-        hosted.check_egress({PROXY_ENV: "   "})  # blank reads as unset, as fetch.py reads it
-    assert not caplog.records
-    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
-        hosted.check_egress({hosted.PROXY_OPT_IN_ENV: "1"})  # the opt-in alone starts, but says it is stale
-    assert any("the opt-in has nothing to vouch for" in r.getMessage() for r in caplog.records)
-
-
-def test_proxy_without_the_opt_in_refuses_to_start_in_plain_words() -> None:
-    """sharp-edges: under a proxy the private-address check is advisory, so the hosted server fails closed."""
-    with pytest.raises(hosted.StartRefused) as e:
-        hosted.check_egress({PROXY_ENV: "http://proxy.internal:3128"})
-    message = str(e.value)
-    assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY is set")
-    assert "private or loopback address" in message
-    assert "Next step: unset HDR_HTTPS_PROXY" in message
-    assert "set HDR_PROXY_ENFORCES_ALLOWLIST to its host:port" in message
-    assert "proxy.internal" not in message  # the refusal never echoes the proxy's address
-
-
-PROXY = "http://proxy.internal:3128"
-VOUCHED = "proxy.internal:3128"  # the opt-in names the proxy it vouches for (#273)
-
-
-def _check_egress_refused(opt_in: str, caplog: pytest.LogCaptureFixture) -> tuple[str, list[str]]:
-    with (
-        caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER),
-        pytest.raises(hosted.StartRefused) as e,
-    ):
-        hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: opt_in})
-    return str(e.value), [r.getMessage() for r in caplog.records]
-
-
-@pytest.mark.parametrize(
-    "opt_in",
-    ["1", "0", "false", "yes", "true", "01", " proxy.internal:3128", "proxy.internal:3128 ", "proxy.internal",
-     "http://proxy.internal:3128", "user@proxy.internal:3128", "proxy.internal:3128/x", "proxy.internal:http",
-     ":3128"],
-)  # fmt: skip
-def test_an_opt_in_that_isnt_host_port_vouches_for_no_proxy(
-    opt_in: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    """sharp-edges (#273): a stale `=1`, a "true" or a near miss is read as not set, with a warning that names the
-    expected form and never the value."""
-    message, lines = _check_egress_refused(opt_in, caplog)
-    assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY is set. That proxy")
-    assert "proxy.internal" not in message
-    assert any(
-        "is not a host:port, so it is read as not set and vouches for no proxy" in line for line in lines
-    )
-    assert not any("proxy.internal" in line for line in lines)  # content-free: never the value it was given
-
-
-@pytest.mark.parametrize("opt_in", ["proxy.internal:3129", "other.internal:3128", "proxy.internal:80"])
-def test_an_opt_in_for_another_proxy_is_void(opt_in: str, caplog: pytest.LogCaptureFixture) -> None:
-    """sharp-edges (#273): pointing HDR_HTTPS_PROXY at a new proxy voids the old declaration."""
-    message, lines = _check_egress_refused(opt_in, caplog)
-    assert "vouches for a different proxy, so it doesn't cover this one" in message
-    assert "Next step: unset HDR_HTTPS_PROXY, or set HDR_PROXY_ENFORCES_ALLOWLIST to the host:port" in message
-    assert "proxy.internal" not in message and opt_in not in message
-    assert any("names a different proxy than HDR_HTTPS_PROXY" in line and "declaration is void" in line
-               for line in lines)  # fmt: skip
-    assert not any("declares that the proxy" in line for line in lines)
-
-
-@pytest.mark.parametrize(
-    ("proxy", "opt_in"),
-    [(PROXY, VOUCHED), (PROXY, "PROXY.Internal:3128"), ("http://proxy.internal", "proxy.internal:80"),
-     ("http://[::1]:3128", "[::1]:3128")],
-)  # fmt: skip
-def test_an_opt_in_naming_the_same_proxy_starts(
-    proxy: str, opt_in: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
-        hosted.check_egress({PROXY_ENV: proxy, hosted.PROXY_OPT_IN_ENV: opt_in})
-    assert any(
-        "HDR_PROXY_ENFORCES_ALLOWLIST declares that the proxy at" in r.getMessage() for r in caplog.records
-    )
-
-
-def test_proxy_with_the_opt_in_starts_and_says_so(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.WARNING, logger=hosted.METRICS_LOGGER):
-        hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: VOUCHED})
-    lines = [r.getMessage() for r in caplog.records]
-    assert any(
-        "HDR_PROXY_ENFORCES_ALLOWLIST declares that the proxy at proxy.internal:3128" in line
-        and "HDR_EXTRA_CA_FILE (if set) is trusted for every publisher" in line
-        for line in lines
-    )
-
-
-def test_the_opt_in_warning_survives_the_privacy_filter(log_stream: io.StringIO) -> None:
-    """The warning is the one content line at start-up; the real handler must let it through whole."""
-    hosted.check_egress({PROXY_ENV: PROXY, hosted.PROXY_OPT_IN_ENV: VOUCHED})
-    out = log_stream.getvalue()
-    assert "HDR_PROXY_ENFORCES_ALLOWLIST declares that the proxy at proxy.internal:3128" in out
-    assert "details withheld" not in out
-
-
-@pytest.mark.parametrize(
-    "proxy",
-    ["socks5://proxy.internal:1080", "http://user:pw@proxy.internal:3128", "http://:3128", "http://[x"],
-)
-def test_a_bad_proxy_address_with_the_opt_in_stops_the_server_at_start(proxy: str) -> None:
-    """sharp-edges: a proxy fetch.py would refuse is refused at start-up, not at a clinician's first question."""
-    with pytest.raises(hosted.StartRefused) as e:
-        hosted.check_egress({PROXY_ENV: proxy, hosted.PROXY_OPT_IN_ENV: VOUCHED})
-    message = str(e.value)
-    assert message.startswith("The hosted server did not start: HDR_HTTPS_PROXY ")
-    assert "Next step: set HDR_HTTPS_PROXY to http://host:port" in message
-    assert "proxy.internal" not in message and "pw" not in message  # never echoes the address or credentials
-
-
-def test_build_hosted_checks_the_egress_when_it_builds_the_live_engine(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """sharp-edges: an entry point that calls build_hosted directly still gets the egress check."""
-    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
-    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
-    with pytest.raises(hosted.StartRefused, match="HDR_HTTPS_PROXY is set"):
-        hosted.build_hosted()
-
-
-def test_main_refuses_a_proxy_before_building_anything(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
-    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
-    monkeypatch.setattr(hosted, "configure_logging", lambda: None)  # leave other tests' logging alone
-    monkeypatch.setattr(hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server behind a proxy"))
-    with pytest.raises(hosted.StartRefused):
-        hosted.main()
-
-
-def test_main_starts_behind_a_proxy_with_the_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(PROXY_ENV, PROXY)
-    monkeypatch.setenv(hosted.PROXY_OPT_IN_ENV, VOUCHED)
-    monkeypatch.setattr(hosted, "configure_logging", lambda: None)
-
-    class Built(Exception):
-        pass
-
-    def build(*a: Any, **k: Any) -> Any:
-        raise Built  # got past the egress check to building the server; stop before serving
-
-    monkeypatch.setattr(hosted, "build_hosted", build)
-    with pytest.raises(Built):
-        hosted.main()
-
-
-def test_cli_serve_http_prints_the_refusal_and_exits_2(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
-    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
-    monkeypatch.setattr(hosted, "configure_logging", lambda: None)
-    monkeypatch.setattr(hosted, "build_hosted", lambda *a, **k: pytest.fail("built a server behind a proxy"))
-    assert cli.main(["serve", "--http"]) == 2
-    err = capsys.readouterr().err
-    assert err.startswith("The hosted server did not start:") and "Traceback" not in err
-
-
-def test_local_serve_is_unchanged_behind_a_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The stdio server and the CLI fetches keep fetch.py's proxy mode (with its warning); only --http refuses."""
-    from health_data_registry import server
-
-    monkeypatch.setenv(PROXY_ENV, "http://proxy.internal:3128")
-    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
-    called: list[bool] = []
-    monkeypatch.setattr(server, "main", lambda: called.append(True))
-    assert cli.main(["serve"]) == 0 and called == [True]
+# ------------------------------------------------------------------------- start-up refusals
 
 
 def test_cli_serve_http_prints_a_bad_limit_plainly_and_exits_2(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Hard rule 12: every startup refusal of serve --http is plain words, never a traceback."""
-    monkeypatch.delenv(PROXY_ENV, raising=False)
-    monkeypatch.delenv(hosted.PROXY_OPT_IN_ENV, raising=False)
     monkeypatch.setenv("HDR_PAGE_CHARS", "999")
     monkeypatch.setattr(hosted, "configure_logging", lambda: None)
     monkeypatch.setattr(
@@ -1054,3 +879,26 @@ def test_the_sdks_own_post_500_is_worded(
     }
     assert int(r.headers["content-length"]) == len(r.content)
     assert SECRET not in r.text and SECRET not in log_stream.getvalue()
+
+
+def test_sources_asked_for_with_no_usable_copy_are_counted_by_id_alone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    metrics = hosted.Metrics(source_ids=frozenset({"one", "two"}))
+    for source in ("two", "one", "two", "a question's words"):
+        metrics.record_not_loaded(source)
+    with caplog.at_level(logging.INFO, logger=hosted.METRICS_LOGGER):
+        metrics.flush(0)
+    lines = [r.getMessage() for r in caplog.records]
+    assert "a question" not in " ".join(lines)
+    assert hosted.not_loaded_report(lines + lines) == [("two", 4), ("(other)", 2), ("one", 2)]
+    assert not metrics.not_loaded
+
+
+def test_caps_report_prints_the_sources_to_load_first(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved = tmp_path / "server.log"
+    saved.write_text(f'{hosted.NOT_LOADED_LOG} 2026-12-30T10:00Z: {{"one": 3}}\n', encoding="utf-8")
+    assert cli.main(["caps-report", str(saved)]) == 0
+    assert "source_id,asked_with_no_usable_copy\none,3" in capsys.readouterr().out

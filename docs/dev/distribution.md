@@ -20,25 +20,30 @@ package) and `packaging/mcpb/manifest.json`. `make docs` writes the same version
 version's CHANGELOG heading. `npm test` and the `test` job of `npm-publish.yml` fail
 when they drift. Bump all four, run `make docs`, and put it all in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
 fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.Y.Z]` section for the release notes.
-The same release PR adds the version's card under `news` in [docs/site.yaml](../site.yaml) (a few lines a doctor would
-notice, newest first) and runs `make docs`, so the card is approved with the release; it then shows on the user
-guide and the start page.
+The same release PR says [what's new](#whats-new) for doctors.
 
 ### Releasing
 
-A release is one version, `vX.Y.Z`, cut from a commit of main whose CI has passed. First land, in one PR, the
-version bump in all four files above, what `make docs` rewrites from it, and the `## [X.Y.Z]` CHANGELOG section. Then either:
+A release is one version, `vX.Y.Z`, cut from a commit of main whose CI has passed.
 
-1. **Run it from GitHub (no git credentials needed).** Actions → Release → Run workflow, with "Use workflow
-   from" set to `main` and `version` set to `vX.Y.Z`. This run only checks and tags. It checks that main's head
-   commit passed CI on main (`verify-main-ci.yml`), that `version` looks like `v1.2.3` and equals `pyproject.toml`'s
-   version, that CHANGELOG.md has its section, and that the tag doesn't exist yet. Only then does it create the
-   annotated tag on that commit. A tag made with the run's own token starts no other workflow, so its last job
-   starts `release.yml`, `deploy-space.yml` and `npm-publish.yml` on the new tag, and its summary links to each.
-   From there everything runs exactly as for a pushed tag. A run started on any other ref fails at once and says
-   so.
-2. **Or push the tag yourself**, as before: `git tag -a vX.Y.Z -m "Release vX.Y.Z" <main commit>` and
-   `git push origin vX.Y.Z`. The push starts the same three workflows.
+1. **Land one release PR:** the version bump in all four files above, what `make docs` rewrites from it, the
+   `## [X.Y.Z]` CHANGELOG section and [what's new](#whats-new). Merging it puts the "What's new" page online before
+   the server has the new version, so cut the release as soon as main's CI passes.
+2. **Cut the release,** one of two ways.
+   - **Run it from GitHub (no git credentials needed).** Actions → Release → Run workflow, with "Use workflow
+     from" set to `main` and `version` set to `vX.Y.Z`. This run only checks and tags. It checks that main's head
+     commit passed CI on main (`verify-main-ci.yml`), that `version` looks like `v1.2.3` and equals
+     `pyproject.toml`'s version, that CHANGELOG.md has its section, and that the tag doesn't exist yet. Only then
+     does it create the annotated tag on that commit. A tag made with the run's own token starts no other workflow,
+     so its last job starts `release.yml`, `deploy-space.yml` and `npm-publish.yml` on the new tag, and its summary
+     links to each. From there everything runs exactly as for a pushed tag. A run started on any other ref fails at
+     once and says so.
+   - **Or push the tag yourself:** `git tag -a vX.Y.Z -m "Release vX.Y.Z" <main commit>` and
+     `git push origin vX.Y.Z`. The push starts the same three workflows.
+3. **After the release,** the same day. The server runs the new version once the tag's Deploy Space run has
+   succeeded and [`/healthz`](https://jtouley-health-data-registry-mcp.hf.space/healthz) reports
+   `"version": "X.Y.Z"`. Then ask every What's new question on the live tool, starting with the release PR's "check
+   once live" list, and fix or remove what doesn't hold in a small PR.
 
 A failed cut or release opens, or comments on, the one open issue "Release failed", and a failed Space deploy the
 issue "Space deploy failed", each with a link to the run.
@@ -49,6 +54,37 @@ are `release.yml@refs/tags/vX.Y.Z`. No release job runs on main's ref, so the `p
 that fails before **create-tag** has tagged nothing, so you can fix the problem and run it again. Once the tag
 exists, a failed release run is re-run from that run's own page (Re-run failed jobs), never by cutting again: a
 new cut refuses an existing tag, and a release is never re-tagged.
+
+### What's new
+
+The website's "What's new" page lists `news` from [docs/site.yaml](../site.yaml), and the start page names the first
+entry. Each release adds its entries, or a reason under `nothing_new`; `tests/test_site.py` fails without either.
+Before the release PR opens:
+
+1. **Draft.** Turn the version's changelog fragments (the `## [X.Y.Z]` section once `make changelog` has run) into
+   two to six entries a doctor would notice, in plain words; leave out developer-only changes. The comment above
+   `news` gives the fields. Run `make docs`.
+2. **Check** every claim, and ask every `ask`, through the release branch's own server, which reads the public hub
+   release when the lake is empty (no model or key; set no other `HDR_` variable). Give the tool and arguments Claude
+   would pick. To list the tools and their arguments, replace `call` and everything after it with `tools`.
+
+   ```bash
+   uv sync
+   T=$(mktemp -d)
+   HDR_LAKE="$T/lake" HDR_CACHE="$T/cache" uv run python -m eval.mcp_harness --server-dir . --log "$T/calls.jsonl" \
+     call get_series '{"condition": "CLABSI SIR", "locations": ["Michigan", "Ohio"], "year_start": 2024, "year_end": 2024}'
+   ```
+
+   Correct or drop a claim only when an answer contradicts it. The branch's server can't read a source with a
+   `private_store` in the catalog (PubMed case reports, meeting abstracts, the Michigan and Detroit dashboards), or
+   data no hub release holds yet. Check those claims against the source's contract and the publisher's own page or
+   the present live tool, and list them under "check once live" in the release PR's body.
+3. **Read.** Two fresh readers (people or subagents) who didn't write the entries look at the branch: one reads
+   them cold, as a doctor; one judges the page's look by the
+   [site-design](../../.claude/skills/site-design/SKILL.md) criteria. Their notes go to whoever drafts, not onto the
+   PR. These editorial checks supplement independent review.
+4. **Approval.** Obtain maintainer approval for each entry's final `title`, `text` and `ask` before the
+   orchestrator merges the release PR.
 
 ### The launcher (`npm/lib/launcher.js`)
 

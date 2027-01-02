@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
     contract_id: detroit_dhd_epi_annual
-    contract_version: 0.6.0
+    contract_version: 0.7.0
     primary_key: &id001
     - worksheet
     - location_label
@@ -41,8 +41,9 @@ models:
   - name: worksheet
     data_type: varchar
     description: 'The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear,
-      HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (latent syphilis, including
-      unknown duration or late, by the tab''s footnote), SyphilisCyear (congenital syphilis).'
+      GonorrheaYear, HepByear (hepatitis B), HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis),
+      SyphilisLyear (latent syphilis, including unknown duration or late, by the tab''s footnote), SyphilisCyear
+      (congenital syphilis).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -94,8 +95,8 @@ models:
     data_type: double
     description: 'The case rate the chart plots for the place and year, per 100,000 population (congenital syphilis:
       per 100,000 live births), as published and never recomputed. The footnotes name the 2020 Census population
-      for tuberculosis and American Community Survey 1-year estimates for chlamydia, hepatitis C and primary, secondary
-      and latent syphilis; none for congenital syphilis.'
+      for tuberculosis and American Community Survey 1-year estimates for chlamydia, gonorrhea, hepatitis B, hepatitis
+      C and primary, secondary and latent syphilis; none for congenital syphilis.'
     meta:
       logical_type: number
       physical_type: DOUBLE

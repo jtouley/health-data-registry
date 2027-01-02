@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_detroit_dhd_resp_ed_demographics
-  description: One row per chart, diagnosis and demographic group.
+  description: One row per chart, diagnosis, demographic group, visit type and season.
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: detroit_dhd_resp_ed_demographics
-    contract_version: 0.2.0
+    contract_version: 0.4.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_has_rows
@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_shares_add_to_one
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis
-          HAVING ABS(SUM(share) - 1) > 0.001) AS g
+        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis,
+          visit_type, season HAVING ABS(SUM(share) - 1) > 0.001) AS g
         condition: measured = 0
       config:
         severity: warn
@@ -44,8 +44,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_grain_unique
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic FROM {object} GROUP BY worksheet,
-          diagnosis, demographic HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic, visit_type, season FROM {object}
+          GROUP BY worksheet, diagnosis, demographic, visit_type, season HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -53,7 +53,7 @@ models:
           dimension: uniqueness
           rule: grain_unique
           contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
-          checks: 'Grain: one row per chart, diagnosis and demographic group.'
+          checks: 'Grain: one row per chart, diagnosis, demographic group, visit type and season.'
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_some_share_present
       arguments:
@@ -93,6 +93,20 @@ models:
           contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
           checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
   - odcs_check:
+      name: detroit_dhd_resp_ed_demographics_enum_visit_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("visit_type" IS NULL OR trim(CAST("visit_type" AS
+          VARCHAR)) = '') AND "visit_type" NOT IN ('Emergency department visits', 'Hospitalizations')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_visit_type
+          contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
+          checks: 'A value of visit_type is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: detroit_dhd_resp_ed_demographics_fill_rate_share
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("share" IS NULL OR trim(CAST("share"
@@ -106,6 +120,19 @@ models:
           contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
           checks: No row has a value for the share the demographic chart carries for this diagnosis and group, exactly
             as published.
+  - odcs_check:
+      name: detroit_dhd_resp_ed_demographics_fill_rate_percent
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("percent" IS NULL OR trim(CAST("percent"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_percent
+          contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
+          checks: 'No row has a value for the share as the percent the dashboard''s chart prints: share times 100.'
   columns:
   - name: view
     data_type: varchar
@@ -148,6 +175,27 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: visit_type
+    data_type: varchar
+    description: 'Which visits the share is of: ''Emergency department visits'' or ''Hospitalizations'', from the
+      dashboard''s Visit Type filter.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type_shown
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The season picked on the dashboard, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season1
+      unit: null
+      codes: []
+      missing_codes: []
   - name: share
     data_type: double
     description: The share the demographic chart carries for this diagnosis and group, exactly as published. Never
@@ -159,6 +207,16 @@ models:
       unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
+  - name: percent
+    data_type: double
+    description: 'The share as the percent the dashboard''s chart prints: share times 100.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent_shown
+      unit: percent
+      codes: []
+      missing_codes: []
   - name: share_flag
     data_type: varchar
     description: A suppression marker on the share, exactly as the dashboard would show it. None was shown on 2026-12-23.
@@ -166,6 +224,28 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: SUM(Count) flag
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) of the stored read the row comes from. A later read that found the dashboard unchanged
+      is noted as a check and stored once. Not a date of illness, vaccination or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_read_date
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_revised_after
       unit: null
       codes: []
       missing_codes: []

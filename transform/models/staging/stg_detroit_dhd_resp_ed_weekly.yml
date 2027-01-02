@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_detroit_dhd_resp_ed_weekly
-  description: One row per diagnosis and week.
+  description: 'One row per diagnosis, week, visit type and season. Staging reshapes the raw load (label_columns):
+    one row per raw row; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -13,13 +14,19 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.5.0
+    contract_version: 0.6.0
     primary_key: &id001
     - diagnosis
     - week_ending
+    - visit_type
+    staging_extensions:
+    - name: label_columns
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   data_tests:
   - one_row_per_key:
-      name: stg_detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week_ending
+      name: stg_detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week_ending_visit_type
       arguments:
         columns: *id001
   columns:
@@ -51,8 +58,8 @@ models:
         name: stg_detroit_dhd_resp_ed_weekly_worksheet_not_null
   - name: diagnosis
     data_type: varchar
-    description: 'The respiratory illness the emergency department visits were diagnosed with, as the dashboard
-      codes it: COVID (shown as COVID-19), Influenza or RSV.'
+    description: 'The respiratory illness the visits were diagnosed with, as the dashboard codes it: COVID (shown
+      as COVID-19), Influenza or RSV.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -63,6 +70,41 @@ models:
     data_tests:
     - not_null:
         name: stg_detroit_dhd_resp_ed_weekly_diagnosis_not_null
+  - name: visit_type
+    data_type: varchar
+    description: 'Which visits the share is of, from the dashboard''s Visit Type filter the row was read with: ''Emergency
+      department visits'' or ''Hospitalizations''. A read stored before the filter was set opened on its default,
+      emergency department visits.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_visit_type_not_null
+  - name: axis_title
+    data_type: varchar
+    description: The chart's axis title, which names the base of the share.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Y Axis Title
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The dashboard's season the row was read under, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season1
+      unit: null
+      codes: []
+      missing_codes: []
   - name: week_ending
     data_type: date
     description: 'The last day of the week the visits are counted in (the dashboard''s weeks end on a Saturday:
@@ -79,14 +121,25 @@ models:
         name: stg_detroit_dhd_resp_ed_weekly_week_ending_not_null
   - name: share_of_ed_visits
     data_type: double
-    description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
-      exactly as the chart''s data carry it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''.
-      Never recomputed.'
+    description: 'The share of all visits of the row''s visit type in the week that were diagnosed with this illness,
+      exactly as the chart''s data carry it: a fraction (0.0042 is 0.42%). The percent column gives it as the page
+      prints it.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Percent)
-      unit: fraction of all ED visits (0.01 is 1%), as published
+      unit: fraction of all visits of the type, as published
+      codes: []
+      missing_codes: []
+  - name: percent
+    data_type: double
+    description: 'The share as the percent the dashboard''s page prints (its axis reads in percent): share_of_ed_visits
+      times 100, of all visits of the row''s visit type.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent_shown
+      unit: percent
       codes: []
       missing_codes: []
   - name: share_flag

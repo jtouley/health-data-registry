@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_detroit_dhd_resp_ed_weekly
-  description: One row per diagnosis and week.
+  description: One row per diagnosis, week, visit type and season.
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.5.0
+    contract_version: 0.6.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_has_rows
@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_every_diagnosis_every_week
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT week_ending FROM {object} GROUP BY week_ending HAVING COUNT(DISTINCT
-          diagnosis) <> 3)
+        measure_sql: SELECT COUNT(*) FROM (SELECT week_ending, visit_type FROM {object} GROUP BY week_ending, visit_type,
+          season HAVING COUNT(DISTINCT diagnosis) <> 3)
         condition: measured = 0
       config:
         severity: warn
@@ -44,8 +44,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT diagnosis, week_ending FROM {object} GROUP BY diagnosis, week_ending
-          HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type, season FROM {object} GROUP
+          BY diagnosis, week_ending, visit_type, season HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -53,7 +53,7 @@ models:
           dimension: uniqueness
           rule: one_row_per_diagnosis_week
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-          checks: 'Grain: one row per diagnosis and week.'
+          checks: 'Grain: one row per diagnosis, week, visit type and season.'
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_some_shares_present
       arguments:
@@ -94,6 +94,20 @@ models:
           checks: 'A value of diagnosis is not one the contract lists for it: a new value to review, never read
             as one of the listed ones.'
   - odcs_check:
+      name: detroit_dhd_resp_ed_weekly_enum_visit_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("visit_type" IS NULL OR trim(CAST("visit_type" AS
+          VARCHAR)) = '') AND "visit_type" NOT IN ('Emergency department visits', 'Hospitalizations')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_visit_type
+          contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
+          checks: 'A value of visit_type is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: detroit_dhd_resp_ed_weekly_fill_rate_share_of_ed_visits
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("share_of_ed_visits" IS
@@ -105,9 +119,22 @@ models:
           dimension: completeness
           rule: fill_rate_share_of_ed_visits
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-          checks: 'No row has a value for the share of all emergency department visits in the week that were diagnosed
-            with this illness, exactly as the chart''s data carry it: a fraction, which the chart''s axis labels
-            ''Percent of All ED Visits''.'
+          checks: 'No row has a value for the share of all visits of the row''s visit type in the week that were
+            diagnosed with this illness, exactly as the chart''s data carry it: a fraction (0.0042 is 0.42%).'
+  - odcs_check:
+      name: detroit_dhd_resp_ed_weekly_fill_rate_percent
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("percent" IS NULL OR trim(CAST("percent"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_percent
+          contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
+          checks: 'No row has a value for the share as the percent the dashboard''s page prints (its axis reads
+            in percent): share_of_ed_visits times 100, of all visits of the row''s visit type.'
   columns:
   - name: view
     data_type: varchar
@@ -131,12 +158,44 @@ models:
       missing_codes: []
   - name: diagnosis
     data_type: varchar
-    description: 'The respiratory illness the emergency department visits were diagnosed with, as the dashboard
-      codes it: COVID (shown as COVID-19), Influenza or RSV.'
+    description: 'The respiratory illness the visits were diagnosed with, as the dashboard codes it: COVID (shown
+      as COVID-19), Influenza or RSV.'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: Diagnosis1
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: visit_type
+    data_type: varchar
+    description: 'Which visits the share is of, from the dashboard''s Visit Type filter the row was read with: ''Emergency
+      department visits'' or ''Hospitalizations''. A read stored before the filter was set opened on its default,
+      emergency department visits.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: axis_title
+    data_type: varchar
+    description: The chart's axis title, which names the base of the share.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Y Axis Title
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The dashboard's season the row was read under, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season1
       unit: null
       codes: []
       missing_codes: []
@@ -153,14 +212,25 @@ models:
       missing_codes: []
   - name: share_of_ed_visits
     data_type: double
-    description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
-      exactly as the chart''s data carry it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''.
-      Never recomputed.'
+    description: 'The share of all visits of the row''s visit type in the week that were diagnosed with this illness,
+      exactly as the chart''s data carry it: a fraction (0.0042 is 0.42%). The percent column gives it as the page
+      prints it.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Percent)
-      unit: fraction of all ED visits (0.01 is 1%), as published
+      unit: fraction of all visits of the type, as published
+      codes: []
+      missing_codes: []
+  - name: percent
+    data_type: double
+    description: 'The share as the percent the dashboard''s page prints (its axis reads in percent): share_of_ed_visits
+      times 100, of all visits of the row''s visit type.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: percent_shown
+      unit: percent
       codes: []
       missing_codes: []
   - name: share_flag

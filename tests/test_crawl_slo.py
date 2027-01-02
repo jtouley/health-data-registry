@@ -357,8 +357,13 @@ def test_the_crawls_read_their_sources_from_the_catalog(name: str, job: str, kin
     listing = flow["jobs"]["plan"]["steps"][-1]["run"]
     assert f"health-data-registry ingest-jobs {kind}" in listing
     # GitHub fails a job with an empty matrix: with nothing to run, the job is skipped.
-    assert flow["jobs"][job]["if"] == "needs.plan.outputs.sources != '[]'"
-    assert flow["jobs"][job]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
+    listed, guard = "needs.plan.outputs.sources", ""
+    if name == "fill-private.yml":  # `unread` narrows the list on the days it runs
+        listed = "needs.unread.outputs.sources || needs.plan.outputs.sources"
+        guard = "!cancelled() && needs.plan.result == 'success' && "
+    said = f"({listed})" if guard else listed
+    assert flow["jobs"][job]["if"] == f"{guard}{said} != '[]'"
+    assert flow["jobs"][job]["strategy"]["matrix"]["source"] == f"${{{{ fromJSON({listed}) }}}}"
 
 
 FILLS = {**CONFIG, "workflows": {"fill.yml": {"job": "Fill {source}", "due": "13 9 17 * *", "whole_only": True,
@@ -370,7 +375,7 @@ DAILY_CRONS = [["13", "9", str(day), "*", "*"] for day in range(17, 24)]
     ("later", "ok", "said"),
     [
         ({}, True, ""),  # the later days found nothing to do, or were skipped
-        ({"Fill_one": "success: Partial read|the day's files are used up"}, True, ""),
+        ({"Fill_one": "success: Partial read|the host is left alone"}, True, ""),
         ({"Fill_one": "cancelled"}, True, "dropped before finishing"),
     ],
 )
@@ -393,10 +398,35 @@ def test_a_fill_that_only_read_part_is_not_a_pull(
     slo: ModuleType, catalog: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(slo, "crons", lambda name: DAILY_CRONS)
-    part = "success: Partial read|the day's files are used up"
+    part = "success: Partial read|the host is left alone"
     hub = Hub(fill=[run(1, day=17, hour=10, Fill_one=part)], check=[])
     (got,) = slo.measure(hub, FILLS, catalog, AT)
-    assert not got.ok and got.reason == "the day's files are used up"
+    assert not got.ok and got.reason == "the host is left alone"
+
+
+IDLE = "success: Nothing read|everything was read, so no read is due yet"
+
+
+@pytest.mark.parametrize(
+    ("earlier", "reason", "by"),
+    [
+        ({"Fill_one": "failure: 1 partitions couldn't be read"}, "1 partitions couldn't be read", 1),
+        ({"Fill_one": "success: Partial read|the host is left alone"}, "the host is left alone", 1),
+        ({"Fill_two": "success"}, "everything was read, so no read is due yet", 2),
+    ],
+)
+def test_a_run_that_read_nothing_hides_no_earlier_reason(
+    slo: ModuleType,
+    catalog: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    earlier: dict[str, str],
+    reason: str,
+    by: int,
+) -> None:
+    monkeypatch.setattr(slo, "crons", lambda name: DAILY_CRONS)
+    hub = Hub(fill=[run(2, day=18, hour=10, Fill_one=IDLE), run(1, day=17, hour=10, **earlier)], check=[])
+    (got,) = slo.measure(hub, FILLS, catalog, AT)
+    assert (got.ok, got.reason, got.url) == (False, reason, f"https://example.org/{by}")
 
 
 def test_the_config_is_valid_and_names_jobs_that_exist(
@@ -424,6 +454,9 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
     for name in (*config["workflows"], *config["checks"]):
         assert slo.last_due(name, AT) <= AT
-    # A daily workflow resumes by itself, so it is never retried: CROI's slices, and the dashboard reads.
+    # A daily workflow resumes by itself, so it is never retried: CROI's slices, the dashboard reads and the
+    # private fill, which looks each day for a part no answer could use, and OpenAlex lookups (listed here ahead of
+    # its crawl_slo entry, which changes in a pull request of its own).
     resumed = {w for w in config["workflows"] if slo.daily(w)}
-    assert {"crawl-croi.yml"} <= resumed <= {"crawl-croi.yml", "fill-dashboards.yml"}
+    daily = {"crawl-croi.yml", "fill-dashboards.yml", "fill-private.yml", "crawl-openalex.yml"}
+    assert {"crawl-croi.yml"} <= resumed <= daily

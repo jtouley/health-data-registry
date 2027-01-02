@@ -18,12 +18,14 @@ import pytest
 import yaml
 
 import health_data_registry.registry as registry_module
+from health_data_registry import naming
 from health_data_registry.adapters import row_guard
 from health_data_registry.crawl import CantRebuild, rebuild_dataset, refresh_dataset
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch, latest_snapshot
 from tests.conftest import CATALOG, CONTRACT, RECORDS, raw_fetch, write_registry
 from tests.handoff_helpers import FakeBuckets
+from tests.refresh_helpers import FakeDatasets
 
 ROOT = Path(__file__).resolve().parents[1]
 REFRESH = ".github/workflows/refresh.yml"
@@ -49,10 +51,16 @@ def keep(tmp_path: Path, bucket: FakeBuckets, source: str, pulled: str) -> None:
 
 
 def find(
-    lg: ModuleType, capsys: pytest.CaptureFixture[str], bucket: FakeBuckets, lake: Path, *sources: str
+    lg: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    bucket: FakeBuckets,
+    lake: Path,
+    *sources: str,
+    hub: Any = None,
 ) -> Any:
     args = ["find", "--lake", str(lake), "--run-id", "50", "--sources", json.dumps(sources)]
-    code = lg.main(args, bucket)
+    args += ["--left-out", str(lake.parent / "left_out.json")]
+    code = lg.main(args, bucket, hub)
     out = capsys.readouterr()
     return code, out.out.strip(), out.err
 
@@ -75,13 +83,85 @@ def test_a_published_pull_stands_in_for_a_source_this_run_didnt_pull(
     assert [p.name for p in (tmp_path / "kept" / "raw").iterdir()] == ["one"]  # two was pulled by this run
 
 
-def test_a_source_with_no_published_pull_is_named(
+def published(tmp_path: Path, *older: str, **hosted: bool) -> FakeDatasets:
+    """An open data hub whose newest release lists the `hosted` sources, with data (True) or without; an older one
+    holds data for the `older` sources."""
+    before = dict.fromkeys(older, True)
+    for tag, listed in (("release-2026-12-08", before), ("release-2026-12-15", hosted)):
+        folder = tmp_path / "data" / "tags" / tag
+        folder.mkdir(parents=True)
+        sources = {name: {"hosted": held} for name, held in listed.items()}
+        (folder / "manifest.json").write_text(json.dumps({"sources": sources}))
+    return FakeDatasets(tmp_path / "data")
+
+
+def test_a_source_never_published_is_left_out_and_named(
     bucket: FakeBuckets, lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     # A blocked load of this run's is no pull.
     bucket.put("runs/50/blocked/two/raw/two", tmp_path / "raw")
-    code, _, err = find(lg, capsys, bucket, tmp_path / "kept", "one", "two")
-    assert code == 1 and "No published pull to fall back on: two" in err
+    hub = published(tmp_path, one=True, three=False)  # three is listed there without data
+    code, out, err = find(lg, capsys, bucket, tmp_path / "kept", "one", "two", "three", hub=hub)
+    assert (code, out) == (0, "one 2026-12-15T07:00:00+00:00")
+    assert json.loads((tmp_path / "left_out.json").read_text()) == ["two", "three"]
+    assert "::warning::two has never been published" in err and "::error::" not in err
+
+
+def test_a_released_source_whose_good_copy_is_gone_stops_the_run(
+    bucket: FakeBuckets, lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    code, _, err = find(
+        lg, capsys, bucket, tmp_path / "kept", "one", "two", hub=published(tmp_path, one=True, two=True)
+    )
+    assert code == 1 and "no last good pull to fall back on: two." in err
+    assert not (tmp_path / "left_out.json").exists()
+
+
+def test_a_source_only_an_older_release_held_stops_the_run(
+    bucket: FakeBuckets, lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    hub = published(tmp_path, "two", one=True, two=False)
+    code, _, err = find(lg, capsys, bucket, tmp_path / "kept", "one", "two", hub=hub)
+    assert code == 1 and "no last good pull to fall back on: two." in err
+
+
+def test_one_release_manifest_that_cant_be_read_stops_the_run(
+    bucket: FakeBuckets, lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    hub = published(tmp_path, one=True)
+    (tmp_path / "data" / "tags" / "release-2026-12-08" / "manifest.json").write_text("{")
+    code, _, err = find(lg, capsys, bucket, tmp_path / "kept", "one", "two", hub=hub)
+    assert code == 1 and "::error::" in err
+    assert not (tmp_path / "left_out.json").exists()
+
+
+def test_no_pull_of_any_source_stops_the_run(
+    lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    empty = FakeBuckets(tmp_path / "hub")
+    code, _, err = find(lg, capsys, empty, tmp_path / "kept", "one", "two", hub=published(tmp_path))
+    assert code == 1 and "nothing is published" in err
+    assert not (tmp_path / "left_out.json").exists()
+
+
+class Down:
+    """A bucket or hub that answers every call with an error."""
+
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        def fail(*_args: object, **_kw: object) -> None:
+            raise OSError(f"{name} failed")
+
+        return fail
+
+
+@pytest.mark.parametrize("broken", ["bucket", "hub"])
+def test_a_bucket_or_release_that_cant_be_read_stops_the_run(
+    bucket: FakeBuckets, lg: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path, broken: str
+) -> None:
+    read: Any = Down() if broken == "bucket" else bucket
+    with pytest.raises((OSError, naming.NotPrivate), match="couldn't be checked|failed"):
+        find(lg, capsys, read, tmp_path / "kept", "one", "two", hub=Down())
+    assert not (tmp_path / "left_out.json").exists()
 
 
 PULLED = datetime(2026, 12, 8, 6, 30, tzinfo=UTC)
@@ -220,7 +300,7 @@ def test_a_person_level_pull_is_kept_flagged_and_never_stops_the_run(
 ) -> None:
     before = sorted(p.relative_to(kept) for p in kept.rglob("*") if p.is_file())
 
-    def refuse(*_args: object) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
         raise row_guard.RowLevelRefused("one row per person")
 
     reg = toy(tmp_path, CONTRACT)

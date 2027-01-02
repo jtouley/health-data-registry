@@ -9,7 +9,8 @@ dataset: cdc_beam_report
 # percent or a count is an open question in the contract, so it is read only as published, from the mart.
 # 0.2.0: condition_synonyms (Shiga toxin-producing E. coli, with the genus written out), moved here from the
 # catalog's aliases.
-version: 0.2.0
+# 0.3.0 (#1302): no GBD figure beside isolate counts (the maintainer's approval of 26 Dec 2026). Evidence, the column description: "Number of isolates".
+version: 0.3.0
 dimensions:
   - {name: pathogen, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "each pathogen is a different infection, so two pathogens' isolates are never added", description: "The pathogen: Salmonella, STEC (Shiga toxin-producing E. coli), Campylobacter, Shigella or Vibrio, as CDC labels it."}
   - {name: source_type, column: source_type, type: categorical, non_additive: true, non_additive_reason: "isolates from people, food, animals and the environment count different things, so they are never added together", description: "Where the isolate came from: Human, Food, Animal or Environment."}
@@ -61,6 +62,7 @@ series:
     filters: {pathogen: "Salmonella", source_type: "Human"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "counts isolates, not people or cases (one patient can give more than one), so no GBD figure counts what this counts."
   - condition: "STEC"
     label: "STEC (Shiga toxin-producing E. coli) isolates from people (CDC BEAM, PulseNet), by state and isolation year"
     metric: isolates
@@ -68,6 +70,7 @@ series:
     filters: {pathogen: "STEC", source_type: "Human"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "counts isolates, not people or cases (one patient can give more than one), so no GBD figure counts what this counts."
   - condition: "Campylobacter"
     label: "Campylobacter isolates from people (CDC BEAM, PulseNet), by state and isolation year"
     metric: isolates
@@ -75,6 +78,7 @@ series:
     filters: {pathogen: "Campylobacter", source_type: "Human"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "counts isolates, not people or cases (one patient can give more than one), so no GBD figure counts what this counts."
   - condition: "Shigella"
     label: "Shigella isolates from people (CDC BEAM, PulseNet), by state and isolation year"
     metric: isolates
@@ -82,6 +86,7 @@ series:
     filters: {pathogen: "Shigella", source_type: "Human"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "counts isolates, not people or cases (one patient can give more than one), so no GBD figure counts what this counts."
   - condition: "Vibrio"
     label: "Vibrio isolates from people (CDC BEAM, PulseNet), by state and isolation year"
     metric: isolates
@@ -89,6 +94,7 @@ series:
     filters: {pathogen: "Vibrio", source_type: "Human"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "counts isolates, not people or cases (one patient can give more than one), so no GBD figure counts what this counts."
 # Any pathogen in the catalog (conditions.labels): isolates from people by state and year, added only within it.
 generic_series:
   - metric: isolates
@@ -96,6 +102,7 @@ generic_series:
     filters: {source_type: "Human"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "counts isolates, not people or cases (one patient can give more than one), so no GBD figure counts what this counts."
 
 # Other names physicians use for the publisher's labels, each with the publisher's own page and words
 # (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).

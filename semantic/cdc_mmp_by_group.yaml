@@ -441,9 +441,9 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
+  - food insecurity
   - food
   - hunger
-  - food insecurity
 - condition: HIV
   label: 'Adults with diagnosed HIV: high-risk sex, as the 2015-2018 reports define it (%), United States (CDC Medical Monitoring Project)'
   metric: high_risk_sex
@@ -540,3 +540,23 @@ breakdowns:
   dimension: race
   label: '{label}, race/ethnicity: {value}'
   source: the reports' own race/ethnicity groups
+# Held in the rows, and read with query_sql until get_series takes a group like these.
+unread_groups:
+- dimension: priority
+  value: All MSM
+  asked_as: [men who have sex with men, msm]
+- dimension: priority
+  value: Black/African American MSM
+  asked_as: [men who have sex with men, msm, black msm, black, black or african american, african american]
+- dimension: priority
+  value: Hispanic/Latino MSM
+  asked_as: [men who have sex with men, msm, hispanic msm, latino msm, hispanic, latino, hispanic or latino]
+- dimension: priority
+  value: American Indian/Alaska Native MSM
+  asked_as: [men who have sex with men, msm, american indian, alaska native, american indian or alaska native]
+- dimension: priority
+  value: Persons who inject drugs
+  asked_as: [persons who inject drugs, people who inject drugs, pwid, injection drug use]
+- dimension: priority
+  value: Black/African American cisgender women
+  asked_as: [black cisgender women, black women, black, black or african american, african american]

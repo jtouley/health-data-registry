@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_openalex_lookups
 name: Fact - OpenAlex lookups (private tier)
-version: 0.1.0
+version: 0.2.1
 status: draft
 domain: research_landscape
 description:
@@ -46,7 +46,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The id asked, as doi:<doi> (lower case, no address) or pmid:<digits>.
+    description: 'What was asked: doi:<doi> (lower case, no address) or pmid:<digits> for a record; author:<author id>@<year>
+      for the later works of the first author of an abstract of that year.'
     primaryKey: true
     customProperties:
     - property: role
@@ -84,6 +85,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: not_settled
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Why it can't be said what there is to find for this id, so no row here means "none found"; empty
+      where the answer is complete and every work in it is accounted for.
+    customProperties:
+    - property: role
+      value: attribute
   - name: source_url
     physicalType: VARCHAR
     logicalType: string
@@ -95,8 +105,9 @@ schema:
   - name: raw_sha256
     physicalType: VARCHAR
     logicalType: string
-    required: true
-    description: SHA-256 of that response as received; the bytes are kept in the source's private area.
+    required: false
+    description: SHA-256 of that response as received; the bytes are kept in the source's private area. Empty where
+      OpenAlex refused the request, so there is no answer to keep.
     customProperties:
     - property: role
       value: attribute

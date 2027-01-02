@@ -24,6 +24,7 @@ class FakeHub:
 
     def __init__(self, private: bool = True) -> None:
         self.private, self.calls = private, []
+        self.commits: list[tuple[str, frozenset[str]]] = []  # what each commit changed
         self.repos: dict[str, dict[str, bytes]] = {}
 
     def repo_info(self, repo_id: str, repo_type: str) -> Any:
@@ -38,15 +39,16 @@ class FakeHub:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
 
-    def upload_folder(self, **kw: Any) -> None:
-        assert kw["repo_type"] == "dataset"  # HfApi's default is a model repo
-        self.calls.append(("put", kw["repo_id"], tuple(kw["allow_patterns"])))
-        folder = Path(kw["folder_path"])
-        for path in folder.rglob("*"):
-            name = path.relative_to(folder).as_posix()
-            wanted = any(fnmatch(name, p) for p in kw["allow_patterns"])
-            if path.is_file() and wanted and not any(fnmatch(name, p) for p in kw["ignore_patterns"]):
-                self.repos.setdefault(kw["repo_id"], {})[name] = path.read_bytes()
+    def create_commit(self, *, repo_id: str, repo_type: str, operations: list[Any], **_kw: Any) -> None:
+        """As HfApi: a file already held unchanged is left out, and nothing left to send makes no commit."""
+        assert repo_type == "dataset"  # HfApi's default is a model repo
+        held = self.repos.get(repo_id, {})
+        sent = {op.path_in_repo: Path(op.path_or_fileobj).read_bytes() for op in operations}
+        changed = {name: content for name, content in sent.items() if held.get(name) != content}
+        self.calls.append(("put", repo_id, tuple(sent)))
+        if changed:
+            self.commits.append((repo_id, frozenset(changed)))
+            self.repos.setdefault(repo_id, {}).update(changed)
 
 
 class Recording:

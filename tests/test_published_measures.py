@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,7 +19,7 @@ from health_data_registry import analysis, published, stats, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from tests.live_only_helpers import csv_rows
-from tests.published_measures_helpers import RESP, RESP_RECORDS, ROOT, _flu, _lake
+from tests.published_measures_helpers import RESP, RESP_RECORDS, ROOT, _flu, _lake, _resp
 
 NHANES = "cdc_nhanes_id_prevalence"
 
@@ -211,10 +212,10 @@ def test_a_share_of_one_is_said_as_a_percent_only_once_its_unit_is_settled(
     assert tools.in_percent("proportion (0-1)", 0.5, 0.4, 0.6) == "= 50% (40 to 60)"
     assert tools.in_percent("proportion (0-1)", 0.0002, points=True) == "= 0.02 percentage points"
     assert tools.in_percent("percent", 4.2) == "" and tools.in_percent("proportion (0-1)", None) == ""
-    # Detroit's unit is still a question for the maintainer in its contract, so no percent is worked out (hard rule 1).
+    # Detroit's emergency visit shares are served as the percent the page prints, so no percent is worked out again.
     ds = real[0].get("detroit_dhd_resp_ed_weekly")
     unit = published.unit(ds, ds.semantic.series[0])
-    assert unit.startswith("fraction") and tools.in_percent(unit, 0.0042) == ""
+    assert unit.startswith("percent (0 to 100)") and tools.in_percent(unit, 0.42) == ""
 
 
 def test_a_two_digit_span_end_crosses_the_century() -> None:
@@ -365,6 +366,27 @@ def test_either_keeps_a_count_answer_and_names_the_published_series(real: tuple[
         "csv", "x", [], lambda f: message("no", f, refused="unknown_condition"), lambda p: p
     )
     assert isinstance(plain_out, str) and plain_out.startswith("no")
+
+
+def test_a_group_or_week_with_no_figure_is_the_side_that_is_named(tmp_path: Path) -> None:
+    reg = load_registry(ROOT)
+    other = _resp(date(2024, 6, 1), "Overall", 1.0, race="Hispanic/Latino")  # this group, another year only
+    _lake(tmp_path, reg, RESP, "https://data.cdc.gov/resource/x.json", [*RESP_RECORDS, other])
+    eng = Engine(registry=reg, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
+    out = analysis.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2025,
+                                 group_by="race_ethnicity", group="Black, NH", other_group="Hispanic/Latino")  # fmt: skip
+    assert "no figure for Overall Hispanic/Latino in 2025" in _text(out)
+
+
+def test_count_rows_carried_as_a_note_keep_their_sources_cited(real: tuple[Registry, Engine]) -> None:
+    from health_data_registry.tools import Result
+
+    pub = published.matches(real[0], "FluSurv-NET")
+    out = published.either(
+        "csv", "x", pub, lambda f: Result(["source_id"], [["counted"]]),
+        lambda notes: Result(["source_id"], [["own"]], notes, shown={"own"}), answered=lambda r: False,
+    )  # fmt: skip
+    assert isinstance(out, Result) and out.shown is None and "source_id=counted" in " ".join(out.notes)
 
 
 def test_mmwr_week_matches_the_dbt_mmwr_calendar_on_every_date() -> None:

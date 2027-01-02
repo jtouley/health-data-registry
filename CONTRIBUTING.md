@@ -76,19 +76,9 @@ stays CI-only.
 
 ## Review
 
-Every change, including the maintainer's, lands through a pull request; nothing is pushed straight to main. Each pull
-request gets one review round, then one round of fixes, and then it is merged. Each review comes from a fresh agent
-that has seen only the pull request, so it reads the change without the author's reasoning, and that agent posts
-it on the pull request in full, unedited. A round is up to three reviews: a code review always, one area review
-chosen by the paths your change touches (security-sensitive code first, then ODCS contracts, then data, then CI and
-merge gating, then docs), and a second area review only when the change spans two or more of those areas
-([CLAUDE.md](CLAUDE.md#review-round)). A change in none of those areas gets the code review only. For data changes,
-the evaluation's sealed question sets (`make eval` checks them) are the functional review. Then you, the builder,
-run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): every posted finding is either
-fixed in the pull request or noted in it as a nit, and nothing else: no follow-up issues. A finding posted later is
-handled the same way, in the same pull request. There is no second review round, so expect a short, predictable
-path to merge rather than repeated back-and-forth. Every pull request is
-squash-merged into `main`, and its branch is deleted afterwards.
+Every change lands through a pull request. Address findings on the PR. For data changes, run the sealed evaluation
+(`make eval`). The final commit needs independent review and a green "CI result" before squash merge.
+See [review criteria](CLAUDE.md#review-round). Delete the branch afterwards.
 
 ## Adding a dataset
 

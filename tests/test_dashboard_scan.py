@@ -20,6 +20,7 @@ from health_data_registry import cli, private_settings
 from health_data_registry import dashboard_scan as ds
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.sitemaps import Pace, Page
+from tests.conftest import write_registry
 from tests.scan_settings_helpers import COMMIT, SETTINGS, write_settings
 
 P1 = "https://www.example.gov/health/one"
@@ -587,6 +588,7 @@ def _command(
     *,
     doc: dict[str, Any] | None = None,
     copies: Path | None = None,
+    root: Path | None = None,
 ) -> int:
     """The CLI's command with fake browser and clock; the real one reads robots.txt with the same fetcher."""
     made: list[str] = []
@@ -608,8 +610,9 @@ def _command(
     monkeypatch.setattr(ds, "browser_fetch_view", lambda hosts, **_: FakeViews("Main"))
     monkeypatch.setattr(ds, "robots_for", robots_for)
     monkeypatch.setattr(ds, "Pace", lambda seconds: _fast_pace())
+    # Failures exercise fake pages and settings. Keep the successful command on the full checkout.
     code = ds.command(
-        ROOT,
+        root or write_registry(tmp_path / "registry"),
         write_settings(tmp_path, doc).parent,
         copies or _toy_copies(tmp_path),
         tmp_path / "run",
@@ -655,7 +658,7 @@ def test_a_run_that_matches_no_page_fails(
 
 
 def test_a_run_that_works_succeeds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _command(monkeypatch, tmp_path, _health_pages()) == 0
+    assert _command(monkeypatch, tmp_path, _health_pages(), root=ROOT) == 0
 
 
 @pytest.mark.parametrize(
@@ -699,7 +702,8 @@ def _scan_workflow() -> dict[str, Any]:
 def test_the_workflows_command_parses(monkeypatch: pytest.MonkeyPatch) -> None:
     steps = {s.get("name"): s for s in _scan_workflow()["jobs"]["scan"]["steps"]}
     line = next(x for x in steps["Scan"]["run"].splitlines() if "health-data-registry dashboard-scan" in x)
-    argv = shlex.split(line.split("health-data-registry ", 1)[1])
+    # The expression at the end is the backlog flag on a day between weekly scans.
+    argv = shlex.split(line.split("health-data-registry ", 1)[1].split(" ${{")[0])
     seen: list[tuple[object, ...]] = []
     monkeypatch.setattr(ds, "command", lambda *a: seen.append(a) or 0)
     assert cli.main(argv) == 0 and len(seen) == 1
@@ -710,7 +714,7 @@ def test_the_workflow_keeps_a_failed_runs_progress_and_ends_in_time() -> None:
     job = doc["jobs"]["scan"]
     steps = {s.get("name"): s for s in job["steps"]}
     assert ds.MAX_RUN_S / 60 < steps["Scan"]["timeout-minutes"] < job["timeout-minutes"]
-    assert steps["Upload to the source index"]["if"] == "${{ !cancelled() }}"
+    assert steps["Upload to the source index"]["if"] == "always()"
     # Scheduled, with the settings fetched before the scan and outside the folder that is uploaded.
     assert doc[True]["schedule"]
     names = list(steps)

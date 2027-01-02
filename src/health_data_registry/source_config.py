@@ -248,12 +248,9 @@ class SocrataAskBy(Strict):
 
 
 class Fetching(Strict):
-    """How a private-store job reads this source's publisher (ingest.py): in small batches, asking for nothing it
+    """How a private-store job reads this source's publisher (ingest.py): asking for nothing it
     already holds, and leaving the whole host alone after a refusal."""
 
-    # The most files (documents and spreadsheets) one run asks a host for, shared by the run's jobs on that host;
-    # the next run carries on. Pages aren't files.
-    files_per_run: int = cap(20, ceiling=200)
     # The least seconds between two requests. It can only slow a read: never under the 10 s of the access policy.
     file_gap_s: float = Field(default=10.0, ge=10.0, le=3_600.0, allow_inf_nan=False)
     # After a refusal (401, 403, 429 or a block page), how long no job asks that host for anything.
@@ -1102,6 +1099,9 @@ class ListingConfig(Strict):
     sessions: list[str] = Field(default_factory=list)  # filter values, one partition each (with the year)
     page_size: int = cap(10, ceiling=200)  # items the listing shows per page, as the publisher pages it
     first_page: int = Field(default=1, ge=0, le=1)
+    # False: the site doesn't keep the listing's order from one request to the next, so its pages overlap and one walk
+    # never shows every item; the items shown by all the walks since the total last changed are counted together.
+    stable_order: Annotated[bool, LATER] = True
     max_pages: int = cap(500, ceiling=5_000)  # listing pages per partition before the crawl is refused
     item_link_selector: str
     item_path_pattern: str  # fullmatch on the normalised path of each item link
@@ -1544,6 +1544,10 @@ class PdfTitledTable(Strict):
     title: str = Field(min_length=1)
     blocks: list[list[PdfTitledOutcome]] = Field(min_length=1, max_length=6)
     rows: int = Field(ge=1, le=1_000)  # the rows the table prints, its blocks together
+    # Where no section heading heads a table's rows, what its first row's label starts with; and the label of the
+    # row that ends each block, as printed.
+    first_row: Annotated[str | None, LATER] = Field(default=None, min_length=1)
+    last_row: Annotated[str, LATER] = Field(default="Total", min_length=1)
 
     @field_validator("pages")
     @classmethod
@@ -1568,9 +1572,12 @@ class PdfTitled(Strict):
     headings: str
     label_below: str | None = None
     furniture: str | None = None
-    tables: list[PdfTitledTable] = Field(min_length=1, max_length=100)
+    # A heading over headings ("Reasons for never taking ART"): every row after it, up to the next or the table's last row,
+    # carries it too.
+    groups: Annotated[str | None, LATER] = None
+    tables: list[PdfTitledTable] = Field(min_length=1, max_length=200)
 
-    @field_validator("headings", "label_below", "furniture")
+    @field_validator("headings", "label_below", "furniture", "groups")
     @classmethod
     def _patterns(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)
@@ -1847,6 +1854,9 @@ class EutilsConfig(Strict):
     # ESearch returns at most the first 9,999 PubMed ids of a search (read 25 Dec 2026), so a larger year is split.
     ids_per_search: int = cap(9999, ceiling=9999)
     records_per_fetch: int = cap(200, ceiling=200)
+    # Words in an answer that say PubMed couldn't answer just now: the job waits and sends the request again, and
+    # doesn't split the batch as it does for any other bad answer.
+    busy_phrases: Annotated[list[Annotated[str, Field(min_length=1)]], LATER] = Field(default_factory=list)
 
     @field_validator("term")
     @classmethod
@@ -1877,11 +1887,13 @@ class OpenAlexSeed(Strict):
     source: str = Field(pattern=r"^[a-z][a-z0-9_]{1,62}$")
     column: str = Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")
     id: Literal["doi", "pmid"]
+    # Its records are meeting abstracts: their first authors' later works are looked up too.
+    follow_on: Annotated[bool, LATER] = False
 
 
 class OpenAlexConfig(Strict):
     """OpenAlex works (ADR 0032): the works behind records other catalogued stores hold, asked for by DOI or PMID
-    in filter requests, within a daily spend limit. The source that declares ``seeds`` fills its own store and the
+    in filter requests. The source that declares ``seeds`` fills its own store and the
     store ``lookups`` names (what was asked, when, and what came back); that store's entry says ``store_of``."""
 
     seeds: list[OpenAlexSeed] = Field(default_factory=list)
@@ -1889,14 +1901,24 @@ class OpenAlexConfig(Strict):
     store_of: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
     select: list[OpenAlexField] = Field(default_factory=list)  # OpenAlex's ``select``
     ids_per_request: int = cap(50, ceiling=100)  # OpenAlex takes at most 100 values in one filter
-    # US dollars in any 24 hours, below OpenAlex's free $1 a day (help.openalex.org/access/pricing, 26 Dec 2026).
-    daily_budget_usd: float = Field(default=0.5, gt=0, lt=1, allow_inf_nan=False)
-    # Nothing is asked once the account has less than this left of its free day, whoever spent it.
-    # The one guard between the job and prepaid credit, so it has a floor.
-    account_reserve_usd: float = Field(default=0.25, ge=0.05, lt=1, allow_inf_nan=False)
-    # One filter request; never below OpenAlex's stated price, or failed requests would count as almost free.
-    request_cost_usd: float = Field(default=0.0001, ge=0.0001, lt=0.01, allow_inf_nan=False)
     recheck_days: int = Field(default=90, ge=1, le=3650)  # a record is asked for again after this
+    # The private mart the lookup job builds and keeps after its walks (openalex_marts.py).
+    mart: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    # How many years after an abstract's own year its first author's works are asked for.
+    follow_on_years: Annotated[int, LATER] = Field(default=3, ge=1, le=10)
+    authors_per_request: Annotated[int, LATER] = Field(default=25, ge=1, le=100)
+    # The pairs the match thresholds are measured on (openalex_sample.py): how many from each group of shared title
+    # words by shared authors, where both are cut into bands, and the draw's seed. No sample with 0.
+    sample_per_group: Annotated[int, LATER] = Field(default=0, ge=0, le=500)
+    sample_bands: Annotated[list[float], LATER] = Field(default_factory=list)
+    sample_seed: Annotated[int, LATER] = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _bands_are_cuts(self) -> OpenAlexConfig:
+        cuts = self.sample_bands
+        if any(not 0 < c < 1 for c in cuts) or sorted(set(cuts)) != cuts:
+            raise ValueError("sample_bands: cut points between 0 and 1, each larger than the one before")
+        return self
 
     @model_validator(mode="after")
     def _fills_or_is_filled(self) -> OpenAlexConfig:
@@ -1904,6 +1926,9 @@ class OpenAlexConfig(Strict):
             raise ValueError("give seeds, lookups and select, or only store_of")
         if self.store_of is not None and (self.seeds or self.lookups or self.select):
             raise ValueError("a store filled by another source declares only store_of")
+        # The match reads every work found by DOI as an abstract's, so where any is followed on, all are.
+        if any(s.follow_on for s in self.seeds) and not all(s.follow_on for s in self.seeds if s.id == "doi"):
+            raise ValueError("follow_on: give it to every doi seed or to none")
         return self
 
 

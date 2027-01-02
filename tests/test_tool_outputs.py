@@ -366,7 +366,13 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
         "message": "Prior work isn't searched here yet: this registry holds no conference abstract index, so nothing "
         "is listed rather than a partial list.",
         "refused": "index_not_built",
-        "next_step": "Search PubMed for 'C. auris' in Michigan.",
+        "next_step": "Search PubMed for the condition by name.",
+        "outside_registry": [
+            "1. OpenAlex connector: search_works (first fill in query with the clinical terms the question "
+            "needs: organism, condition, treatment). Why: This collection holds selected conference abstracts "
+            "and case reports; OpenAlex also covers papers and preprints beyond it. Search words go to "
+            "OpenAlex: leave out patient details. Without the connector: https://openalex.org/works"
+        ],
     }
 
 

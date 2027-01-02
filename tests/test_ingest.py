@@ -186,11 +186,10 @@ def test_a_run_restores_then_keeps_its_stores_and_its_checkpoint(catalogue: Regi
         ("get", store),
         ("get", "jtouley/health-data-registry-ops-host-state"),  # nothing to send back: no host was asked
         ("put", store),
-        ("put", state),  # the saved bytes ...
-        ("put", state),  # ... then the checkpoint that names them
+        ("put", state),  # the saved bytes and the checkpoint that names them, in one commit
     ]
-    assert hub.calls[-2][2] == ("private/idweek_abstracts/raw/*",)
-    assert "crawl_state/**" in hub.calls[-1][2]
+    sent = hub.calls[-1][2]
+    assert any("/raw/" in name for name in sent) and any(name.startswith("crawl_state/") for name in sent)
     croi = ingest.storage(hub, tmp_path, catalogue.get("croi_abstracts_index"), [], cfg())
     assert croi.state == "jtouley/health-data-registry-ops-croi-crawl"  # the checkpoint it already has
 
@@ -290,8 +289,8 @@ def test_a_person_level_place_keeps_its_bytes_is_flagged_and_the_fill_goes_on(
 @pytest.mark.parametrize("workflow", ["crawl-doi.yml", "fill-private.yml"])
 def test_a_branch_run_holds_no_write_token(workflow: str) -> None:
     text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
-    (line,) = [x for x in text.splitlines() if "HF_TOKEN:" in x]
-    assert "github.ref == 'refs/heads/main' &&" in line
+    lines = [x for x in text.splitlines() if "HF_TOKEN:" in x]
+    assert lines and all("github.ref == 'refs/heads/main' &&" in x for x in lines)
 
 
 STORE = "jtouley/health-data-registry-private-idweek-abstracts"
@@ -422,7 +421,9 @@ def test_a_stopped_fill_and_a_read_not_due_say_so(
     assert "stopped at partition p2: the layout changed" in capsys.readouterr().err
     _, marts = filled(monkeypatch, not_due="2026-12-20")
     assert ingest.ingest(job(catalogue, tmp_path, DASHBOARD, response, scheduled=True)) == 0
-    assert "last read 2026-12-20, so no read is due yet" in capsys.readouterr().out and marts == []
+    out = capsys.readouterr().out
+    assert "last read 2026-12-20, so no read is due yet" in out and marts == []
+    assert "::notice" not in out  # a dashboard not yet due is routine, and no part read
 
 
 def down(_url: str) -> RawFetch:
@@ -733,17 +734,18 @@ def test_the_polite_getter_of_a_harvest_is_held_to_its_sources_hosts_and_pace_an
     catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ds = ingest.dataset(catalogue, "idweek")
-    get = doi_harvest.getter(catalogue, tmp_path, ds)
-    assert get.policy is not None
-    assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, doi_harvest.CRAWL_DELAY_BUDGET_S)
-    assert {host: get.pace_for(host) for host in doi.MIN_INTERVAL_S} == dict(doi.MIN_INTERVAL_S)
     reach: list[Any] = []
 
     def answer(url: str, **kw: Any) -> FetchResult:
         reach.append(kw["allowed_hosts"])
         return FetchResult(url, url, 200, b"{}", None, "0" * 64, datetime(2026, 1, 1, tzinfo=UTC))
 
+    # Before the getter is made: it keeps the fetch it finds then.
     monkeypatch.setattr(fetch_module, "fetch", answer)
+    get = doi_harvest.getter(catalogue, tmp_path, ds)
+    assert get.policy is not None
+    assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, doi_harvest.CRAWL_DELAY_BUDGET_S)
+    assert {host: get.pace_for(host) for host in doi.MIN_INTERVAL_S} == dict(doi.MIN_INTERVAL_S)
     monkeypatch.setattr(get.policy, "sleep", lambda _s: None)
     get(f"https://{doi.OPENALEX_HOST}/works")  # no catalogued source's own address
     assert reach and set(reach) == {ds.entry.source.hosts}

@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
+from urllib.parse import urlencode
 
 Connector = Literal["registry", "gbd", "pubmed", "openalex"]
 CONNECTOR_NAMES: dict[Connector, str] = {
@@ -36,7 +37,8 @@ class Step:
 
     @property
     def call(self) -> str:
-        return f"{self.tool}({', '.join(f'{k}={v!r}' for k, v in self.args)})"
+        said = ", ".join(f"{k}={v!r}" for k, v in self.args)
+        return f"{self.tool}({said})" if said else self.tool
 
     @property
     def said(self) -> str:
@@ -89,10 +91,30 @@ def pubmed_search(query: str, date_from: str | None = None, date_to: str | None 
     return Step("pubmed", "search_articles", tuple(args))
 
 
-def openalex_search(query: str, from_year: int | None = None) -> Step:
-    args: list[tuple[str, Any]] = [("query", query)]
+def openalex_search(query: str, from_year: int | None = None, to_year: int | None = None) -> Step:
+    """With no query, the step says what to put in: nothing to search for was recognised."""
+    args: list[tuple[str, Any]] = [("query", query)] if query else []
     args += [("from_year", from_year)] if from_year else []
-    return Step("openalex", "search_works", tuple(args))
+    args += [("to_year", to_year)] if to_year else []
+    needs = (
+        "" if query else "query with the clinical terms the question needs: organism, condition, treatment"
+    )
+    return Step("openalex", "search_works", tuple(args), needs=needs)
+
+
+def openalex_follow_on(title: str, surname: str | None, from_year: int, otherwise: str) -> Step:
+    """The paper that followed a meeting abstract: its title's words, by an author of that name. The types leave the
+    abstract itself out. OpenAlex takes a name filter only with a keyword search, never a semantic one."""
+    args: list[tuple[str, Any]] = [("query", title)]
+    args += [("raw_filter", f"raw_author_name.search:{surname}")] if surname else []
+    args += [("from_year", from_year), ("types", ["article", "preprint", "review", "letter"])]
+    return Step("openalex", "search_works", tuple(args), otherwise=otherwise)
+
+
+def openalex_link(words: str) -> str:
+    """The words as a search on openalex.org, for someone without the connector; the works page itself with none. A
+    link to click: never fetched here."""
+    return "https://openalex.org/works" + (f"?{urlencode({'search': words})}" if words else "")
 
 
 # --------------------------------------------------------------------------------------------------- IHME GBD

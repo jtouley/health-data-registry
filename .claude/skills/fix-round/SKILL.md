@@ -5,21 +5,8 @@ description: The one fix round on a health-data-registry pull request, run by it
 
 # Fix round
 
-The one fix round for a pull request, run by its builder once the review round is posted. The goal: every
-posted finding gets an answer, and the PR ends green. You probably wrote the change, so read each finding where the
-reviewer posted it, on the PR, and judge it against the code as it is, not as you meant it.
-
-## Done means
-
-- Every finding is either fixed in the PR (name the commit) or noted in the PR as a nit, and nothing else: no
-  follow-up issues (the maintainer's rule of 20 Dec 2026).
-- The PR's head commit has a green "CI result" on the PR (CLAUDE.md, "How changes land").
-
-## Scope
-
-The findings from `/code-review` and every area review are the scope. A review or comment posted later is handled
-the same way, fixed in the PR or noted in the PR as a nit, without a second review round, so don't review your own
-fixes as one.
+Follow Playbook’s review-round skill for handling findings and independent final review.
+Use these repository checks when applying fixes.
 
 ## While fixing
 
@@ -30,7 +17,7 @@ fixes as one.
   hooks (never `--no-verify`) and carry the trailers.
 - Push each fix straight to the PR branch and wait for the PR's CI; a red run is fixed with the next commit.
 
-The round ends at green. Don't approve or merge the PR yourself: whoever ran the fix round never does (CLAUDE.md). If someone asked you for a report, give the PR
+Return fixes for independent final review. Playbook governs merging. If asked for a report, give the PR
 number, the final head SHA and the CI status.
 
 GitHub comments end with:

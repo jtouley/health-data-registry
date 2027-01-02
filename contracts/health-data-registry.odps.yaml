@@ -7,7 +7,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: health-data-registry-hub
 name: Open health data hub
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -136,7 +136,7 @@ outputPorts:
   - name: ahead_ehe_indicators
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (its IQVIA-derived PrEP counts have their own terms).
     type: tables
-    version: 0.4.1
+    version: 0.4.2
     contractId: ahead_ehe_indicators
     customProperties:
     - property: hosted
@@ -146,7 +146,7 @@ outputPorts:
   - name: ahead_ehe_jurisdictions
     description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (its IQVIA-derived PrEP counts have their own terms).
     type: tables
-    version: 0.3.5
+    version: 0.3.6
     contractId: ahead_ehe_jurisdictions
     customProperties:
     - property: hosted
@@ -489,6 +489,30 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_mmp_characteristics
+    description: 'CDC''s Medical Monitoring Project, 2015-2022 cycles, adults with diagnosed HIV: demographics, housing and income, HIV stage and viral suppression, care and ART, STI testing, emergency and hospital use, depression and anxiety, smoking, alcohol and drug use, partner violence and prevention services. Table 5 also prints sexually active adults.'
+    type: tables
+    version: 0.1.0
+    contractId: cdc_mmp_characteristics
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_mmp_services
+    description: 'CDC''s Medical Monitoring Project, 2015-2022 cycles: the percentage of U.S. adults with diagnosed HIV who received, or needed but did not receive, services such as dental care, HIV case management, mental health care, food, transportation and shelter or housing.'
+    type: tables
+    version: 0.1.0
+    contractId: cdc_mmp_services
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_mmp_trends
+    description: 'CDC''s Medical Monitoring Project trend tables: viral suppression, ART, unstable housing, unemployment, food insecurity, mental health need, self-rated health and HIV stigma by cycle year 2015-2022, with priority populations including transgender women, as CDC''s 2022 report prints them.'
+    type: tables
+    version: 0.1.0
+    contractId: cdc_mmp_trends
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nhanes_id_prevalence
     description: NHANES herpes simplex virus type 1 and 2 antibody seroprevalence, US adults aged 20-49, 1999-2000 to 2017-2018, with 95% intervals.
     type: tables
@@ -636,7 +660,7 @@ outputPorts:
   - name: cdc_nwss_h5
     description: NWSS influenza A(H5) wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_nwss_h5
     customProperties:
     - property: hosted
@@ -646,7 +670,7 @@ outputPorts:
   - name: cdc_nwss_measles
     description: NWSS measles wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_nwss_measles
     customProperties:
     - property: hosted
@@ -656,7 +680,7 @@ outputPorts:
   - name: cdc_nwss_mpox
     description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_nwss_mpox
     customProperties:
     - property: hosted
@@ -674,7 +698,7 @@ outputPorts:
   - name: cdc_outpatient_antibiotic_rx
     description: CDC outpatient antibiotic prescriptions per 1,000 population by state and year, a covariate read beside an infectious-disease answer.
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: cdc_outpatient_antibiotic_rx
     customProperties:
     - property: hosted
@@ -844,7 +868,7 @@ outputPorts:
   - name: detroit_dhd_covid_hospital
     description: Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: detroit_dhd_covid_hospital
     customProperties:
     - property: hosted
@@ -854,7 +878,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_age
     description: COVID-19 vaccination coverage by age group (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: detroit_dhd_covid_vax_age
     customProperties:
     - property: hosted
@@ -864,7 +888,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_michigan
     description: COVID-19 vaccination initiation and completion for Michigan, as the Detroit citywide stats tab shows them. Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: detroit_dhd_covid_vax_michigan
     customProperties:
     - property: hosted
@@ -874,7 +898,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_places
     description: COVID-19 vaccination initiation and completion for Detroit and nearby counties (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: detroit_dhd_covid_vax_places
     customProperties:
     - property: hosted
@@ -884,7 +908,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_sex
     description: COVID-19 vaccination initiation and completion by sex (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.3
+    version: 0.1.4
     contractId: detroit_dhd_covid_vax_sex
     customProperties:
     - property: hosted
@@ -894,7 +918,7 @@ outputPorts:
   - name: detroit_dhd_covid_zip
     description: COVID-19 cases and rates by Detroit ZIP code (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: detroit_dhd_covid_zip
     customProperties:
     - property: hosted
@@ -904,7 +928,7 @@ outputPorts:
   - name: detroit_dhd_ehe
     description: Ending the HIV Epidemic cascade, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: detroit_dhd_ehe
     customProperties:
     - property: hosted
@@ -914,7 +938,7 @@ outputPorts:
   - name: detroit_dhd_measles_cases
     description: Measles cases in Detroit by age, year and ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: detroit_dhd_measles_cases
     customProperties:
     - property: hosted
@@ -922,30 +946,10 @@ outputPorts:
     - property: tier
       value: live
   - name: detroit_dhd_measles_vaccination
-    description: MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
+    description: MMR and childhood-series coverage in Detroit by age and year, and MMR 1-dose coverage by ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.2.0
+    version: 0.4.0
     contractId: detroit_dhd_measles_vaccination
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_resp_ed_demographics
-    description: Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.2.0
-    contractId: detroit_dhd_resp_ed_demographics
-    customProperties:
-    - property: hosted
-      value: false
-    - property: tier
-      value: live
-  - name: detroit_dhd_resp_immunization
-    description: Detroit respiratory virus immunization coverage and doses (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
-    type: tables
-    version: 0.1.2
-    contractId: detroit_dhd_resp_immunization
     customProperties:
     - property: hosted
       value: false
@@ -954,7 +958,7 @@ outputPorts:
   - name: detroit_dhd_ryan_white
     description: Ryan White Part A clients, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: detroit_dhd_ryan_white
     customProperties:
     - property: hosted
@@ -1012,7 +1016,7 @@ outputPorts:
   - name: mdhhs_resp_ed_overall
     description: Michigan emergency-visit share for COVID-19, influenza, RSV and combined, by week (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.3
+    version: 0.1.4
     contractId: mdhhs_resp_ed_overall
     customProperties:
     - property: hosted
@@ -1022,7 +1026,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_coverage
     description: Michigan COVID-19 immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.5
+    version: 0.1.6
     contractId: mdhhs_resp_imm_covid_state_coverage
     customProperties:
     - property: hosted
@@ -1032,7 +1036,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_doses
     description: Michigan COVID-19 immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.4
+    version: 0.1.5
     contractId: mdhhs_resp_imm_covid_state_doses
     customProperties:
     - property: hosted
@@ -1042,7 +1046,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_coverage
     description: Michigan Influenza immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.5
+    version: 0.1.6
     contractId: mdhhs_resp_imm_flu_state_coverage
     customProperties:
     - property: hosted
@@ -1052,7 +1056,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_doses
     description: Michigan Influenza immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.4
+    version: 0.1.5
     contractId: mdhhs_resp_imm_flu_state_doses
     customProperties:
     - property: hosted
@@ -1062,7 +1066,7 @@ outputPorts:
   - name: mdhhs_resp_imm_rsv_infant
     description: RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.4
+    version: 0.1.5
     contractId: mdhhs_resp_imm_rsv_infant
     customProperties:
     - property: hosted
@@ -1072,7 +1076,7 @@ outputPorts:
   - name: mdhhs_resp_imm_rsv_older
     description: RSV vaccine coverage for older adults in Michigan, statewide and by county (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.3
+    version: 0.1.4
     contractId: mdhhs_resp_imm_rsv_older
     customProperties:
     - property: hosted
@@ -1082,7 +1086,7 @@ outputPorts:
   - name: mdhhs_resp_imm_state_age
     description: Michigan respiratory virus immunization coverage by age, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.3
+    version: 0.1.4
     contractId: mdhhs_resp_imm_state_age
     customProperties:
     - property: hosted
@@ -1092,7 +1096,7 @@ outputPorts:
   - name: mdhhs_resp_imm_summary
     description: Michigan respiratory virus immunization coverage and doses, statewide summary (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_summary
     customProperties:
     - property: hosted
@@ -1102,7 +1106,7 @@ outputPorts:
   - name: mdhhs_resp_imm_summary_places
     description: Michigan respiratory virus immunization coverage by county and Detroit, Summary maps (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_summary_places
     customProperties:
     - property: hosted
@@ -1144,7 +1148,7 @@ outputPorts:
   - name: who_gho_amr_ecoli_3gc
     description: 'WHO GLASS: share of E. coli bloodstream infections resistant to third-generation cephalosporins. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_amr_ecoli_3gc
     customProperties:
     - property: hosted
@@ -1154,7 +1158,7 @@ outputPorts:
   - name: who_gho_amr_mrsa
     description: 'WHO GLASS: share of S. aureus bloodstream infections that are methicillin-resistant. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_amr_mrsa
     customProperties:
     - property: hosted
@@ -1164,7 +1168,7 @@ outputPorts:
   - name: who_gho_art_coverage
     description: WHO estimated share of people with HIV receiving antiretroviral therapy. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_art_coverage
     customProperties:
     - property: hosted
@@ -1174,7 +1178,7 @@ outputPorts:
   - name: who_gho_congenital_syphilis_cases
     description: Congenital syphilis cases that countries reported. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_congenital_syphilis_cases
     customProperties:
     - property: hosted
@@ -1194,7 +1198,7 @@ outputPorts:
   - name: who_gho_diphtheria_cases
     description: Diphtheria cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_diphtheria_cases
     customProperties:
     - property: hosted
@@ -1204,7 +1208,7 @@ outputPorts:
   - name: who_gho_dtp3_coverage
     description: WHO/UNICEF estimates of third-dose DTP vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_dtp3_coverage
     customProperties:
     - property: hosted
@@ -1214,7 +1218,7 @@ outputPorts:
   - name: who_gho_gonorrhoea_isolates_tested
     description: 'WHO GASP: number of gonococcal isolates tested, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: who_gho_gonorrhoea_isolates_tested
     customProperties:
     - property: hosted
@@ -1224,7 +1228,7 @@ outputPorts:
   - name: who_gho_gonorrhoea_resistance
     description: 'WHO GASP: share of gonococcal isolates resistant or less susceptible, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: who_gho_gonorrhoea_resistance
     customProperties:
     - property: hosted
@@ -1234,7 +1238,7 @@ outputPorts:
   - name: who_gho_hbsag_under5
     description: WHO modelled hepatitis B surface antigen prevalence in children under 5. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: who_gho_hbsag_under5
     customProperties:
     - property: hosted
@@ -1244,7 +1248,7 @@ outputPorts:
   - name: who_gho_hbv_new_infections
     description: New chronic hepatitis B infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: who_gho_hbv_new_infections
     customProperties:
     - property: hosted
@@ -1254,7 +1258,7 @@ outputPorts:
   - name: who_gho_hcv_new_infections
     description: New hepatitis C infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: who_gho_hcv_new_infections
     customProperties:
     - property: hosted
@@ -1264,7 +1268,7 @@ outputPorts:
   - name: who_gho_hepatitis_bc_deaths
     description: Deaths from chronic hepatitis B and C combined. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: who_gho_hepatitis_bc_deaths
     customProperties:
     - property: hosted
@@ -1274,7 +1278,7 @@ outputPorts:
   - name: who_gho_hepb3_coverage
     description: WHO/UNICEF estimates of third-dose hepatitis B vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_hepb3_coverage
     customProperties:
     - property: hosted
@@ -1284,7 +1288,7 @@ outputPorts:
   - name: who_gho_hib3_coverage
     description: WHO/UNICEF estimates of HIB3 vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_hib3_coverage
     customProperties:
     - property: hosted
@@ -1304,7 +1308,7 @@ outputPorts:
   - name: who_gho_hpv_coverage
     description: WHO/UNICEF estimates of HPV vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_hpv_coverage
     customProperties:
     - property: hosted
@@ -1314,7 +1318,7 @@ outputPorts:
   - name: who_gho_leprosy_new_cases
     description: New leprosy cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_leprosy_new_cases
     customProperties:
     - property: hosted
@@ -1324,7 +1328,7 @@ outputPorts:
   - name: who_gho_malaria_deaths
     description: WHO estimated number of malaria deaths. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_malaria_deaths
     customProperties:
     - property: hosted
@@ -1334,7 +1338,7 @@ outputPorts:
   - name: who_gho_malaria_incidence
     description: WHO estimated malaria incidence per 1000 population at risk. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_malaria_incidence
     customProperties:
     - property: hosted
@@ -1344,7 +1348,7 @@ outputPorts:
   - name: who_gho_mcv1_coverage
     description: WHO/UNICEF estimates of first-dose measles vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_mcv1_coverage
     customProperties:
     - property: hosted
@@ -1354,7 +1358,7 @@ outputPorts:
   - name: who_gho_mcv2_coverage
     description: WHO/UNICEF estimates of second-dose measles vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_mcv2_coverage
     customProperties:
     - property: hosted
@@ -1364,7 +1368,7 @@ outputPorts:
   - name: who_gho_measles_cases
     description: Measles cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_measles_cases
     customProperties:
     - property: hosted
@@ -1374,7 +1378,7 @@ outputPorts:
   - name: who_gho_pcv_coverage
     description: WHO/UNICEF estimates of PCV vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_pcv_coverage
     customProperties:
     - property: hosted
@@ -1384,7 +1388,7 @@ outputPorts:
   - name: who_gho_pertussis_cases
     description: Pertussis cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_pertussis_cases
     customProperties:
     - property: hosted
@@ -1394,7 +1398,7 @@ outputPorts:
   - name: who_gho_rabies_deaths
     description: Human rabies deaths that countries reported. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_rabies_deaths
     customProperties:
     - property: hosted
@@ -1404,7 +1408,7 @@ outputPorts:
   - name: who_gho_rr_tb_incidence
     description: WHO estimated number of people who developed rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_rr_tb_incidence
     customProperties:
     - property: hosted
@@ -1414,7 +1418,7 @@ outputPorts:
   - name: who_gho_rr_tb_testing_new
     description: Share of new TB cases tested for rifampicin resistance. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_rr_tb_testing_new
     customProperties:
     - property: hosted
@@ -1424,7 +1428,7 @@ outputPorts:
   - name: who_gho_rr_tb_treatment_success
     description: Treatment success among people treated for rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_rr_tb_treatment_success
     customProperties:
     - property: hosted
@@ -1434,7 +1438,7 @@ outputPorts:
   - name: who_gho_tb_deaths
     description: WHO estimated tuberculosis deaths among HIV-negative people per 100,000. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_tb_deaths
     customProperties:
     - property: hosted
@@ -1454,7 +1458,7 @@ outputPorts:
   - name: who_gho_tb_treatment_coverage
     description: Share of estimated tuberculosis cases that were notified and treated. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_tb_treatment_coverage
     customProperties:
     - property: hosted
@@ -1464,7 +1468,7 @@ outputPorts:
   - name: who_gho_yellow_fever_cases
     description: Yellow fever cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_yellow_fever_cases
     customProperties:
     - property: hosted

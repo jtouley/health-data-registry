@@ -6,6 +6,59 @@ sources:
     The dbt_raw plugin resolves each table to the export the server reads, after the server''s own checks (profiles.yml).'
   schema: control_plane
   tables:
+  - name: openalex_match
+    description: The settings, one row.
+    meta:
+      contract: contracts/control_plane/openalex_match.odcs.yaml
+      contract_version: 0.1.0
+      plugin: hdr_raw
+      primary_key: []
+    columns:
+    - name: days_before
+      data_type: bigint
+      description: How many days before the abstract's record a paper may be dated. The record is often dated after
+        the meeting.
+      meta:
+        logical_type: integer
+        physical_type: BIGINT
+        source_field: days_before
+        unit: null
+        codes: []
+        missing_codes: []
+    - name: days_after
+      data_type: bigint
+      description: How many days after the abstract's record a paper may be dated.
+      meta:
+        logical_type: integer
+        physical_type: BIGINT
+        source_field: days_after
+        unit: null
+        codes: []
+        missing_codes: []
+    - name: min_title_overlap
+      data_type: double
+      description: The least share of the two titles' words (both together) that must be in both, from 0 to 1.
+      meta:
+        logical_type: number
+        physical_type: DOUBLE
+        source_field: min_title_overlap
+        unit: null
+        codes: []
+        missing_codes: []
+    - name: min_shared_authors
+      data_type: double
+      description: The least share of the abstract's authors that must also be on the paper, from 0 to 1.
+      meta:
+        logical_type: number
+        physical_type: DOUBLE
+        source_field: min_shared_authors
+        unit: null
+        codes: []
+        missing_codes: []
+    - name: _export_sha256
+      data_type: varchar
+      description: The sha256 the export's manifest names, which the dbt_raw plugin checked the file against (with
+        the numbering, the count and every rule, decisions.validate_export) before any row was read.
   - name: owner_decisions
     description: One row per owner decision, numbered by seq in the order made.
     meta:

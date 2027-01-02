@@ -28,9 +28,6 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
         "store_of",
         "select",
         "ids_per_request",
-        "daily_budget_usd",
-        "account_reserve_usd",
-        "request_cost_usd",
         "recheck_days",
     },
     "EutilsConfig": {

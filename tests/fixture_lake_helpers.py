@@ -79,3 +79,10 @@ def suggested(question: str, dataset_id: str) -> dict[str, str] | None:
     found = tools.suggest_datasets(registry(), question, fmt="json")
     assert isinstance(found, dict), found
     return next((r for r in rows(found) if r["source_id"] == dataset_id), None)
+
+
+def rule_statuses(tmp_path: Path, dataset: str, records: list[dict[str, Any]]) -> dict[str, str]:
+    """Each quality rule's status on these records, none of them a rule that could not run."""
+    _engine, manifest = built(tmp_path, dataset, records)
+    assert manifest.quality is not None and manifest.quality["rule_errors"] == []
+    return {r["test"]: r["status"] for r in manifest.quality["results"]}

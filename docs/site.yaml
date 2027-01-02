@@ -1,5 +1,6 @@
-# The words of the start page (site/index.html), the user guide (site/guide.html) and the README's generated
-# blocks. `make docs` writes all of them from this file, and the commit and CI checks fail when they differ.
+# The words of the start page (site/index.html), the user guide (site/guide.html), "What's new" (site/new.html) and
+# the README's generated blocks. `make docs` writes all of them from this file, and the commit and CI checks fail when
+# they differ.
 #
 # Every figure here is a real answer from the hosted tool, with its source and the day it was read. Never type a
 # figure that no answer gave. {url}, {install}, {owner_install}, {repository} and {privacy} are filled in.
@@ -119,6 +120,10 @@ getting_started:
     - >-
       Ask your question the way you would ask a colleague. If the answer doesn't name a source such as CDC, add
       “using health-data-registry”. If Claude asks before using the tool, allow it: it only reads public data.
+    - >-
+      For published papers, also connect PubMed and OpenAlex under **Settings**, then **Connectors**. OpenAlex adds
+      conference papers, preprints and who cited a paper. It needs a free account; keep patient details out of
+      searches.
   team: >-
     On a Team or Enterprise plan you may not be able to add it yourself. Send your organization's Claude owner
     [this link]({owner_install}).
@@ -224,14 +229,14 @@ guide:
           link.
         - "A search with no match does not show that a question is new."
     - id: gbd-pubmed
-      title: Use it with GBD and PubMed
+      title: Use it with GBD, PubMed and OpenAlex
       icon: "M10 14l4-4M8 12l-2 2a3 3 0 004 4l2-2M16 12l2-2a3 3 0 00-4-4l-2 2"
       paragraphs:
         - >-
           Use each for its own job: IHME's GBD connector for modeled burden, this tool for reported numbers, and
-          PubMed for papers.
+          PubMed and OpenAlex for papers.
         - >-
-          The [setup guide]({repository}/blob/main/docs/setup.md#ihme-gbd-connector) shows how to add the other two.
+          The [setup guide]({repository}/blob/main/docs/setup.md#ihme-gbd-connector) shows how to add the others.
   use_cases:
     id: use-cases
     title: Use cases
@@ -243,13 +248,96 @@ guide:
       Claude has ready-made starters for this tool. Pick one from the menu in the message box, or copy its text from
       [the helpers page]({repository}/blob/main/docs/helpers.md).
 
-# One card for each thing a doctor can now do, newest first, linked to the guide topic that says how. Written with
-# the release that brings it (`version`) and approved with it.
+# One card for each thing a doctor can now do, newest first, shown on site/new.html; the start page names the first
+# one. Written and checked before its release PR opens (docs/dev/distribution.md, "What's new") and approved with it.
+# A card has `version`, `month` (as "December 2026"), `title` (no two alike) and `text`; if wanted, `ask`, a question
+# to paste into Claude that the release can answer, and `topic`, the address of the user-guide part that covers it.
+# A release with nothing a doctor would notice adds "X.Y.Z": "why" under `nothing_new` (a new key if absent) instead.
+news_description: New infectious-disease data and features you can ask Claude about, newest first.
 news:
+  - version: 0.1.10
+    month: January 2027
+    title: Rates for young children
+    text: >-
+      Ask for a rate in young children, such as invasive Haemophilus influenzae under 5. For a state or the United States from 2020 to 2025, it is worked out per 100,000 children of that age.
+    ask: What was Michigan’s rate of invasive Haemophilus influenzae type b in children under 5 in 2023?
+  - version: 0.1.10
+    month: January 2027
+    title: Rates per live births
+    text: >-
+      For congenital syphilis and other infections counted per live births, you get the publisher’s own rate per 100,000 live births where this tool has it. Where it doesn’t, you get the count and the reason there is no rate.
+    ask: What was Michigan’s congenital syphilis rate in 2023?
+  - version: 0.1.10
+    month: January 2027
+    title: Papers beyond this collection
+    topic: gbd-pubmed
+    text: >-
+      When you ask what has been published, the answer also gives you a search to run in OpenAlex, a free index of research papers, for papers beyond those held here. Run it at openalex.org, or through its connector if you have added it to Claude. Leave patient details out of that search.
+    ask: What has been published on Candida auris treatment since 2020?
+  - version: 0.1.10
+    month: January 2027
+    title: Ask for coverage “among adults”
+    text: >-
+      You can now say “among adults” in your question, as in Tdap vaccination coverage among adults in Michigan, and the adult figures come up.
+    ask: What was Tdap vaccination coverage among adults in Michigan?
+  - version: 0.1.10
+    month: January 2027
+    title: No waiting on publishers’ websites
+    text: >-
+      If you added this tool to Claude as a connector, figures from WHO and from the Michigan and Detroit dashboards now come from a copy saved ahead of time, so you don’t wait on their websites. The answer gives the date of the copy. If there is no copy yet, it says so and links the publisher’s page.
+    ask: How many measles cases did WHO report for Nigeria in 2023?
+  - version: 0.1.10
+    month: January 2027
+    title: HIV care over time, and unmet needs
+    text: >-
+      For US adults with diagnosed HIV, see how viral suppression, major depression and food insecurity changed from 2015 to 2022, and unstable housing from 2018. You can also ask what share needed a service, such as dental care, and did not get it. These are national figures from CDC’s Medical Monitoring Project.
+    ask: What share of US adults with diagnosed HIV needed dental care but did not get it in 2022?
+  - version: 0.1.10
+    month: January 2027
+    title: More from Detroit’s health dashboards
+    text: >-
+      Ask for the Detroit Health Department’s yearly rates of new HIV diagnoses and HIV deaths, and its yearly gonorrhea and hepatitis B cases and rates, for Detroit beside Michigan. For Detroit, you can now also ask what share of hospitalizations, as well as emergency visits, were for COVID-19, flu or RSV.
+    ask: How have new HIV diagnosis rates changed in Detroit compared with Michigan?
+  - version: 0.1.9
+    month: December 2026
+    title: Flu vaccine effectiveness by season
+    text: >-
+      See CDC’s estimates of how well the vaccine prevented laboratory-confirmed flu each season since 2004-05, except 2020-21. The latest two seasons are preliminary.
+    ask: How effective was the flu vaccine in each of the last five seasons?
+  - version: 0.1.9
+    month: December 2026
+    title: Search PubMed case reports
+    topic: abstracts
+    text: >-
+      Look for cases like yours among about 79,000 reports of infections of the heart, large blood vessels and their devices. The collection also holds infections in patients who are transplant recipients, pregnant, immunosuppressed or back from travel.
+    ask: What case reports describe Nocardia infection in transplant patients?
+  - version: 0.1.9
+    month: December 2026
+    title: TB and hepatitis, 2000 to 2023
+    text: >-
+      Get your state’s yearly tuberculosis figures and reported acute hepatitis A, B and C cases from CDC. For hepatitis back to 2000, name CDC’s AtlasPlus in your question.
+    ask: How many acute hepatitis B cases from AtlasPlus did Ohio report each year from 2000 to 2023?
+  - version: 0.1.9
+    month: December 2026
+    title: HIV care by age, race and gender
+    text: >-
+      Viral suppression and other HIV care measures for US adults are broken down by group, from CDC’s Medical Monitoring Project. These are national figures, and 2022 is the latest cycle.
+    ask: How does viral suppression differ by age among US adults with diagnosed HIV?
+  - version: 0.1.9
+    month: December 2026
+    title: Central line infections by state
+    text: >-
+      Compare states’ 2024 central line bloodstream infections in acute care hospitals, using CDC’s standardized infection ratio (SIR). Below 1 means fewer infections than CDC’s 2015 baseline predicts.
+    ask: How did Michigan’s central line infection SIR compare with Ohio’s in 2024?
+  - version: 0.1.9
+    month: December 2026
+    title: Flu and COVID-19 shots by state
+    text: >-
+      Immunization registries show the share of children and adults with a flu or COVID-19 dose, season by season. CDC publishes no national figure, and many states are missing from recent seasons.
+    ask: What share of California adults 65 and older have a COVID-19 vaccine dose in the immunization registry for 2026-27?
   - version: 0.1.8
     month: December 2026
     title: Everyday disease names
-    topic: ask
     text: Ask for “C. diff” or “P&S syphilis”. You get the figures, with a note on what is counted.
   - version: 0.1.8
     month: December 2026
@@ -264,9 +352,7 @@ news:
   - version: 0.1.8
     month: December 2026
     title: Faster case report searches
-    topic: abstracts
     text: Searching published work is quicker, and finds organisms under their old and new names.
-news_on_start_page: 3
 
 footer:
   - "Not affiliated with or endorsed by IHME, CDC, WHO, OpenEvidence or any health department."

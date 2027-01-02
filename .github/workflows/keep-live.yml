@@ -8,17 +8,23 @@
 # workflow itself runs from main, so the token stays main-only. deploy-space.yml starts it after each deploy; `plan`
 # then waits for the server to come up on the new release. A source main no longer lists is not read.
 #
+# A deploy runs it twice. Before the server switches (`ahead`), the new release's copies are saved beside the served
+# ones, which are never rewritten, so no source goes without one; after it, to read whatever that run didn't.
+#
 # The job list is that release's catalog's (`ingest-jobs keep`), and each job runs `ingest <source>`: it restores only the manifests of the copies already
 # kept, reads the source once through the server's own live path (same pace and refusals), and uploads the new
 # copy when the figures changed. Only from main.
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails.
 name: Keep live tables
+# deploy-space.yml finds its run by this title.
+run-name: >-
+  ${{ inputs.ahead && format('Keep live tables ahead of {0} for deploy run {1}', inputs.release, inputs.asked_by) || 'Keep live tables' }}
 
 on:
   schedule:
     # Daily, 08:41 UTC, outside the hours clinicians use the hosted server: each source is read only when its
-    # catalog's `refresh` cadence makes it due.
+    # catalog's `refresh` cadence makes it due. The scheduled run only starts that read (`hand_on`).
     - cron: "41 8 * * *"
   workflow_dispatch:
     inputs:
@@ -28,19 +34,50 @@ on:
       due_only:
         description: "Read only the sources that are due, which includes any whose copy the server can't read."
         type: boolean
+      ahead:
+        description: "The server doesn't run `release` yet: build its copies now, before it switches (deploy-space.yml)."
+        type: boolean
+      asked_by:
+        description: "The deploy run that asks, so it can find this one (deploy-space.yml)."
+        type: string
 
 permissions:
   contents: read
 
 # One run at a time: two would read a publisher at twice the pace, and an older release's run could save its copies
-# after a newer one's.
+# after a newer one's. GitHub keeps one waiting run per group and drops the one before it, so the schedule's own run
+# waits in another group and reads nothing: it starts a read only when no run is waiting, and so never replaces one
+# a deploy is waiting for.
 concurrency:
-  group: keep-live
+  group: ${{ github.event_name == 'schedule' && 'keep-live-schedule' || 'keep-live' }}
   cancel-in-progress: false
 
 jobs:
+  hand_on:
+    name: Start the daily read when no run is waiting
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360 # GitHub's own maximum for a job
+    permissions:
+      actions: write # start a workflow run; this job reads and writes nothing else
+    steps:
+      - name: Run keep-live.yml on main
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/keep-live.yml/runs?per_page=50" \
+            --jq '[.workflow_runs[] | select(.event == "workflow_dispatch" and (.status == "pending" or .status == "queued"))] | length')
+          if [ "$waiting" != "0" ]; then
+            echo "::notice::A keep-live run is already waiting; it reads whatever is due."
+            exit 0
+          fi
+          gh workflow run keep-live.yml --repo "$GITHUB_REPOSITORY" --ref main -f due_only=true
+
   plan:
     name: List the live sources
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 90 # the wait for a deploy can take 80
     outputs:
@@ -65,6 +102,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ inputs.release }}
+          AHEAD: ${{ inputs.ahead }}
           TRIES: 40   # a deploy rebuilds the Space, which takes a few minutes
           WAIT_S: 60
         run: |
@@ -72,6 +110,17 @@ jobs:
           url=$(python3 -I -c 'import tomllib
           print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["health-data-registry"]["HDR_PUBLIC_URL"])')
           tag=""
+          # Ahead of a deploy the release is named, and the server doesn't run it yet.
+          # Only the newest release is read this way, so an older one's code is never given the token.
+          if [ "${AHEAD:-}" = "true" ]; then
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
+              | sed -n 's|^refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' | sort -V | tail -n 1)
+            if [ "$WANTED" != "$newest" ]; then
+              echo "::error::${WANTED:-no release} is not the newest release. Nothing read."
+              exit 1
+            fi
+            tag="$WANTED"; TRIES=0
+          fi
           for try in $(seq 1 "$TRIES"); do
             version=$(curl -sS --max-time 60 "${url%/mcp}/healthz" | jq -r '.version // empty') || version=""
             if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { [ -z "$WANTED" ] || [ "v$version" = "$WANTED" ]; }; then
@@ -93,7 +142,7 @@ jobs:
             exit 1
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "::notice::Saving copies with the code of $tag, which the hosted server runs."
+          echo "::notice::Saving copies with the code of $tag, the release the server runs or is about to."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.commit }}
@@ -118,7 +167,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     container:
-      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      image: mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2
       options: --shm-size=1g
     concurrency:
       group: keep-live-${{ matrix.source }}

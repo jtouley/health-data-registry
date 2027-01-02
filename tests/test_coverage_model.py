@@ -258,7 +258,13 @@ def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
     """Hard rule 1: places come only from an exact structural fact with its basis; catchments stay unknown."""
     declared = {ds.id: ds.contract.coverage for ds in catalogue if ds.contract.coverage is not None}
     with_places = {k for k, v in declared.items() if v.places}
-    assert with_places == {"cdc_nndss_weekly", "census_county_pop", "mdhhs_measles_county"}
+    assert with_places == {
+        "cdc_nndss_weekly",
+        "census_county_pop",
+        "mdhhs_house_district_immunization",
+        "mdhhs_measles_county",
+        "mdhhs_senate_district_immunization",
+    }
     for k in ("cdc_haicviz_cdi", "cdc_haicviz_isa", "cdc_haicviz_mugsi", "cdc_respnet"):
         assert declared[k].kind == "catchment" and not declared[k].places
     assert declared["cdc_respnet"].denominator == "catchment_population"

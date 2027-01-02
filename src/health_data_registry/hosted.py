@@ -4,11 +4,12 @@
 The same tools as the stdio server (server.build_server), with these rules on top:
 
 - Serves every dataset the hub release holds. One that hasn't passed the go-live checks (golive.py, hard rule
-  17) is answered all the same (ADR 0024), and so is a restricted source, read live or
-  from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
+  17) is answered all the same (ADR 0024), and so is a restricted source, from its saved mart
+  or its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
-  newest release-<date> tag it can read and kept for the life of the process) and restricted sources read live per their
-  rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
+  newest release-<date> tag it can read and kept for the life of the process), the private stores and the saved marts
+  of the sources read live (kept_live.py). A question never reads a publisher: a source with no usable copy is said to
+  be not loaded yet, and the scheduled jobs load it (the maintainer's decision of 30 Dec 2026). Never a local lake: the engine's lake is an empty directory nothing writes to.
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
   Space waking from sleep never breaks a client. No session id is handed out or kept.
 - A request body over MAX_BODY_BYTES (1 MiB; a tool call is a few KB) is refused with 413 before more is read.
@@ -16,7 +17,7 @@ The same tools as the stdio server (server.build_server), with these rules on to
   SPACE_SIGNING_SECRET, it warns at start that page pins won't survive a restart (warn_unsigned). The Host and Origin headers are checked (DNS-rebinding protection)
   whenever the bind address isn't the explicitly public 0.0.0.0 or ::.
 - One deadline per tool call (HDR_TOOL_TIMEOUT_S, default 200 s, under claude.ai's 240 s) that caps every
-  fetch, retry and download (deadline.py); one call reads the engine at a time, and a call that can't get the
+  download (deadline.py); one call reads the engine at a time, and a call that can't get the
   engine before its deadline gets a plain BUSY answer, as does a call made while deadline.MAX_STRAGGLERS
   downloads are still running past earlier deadlines. Tools that need no engine (ENGINE_FREE_TOOLS) run beside
   it, at most HDR_ENGINE_FREE_CALLS at once (default 2), and one more gets BUSY at once.
@@ -33,16 +34,13 @@ The same tools as the stdio server (server.build_server), with these rules on to
   limit (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give an
   answer versus all these hard limits"). HDR_MAX_RESULT_CHARS (default 140,000) is about what claude.ai takes per
   result: HDR_PAGE_CHARS may not be above it, so a page always fits. It refuses none.
-- Fails closed under an egress proxy: with HDR_HTTPS_PROXY set, fetch.py's check against private or loopback
-  addresses is advisory (the proxy does its own DNS lookup), so the server refuses to start unless
-  HDR_PROXY_ENFORCES_ALLOWLIST=<host:port>, naming that same proxy, declares that the proxy itself allows only
-  the catalogued publisher hosts on public addresses (check_egress). Local CLI use is unchanged.
 - Privacy: no request body, tool argument, query string, prompt, session id or IP address is ever logged.
   uvicorn's access log is off; every other library's log record is reduced to its logger name, level and
   exception type. Log times are to the hour. The only log lines with content are content-free counters, one
   summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket; and,
   for each catalog source a call read, its rows bucket (or `failed`, when a read of it didn't finish) and the
-  answer's size bucket (the maintainer's decision of 12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the server; nothing is sent
+  answer's size bucket (the maintainer's decision of 12 Dec 2026); and how often each source was asked for with no
+  usable copy, by source id. Each label comes from an enumeration in code (Metrics). They stay on the server; nothing is sent
   anywhere (no telemetry). `caps-report` reads them back from the log.
 """
 
@@ -59,12 +57,11 @@ import sys
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final, Literal, cast
-from urllib.parse import urlsplit
 
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import ClientDisconnect, Request
@@ -82,7 +79,6 @@ from health_data_registry.deadline import (
     call_deadline,
     stragglers,
 )
-from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, configured_key, page_budget, wire_size
 from health_data_registry.query import NEXT_STEPS, SQL_NEXT_STEPS, Read, reads_in_call
@@ -188,116 +184,8 @@ def warn_unsigned(host: str, environ: Mapping[str, str] | None = None) -> bool:
     return True
 
 
-PROXY_OPT_IN_ENV = "HDR_PROXY_ENFORCES_ALLOWLIST"
-PROXY_OPT_IN_FORM = "host:port"  # the proxy the declaration vouches for, as HDR_HTTPS_PROXY names it
-
-
 class StartRefused(ValueError):
     """The hosted server will not start as configured; the message says why and what to do, in plain words."""
-
-
-def _declared_proxy(value: str) -> tuple[str, int] | None:
-    """The (host, port) an opt-in value names, or None when it isn't exactly `host:port` (a bare `1`, a URL,
-    credentials, a path or a missing port are all None). The host is compared without case, as a URL's is."""
-    try:
-        parts = urlsplit(f"//{value}")
-        port = parts.port
-    except ValueError:
-        return None
-    if (
-        any(c.isspace() for c in value)
-        or not parts.hostname
-        or port is None
-        or parts.username is not None
-        or parts.password is not None
-    ):
-        return None
-    if parts.netloc != value or parts.path or parts.query or parts.fragment:
-        return None
-    return parts.hostname.lower(), port
-
-
-def check_egress(environ: Mapping[str, str] | None = None) -> None:
-    """Refuse to start when fetches would go through an egress proxy nobody has vouched for.
-
-    Under HDR_HTTPS_PROXY the proxy resolves the publisher's host itself, so fetch.py's refusal of private and
-    loopback addresses is advisory: the TCP target is no longer the address that was checked. A hosted server
-    fetches live on behalf of anyone, so it fails closed unless the operator declares, with
-    HDR_PROXY_ENFORCES_ALLOWLIST=<host:port of that proxy>, that the proxy itself allows only the catalogued
-    publisher hosts on public addresses. The declaration vouches for that one proxy only (#273): when it names a
-    different host or port than HDR_HTTPS_PROXY, it is void, so pointing HDR_HTTPS_PROXY at a new proxy never
-    inherits the old declaration. A value that isn't host:port (the old `1`, "true", a URL) is read as not set,
-    with a warning that names the expected form and never the value, so a stale `=1` vouches for no proxy. With a
-    matching declaration, the proxy address is checked here as fetch.py would check it, so a bad one stops the
-    server now instead of failing every live fetch later. The local CLI never calls this; its behaviour is
-    unchanged.
-
-    The decision is taken once, at start-up (main and build_hosted both call it): code must never set
-    HDR_HTTPS_PROXY at run time, because a proxy set after start-up is not covered by this check.
-    """
-    env = os.environ if environ is None else environ
-    proxy = env.get(PROXY_ENV, "").strip()
-    opt_in = env.get(PROXY_OPT_IN_ENV, "")
-    if not proxy:
-        if opt_in:
-            log.warning(
-                "%s is set but %s is not, so the opt-in has nothing to vouch for; unset it so a proxy added "
-                "later is not taken as vouched for",
-                PROXY_OPT_IN_ENV,
-                PROXY_ENV,
-            )
-        return
-    declared = _declared_proxy(opt_in) if opt_in else None
-    if opt_in and declared is None:
-        log.warning(
-            "%s is set but is not a %s, so it is read as not set and vouches for no proxy; its value must be "
-            "the %s of the proxy %s names",
-            PROXY_OPT_IN_ENV,
-            PROXY_OPT_IN_FORM,
-            PROXY_OPT_IN_FORM,
-            PROXY_ENV,
-        )
-    if declared is not None:
-        try:
-            parsed = _proxy_from_env(env)
-        except FetchRefused as e:  # the address is never echoed: fetch.py's sentence doesn't contain it
-            raise StartRefused(
-                f"The hosted server did not start: {e} Next step: set {PROXY_ENV} to http://host:port, with no "
-                f"credentials, or unset it (see docs/dev/hosting.md)."
-            ) from e
-        where = f"{parsed.host}:{parsed.port}" if parsed else "?"  # non-blank, so the parser returned one
-        if parsed is not None and (parsed.host.lower(), parsed.port) == declared:
-            log.warning(
-                "%s is set and %s declares that the proxy at %s allows only the catalogued publisher hosts on "
-                "public addresses; the server's own check against private or loopback addresses is advisory "
-                "behind it, and %s (if set) is trusted for every publisher",
-                PROXY_ENV,
-                PROXY_OPT_IN_ENV,
-                where,
-                EXTRA_CA_ENV,
-            )
-            return
-        log.warning(
-            "%s names a different proxy than %s (now %s), so the declaration is void: it vouched for another "
-            "proxy, not this one",
-            PROXY_OPT_IN_ENV,
-            PROXY_ENV,
-            where,
-        )
-        raise StartRefused(
-            f"The hosted server did not start: {PROXY_ENV} is set, and {PROXY_OPT_IN_ENV} vouches for a "
-            f"different proxy, so it doesn't cover this one. Behind an unvouched proxy the server can't stop a "
-            f"fetch from reaching a private or loopback address. Next step: unset {PROXY_ENV}, or set "
-            f"{PROXY_OPT_IN_ENV} to the {PROXY_OPT_IN_FORM} that {PROXY_ENV} names, only if that proxy allows "
-            "nothing but the catalogued publisher hosts on public addresses (see docs/dev/hosting.md)."
-        )
-    raise StartRefused(
-        f"The hosted server did not start: {PROXY_ENV} is set. That proxy looks up addresses itself, so the "
-        "server can't stop a fetch from reaching a private or loopback address. Next step: unset "
-        f"{PROXY_ENV}. If the proxy allows only the catalogued publisher hosts on public addresses, set "
-        f"{PROXY_OPT_IN_ENV} to its {PROXY_OPT_IN_FORM} (the host and port {PROXY_ENV} names) instead (see "
-        "docs/dev/hosting.md)."
-    )
 
 
 def default_cache_dir() -> Path:
@@ -390,6 +278,7 @@ MANY = f"{MANY_ROWS}+"  # the rows bucket at or over MANY_ROWS
 FAILED_READ = "failed"  # the rows bucket of a read that didn't finish
 VERY_LARGE = "very_large"  # the size bucket of an answer over HDR_MAX_RESULT_CHARS (served whole)
 SHAPE_LOG = "answer shapes in the hour from"
+NOT_LOADED_LOG = "sources asked for with no usable copy in the hour from"
 CALLS_LOG = "tool calls in the hour from"
 
 
@@ -475,6 +364,7 @@ class Metrics:
     ) -> None:  # fmt: skip
         self.counts: Counter[tuple[str, str, str]] = Counter()
         self.shapes: Counter[tuple[str, str, str, str]] = Counter()
+        self.not_loaded: Counter[str] = Counter()
         self.tool_names = tool_names
         self.source_ids = source_ids
         self._clock = clock
@@ -501,6 +391,11 @@ class Metrics:
         with self._lock:
             for shape in keys or [(name, NO_SOURCE, rows_bucket(0), sized)]:
                 self.shapes[shape] += 1
+
+    def record_not_loaded(self, source_id: str) -> None:
+        """One count for a source a question asked for and found no usable copy of: its catalog id and nothing else."""
+        with self._lock:
+            self.not_loaded[source_id if source_id in self.source_ids else OTHER_SOURCE] += 1
 
     def record(self, tool: str, outcome: Outcome, kind: str | None, seconds: float) -> None:
         key = (
@@ -529,13 +424,17 @@ class Metrics:
         with self._lock:
             summary = {"|".join(k): v for k, v in sorted(self.counts.items())}
             shapes = {"|".join(k): v for k, v in sorted(self.shapes.items())}
+            unloaded = dict(sorted(self.not_loaded.items()))
             self.counts.clear()
             self.shapes.clear()
+            self.not_loaded.clear()
         label = time.strftime("%Y-%m-%dT%H:00Z", time.gmtime(start))
         if summary:
             log.info("%s %s: %s", CALLS_LOG, label, json.dumps(summary))
         if shapes:
             log.info("%s %s: %s", SHAPE_LOG, label, json.dumps(shapes))
+        if unloaded:
+            log.info("%s %s: %s", NOT_LOADED_LOG, label, json.dumps(unloaded))
 
     def next_summary_at(self) -> float:
         """The next whole clock hour (UTC), or the one after when the next is under MIN_WINDOW_S away, so a
@@ -586,6 +485,29 @@ class CapHits:
         self.failed += n if rows == FAILED_READ else 0
 
 
+def _logged(lines: Iterable[str], label: str) -> Iterator[dict[str, Any]]:
+    """The counts of each of the server's log lines that start with `label`."""
+    for line in lines:
+        at = line.find(label)
+        if at < 0:
+            continue
+        try:
+            counts = json.loads(line[at:].split(": ", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if isinstance(counts, dict):
+            yield counts
+
+
+def not_loaded_report(lines: Iterable[str]) -> list[tuple[str, int]]:
+    """How often each source was asked for with no usable copy, from the server's log lines; most asked first, so the
+    most needed load first."""
+    total: Counter[str] = Counter()
+    for counts in _logged(lines, NOT_LOADED_LOG):
+        total.update({str(k): n for k, n in counts.items() if isinstance(n, int)})
+    return sorted(total.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
 def caps_report(lines: Iterable[str]) -> list[CapHits]:
     """Per tool and source_id, how often a call read MANY_ROWS rows or more, how often its answer was very large and
     how often a read didn't finish, from the server's log lines (the hourly `answer shapes` summaries; every other line is skipped). Most
@@ -594,16 +516,7 @@ def caps_report(lines: Iterable[str]) -> list[CapHits]:
     A source near the top needs its marts aggregated further, so no answer needs that many rows.
     """
     found: dict[tuple[str, str], CapHits] = {}
-    for line in lines:
-        at = line.find(SHAPE_LOG)
-        if at < 0:
-            continue
-        try:
-            counts = json.loads(line[at:].split(": ", 1)[1])
-        except (IndexError, ValueError):
-            continue
-        if not isinstance(counts, dict):
-            continue
+    for counts in _logged(lines, SHAPE_LOG):
         for key, n in counts.items():
             parts = str(key).split("|")
             if len(parts) != 4 or not isinstance(n, int):
@@ -1258,9 +1171,8 @@ def private_stores_line(states: Mapping[str, private.HubState]) -> tuple[int, st
     return logging.WARNING, (
         line
         + "; a store that is token_refused or not_private refuses every question. Any other store not visible is "
-        "read live from the publisher: a dashboard's dated store for any question (unless the catalog marks it "
-        "blocked), a store of pages only for a question that names places, and the rest are refused. "
-        "docs/dev/hosting.md gives the fix for each state"
+        "answered as not loaded yet (a store of abstracts says why it can't be searched). docs/dev/hosting.md gives the "
+        "fix for each state"
     )
 
 
@@ -1282,16 +1194,11 @@ def build_hosted(
     engine: Any = None,
     *,
     host: str = "127.0.0.1",
-    egress_checked: bool = False,
 ) -> tuple[Any, Hosted]:
     """The ASGI app and its state. Pass `registry` and `engine` in tests; the defaults read the hub release.
 
     `host` is the address the server binds to: Host and Origin are checked unless it is explicitly public.
-    Without an `engine`, the app fetches live, so it gets the egress check (check_egress) whatever its entry
-    point; `egress_checked` only says the caller (main) has already run it, so its warning isn't logged twice.
     """
-    if engine is None and not egress_checked:
-        check_egress()
     from health_data_registry.hub import Hub
     from health_data_registry.isolation import Isolation
     from health_data_registry.query import Engine
@@ -1305,12 +1212,13 @@ def build_hosted(
         # Only the sources read from the hub take part in choosing its release (Engine._obtain).
         served = tuple(d for d in reg if d.entry.licence.redistribution and d.entry.tier != "private")
         hub = Hub(url=cfg.hub_url, cache=cfg.cache, serves=served)
-        # Never a local lake: an empty directory that nothing writes to, so only the hub and live tiers answer.
+        # Never a local lake: an empty directory that nothing writes to, so only the hub and the private copies answer.
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,
                         isolation=Isolation(), hosted=True)  # fmt: skip
     engine.hosted = True  # an engine passed in (tests, another entry point) is held to the same rule
     metrics = Metrics()  # its tool names are set below, from the server's own tool list
+    engine.on_not_loaded = metrics.record_not_loaded
     guard = CallGuard(cfg, metrics, engine)
     state = Hosted(cfg, reg, engine, guard, metrics)
     mcp = build_server(reg, engine, guard=guard)
@@ -1402,8 +1310,7 @@ def uvicorn_config(app: Any, host: str, port: int, *, drain_s: float) -> Any:
 def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     import uvicorn
 
-    configure_logging()  # first, so check_egress's warning goes through the privacy-filtered handler
-    check_egress()
+    configure_logging()  # first, so every start-up warning goes through the privacy-filtered handler
     try:
         cfg = HostedConfig()
         check_limits(cfg)
@@ -1411,7 +1318,7 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
         warn_unsigned(host)
     except ValueError as e:  # a bad setting: the same plain refusal, never a traceback
         raise StartRefused(f"The hosted server did not start: {e}") from e
-    app, state = build_hosted(cfg, host=host, egress_checked=True)
+    app, state = build_hosted(cfg, host=host)
     configure_logging()  # the SDK set up its own handler while the server was built; take it back
     threading.Thread(target=state.warm_up, daemon=True, name="warm-up").start()
     stop = threading.Event()  # never set: the summaries run for the life of the process

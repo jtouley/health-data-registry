@@ -22,14 +22,17 @@ from health_data_registry.quality import (
     rules_for,
 )
 from health_data_registry.registry import DataFinding, Dataset, Series
+from health_data_registry.store import UNCONFIRMED_NOTE
 
 # Where hub.py keeps the results of the copy's own load, beside the release's dbt results.
 LOAD_RESULTS = "load_results"
 
 
 def other_notes(m: Any) -> list[str]:
-    """The copy's stored notes that aren't about its checks: what a check found is said by said_of."""
-    return [str(n) for n in getattr(m, "notes", None) or () if not is_check_note(str(n))]
+    """The copy's stored notes an answer says: not those about its checks (what one found is said by said_of), nor
+    the record of how a load was read (store.UNCONFIRMED_NOTE), which is get_provenance's alone."""
+    kept = [str(n) for n in getattr(m, "notes", None) or () if str(n) != UNCONFIRMED_NOTE]
+    return [n for n in kept if not is_check_note(n)]
 
 
 def _found(m: Any) -> list[Mapping[str, Any]]:

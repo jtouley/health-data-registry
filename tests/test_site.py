@@ -1,10 +1,13 @@
-"""The start page and user guide (site/, webpages.py, #1245): current, self-contained, linked, plain words."""
+"""The start page, user guide and "What's new" (site/, webpages.py, #1245): current, self-contained, linked, plain."""
 
 from __future__ import annotations
 
 import re
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from health_data_registry import distribution, helpers, webpages
 from scripts import check_site_links
@@ -108,6 +111,113 @@ def test_each_card_draws_the_figures_it_states_with_a_source() -> None:
             assert float(bar["shown"]) == bar["value"], card["question"]
 
 
+def test_a_news_card_shows_its_question_only_if_it_has_one() -> None:
+    card = {"title": "T", "month": "M", "topic": "ask", "text": "X."}
+    assert '<p class="question">Try asking: “Why <em>C. auris</em>?”</p>' in webpages._news(
+        [{**card, "ask": "Why *C. auris*?"}]
+    )
+    assert 'class="question"' not in webpages._news([card])
+
+
+def test_the_guide_opens_on_get_started_and_keeps_the_old_address_of_what_is_new() -> None:
+    guide = PAGES[webpages.GUIDE_PAGE]
+    order = [guide.index(f'<section id="{anchor}"') for anchor in ("get-started", "more")]
+    assert order == sorted(order)
+    assert (
+        '<h2 id="new-title">What&#x27;s new</h2>\n<p><a href="new.html">See what&#x27;s new</a></p>' in guide
+    )
+    assert 'class="news"' not in guide
+
+
+def test_what_is_new_has_every_card_and_the_start_page_names_the_newest() -> None:
+    news = webpages.Site(ROOT).c["news"]
+    page, start = PAGES[webpages.NEWS_PAGE], PAGES[webpages.START_PAGE]
+    titles = [page.index(f"<h4>{webpages.inline(n['title'])}</h4>") for n in news]
+    assert titles == sorted(titles)
+    for month in {n["month"] for n in news}:
+        assert page.count(f">{month}</h2>") == 1, month
+    for version in {n["version"] for n in news}:
+        assert f">Version {version}</h3>" in page
+    newest = webpages.inline(news[0]["title"])
+    assert f'New in {news[0]["month"]}: <a href="new.html">{newest}, and more</a>' in start
+    assert 'class="news"' not in start
+    about = webpages.Site(ROOT).c["news_description"]
+    assert f'<meta property="og:description" content="{about}">' in page and about not in start
+
+
+def test_a_news_card_links_the_guide_only_where_a_part_of_it_covers_the_card() -> None:
+    card = {"title": "T", "month": "M", "text": "X."}
+    assert "guide.html" not in webpages._news([card])
+    assert '<a href="guide.html#read">Learn more' in webpages._news([{**card, "topic": "read"}])
+
+
+def test_every_page_links_what_is_new_and_the_guide_from_its_header() -> None:
+    for rel, text in PAGES.items():
+        header = text.split("<header")[1].split("</header>")[0]
+        assert 'href="new.html"' in header and 'href="guide.html"' in header, rel
+        here = [a["href"] for tag, a in _Seen(header).tags if tag == "a" and a.get("aria-current") == "page"]
+        assert here == ([] if rel == webpages.START_PAGE else [Path(rel).name]), rel
+
+
+def test_two_news_cards_with_one_title_fail_in_plain_words() -> None:
+    site = webpages.Site(ROOT)
+    site.c["news"] = [*site.c["news"], dict(site.c["news"][0])]
+    with pytest.raises(ValueError, match="Give each card its own title"):
+        webpages.news_page(site)
+
+
+def _release_news_problem(content: dict[str, Any], version: str) -> str:
+    """What is missing from docs/site.yaml for `version`, in words for whoever prepares the release; else ""."""
+    where = 'docs/dev/distribution.md, "What\'s new"'
+    listed = [n["version"] for n in content["news"]]
+    if listed != sorted(listed, key=lambda v: [int(part) for part in v.split(".")], reverse=True):
+        return (
+            f"Put the `news` entries in docs/site.yaml newest version first; they read {', '.join(listed)}."
+        )
+    reasons = content.get("nothing_new") or {}
+    if isinstance(reasons, dict):  # a string or list names no version: the message below says what to write
+        empty = [v for v, reason in reasons.items() if not str(reason or "").strip()]
+        if empty:
+            return (
+                f"`nothing_new` in docs/site.yaml gives no reason for {empty[0]}. Say in one line why a doctor "
+                f"would notice nothing, or write that version's `news` entries instead ({where})."
+            )
+        if version in listed or version in reasons:
+            return ""
+    return (
+        f"Version {version} says nothing about what's new. In docs/site.yaml, add its entries at the top of "
+        f"`news:` (version, month, title, text, and `ask` where a question makes sense). If a doctor would notice "
+        f'nothing, add `"{version}": "why, in one line"` under `nothing_new` (create the key if it isn\'t there). '
+        f"Then run `make docs`. Steps: {where}."
+    )
+
+
+def test_the_version_in_pyproject_says_whats_new_or_why_not() -> None:
+    problem = _release_news_problem(webpages.Site(ROOT).c, distribution.settings(ROOT).version)
+    assert not problem, problem
+
+
+def test_a_release_that_says_nothing_new_and_gives_no_reason_fails() -> None:
+    content: dict[str, Any] = {"news": [{"version": "0.1.9"}, {"version": "0.1.8"}]}
+    assert not _release_news_problem(content, "0.1.9")
+    assert _release_news_problem(content, "0.1.10").startswith(
+        "Version 0.1.10 says nothing about what's new."
+    )
+    assert not _release_news_problem({**content, "nothing_new": {"0.1.10": "Fixes only."}}, "0.1.10")
+    for blank in ("", "  ", None):
+        problem = _release_news_problem({**content, "nothing_new": {"0.1.10": blank}}, "0.1.10")
+        assert "gives no reason for 0.1.10" in problem, blank
+    for shape in ("Fixes only.", ["0.1.10"]):
+        problem = _release_news_problem({**content, "nothing_new": shape}, "0.1.10")
+        assert problem.startswith("Version 0.1.10 says nothing about what's new."), shape
+
+
+def test_news_entries_out_of_version_order_fail() -> None:
+    content = {"news": [{"version": "0.1.9"}, {"version": "0.1.10"}]}
+    assert "newest version first" in _release_news_problem(content, "0.1.10")
+    assert not _release_news_problem({"news": content["news"][::-1]}, "0.1.10")
+
+
 def test_the_citation_on_the_start_page_is_built_from_citation_cff() -> None:
     assert (
         webpages.apa_citation(
@@ -163,6 +273,7 @@ def test_the_folder_that_is_published_holds_only_the_pages_own_files() -> None:
         "guide.html",
         "icon.svg",
         "index.html",
+        "new.html",
         "preview.png",
         "style.css",
     ]

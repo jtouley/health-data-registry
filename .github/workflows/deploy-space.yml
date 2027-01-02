@@ -15,6 +15,12 @@
 # (docs/dev/automation.md); its secrets live there, so no other ref or workflow can read them. `verify` stays
 # as defence in depth.
 #
+# Before a pushed tag is deployed, `copies` has keep-live.yml save the live sources' tables with the new release's
+# code and waits for it, so the server has them the moment it switches. It never holds the deploy back for good: a
+# run that fails or is cancelled is a warning in this run's summary, and leaves those sources said to be not loaded
+# yet until a later run reads them. Only the switch itself (`deploy`) takes turns, so a run by hand, which never
+# waits for copies, goes straight through; a pushed tag that such a run or a newer tag has overtaken is not deployed.
+#
 # After a deploy, keep-live starts keep-live.yml on main, which saves the live sources' tables with this release's code,
 # and fill-private.yml, which fills the private stores this release doesn't read.
 #
@@ -32,11 +38,6 @@ on:
 
 permissions:
   contents: read
-
-# Deploys never overlap; a newer tag waits for the running deploy, then replaces any older pending one.
-concurrency:
-  group: deploy-space
-  cancel-in-progress: false
 
 jobs:
   # A run on any ref but a vX.Y.Z tag (a manual run from a branch) skips verify and deploy; this job makes that a
@@ -64,11 +65,54 @@ jobs:
       tag: true
       outcome: Nothing deployed.
 
+  copies:
+    name: Save the new release's tables before the server switches
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360 # GitHub's own maximum for a job: reading every live source takes hours
+    permissions:
+      actions: write # start keep-live.yml and watch its run; this job reads and writes nothing else
+    steps:
+      - name: Run keep-live.yml on main ahead of the deploy
+        id: ahead
+        continue-on-error: true # the deploy goes on either way
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          me="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh workflow run keep-live.yml --repo "$GITHUB_REPOSITORY" --ref main -f release="$TAG" -f due_only=true -f ahead=true -f asked_by="$me"
+          run=""
+          until [ -n "$run" ]; do
+            sleep 15
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow keep-live.yml --event workflow_dispatch --limit 50 \
+              --json databaseId,displayTitle \
+              --jq "[.[] | select(.displayTitle == \"Keep live tables ahead of $TAG for deploy run $me\")][0].databaseId // empty")
+          done
+          gh run watch "$run" --repo "$GITHUB_REPOSITORY" --interval 60 --exit-status
+      - name: Warn that the new release's tables weren't all saved
+        if: ${{ always() && steps.ahead.outcome != 'success' }}
+        run: |
+          said="The new release's saved tables weren't all built before the switch; the sources left are said to be not loaded yet until a later keep-live run reads them."
+          echo "::warning::$said"
+          echo "$said" >> "$GITHUB_STEP_SUMMARY"
+
   deploy:
     name: Sync space/ to the Space
-    needs: verify
+    needs: [verify, copies]
+    # `copies` is skipped on a run by hand, and never stops a deploy.
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Switches never overlap; a newer one waits for the running one, then replaces any older pending one.
+    concurrency:
+      group: deploy-space
+      cancel-in-progress: false
+    permissions:
+      actions: read # see whether a run by hand has overtaken a pushed tag
+      contents: read
     environment: space
     outputs:
       deployed: ${{ steps.gate.outputs.go }}
@@ -79,12 +123,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Say whether a later deploy has overtaken this one
+        id: overtaken
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          since=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          by_hand=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-space.yml/runs?event=workflow_dispatch&created=%3E$since" \
+            --jq '[.workflow_runs[] | select(.head_branch | test("^v[0-9]"))] | length')
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
+            | sed -n 's|^refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' | sort -V | tail -n 1)
+          if [ "$by_hand" != "0" ] || [ "$newest" != "$GITHUB_REF_NAME" ]; then
+            echo "::warning::A deploy by hand or a newer tag came after this one, so $GITHUB_REF_NAME is not deployed."
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check space/ and the token
         id: gate
         env:
+          OVERTAKEN: ${{ steps.overtaken.outputs.yes }}
           HAS_TOKEN: ${{ (secrets.HF_SPACE_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
         run: |
-          if [ ! -f space/README.md ]; then
+          if [ "${OVERTAKEN:-}" = "true" ]; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          elif [ ! -f space/README.md ]; then
             echo "::notice::No space/README.md at this tag (the hosted server isn't in this release). Nothing deployed."
             echo "go=false" >> "$GITHUB_OUTPUT"
           elif [ "$HAS_TOKEN" != "true" ]; then
@@ -131,7 +194,7 @@ jobs:
   keep-live:
     name: Start the saved tables and private copies for this release
     needs: deploy
-    if: needs.deploy.outputs.deployed == 'true'
+    if: ${{ !cancelled() && needs.deploy.outputs.deployed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

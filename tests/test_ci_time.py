@@ -7,6 +7,7 @@ Synthetic job timings only; no network.
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -225,7 +226,7 @@ def _workflow(name: str) -> dict[str, Any]:
 def test_no_ci_run_measures_time() -> None:
     """Time never decides a CI run: no job or step of ci.yml measures or uploads it, and CI result reads no API."""
     jobs = _workflow("ci.yml")["jobs"]
-    assert set(jobs) == {"changes", "checks", "dbt", "test", "result", "report-red-main"}
+    assert set(jobs) == {"docs", "changes", "checks", "dbt", "test", "result", "report-red-main"}
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert "ci_time.py" not in text and "--durations" not in text
     assert "permissions" not in jobs["result"]
@@ -235,6 +236,33 @@ def test_no_ci_run_measures_time() -> None:
         "coverage-${{ matrix.python-version }}-${{ matrix.shard }}.db"
     ]
     assert not any("upload-artifact" in str(s.get("uses")) for s in jobs["result"]["steps"])
+
+
+@pytest.mark.parametrize(
+    ("code", "dbt", "tests", "passes"),
+    [
+        ("false", "skipped", "skipped", True),  # only docs changed
+        ("true", "success", "success", True),
+        ("", "success", "success", True),  # no answer, so they ran
+        ("true", "skipped", "skipped", False),
+        ("", "skipped", "skipped", False),
+        ("false", "failure", "skipped", False),
+        ("false", "skipped", "cancelled", False),
+        ("true", "success", "failure", False),
+    ],
+)
+def test_ci_result_accepts_skipped_tests_only_when_only_docs_changed(
+    code: str, dbt: str, tests: str, passes: bool
+) -> None:
+    [step] = [s for s in _workflow("ci.yml")["jobs"]["result"]["steps"] if "CODE" in s.get("env", {})]
+    env = {"CHANGES": "success", "CHECKS": "success", "DBT": dbt, "TEST": tests, "CODE": code}
+    assert "if" not in step  # a skipped step would pass whatever the jobs did
+    assert set(step["env"]) == set(env)
+    for checks, expected in (("success", passes), ("failure", False)):  # a failed Checks job never passes
+        run = subprocess.run(  # noqa: S603 - the workflow's own script
+            ["/bin/bash", "-ec", step["run"]], env={**env, "CHECKS": checks}, check=False
+        )
+        assert (run.returncode == 0) is expected
 
 
 def test_the_nightly_holds_only_contents_read_and_issues_write() -> None:
@@ -303,10 +331,13 @@ def test_a_red_main_opens_one_issue_and_gates_nothing() -> None:
     assert report["permissions"] == {"contents": "read", "issues": "write"}
     assert _workflow("ci.yml")["permissions"] == {"contents": "read"}
     assert {j for j, job in jobs.items() if "issues" in job.get("permissions", {})} == {"report-red-main"}
-    assert jobs["result"]["needs"] == ["changes", "checks", "dbt", "test"]
+    assert jobs["result"]["needs"] == ["docs", "changes", "checks", "dbt", "test"]
     assert all("report-red-main" not in str(job.get("needs", "")) for job in jobs.values())
-    # Only the jobs that always ran before have an if: (none but CI result's always()).
-    assert {j for j, job in jobs.items() if "if" in job} == {"result", "report-red-main"}
+    # Besides CI result's always(), only the dbt build and the tests have an if:, for a docs-only pull request.
+    docs_only = "${{ !cancelled() && needs.docs.outputs.code != 'false' }}"
+    assert {j for j, job in jobs.items() if job.get("if") == docs_only} == {"dbt", "test"}
+    assert {j for j, job in jobs.items() if "if" in job} == {"dbt", "test", "result", "report-red-main"}
+    assert jobs["docs"]["outputs"]["code"].startswith("${{ github.event_name != 'pull_request' ||")
     checkout, step = report["steps"]
     assert checkout["with"]["sparse-checkout"] == "scripts/alert_issue.sh"
     assert step["env"]["TITLE"] == "main is red" and "${{" not in step["run"]

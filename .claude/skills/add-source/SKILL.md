@@ -45,6 +45,16 @@ and a changelog note (step 8). `make source ID=<id>` (step 9) generates the rest
 Set up once: a branch from main, `make install`, `make hooks`. In a shallow clone, `git fetch --unshallow` first, or
 the contract-version check fails on history it can't see.
 
+## 0. Is there a draft?
+
+The link finder ([automation.md](../../../docs/dev/automation.md#link-finder)) may already have tried the link. In
+the private dataset `health-data-registry-ops-source-index`, `links/latest/trials.csv` names each tried address, its
+draft id and whether it was read as person-level, and `links/drafts/<draft id>/` holds a draft catalog entry,
+contract and semantic model. Start from the draft when there is one: copy the three files, give the source a proper
+id, and go through every step below. Nothing in it is reviewed; its open questions and placeholders are yours to
+answer from the publisher's pages. Don't paste anything from the private dataset into a public place before the
+source is catalogued.
+
 ## 1. Worth adding, and allowed?
 
 - **Not already here.** `grep -ril "<dataset id>\|<title words>" catalog/ contracts/*.odcs.yaml`. A table that
@@ -359,10 +369,8 @@ A contract changed after its first merge needs a version bump (`make contract-ve
   - the **profile**, and **every rule's result on the real data**, warnings included;
   - which figures you compared with the publisher's page, and what the raw records differ in;
   - open questions, and anything only the maintainer can do.
-- Done when "CI result" is green on the head. Don't review, approve or merge your own PR.
-- Reviews are fresh agents ([review round](../../../CLAUDE.md#review-round)): `/code-review`, then for a new source
-  the ODCS review, then data. A new host or adapter change brings sharp-edges ahead of those, and the data review
-  drops out (a round is at most three). Then one `/fix-round`.
+- Apply [review criteria](../../../CLAUDE.md#review-round) for ODCS and data, plus security for a new host
+  or adapter. The orchestrator needs independent final review and green CI on the same head before merge.
 
 After merge, with nothing for you to run:
 

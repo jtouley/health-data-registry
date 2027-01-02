@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from health_data_registry import source_config
 from health_data_registry.adapters.errors import LayoutError
-from health_data_registry.registry import CatalogEntry
+from health_data_registry.registry import AreaFigure, CatalogEntry
 from health_data_registry.source_config import Strict
 from health_data_registry.store import RawFetch
 
@@ -40,6 +40,13 @@ class GuardTable:
     name: str
     fields: Sequence[str]
     rows: Sequence[Mapping[str, Any]] = ()
+    # For a spreadsheet's header row: the linked file, the worksheet, and every other text cell below it as
+    # (its column's header, its text), so a contract's declared area figures can be taken there and nowhere else.
+    file: str = ""
+    sheet: str = ""
+    # Whether a declaration may be taken here: the sheet's first row is the header and every cell below is under one.
+    declarable: bool = False
+    elsewhere: Sequence[tuple[str, str]] = ()
 
 
 @dataclass(frozen=True)
@@ -57,6 +64,8 @@ class Page:
     rejected: tuple[dict[str, str], ...] = ()
     # Why the row guard reads this page as one row per person (field names, never a value); "" when it doesn't.
     person_level: str = ""
+    # The tables of this page held back by the row guard, named as a person reads them; their rows are left out.
+    held: tuple[str, ...] = ()
 
 
 def set_aside(text: str, reason: str) -> dict[str, str]:
@@ -184,25 +193,106 @@ def adapter_type(entry: CatalogEntry) -> AdapterType:
     return t
 
 
-def guard_page(name: str, page: Page, *, live: bool = False) -> Page:
+def _names_a_place(record: Mapping[str, Any]) -> bool:
+    """Whether the record holds a ZIP code or city value."""
+    from health_data_registry.adapters.row_guard import person_kind
+
+    return any(person_kind(k) in ("zip", "city") and str(v or "").strip() for k, v in record.items())
+
+
+def _figures_for_records(
+    figures: Sequence[AreaFigure], records: Sequence[Mapping[str, Any]]
+) -> list[AreaFigure]:
+    """A declaration for the records check only when view and worksheet are on every record and every record that
+    names a place came from that figure's table. Missing keys, or a place from another worksheet, apply none."""
+    from health_data_registry.adapters.row_guard import record_table
+
+    if not figures or not records or any(record_table(r) is None for r in records):
+        return []
+    place_rows = [r for r in records if _names_a_place(r)]
+    if not place_rows:
+        return []
+    return [f for f in figures if all(record_table(r) == f.table for r in place_rows)]
+
+
+def guard_page(name: str, page: Page, *, live: bool = False, figures: Sequence[AreaFigure] = ()) -> Page:
     """Hard rule 4's detection, for every page of every type: each table the page was read from, then the records
     handed on. A type cannot opt out: this is the only way a page leaves ``pages``.
 
     Ingestion gets the data in (ADR 0029): a page that reads as one row per person is handed on with the flag
     (``person_level``), and nothing is refused or deleted for it. What the flag holds back is serving: a live
     read, which answers from the page itself, is still refused here.
+
+    ``figures`` are the source contract's declared area figures, each taken for its own table (and for the records,
+    whose rows from that table carry it); with none passed the check is as strict as it can be.
     """
     from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
     try:
-        for table in page.tables:
-            check_grain(f"{name}: {table.name}", list(table.fields), table.rows)
-        check_grain(name, list(dict.fromkeys(k for r in page.records for k in r)), page.records)
+        held = _check_tables(name, page, live, figures)
+        records = [r for r in page.records if _held_as(r) not in held]
+        if held and not records:  # nothing left to load without them: the page is flagged whole
+            raise RowLevelRefused(next(iter(held.values())))
+        fields = list(dict.fromkeys(k for r in records for k in r))
+        check_grain(name, fields, records, figures=_figures_for_records(figures, records))
     except RowLevelRefused as e:
         if live:
             raise
         return replace(page, person_level=str(e))
-    return page
+    if not held:
+        return page
+    said_why = _held_said(page, held)
+    aside = tuple(
+        set_aside(why, f"{said}: held back by the person-level row check") for said, why in said_why
+    )
+    # A field only the held tables carry is empty on the rows kept, not gone from the publisher's layout.
+    held_only = dict.fromkeys(k for r in page.records if _held_as(r) in held for k in r)
+    kept = [{**dict.fromkeys(held_only), **r} for r in records]
+    return replace(
+        page, records=kept, rejected=page.rejected + aside, held=tuple(said for said, _why in said_why)
+    )
+
+
+def _held_as(record: Mapping[str, Any]) -> str | None:
+    """The table a record is held back with: a spreadsheet's worksheet, or a dashboard's "<view>/<worksheet>"."""
+    from health_data_registry.adapters.row_guard import record_table
+
+    sheet = record.get("sheet_name")
+    return str(sheet) if sheet is not None else record_table(record)
+
+
+def _check_tables(name: str, page: Page, live: bool, figures: Sequence[AreaFigure]) -> dict[str, str]:
+    """Each table of the page through the row guard. A table the contract declares figures on is held back alone,
+    returned with why, so the rest of the page still loads: a dashboard's on every read, a spreadsheet's worksheet
+    on a read that is kept. Any other table that is refused refuses the page."""
+    from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
+
+    declared = {(f.file, f.table) for f in figures}
+    held: dict[str, str] = {}
+    # A dashboard table is held only when every record says which table it came from, so its rows can be left out.
+    tagged = all(_held_as(r) is not None for r in page.records)
+    for table in page.tables:
+        where = (table.file, table.sheet) if table.file else ("", table.name)
+        mine = [f for f in figures if (f.file, f.table) == where and (table.declarable or not table.file)]
+        try:
+            check_grain(
+                f"{name}: {table.name}",
+                list(table.fields),
+                table.rows,
+                figures=mine,
+                elsewhere=table.elsewhere,
+            )
+        except RowLevelRefused as e:
+            if where not in declared or (table.file and live) or not (table.file or tagged):
+                raise
+            held[table.sheet or table.name] = str(e)
+    return held
+
+
+def _held_said(page: Page, held: Mapping[str, str]) -> list[tuple[str, str]]:
+    """Each held table as a person reads it (a worksheet with the file it is in), with why."""
+    files = {t.sheet: t.file for t in page.tables if t.file and t.sheet in held}
+    return [(f"{files[k]}, worksheet {k}" if k in files else k, why) for k, why in held.items()]
 
 
 class _Distinct(str):
@@ -398,6 +488,7 @@ def pages(
     lake: Path | None = None,
     scope: Mapping[str, frozenset[str]] | None = None,
     requests: RequestBudget | None = None,
+    figures: Sequence[AreaFigure] = (),
 ) -> Iterator[Page]:
     """Every page of a source, each checked by the row-level guard before it is handed on (hard rule 4).
 
@@ -430,7 +521,7 @@ def pages(
     )
     name = f"{entry.id} ({entry.source.host})"
     for page in t.pages(read):
-        yield guard_page(name, page, live=live)
+        yield guard_page(name, page, live=live, figures=figures)
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

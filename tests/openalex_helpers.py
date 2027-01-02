@@ -54,8 +54,15 @@ def asked(url: str) -> tuple[str, list[str]]:
     return kind, values.split("|")
 
 
-def answer(works: list[Mapping[str, Any]], *, cost: float = 0.0001, count: int | None = None) -> bytes:
-    meta = {"count": len(works) if count is None else count, "cost_usd": cost}
+def answer(
+    works: list[Mapping[str, Any]],
+    *,
+    cost: float = 0.0001,
+    count: int | None = None,
+    cursor: str | None = None,
+) -> bytes:
+    """A /works page; ``cursor`` is where the next one starts, None after the last."""
+    meta = {"count": len(works) if count is None else count, "cost_usd": cost, "next_cursor": cursor}
     return json.dumps({"meta": meta, "results": works}).encode()
 
 
@@ -69,6 +76,8 @@ def openalex_publisher(marker: str) -> Callable[[str, bytes | None], bytes]:
     def serve(url: str, _body: bytes | None) -> bytes:
         if url.endswith("/rate-limit"):
             return rate_limit(1.0)
+        if "cursor=" in url:  # the later works of first authors: none
+            return answer([])
         kind, values = asked(url)
         n = sum(map(ord, values[0]))
         found = work(n, title=f"A synthetic work, {marker}", **{kind: values[0]})

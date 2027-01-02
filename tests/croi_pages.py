@@ -39,7 +39,7 @@ def title(i: int) -> str:
 
 
 def listing_url(page: int, year: int = YEAR) -> str:
-    return f"{BASE}/search-abstracts/page/{page}/?aa=&at=&an=&sn=&kw=&yr={year}&st=&q=1"
+    return f"{BASE}/search-abstracts/page/{page}/?aa&at&an&sn&kw&yr={year}&st&q=1"
 
 
 def listing_html(entries: list[int], total: int, *, year: int = YEAR) -> bytes:
