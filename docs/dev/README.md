@@ -756,11 +756,16 @@ location crosswalk), so it never answers a question on its own.
    even when their periods differ (units, sampling sites, clinical items), `per_figure: true` on a fact of one figure
    (a sample's identifier), and `week_ends: sunday` on a weekly time dimension dated by the Sunday that ends it.
    A live-only Socrata table too large to read whole declares `socrata.ask_by`. Declare the other names physicians use
-   for the publisher's condition labels under `condition_synonyms`: an older or common name, an abbreviation, the
+   for the publisher's condition labels. Each has one home. A source with one condition (no condition column, one
+   label in the catalog) puts them on its contract's table, as ODCS `synonyms`: `synonym`, `source`, `status:
+   active`, the note as `description`, and `kind` and `quote` under `customProperties`; `validate` refuses
+   `condition_synonyms` and `conditions.aliases` there. A source with several conditions lists them under
+   `condition_synonyms`, which names each name's labels. A name is an older or common name, an abbreviation, the
    organism, or a wider label that holds the condition asked for (`kind: part_of`, such as Legionnaires' disease
    within legionellosis). Each synonym needs the `source` page from the publisher's own codebook or case
    definition, the `quote` on that page, and a plain-words `note` that is shown with every answer read through
-   the synonym. A name the publisher doesn't tie to the label stays out. Where the publisher changed a label
+   the synonym. The names moved from the catalog keep its shorter form on the contract (`kind: catalog_alias` and
+   `review`, no quote or note). A name the publisher doesn't tie to the label stays out. Where the publisher changed a label
    between years, declare `labelCrosswalk` on the contract's condition column, with the publisher's evidence.
    Use `same_series` only where the publisher's text says the later label continues the earlier one. Otherwise
    use `related_not_same`, and the tools show both labels apart and never join them. dbt turns all of these into
@@ -894,7 +899,7 @@ lists every path in each:
 
 | Class | Bump | Compatible | What it covers |
 |---|---|---|---|
-| metadata | patch | yes | descriptions, caveats, open questions, citations, examples, a server's type, guidance for readers and AI tools (`context`), and what a code means (an `enum` value's label and description): words for people and AI tools |
+| metadata | patch | yes | descriptions, caveats, open questions, citations, examples, a server's type, guidance for readers and AI tools (`context`), what a code means (an `enum` value's label and description), and the other names of a table or column (`synonyms`): words for people and AI tools |
 | rules | minor or major | never | quality rules, total-row predicates, partial places, labels that are not incidence, units, freshness, and the other read-time rules listed in the file: the checks ran when the release was built |
 | terms | minor or major | never | licence, redistribution, tier: what may be served or mirrored (hard rule 10) |
 | schema (the default for any path no rule names) | minor or major | never | fields, types, required, keys, source fields, code lists: what the raw layer holds or staging reads (hard rule 15) |

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hai_progress_clabsi
 name: "CLABSI standardized infection ratios by state, acute care hospitals, 2024"
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -52,6 +52,15 @@ schema:
           period: report_year
           provisionalFlag: null
         description: "One infection (CLABSI) throughout, so no condition column. The year comes from the sheet's title row."
+    synonyms:
+    - synonym: central line-associated bloodstream infection
+      status: active
+      source: 'https://www.cdc.gov/healthcare-associated-infections/media/excel/2024-SIR-ACH.xlsx (Table 3a title: Central line-associated bloodstream infections (CLABSI); read 2026-12-25)'
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: publisher_codebook
     properties:
       - name: state
         physicalType: VARCHAR

@@ -841,6 +841,9 @@ IdArea = Literal[
 ]
 
 
+# dim_condition's name_kind for the older alias form (an alias, its source and who reviewed it, no quote or note).
+CATALOG_ALIAS_KIND = "catalog_alias"
+
 AliasReview = Literal["publisher_codebook", "pending_maintainer_review", "maintainer_reviewed"]
 
 
@@ -849,8 +852,8 @@ class ConditionAlias(_Strict):
 
     An alias comes only from the publisher's own codebook (review publisher_codebook, with its URL in source) or
     from a declaration a maintainer reviews (pending_maintainer_review until they do). Never from eval or trial
-    wording. dim_condition reads each as a name of kind catalog_alias; the semantic model's condition_synonyms
-    (with the publisher's quote and a note) are the newer form, and moving these there is a follow-up.
+    wording. dim_condition reads each as a name of kind catalog_alias. The catalog holds an alias only for a
+    source with several conditions; on a one-condition source it is one of its contract's `synonyms`.
     """
 
     alias: str
@@ -4466,7 +4469,8 @@ class CombinedBreakdown(Breakdown):
 class ConditionSynonym(_Strict):
     """Another name a physician uses for one or more of the publisher's condition labels (hard rule 1).
 
-    Declared in the semantic model, never in code, and only with its source: `source` is the https page of the
+    Declared in the semantic model (for a one-condition source, in its contract's `synonyms`; contract_names),
+    never in code, and only with its source: `source` is the https page of the
     publisher's own codebook or case definition (or a clinical vocabulary the repo allows) and `quote` the words on
     it that tie the name to the labels. `kind` says how the name relates to the labels (the closed list and what
     each code means are the condition_synonyms model contract's codeList, which dbt checks), and `note` says it
@@ -5357,6 +5361,68 @@ def mart_contract_path(root: Path, dataset_id: str) -> Path | None:
     return None
 
 
+def _contract_name(dataset: str, label: str, item: Mapping[str, Any]) -> tuple[bool, dict[str, Any]]:
+    """One ODCS synonym of a one-condition table: (is it the older alias form, its declaration)."""
+    name, custom = str(item.get("synonym") or ""), _custom(item.get("customProperties"))
+    if item.get("status") != "active" or not item.get("source"):
+        raise RegistryError(
+            f"{dataset}: synonym {name!r} needs a source and status: active (remove one no longer used)"
+        )
+    kind = str(custom.pop("kind", ""))
+    alias = kind == CATALOG_ALIAS_KIND
+    if unread := sorted(set(custom) - {"review" if alias else "quote"}):
+        raise RegistryError(f"{dataset}: synonym {name!r}: nothing reads its {unread[0]!r}")
+    if alias:
+        said = {"label": label, "review": custom.get("review"), "source": item["source"]}
+        return True, {"alias": name, **said}
+    said = {"labels": [label], "kind": kind, "source": item["source"]}
+    words = {"quote": str(custom.get("quote", "")), "note": str(item.get("description", ""))}
+    return False, {"synonym": name, **said, **words}
+
+
+def contract_names(
+    entry: CatalogEntry, contract: Contract
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The other names a contract gives its table (ODCS `synonyms`), as the semantic model's condition_synonyms
+    and the catalog's aliases are written. A table of one condition is named by its condition's names, so each
+    names that one label."""
+    declared = _facts((contract.raw.get("schema") or [{}])[0].get("synonyms") or [])
+    if not declared:
+        return [], []
+    if entry.conditions.dimension is not None or len(entry.conditions.labels) != 1:
+        raise RegistryError(
+            f"{entry.id}: the contract's table has synonyms, which name a source's one condition, and this one has "
+            "none or several; give the name to its label in the semantic model's condition_synonyms"
+        )
+    read = [_contract_name(entry.id, entry.conditions.labels[0], item) for item in declared]
+    return [d for alias, d in read if not alias], [d for alias, d in read if alias]
+
+
+def _semantic_model(
+    entry: CatalogEntry, contract: Contract, contract_path: Path, semantic_path: Path
+) -> tuple[CatalogEntry, SemanticModel]:
+    """The semantic model and catalog entry, holding the other names the contract declares (contract_names).
+    A one-condition source declares them there and nowhere else, so each name has one home."""
+    synonyms, aliases = contract_names(entry, contract)
+    model = _facts(_yaml(semantic_path))
+    one_condition = entry.conditions.dimension is None and len(entry.conditions.labels) == 1
+    if one_condition and (model.get("condition_synonyms") or entry.conditions.aliases):
+        raise RegistryError(
+            f"{entry.id}: this source has one condition, so its other names are its contract's table synonyms, "
+            "not condition_synonyms or conditions.aliases"
+        )
+    try:
+        if synonyms:
+            model["condition_synonyms"] = synonyms
+        if aliases:
+            conditions = Conditions.model_validate({**entry.conditions.model_dump(), "aliases": aliases})
+            entry = entry.model_copy(update={"conditions": conditions})
+        return entry, SemanticModel.model_validate(model)
+    except ValidationError as e:
+        named = contract_path if synonyms or aliases else semantic_path
+        raise RegistryError(f"{named.name}: {e}") from e
+
+
 def load_dataset(root: Path, entry_path: Path) -> Dataset:
     raw = _facts(_yaml(entry_path))
     try:
@@ -5379,10 +5445,7 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
             f"{entry.licence.id} keeps this source out of the lake; declare a library or sql quality rule, "
             "which runs on every live read"
         )
-    try:
-        semantic = SemanticModel.model_validate(_facts(_yaml(semantic_path)))
-    except ValidationError as e:
-        raise RegistryError(f"{semantic_path.name}: {e}") from e
+    entry, semantic = _semantic_model(entry, contract, contract_path, semantic_path)
     semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
     _check_infection_tags(root, entry, contract)

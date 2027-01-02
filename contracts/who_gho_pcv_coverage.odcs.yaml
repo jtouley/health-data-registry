@@ -3,7 +3,7 @@ kind: DataContract
 id: who_gho_pcv_coverage
 name: Pneumococcal conjugate second or third-dose vaccines (PCVc) immunization coverage by the locally recommended
   age (%) (WUENIC)
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
@@ -119,6 +119,16 @@ schema:
       period: time_dim
       provisionalFlag: null
     description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  synonyms:
+  - synonym: PCV
+    status: active
+    source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/pneumoccocal-conjugate-vaccines-(pcv3)-immunization-coverage-among-1-year-olds-(-)
+    description: PCV is the usual short form of pneumococcal conjugate vaccine.
+    customProperties:
+    - property: kind
+      value: abbreviation
+    - property: quote
+      value: pneumococcal conjugate vaccine (PCVc)
   properties:
   - name: id
     physicalType: BIGINT

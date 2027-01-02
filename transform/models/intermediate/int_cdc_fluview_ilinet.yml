@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_fluview_ilinet.odcs.yaml
     contract_id: cdc_fluview_ilinet
-    contract_version: 0.6.1
+    contract_version: 0.6.2
   data_tests:
   - odcs_check:
       name: cdc_fluview_ilinet_has_rows

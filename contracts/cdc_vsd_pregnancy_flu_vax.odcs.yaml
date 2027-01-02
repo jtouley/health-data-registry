@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_vsd_pregnancy_flu_vax
 name: "Influenza vaccination coverage among pregnant women 18-49 years, by week, race and ethnicity and season"
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -45,6 +45,23 @@ schema:
           period: week_ending_date
           provisionalFlag: null
         description: "One vaccine (influenza) throughout, so no condition column. A survey of health records, not cases, so no case definition or status. Period is the week by its ending date; no per-row provisional column."
+    synonyms:
+    - synonym: Flu vaccination in pregnancy
+      status: active
+      source: 'https://www.cdc.gov/fluvaxview/dashboard/pregnant-women-coverage.html (page title: Influenza Vaccination Coverage, Pregnant Women, United States, FluVaxView; read 2026-12-25)'
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: publisher_codebook
+    - synonym: Flu vaccine in pregnancy
+      status: active
+      source: 'https://www.cdc.gov/fluvaxview/dashboard/pregnant-women-coverage.html (page title: Influenza Vaccination Coverage, Pregnant Women, United States, FluVaxView; read 2026-12-25)'
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: publisher_codebook
     properties:
       - name: week_ending_date
         physicalType: DATE

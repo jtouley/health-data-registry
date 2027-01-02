@@ -77,8 +77,6 @@ caveats:
 conditions:
   source: The tab's own note, "MMR refers to the Measles, Mumps, and Rubella vaccine" (read 2026-12-26).
   labels: [measles]
-  aliases:
-  - {alias: MMR, label: measles, source: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations", review: pending_maintainer_review}
 gbd:
   location_column: null
   causes:

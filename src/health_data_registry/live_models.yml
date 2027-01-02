@@ -3031,9 +3031,9 @@ datasets:
   # detroit_dhd_measles_vaccination
   detroit_dhd_measles_vaccination:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     # what the live read of detroit_dhd_measles_vaccination runs
-    contract_sha256: ff14bbb1dbfa632a392854e5e5fdfe3273c56273675bd74d7fe0987319692959
+    contract_sha256: 9d1549d813636fafa70b9835a4eda6948ad63a071b934fcd4f24ab557cb34e83
     mart_contract: contracts/models/fct_detroit_dhd_measles_vaccination.odcs.yaml
     mart_contract_sha256: e1a41eb23a20289b00e1eb9df016d285457e6075a9afe1c58cdc34a5ad9d264f
     staging_steps_sha256: 0aec4d8b7079a5254a519b5a501831edf0cc1e892a43fe16345b846ae4fc9e46
@@ -8495,9 +8495,9 @@ datasets:
   # who_gho_amr_ecoli_3gc
   who_gho_amr_ecoli_3gc:
     contract: contracts/who_gho_amr_ecoli_3gc.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of who_gho_amr_ecoli_3gc runs
-    contract_sha256: d368613ed34c99decf40e6f27575766568c53cb378449eef49280af2b11f7235
+    contract_sha256: 6e49a8cf69ea56eb5c95cbfe78f36004c4c8998ee933dafa83ad7379aaa86614
     mart_contract: contracts/models/fct_who_gho_amr_ecoli_3gc.odcs.yaml
     mart_contract_sha256: efb630ab386d00e83932df9f7dc2b464503d4bc502d4f241e16a953d4aeebf1d
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -8749,9 +8749,9 @@ datasets:
   # who_gho_art_coverage
   who_gho_art_coverage:
     contract: contracts/who_gho_art_coverage.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of who_gho_art_coverage runs
-    contract_sha256: b2a893c232224609d16c283ecd4abe66d2ffdc0edd38125ca4eea9a3630510c9
+    contract_sha256: 403bc025d34a20ae1f9abb02c649bfb33c6c3b20f4fe6428d2fc50a970a88d19
     mart_contract: contracts/models/fct_who_gho_art_coverage.odcs.yaml
     mart_contract_sha256: c7301c1931537c7ccb3d24876bb3d380f9999b8cec330facc52a0c070d08c6e2
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -8892,9 +8892,9 @@ datasets:
   # who_gho_congenital_syphilis_cases
   who_gho_congenital_syphilis_cases:
     contract: contracts/who_gho_congenital_syphilis_cases.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of who_gho_congenital_syphilis_cases runs
-    contract_sha256: 1b3f104285fce0f8b98e6f62311b6909e62c33ed1bba59908d793f3b01f3723a
+    contract_sha256: 0b32961b5fabe12ea6075b78b9dc858fd418d73c6d2d7536230680004732f183
     mart_contract: contracts/models/fct_who_gho_congenital_syphilis_cases.odcs.yaml
     mart_contract_sha256: e2661fcccde1267eb9e62882f0eef8c85c53810cff75a59269f6f0e01556b58f
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -9362,9 +9362,9 @@ datasets:
   # who_gho_gonorrhoea_isolates_tested
   who_gho_gonorrhoea_isolates_tested:
     contract: contracts/who_gho_gonorrhoea_isolates_tested.odcs.yaml
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     # what the live read of who_gho_gonorrhoea_isolates_tested runs
-    contract_sha256: 81119b92e0721c8710b4a44052d64dc5654706979678f156a2f31e70f01e3914
+    contract_sha256: 32f6a9d3f164b6f94eabd60cf2fbc4f82d9489c59d62b725dc1a0db7d4f65ffb
     mart_contract: contracts/models/fct_who_gho_gonorrhoea_isolates_tested.odcs.yaml
     mart_contract_sha256: 09d54dbcf4ae8201fe8cdfae683303baf277b17a9c9ee0e797333daf49b68be3
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -9499,9 +9499,9 @@ datasets:
   # who_gho_gonorrhoea_resistance
   who_gho_gonorrhoea_resistance:
     contract: contracts/who_gho_gonorrhoea_resistance.odcs.yaml
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     # what the live read of who_gho_gonorrhoea_resistance runs
-    contract_sha256: 9b93c6f9448f455e16e56e243494c67bbd2be395a91d9b68ed1be82c1ddd7cca
+    contract_sha256: bf67553a8407f0c80d74cfe70d851d5a855114b95e2ecd541ad15886621e5f58
     mart_contract: contracts/models/fct_who_gho_gonorrhoea_resistance.odcs.yaml
     mart_contract_sha256: b759b07541d9b556528bcaefd012c8c1c1bbef27bb49fc088ef3124b892f89ea
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -10366,9 +10366,9 @@ datasets:
   # who_gho_hib3_coverage
   who_gho_hib3_coverage:
     contract: contracts/who_gho_hib3_coverage.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of who_gho_hib3_coverage runs
-    contract_sha256: 794e57f53598045079ea330f8aafb3fd52c9f5598509d2b4d0a760cc6f1f8aa3
+    contract_sha256: c626544a733b31c1fd5ed5cd672c801800a3dca3c73d64f0d79ab00ce48397ec
     mart_contract: contracts/models/fct_who_gho_hib3_coverage.odcs.yaml
     mart_contract_sha256: fac1cf19915305eb42b96650196566fdc7db19e34d5cb936bb062739a1338cb4
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -10639,9 +10639,9 @@ datasets:
   # who_gho_hpv_coverage
   who_gho_hpv_coverage:
     contract: contracts/who_gho_hpv_coverage.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of who_gho_hpv_coverage runs
-    contract_sha256: be66d2d2ebf75a19575bd4b2b3062007c7b001304a0774b987b7a20b0de0e0bc
+    contract_sha256: 591a0070b7e06ffc5f4e557f9c2644c488877349c7fc8d3c0287b74f2c1aa43a
     mart_contract: contracts/models/fct_who_gho_hpv_coverage.odcs.yaml
     mart_contract_sha256: 92de5e36cfee57922a399eedec303fc7ed7fedbd693c206ce5ac413c74b6b5db
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -10766,9 +10766,9 @@ datasets:
   # who_gho_leprosy_new_cases
   who_gho_leprosy_new_cases:
     contract: contracts/who_gho_leprosy_new_cases.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of who_gho_leprosy_new_cases runs
-    contract_sha256: 9200bd92f86d1e7d0af9bf3fea4daecd7e93284ed08fa3efed239e7f713afebb
+    contract_sha256: 5b6a05dc174c13efce2915fcbdd1b10ed6fd7324b835fba6a3ec699f6694080c
     mart_contract: contracts/models/fct_who_gho_leprosy_new_cases.odcs.yaml
     mart_contract_sha256: f95c6930e7fcc6b860f304b6777b3a7b2dca95da93687223f7af5164a0e3a805
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -11560,9 +11560,9 @@ datasets:
   # who_gho_pcv_coverage
   who_gho_pcv_coverage:
     contract: contracts/who_gho_pcv_coverage.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of who_gho_pcv_coverage runs
-    contract_sha256: 64a0019be10c575cc5f199b34d8a799d574f5b1a5b4063ca8bef99d43d771ee7
+    contract_sha256: 09231227ac2d5f027a69aa409f73001ec708c9aa57e83f9d294f9c039cb1503a
     mart_contract: contracts/models/fct_who_gho_pcv_coverage.odcs.yaml
     mart_contract_sha256: 0a23385df3e3d400a9e522434f6ae3effbf8afb25c9a5814496bf35bb9f05347
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -11687,9 +11687,9 @@ datasets:
   # who_gho_pertussis_cases
   who_gho_pertussis_cases:
     contract: contracts/who_gho_pertussis_cases.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of who_gho_pertussis_cases runs
-    contract_sha256: 533b48b94e222f151e9ef2cf18601f256fac99df1c550c81adcccd9600bd6e6a
+    contract_sha256: 36ee53747e6c8ce8542425daa900e168604a4936bb22cdd8c7cc93a276679458
     mart_contract: contracts/models/fct_who_gho_pertussis_cases.odcs.yaml
     mart_contract_sha256: d3aafc3a806eb69927e5dc2a0e0a49a3368b82dd96e5ce496ec7020ea987ec01
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -11941,9 +11941,9 @@ datasets:
   # who_gho_rr_tb_incidence
   who_gho_rr_tb_incidence:
     contract: contracts/who_gho_rr_tb_incidence.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of who_gho_rr_tb_incidence runs
-    contract_sha256: af5022cf6c54b2cbb54fca8384fe5620c2c9c13cae2d90e58305aaa94ba97be4
+    contract_sha256: c479d461bb2df673169ec3feed0e525485b83d945d8de96789e1cd75b2ac91e9
     mart_contract: contracts/models/fct_who_gho_rr_tb_incidence.odcs.yaml
     mart_contract_sha256: f09888d5c6e6e8fe959764470c380abf5204aa8ac702355453c0b8ec79864b46
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -12084,9 +12084,9 @@ datasets:
   # who_gho_rr_tb_testing_new
   who_gho_rr_tb_testing_new:
     contract: contracts/who_gho_rr_tb_testing_new.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of who_gho_rr_tb_testing_new runs
-    contract_sha256: 219d3f713668958c1738fbb908eec916f8f1286814b99887ec352171467d371f
+    contract_sha256: f88b58a6729dbc34d1db7b95a120daedcbb80beaea6f6ce14b1efc883ea822da
     mart_contract: contracts/models/fct_who_gho_rr_tb_testing_new.odcs.yaml
     mart_contract_sha256: 7f518f2b162bbe64e7b215a4c952ec0255665dbc2194b714771b3e4930455c52
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -12211,9 +12211,9 @@ datasets:
   # who_gho_rr_tb_treatment_success
   who_gho_rr_tb_treatment_success:
     contract: contracts/who_gho_rr_tb_treatment_success.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of who_gho_rr_tb_treatment_success runs
-    contract_sha256: d271ed51db5d848cdd4d7e2f0b9747203d7e50be92ed00b12df2b2cdde867e07
+    contract_sha256: 0659fef0140e6232d13aa1a1c08aec304fd73cbb1df9b3026f76f5ee8d2fcf63
     mart_contract: contracts/models/fct_who_gho_rr_tb_treatment_success.odcs.yaml
     mart_contract_sha256: 1037a65a2e7cd5749a568a4b56251a853511b7bb1de13ec5806a3bbf55c6e37f
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -12338,9 +12338,9 @@ datasets:
   # who_gho_tb_deaths
   who_gho_tb_deaths:
     contract: contracts/who_gho_tb_deaths.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of who_gho_tb_deaths runs
-    contract_sha256: 217de40c05d49f1fcf8d2b310b7df574be243ac1211e4c814d5701cc69ecae1e
+    contract_sha256: 2f66ecbc15d28fc23c19802c909fd6eaf383463cb8ea658ddff66e6ce09f0043
     mart_contract: contracts/models/fct_who_gho_tb_deaths.odcs.yaml
     mart_contract_sha256: 30e9b080dc562e7e7cb6fe14ce9138744947e65b516b41daa05bc8632d611a35
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -12624,9 +12624,9 @@ datasets:
   # who_gho_tb_treatment_coverage
   who_gho_tb_treatment_coverage:
     contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of who_gho_tb_treatment_coverage runs
-    contract_sha256: d9948d97bdee76a77bf213361b0edf9103055dd51a6d54f45db5acdf3e521b0b
+    contract_sha256: 33a29cefcae854f366e90b671db754cedf4a281d7b88005d1ecb49397524c0c4
     mart_contract: contracts/models/fct_who_gho_tb_treatment_coverage.odcs.yaml
     mart_contract_sha256: f1171b3b24c4f129caa983b5ef7bb4947b43d37c92241fc2e78fa998b11e8591
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde

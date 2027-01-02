@@ -81,13 +81,3 @@ publisher_advice:
   - limits: [places, years]
     quote: "it is not appropriate to compare the magnitude of the percent of visits due to ILI between regions and seasons"
     source: https://www.cdc.gov/fluview/overview/index.html
-
-# Other names physicians use for the publisher's labels, each with the publisher's own page and words
-# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
-condition_synonyms:
-  - synonym: "ILI"
-    labels: ["Influenza-like illness"]
-    kind: abbreviation
-    source: "https://www.cdc.gov/fluview/overview/index.html"
-    quote: "respiratory illness referred to as influenza-like illness [ILI)"
-    note: "ILI is a set of symptoms (fever and a cough or sore throat), not a diagnosis of influenza: these outpatient visits can be due to other respiratory germs."

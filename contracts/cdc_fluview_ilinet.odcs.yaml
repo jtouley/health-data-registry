@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluview_ilinet
 name: "ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)"
-version: 0.6.1
+version: 0.6.2
 status: draft
 domain: infectious_disease
 description:
@@ -146,6 +146,24 @@ schema:
         description: "Visits for influenza-like illness are among all visits the providers report (FluView surveillance methods: providers report the number of patient visits for ILI and the total number of visits for any reason), so ILITOTAL is never above TOTAL PATIENTS. A row breaking it is reported for review and still shown."
         query: "SELECT COUNT(*) FROM {object} WHERE ili_visits_total > total_patient_visits"
         mustBe: 0
+    synonyms:
+    - synonym: ILI
+      status: active
+      source: https://www.cdc.gov/fluview/overview/index.html
+      description: 'ILI is a set of symptoms (fever and a cough or sore throat), not a diagnosis of influenza: these outpatient visits can be due to other respiratory germs.'
+      customProperties:
+      - property: kind
+        value: abbreviation
+      - property: quote
+        value: respiratory illness referred to as influenza-like illness [ILI)
+    - synonym: flu-like illness
+      status: active
+      source: A plain-words form of CDC's term, not CDC's own wording
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: pending_maintainer_review
     properties:
       - name: region_type
         physicalType: VARCHAR

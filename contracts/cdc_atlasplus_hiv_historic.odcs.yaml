@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_hiv_historic
 name: "NCHHSTP AtlasPlus Historical Data Extract: national HIV indicators by gender identity, age, race/ethnicity and transmission category, 2014-2024 (no longer updated)"
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -103,6 +103,18 @@ schema:
         description: "Where CDC gives a 95% interval (the Medical Monitoring Project rows), its lower end is no higher than the estimate and its upper end no lower: held on all 30 such rows on 2026-12-12, not a rule CDC states, so a warning."
         query: "SELECT COUNT(*) FROM {object} WHERE rate_lci IS NOT NULL AND rate_uci IS NOT NULL AND (rate IS NULL OR rate_lci > rate OR rate_uci < rate)"
         mustBe: 0
+    # The quote is from the Technical Notes of CDC's National HIV Surveillance System tables, the system behind every
+    # indicator here but the Medical Monitoring Project's (stigma, unstable housing).
+    synonyms:
+    - synonym: HIV infection
+      status: active
+      source: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
+      description: These HIV figures are about diagnosed HIV infection; infections not yet diagnosed aren't counted in them.
+      customProperties:
+      - property: kind
+        value: other_name
+      - property: quote
+        value: a diagnosis of HIV infection regardless of stage of disease
     properties:
       - name: indicator
         physicalType: VARCHAR

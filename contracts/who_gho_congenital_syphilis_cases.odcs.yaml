@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_congenital_syphilis_cases
 name: Congenital syphilis number of cases, reported
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -97,6 +97,16 @@ schema:
       period: time_dim
       provisionalFlag: null
     description: One indicator, so one condition. Its case definition varies by country and year (WHO's indicator metadata); many rows' comments say how.
+  synonyms:
+  - synonym: congenital syphilis
+    status: active
+    source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/congenital-syphilis-number-of-reported-cases
+    description: WHO's definition of this indicator names it so.
+    customProperties:
+    - property: kind
+      value: other_name
+    - property: quote
+      value: Number of reported congenital syphilis cases
   properties:
   - name: id
     physicalType: BIGINT

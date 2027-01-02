@@ -43,19 +43,3 @@ publisher_advice:
     beside: "Neuroinvasive St. Louis encephalitis virus disease (St. Louis encephalitis virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
     quote: "Surveillance data for non-neuroinvasive disease should not be used to make comparisons of disease activity between different locations or over time."
     source: https://www.cdc.gov/sle/data-maps/historic-data.html
-
-# Other names physicians use for the publisher's labels, each with the publisher's own page and words
-# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
-condition_synonyms:
-  - synonym: "St. Louis encephalitis virus"
-    labels: ["St. Louis encephalitis virus disease"]
-    kind: organism
-    source: "https://www.cdc.gov/sle/data-maps/historic-data.html"
-    quote: "St. Louis Encephalitis virus disease cases reported by state of residence"
-    note: "The figures count reported cases of disease in people caused by this virus, not every infection and not the virus in mosquitoes or other animals. Cases without neuroinvasive disease are more likely to be missed."
-  - synonym: "St. Louis encephalitis"
-    labels: ["St. Louis encephalitis virus disease"]
-    kind: other_name
-    source: "https://www.cdc.gov/sle/data-maps/historic-data.html"
-    quote: "Historic case data for St. Louis encephalitis are available from 2003 onward."
-    note: "The figures count reported St. Louis encephalitis virus disease cases in people: one series counts all of them, another only the neuroinvasive ones among them, so they are not only cases of encephalitis. Cases without neuroinvasive disease are more likely to be missed."

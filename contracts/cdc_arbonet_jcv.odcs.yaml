@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_jcv
 name: "ArboNET Jamestown Canyon virus disease: human cases by state of residence and year, 2011-2025"
-version: 0.2.2
+version: 0.2.3
 status: draft
 domain: infectious_disease
 description:
@@ -95,6 +95,25 @@ schema:
         description: "Each cumulative row ('2011-2025') equals the sum of the same state's and type's yearly rows: checked for every state and type on 2026-12-11, but not a rule CDC states, so a warning. This check adds yearly rows only to compare them with CDC's own total; no answer is built from the sum."
         query: "SELECT COUNT(*) FROM (SELECT type, state, sum(CASE WHEN year LIKE '%-%' THEN reported_cases END) AS published_total, sum(CASE WHEN year NOT LIKE '%-%' THEN reported_cases END) AS yearly FROM {object} GROUP BY type, state) WHERE published_total IS NOT NULL AND (yearly IS NULL OR yearly <> published_total)"
         mustBe: 0
+    synonyms:
+    - synonym: Jamestown Canyon virus
+      status: active
+      source: https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html
+      description: The figures count reported cases of disease in people caused by this virus, not every infection and not the virus in mosquitoes or other animals. Cases without neuroinvasive disease are more likely to be missed.
+      customProperties:
+      - property: kind
+        value: organism
+      - property: quote
+        value: Jamestown Canyon virus disease cases reported by state of residence
+    - synonym: Jamestown Canyon
+      status: active
+      source: https://www.cdc.gov/jamestown-canyon/data-maps/historic-data.html
+      description: The figures count reported Jamestown Canyon virus disease cases in people, not every infection; cases without neuroinvasive disease are more likely to be missed.
+      customProperties:
+      - property: kind
+        value: other_name
+      - property: quote
+        value: Historic case data for Jamestown Canyon are available from 2011 onward.
     properties:
       - name: type
         physicalType: VARCHAR

@@ -136,11 +136,6 @@ conditions:
   source: "CDC's name for what ILINet counts, from its FluView surveillance methods (checked 11 Dec 2026): visits for influenza-like illness (ILI), fever (100°F [37.8°C] or greater) and a cough and/or a sore throat."
   labels:
     - "Influenza-like illness"
-  aliases:
-    - alias: "flu-like illness"
-      label: "Influenza-like illness"
-      source: "A plain-words form of CDC's term, not CDC's own wording"
-      review: pending_maintainer_review
 contract: contracts/cdc_fluview_ilinet.odcs.yaml
 semantic_model: semantic/cdc_fluview_ilinet.yaml
 status: draft

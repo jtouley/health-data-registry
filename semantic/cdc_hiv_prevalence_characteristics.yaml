@@ -107,13 +107,3 @@ publisher_advice:
     years: [2024]
     quote: "Prevalence data for 2024 should be interpreted with caution due to the use of preliminary death data for that year"
     source: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
-
-# Other names physicians use for the publisher's labels, each with the publisher's own page and words
-# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
-condition_synonyms:
-  - synonym: "HIV infection"
-    labels: ["HIV"]
-    kind: other_name
-    source: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"
-    quote: "a diagnosis of HIV infection regardless of stage of disease"
-    note: "These figures count people living with diagnosed HIV infection; infections not yet diagnosed aren't counted."

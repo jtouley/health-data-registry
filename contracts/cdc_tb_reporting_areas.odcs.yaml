@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_reporting_areas
 name: "Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024"
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -108,6 +108,16 @@ schema:
         dimension: timeliness
         severity: warn
         description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+    synonyms:
+    - synonym: TB
+      status: active
+      source: https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html
+      description: TB is CDC's abbreviation for tuberculosis.
+      customProperties:
+      - property: kind
+        value: abbreviation
+      - property: quote
+        value: This table describes the number of cases of tuberculosis (TB) disease
     properties:
       - name: table_row
         physicalType: BIGINT

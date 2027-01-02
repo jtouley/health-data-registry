@@ -55,11 +55,3 @@ covers_ages:
   said: girls aged 9 to 14
 vaccination_coverage:
 - hpv_coverage
-condition_synonyms:
-- synonym: HPV
-  labels:
-  - HPV immunization coverage estimates among primary target cohort (9-14 years old girls) (%)
-  kind: abbreviation
-  source: https://cdn.who.int/media/docs/default-source/immunization/wuenic/notes_who_unicef_hpv_estimates_2025.pdf
-  quote: HPV vaccine coverage
-  note: HPV is WHO's abbreviation for human papillomavirus.
