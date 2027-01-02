@@ -1659,10 +1659,20 @@ def _without_markup(label: str) -> str:
     return re.sub(r"</?[a-zA-Z]+>", "", label)
 
 
-def _readable(registry: Registry, names: Iterable[str], limit: int) -> list[str]:
-    """The first `limit` of these names that a question reads, so a decline never offers a name only to decline it."""
-    found = (x for x in names if any(series_for(registry, x, kind=k) for k in ("plain", "weekly", "age")))
+def _readable(
+    registry: Registry, names: Iterable[str], limit: int, source_id: str | None, places: Sequence[str]
+) -> list[str]:
+    """The first `limit` of these names that get_series reads when asked back with the same source and places, so
+    a decline never offers a name only to decline it."""
+    found = (x for x in names if _asks_back(registry, x, source_id, places))
     return list(itertools.islice(found, limit))
+
+
+def _asks_back(registry: Registry, words: str, source_id: str | None, places: Sequence[str]) -> bool:
+    if read_question(registry, words).modelled:
+        return False
+    found = _series_asked(registry, words, {}, None, source_id)[0]
+    return any(not_read_live(ds, places) is None for ds, _ in found)
 
 
 def _all_labels(registry: Registry, source_id: str | None = None) -> dict[str, str]:
@@ -1813,13 +1823,15 @@ def _left_out_hints(registry: Registry, condition: str, source_id: str | None) -
     return out
 
 
-def _near_lines(registry: Registry, condition: str, source_id: str | None, nearest: list[str]) -> list[str]:
+def _near_lines(
+    registry: Registry, condition: str, source_id: str | None, places: Sequence[str], nearest: list[str]
+) -> list[str]:
     """What an unknown condition's decline offers as nearest: every line can be asked."""
     return [
         *_left_out_hints(registry, condition, source_id),
         *gated_hints(registry, condition, source_id),
         *table_only_sources(registry, condition),
-        *_readable(registry, nearest, _matching(registry).nearest_max_labels),
+        *_readable(registry, nearest, _matching(registry).nearest_max_labels, source_id, places),
     ]
 
 
@@ -1859,7 +1871,8 @@ def unknown_condition(
             return _served_as_other(registry, condition, fmt, what, source_id, places, year, served)
     labels = _all_labels(registry, source_id)
     spelled = dict.fromkeys(map(_without_markup, near_spellings(registry, condition, source_id)))
-    did_you_mean = [x for x in spelled if norm_label(x) != want]
+    offered = (x for x in spelled if norm_label(x) != want)
+    did_you_mean = _readable(registry, offered, len(spelled), source_id, places)
     # Only a label sharing a specific word (the pathogen or disease, never "virus" or "infection") is offered.
     words = {w for w in _specific_words(want, matching) if len(w) >= matching.nearest_min_word_length}
     shared = {v: len(words & set(k.split())) for k, v in labels.items()}
@@ -1867,7 +1880,7 @@ def unknown_condition(
         (v for v, n in shared.items() if n and v not in did_you_mean), key=lambda v: (-shared[v], v)
     )
     who = f"{source_id} doesn't report" if source_id else "No loaded source reports"
-    near = _near_lines(registry, condition, source_id, nearest)
+    near = _near_lines(registry, condition, source_id, places, nearest)
     # A decline for one source checks the whole catalog first: other sources that report the words are named.
     elsewhere = (
         list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in series_for(registry, condition)))[:8]
@@ -2370,18 +2383,32 @@ def _context_lines(context: Context | None) -> list[str]:
     return [line for heading, body in sections if body for line in ("", heading, *body)]
 
 
-def _condition_lines(s: SemanticModel) -> tuple[dict[str, str], list[str]]:
+def _line_ask(registry: Registry, ds: Dataset, condition: str, series: Sequence[Series]) -> str:
+    """The condition to ask for on describe_dataset's line. A publisher's indicator code gives way to the first
+    series' name only when that name reads every series of the source the code does."""
+    if not _is_code(condition):
+        return condition
+    label = series[0].label
+
+    def read(words: str, pinned: str | None) -> set[str]:
+        found = _series_asked(registry, words, {}, None, pinned)[0]
+        return {s.label for d, s in found if d.id == ds.id}
+
+    covers = all(read(label, pinned) >= read(condition, pinned) for pinned in (ds.id, None))
+    return label if covers else condition
+
+
+def _condition_lines(registry: Registry, ds: Dataset) -> tuple[dict[str, str], list[str]]:
     """How each condition of a source is asked for, and describe_dataset's line for it."""
     lines: list[str] = []
     # One line per condition, named as get_series takes it, with each of its series beside it: never the same
     # condition repeated per series, and never a "label: measure" string that can't be pasted back.
     by_condition: dict[str, list[Series]] = {}
-    for x in s.series:
+    for x in ds.semantic.series:
         by_condition.setdefault(x.condition, []).append(x)
-    # A publisher's indicator code is not a question: such a condition is asked for by its series' name.
-    asked_by = {c: xs[0].label if _is_code(c) else c for c, xs in by_condition.items()}
+    asked_by = {c: _line_ask(registry, ds, c, xs) for c, xs in by_condition.items()}
     for cond, xs in by_condition.items():
-        gate = () if _is_code(cond) else xs[0].asked_with
+        gate = () if asked_by[cond] != cond else xs[0].asked_with
         lines.append(
             f"- condition={asked_by[cond]!r}"
             + (f" with one of the words {', '.join(repr(w) for w in gate)}" if gate else "")
@@ -2517,7 +2544,7 @@ def describe_dataset(
         "",
         "Conditions you can ask for with get_series:",
     ]
-    asked_by, condition_lines = _condition_lines(s)
+    asked_by, condition_lines = _condition_lines(registry, ds)
     lines += condition_lines
     lines += _breakdown_lines(s)
     if e.gbd.causes:
