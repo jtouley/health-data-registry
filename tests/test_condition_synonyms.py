@@ -25,7 +25,7 @@ from health_data_registry.registry import (
 )
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CATALOG, SEMANTIC, raw_fetch, write_registry
-from tests.fixture_lake_helpers import fixture_records
+from tests.fixture_lake_helpers import built, fixture_records
 from tests.source_cdc_atlasplus_hiv_historic_helpers import RECORDS as HISTORIC_RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -814,9 +814,109 @@ def test_congenital_zika_by_place_says_first_that_only_a_whole_area_figure_is_se
     ask = {"condition": "congenital Zika", "source_id": "cdc_nndss_annual_tables", "fmt": "json"}
     out = _json(tools.get_series(catalogue, engine, locations=["United States"], **ask))
     assert "rows" not in out
-    assert out["message"].startswith("'congenital Zika' has no figure by place here")
-    assert "Total row" in out["message"]
-    assert out["next_step"] == "Ask again without places to see the whole-area figure."
+    # Michigan is listed as held by place, so the decline says only that the place asked isn't.
+    assert out["message"].startswith("No series by place read for 'congenital Zika' holds United States")
+    assert "Total row" in out["message"] and "Michigan" in out["available"]["cdc_nndss_annual_tables places"]
+    assert "places listed below" in out["next_step"]
+    # A year the whole-area figure doesn't hold is never pointed to it.
+    later = _json(
+        tools.get_series(
+            catalogue, engine, locations=["United States"], year_start=2019, year_end=2019, **ask
+        )
+    )
+    assert "Total row" not in str(later)
     got = tools.get_series(catalogue, engine, **ask)
     rows = [dict(zip(got["columns"], r, strict=True)) for r in _json(got)["rows"]]
     assert rows and not [r for r in rows if "non-" in r["condition"]]
+
+
+# Every label, series condition and series name with a "non-" word, through the tools a question goes through.
+NEGATED_NAMES = sorted(
+    {
+        (ds.id, name)
+        for ds in load_registry(ROOT)
+        for name in [
+            *ds.entry.conditions.labels,
+            *(s.condition for s in ds.semantic.series),
+            *(s.label for s in ds.semantic.series),
+        ]
+        if " non " in f" {norm_label(name)} "
+        # "neuroinvasive and non-neuroinvasive" (ArboNET's all cases) holds the cases asked either way.
+        and "neuroinvasive and non neuroinvasive" not in norm_label(name)
+    }
+)
+
+
+def _asks_for_the_negated(name: str) -> set[str]:
+    """Questions for what a name says "non-" of: the name without "non", and from each such word on, its next few
+    words ("secondary syphilis", "secondary syphilis cases")."""
+    said = norm_label(name).split()
+    tails = {" ".join(said[i + 1 : i + n]) for i, w in enumerate(said) if w == "non" for n in (2, 3, 4)}
+    return {q for q in tails | {_without_non(name)} if len(q.split()) > 1 and "non" not in q.split()}
+
+
+def _picked(catalogue: Registry, question: str, source: str) -> list[tuple[Any, ...]]:
+    """What get_series and get_rate read for the words: their series of the source, by each of its names."""
+    return [
+        (s.condition, s.label)
+        for _, s in [
+            *tools.series_for(catalogue, question, None, source),
+            *analysis.count_series(catalogue, question, source_id=source),
+        ]
+    ]
+
+
+@pytest.mark.parametrize(("source", "name"), NEGATED_NAMES)
+def test_no_tool_reads_a_non_name_for_the_word_it_negates(
+    catalogue: Registry, source: str, name: str
+) -> None:
+    for question in _asks_for_the_negated(name):
+        assert not [p for p in _picked(catalogue, question, source) if name in p], question
+        out = _json(tools.suggest_datasets(catalogue, question, fmt="json"))
+        supports = out["columns"].index("what_it_supports")
+        said = [r[supports] for r in out["rows"] if r[0] == source]
+        assert not [x for x in said if name in x], question
+    # And back: its own words never read what it negates.
+    assert not [p for p in _picked(catalogue, name, source) if _without_non(name) in map(norm_label, p)]
+
+
+@pytest.mark.parametrize(
+    ("question", "never"),
+    [
+        ("secondary syphilis cases", "Early Non-Primary, Non-Secondary Syphilis"),
+        ("secondary syphilis", "Early Non-Primary, Non-Secondary Syphilis"),
+        ("variola orthopoxvirus in wastewater", "Non-variola orthopoxvirus in wastewater"),
+        ("congenital Zika", "Zika virus disease, non-congenital"),
+        ("congenital Oropouche", "Oropouche, non-congenital"),
+        ("medical exemption", "Kindergartners with a non-medical exemption"),
+    ],
+)
+def test_the_reviewed_questions_never_read_the_non_series(
+    catalogue: Registry, question: str, never: str
+) -> None:
+    assert never not in {s.condition for _, s in tools.series_for(catalogue, question)}
+    assert never not in {s.condition for _, s in tools.gated_out(catalogue, question)}
+    out = _json(tools.suggest_datasets(catalogue, question, fmt="json"))
+    assert never not in str([out["rows"], out["notes"], out["feasibility"]])
+
+
+def test_secondary_syphilis_cases_gives_primary_and_secondary_not_non_secondary(
+    tmp_path: Path, catalogue: Registry
+) -> None:
+    # Made-up rows holding both indicators: CDC's early non-primary, non-secondary beside primary and secondary.
+    sent = fixture_records("cdc_atlasplus_sti")
+    chlamydia = [r for r in sent if r.get("p00") == "206"]
+    codes = {"208": "Primary and Secondary Syphilis", "213": "Early Non-Primary, Non-Secondary Syphilis"}
+    named = next(r for r in sent if r.get("id") == "206")
+    records = [r for r in sent if r.get("id") != "208"]
+    records += [{**named, "id": code, "name": name} for code, name in codes.items()]
+    records += [{**r, "p00": code} for code in codes for r in chlamydia]
+    engine, _ = built(tmp_path, "cdc_atlasplus_sti", records)
+    for tool in (
+        tools.get_series(catalogue, engine, condition="secondary syphilis cases", fmt="json",
+                         source_id="cdc_atlasplus_sti"),
+        analysis.get_rate(catalogue, engine, condition="secondary syphilis", year=2023, fmt="json",
+                          source_id="cdc_atlasplus_sti"),
+    ):  # fmt: skip
+        assert "Early" not in str(_json(tool).get("rows"))
+        assert "Primary and" in str(_json(tool).get("rows"))

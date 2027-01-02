@@ -956,7 +956,7 @@ def _coverage_ask(registry: Registry, ds: Dataset, hits: Iterable[str]) -> str:
 
 def _names_series(ds: Dataset, s: Series, want: str) -> bool:
     """Whether the words asked (normalised) name this series."""
-    if _names_match(want, {s.condition, s.label}):
+    if _names_match(want, {s.condition, s.label}, ds.matching.connectors):
         return True
     # A gated series is also named by its disease words in any order beside one of its words ("COVID-19
     # mortality", "deaths from RSV" for "COVID-19 deaths", "RSV deaths"), compared whole, never as a part:
@@ -967,7 +967,8 @@ def _names_series(ds: Dataset, s: Series, want: str) -> bool:
     # from the codebook, or pending the maintainer).
     gate = _gate_words(s)
     rest = set(want.split()) - gate - ds.matching.connectors
-    if not gate or not rest:
+    # The gate words can hold the "non-" words themselves ("non-secondary"), so the condition is checked first.
+    if not gate or not rest or _leaves_out(s.condition, set(want.split()), ds.matching.connectors):
         return False
     # A synonym or alias is declared for the publisher's label; a gated series' condition is that label with a gate
     # word ("Clostridium Difficile (C.Diff) SIR"), so the two are compared without the gate words.
@@ -1063,7 +1064,7 @@ def _gated_out_as(
                 and not _asks_every_vaccine(registry, ds, s, condition)
                 # Asked for vaccination in general, a series about one group of people is not offered either.
                 and not (_one_group_only(registry, ds, s) and said <= set(registry.words.vaccination_words))
-                and _names_match(want, {s.condition, s.label})
+                and _names_match(want, {s.condition, s.label}, ds.matching.connectors)
             ):
                 out.append((ds, s))
         for label in catalogued_labels(registry, ds, condition):
@@ -1404,9 +1405,19 @@ def _narrowed(s: Series, said: set[str]) -> bool:
     return named and any(set(norm_label(w).split()) <= said for w in s.never_alone)
 
 
-def _names_match(want: str, names: set[str]) -> bool:
+def _names_match(want: str, names: set[str], connectors: Collection[str]) -> bool:
     """Whether the normalised words `want` are one of the names, or appear in one as whole words."""
-    return bool(want) and any(f" {want} " in f" {norm_label(n)} " for n in names)
+    asked = set(want.split())
+    return bool(want) and any(
+        f" {want} " in f" {norm_label(n)} " and not _leaves_out(n, asked, connectors) for n in names
+    )
+
+
+def _leaves_out(name: str, asked: Collection[str], connectors: Collection[str]) -> bool:
+    """Whether a label or series name says "non-" before a word asked, which is then not what it is of. A pair of
+    coverage words ("b serotype") is read as both words."""
+    words = {w for a in asked for w in a.split()} - set(connectors)
+    return _negated_by_non(norm_label(name).split(), words)
 
 
 _STAGES = {"acute", "chronic", "perinatal"}
@@ -3564,7 +3575,11 @@ def _labels_asked(ds: Dataset, hits: set[str], asked: set[str]) -> tuple[list[st
     conditions of its named series), and of those the ones the question picks: where the labels differ only by a
     word the question uses ("clinical" against "screening"), the labels holding it. With no such word, all of them."""
     labels = [*ds.condition_labels, *(s.condition for s in ds.semantic.series)]
-    named = [x for x in dict.fromkeys(labels) if coverage.words(x) & hits]
+    named = [
+        x
+        for x in dict.fromkeys(labels)
+        if coverage.words(x) & hits and not _leaves_out(x, asked, ds.matching.connectors)
+    ]
     if len(named) < 2:
         return named, named
     shared = set.intersection(*(coverage.words(x) for x in named))
@@ -3572,16 +3587,24 @@ def _labels_asked(ds: Dataset, hits: set[str], asked: set[str]) -> tuple[list[st
     return named, picked or named
 
 
-def _what_it_supports(registry: Registry, ds: Dataset, specific: set[str], hits: Iterable[str]) -> str:
+def _what_it_supports(
+    registry: Registry, ds: Dataset, specific: set[str], hits: Iterable[str], asked: set[str]
+) -> str:
     """The labels a question's words name, then a few of the source's series: never only another condition's series
     beside a condition the source was matched on ("legionella" on NNDSS, whose first series are C. auris)."""
-    labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
+    labels = [
+        x
+        for x in ds.condition_labels
+        if coverage.words(x) & specific and not _leaves_out(x, asked, ds.matching.connectors)
+    ][:6]
     series = list(ds.semantic.series[:4])
     # Only the words this source matched, and only where its first series aren't all it has: a long question stays fast.
     more = len(ds.semantic.series) > len(series)
     named = [s for w in sorted(hits)[:6] for _, s in series_for(registry, w, None, ds.id)] if more else []
     if named and not any(s in named for s in series):
         series = named[:4]
+    # A single word can name a series the whole question leaves out ("zika" beside "congenital").
+    series = [s for s in series if not _leaves_out(s.label, asked, ds.matching.connectors)]
     return "; ".join(dict.fromkeys([*labels, *(f"{s.label} ({s.measure})" for s in series)]))
 
 
@@ -4120,7 +4143,7 @@ def suggest_datasets(
         # What it contributes (ROLES), from its declarations: the condition labels named, which of them the question
         # picks, whether they count people, and the level it reports at.
         named_labels, picked = _labels_asked(ds, set(hits), asked) if hits else ([], [])
-        supports = _what_it_supports(registry, ds, specific, hits)
+        supports = _what_it_supports(registry, ds, specific, hits, asked)
         picked_by_source[e.id] = picked
         role = "none"
         if picked and not why_not and COVARIATE not in e.research_areas:
@@ -6867,7 +6890,7 @@ def get_series(
             fmt,
             [*not_read.values(), *left_out],
             others,
-            whole_area=_only_whole_area(placeless, ran, locations),
+            whole_area=_only_whole_area(engine, placeless, ran, locations, year_start, year_end),
         )
     if not rows and not ran and not refused:
         return place_not_covered(condition, locations, not_read, fmt)
@@ -7483,12 +7506,23 @@ def left_out_of(engine: Engine, sources: Iterable[Dataset]) -> list[str]:
 
 
 def _only_whole_area(
+    engine: Engine,
     placeless: Sequence[tuple[Dataset, Series]],
     ran: Sequence[tuple[Dataset, Series, list[str]]],
     locations: Sequence[str],
-) -> Sequence[tuple[Dataset, Series]]:
-    """The whole-area series matched, when no series by place holds any of the places asked; else none."""
-    return placeless if all(len(unmatched) == len(locations) for _, _, unmatched in ran) else ()
+    year_start: int | None,
+    year_end: int | None,
+) -> list[tuple[Dataset, Series]]:
+    """The whole-area series matched that have rows for the years asked, when no series by place holds any of the
+    places asked; else none. Only sources this answer already read are looked at."""
+    if not all(len(unmatched) == len(locations) for _, _, unmatched in ran):
+        return []
+    read = {ds.id for ds, _, _ in ran}
+    return [
+        (ds, s)
+        for ds, s in placeless
+        if ds.id in read and series_rows(engine, ds, s, [], year_start, year_end)[0]
+    ]
 
 
 def _whole_area_lead(
@@ -7506,10 +7540,11 @@ def _whole_area_lead(
         for ds, s in whole_area[:6]
     )
     lead = (
-        f"'{condition}' has no figure by place here for what was asked, so {', and '.join(clauses)}. It is "
-        f"served as one figure for a whole area: {held}."
+        f"No series by place read for '{condition}' holds {_listed(locations, 'or')}, so "
+        f"{', and '.join(clauses)}. It is served as one figure for a whole area: {held}."
     )
-    return [lead], {"next_step": "Ask again without places to see the whole-area figure."}
+    step = "Ask again without places to see the whole-area figure, or with one of the places listed below."
+    return [lead], {"next_step": step}
 
 
 def matched_nothing(
