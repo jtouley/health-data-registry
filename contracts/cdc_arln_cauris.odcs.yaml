@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arln_cauris
 name: ARPSP C. Auris (AR Lab Network antifungal resistance in Candida auris)
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
@@ -78,6 +78,25 @@ schema:
         description: "One row per drug, year and geography: observed on 2026-12-05 (no repeated drugid, eventyearid and geographyid), not a key the publisher states, so a warning."
         query: "SELECT COUNT(*) FROM (SELECT drugid, eventyearid, geographyid FROM {object} GROUP BY drugid, eventyearid, geographyid HAVING COUNT(*) > 1)"
         mustBe: 0
+    synonyms:
+    - synonym: C. auris
+      status: active
+      source: https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris
+      description: C. auris is how CDC's AR Lab Network profile writes Candida auris throughout.
+      customProperties:
+      - property: kind
+        value: abbreviation
+      - property: quote
+        value: C. auris
+    - synonym: Candidozyma auris
+      status: active
+      source: https://arpsp.cdc.gov/psp/listing/arln/profile/c-auris
+      description: Candidozyma auris is the organism's newer genus name; CDC's AR Lab Network labels it Candida auris.
+      customProperties:
+      - property: kind
+        value: other_name
+      - property: quote
+        value: Candida auris (Candidozyma auris) is a yeast
     properties:
       - name: antifungal_class
         physicalType: VARCHAR

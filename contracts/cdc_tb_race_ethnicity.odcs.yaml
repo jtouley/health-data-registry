@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_race_ethnicity
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024"
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -80,6 +80,15 @@ schema:
         dimension: timeliness
         severity: warn
         description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+    synonyms:
+    - synonym: TB
+      status: active
+      source: https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html (CDC describes cases of TB disease by race and ethnicity; read 2026-12-12)
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: publisher_codebook
     properties:
       - name: year
         physicalType: BIGINT

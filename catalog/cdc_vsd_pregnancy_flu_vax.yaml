@@ -45,15 +45,6 @@ conditions:
   source: "This dataset covers one vaccine only: the influenza vaccine, as CDC's dataset title and description name it."
   labels:
     - "Influenza vaccination in pregnancy"
-  aliases:
-    - alias: "Flu vaccination in pregnancy"
-      label: "Influenza vaccination in pregnancy"
-      source: "https://www.cdc.gov/fluvaxview/dashboard/pregnant-women-coverage.html (page title: Influenza Vaccination Coverage, Pregnant Women, United States, FluVaxView; read 2026-12-25)"
-      review: publisher_codebook
-    - alias: "Flu vaccine in pregnancy"
-      label: "Influenza vaccination in pregnancy"
-      source: "https://www.cdc.gov/fluvaxview/dashboard/pregnant-women-coverage.html (page title: Influenza Vaccination Coverage, Pregnant Women, United States, FluVaxView; read 2026-12-25)"
-      review: publisher_codebook
 contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
 semantic_model: semantic/cdc_vsd_pregnancy_flu_vax.yaml
 status: draft

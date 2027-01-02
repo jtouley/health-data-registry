@@ -100,13 +100,3 @@ publisher_advice:
     years: [2020]
     quote: "The data for 2020, which coincided with the onset of the COVID-19 pandemic, should be interpreted with caution"
     source: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
-
-# Other names physicians use for the publisher's labels, each with the publisher's own page and words
-# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
-condition_synonyms:
-  - synonym: "HIV infection"
-    labels: ["HIV"]
-    kind: other_name
-    source: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"
-    quote: "a diagnosis of HIV infection regardless of stage of disease"
-    note: "These figures count diagnosed HIV infection at any stage, including AIDS; infections not yet diagnosed aren't counted."

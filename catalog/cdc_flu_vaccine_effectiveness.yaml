@@ -46,11 +46,6 @@ conditions:
   source: "The table covers influenza vaccine effectiveness, as CDC's page and table heading name it (its cited study for 2009-10 measured the 2009 pandemic vaccine)."
   labels:
     - "Influenza vaccine effectiveness"
-  aliases:
-    - alias: "flu vaccine effectiveness"
-      label: "Influenza vaccine effectiveness"
-      source: "https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html (page title: CDC Seasonal Flu Vaccine Effectiveness Studies; read 2026-12-25)"
-      review: publisher_codebook
 contract: contracts/cdc_flu_vaccine_effectiveness.odcs.yaml
 semantic_model: semantic/cdc_flu_vaccine_effectiveness.yaml
 status: draft

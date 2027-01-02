@@ -54,12 +54,3 @@ covers_ages:
   said: young children
 vaccination_coverage:
 - pcv_coverage
-condition_synonyms:
-- synonym: PCV
-  labels:
-  - Pneumococcal conjugate second or third-dose vaccines (PCVc) immunization coverage by the locally recommended
-    age (%) (WUENIC)
-  kind: abbreviation
-  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/pneumoccocal-conjugate-vaccines-(pcv3)-immunization-coverage-among-1-year-olds-(-)
-  quote: pneumococcal conjugate vaccine (PCVc)
-  note: PCV is the usual short form of pneumococcal conjugate vaccine.

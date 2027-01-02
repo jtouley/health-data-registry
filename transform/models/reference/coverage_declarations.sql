@@ -11,7 +11,7 @@ from (values
     , ('bashh_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast('2017' as bigint), 'world', cast(null as varchar))
     -- end of bashh_abstracts
     -- cdc_haicviz_cdi
-    , ('cdc_haicviz_cdi', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'catchment_population', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.1', cast(null as varchar), cast(null as date), cast('2011' as bigint), cast('2022' as bigint), 'surveillance_sites', cast(null as varchar))
+    , ('cdc_haicviz_cdi', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'catchment_population', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.2', cast(null as varchar), cast(null as date), cast('2011' as bigint), cast('2022' as bigint), 'surveillance_sites', cast(null as varchar))
     -- end of cdc_haicviz_cdi
     -- cdc_haicviz_isa
     , ('cdc_haicviz_isa', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.5.0', cast(null as varchar), cast(null as date), cast('2005' as bigint), cast(null as bigint), 'nation', cast(null as varchar))

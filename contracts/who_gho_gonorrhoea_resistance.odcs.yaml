@@ -3,7 +3,7 @@ kind: DataContract
 id: who_gho_gonorrhoea_resistance
 name: Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials in Neisseria gonorrhoea isolates
   (WHO-GASP) (proportion)
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
@@ -109,6 +109,25 @@ schema:
       period: time_dim
       provisionalFlag: null
     description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  synonyms:
+  - synonym: gonorrhea
+    status: active
+    source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-proportion-of-isolates-resistance-azithromycin
+    description: Gonorrhea is the US spelling of the gonorrhoea WHO's indicator is about.
+    customProperties:
+    - property: kind
+      value: other_name
+    - property: quote
+      value: Neisseria gonorrhoea
+  - synonym: gonorrhoea
+    status: active
+    source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-proportion-of-isolates-resistance-azithromycin
+    description: WHO's indicator is about Neisseria gonorrhoeae, the cause of gonorrhoea.
+    customProperties:
+    - property: kind
+      value: other_name
+    - property: quote
+      value: Neisseria gonorrhoea
   properties:
   - name: id
     physicalType: BIGINT

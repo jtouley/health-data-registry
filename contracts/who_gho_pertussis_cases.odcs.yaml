@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_pertussis_cases
 name: Pertussis - number of reported cases
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -118,6 +118,16 @@ schema:
       period: time_dim
       provisionalFlag: null
     description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  synonyms:
+  - synonym: whooping cough
+    status: active
+    source: https://ndc.services.cdc.gov/conditions/pertussis/
+    description: Whooping cough is another name for pertussis (CDC's condition page).
+    customProperties:
+    - property: kind
+      value: other_name
+    - property: quote
+      value: Pertussis / Whooping Cough (Bordetella pertussis)
   properties:
   - name: id
     physicalType: BIGINT

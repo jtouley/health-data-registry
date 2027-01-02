@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_prevalence_characteristics
 name: "Persons living with diagnosed HIV by year and selected characteristics (sex, age, race/ethnicity, transmission category, region), United States, 2020-2024 (NHSS Table 12a)"
-version: 0.2.4
+version: 0.2.5
 status: draft
 domain: infectious_disease
 description:
@@ -127,6 +127,16 @@ schema:
         description: "In each year, the four regions (Northeast, Midwest, South, West) add up to the Totalk row: held exactly for every year on 2026-12-12. A warning, since CDC states no such rule and a partial load (--max-rows) can't add up."
         query: "SELECT COUNT(*) FROM (SELECT year_label, sum(CASE WHEN characteristic_group = 'Region of residencej' AND trim(characteristic) <> 'Totalk' THEN persons_living_with_hiv END) AS regions, max(CASE WHEN trim(characteristic) = 'Totalk' THEN persons_living_with_hiv END) AS total FROM {object} GROUP BY year_label) WHERE regions <> total"
         mustBe: 0
+    synonyms:
+    - synonym: HIV infection
+      status: active
+      source: https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx
+      description: These figures count people living with diagnosed HIV infection; infections not yet diagnosed aren't counted.
+      customProperties:
+      - property: kind
+        value: other_name
+      - property: quote
+        value: a diagnosis of HIV infection regardless of stage of disease
     properties:
       - name: sheet_row
         physicalType: BIGINT

@@ -55,11 +55,6 @@ conditions:
   source: "The whole file is CDC's ArboNET La Crosse virus disease human cases (the map title 'La Crosse virus disease cases reported by state of residence' on CDC's historic data page, checked 11 Dec 2026)."
   labels:
     - "La Crosse virus disease"
-  aliases:
-    - alias: "La Crosse encephalitis"
-      label: "La Crosse virus disease"
-      source: "https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html (CDC's page path /la-crosse-encephalitis/ for the same data; read 2026-12-11)"
-      review: publisher_codebook
 contract: contracts/cdc_arbonet_lac.odcs.yaml
 semantic_model: semantic/cdc_arbonet_lac.yaml
 status: draft

@@ -41,11 +41,3 @@ series:
   time_dimension: year
   case_definition: Confirmed pertussis cases, including those confirmed clinically, epidemiologically, or by laboratory
     investigation.
-condition_synonyms:
-- synonym: whooping cough
-  labels:
-  - Pertussis - number of reported cases
-  kind: other_name
-  source: https://ndc.services.cdc.gov/conditions/pertussis/
-  quote: Pertussis / Whooping Cough (Bordetella pertussis)
-  note: Whooping cough is another name for pertussis (CDC's condition page).

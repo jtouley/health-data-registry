@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hpv_coverage
 name: HPV immunization coverage estimates among primary target cohort (9-14 years old girls) (%)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -117,6 +117,16 @@ schema:
       period: time_dim
       provisionalFlag: null
     description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  synonyms:
+  - synonym: HPV
+    status: active
+    source: https://cdn.who.int/media/docs/default-source/immunization/wuenic/notes_who_unicef_hpv_estimates_2025.pdf
+    description: HPV is WHO's abbreviation for human papillomavirus.
+    customProperties:
+    - property: kind
+      value: abbreviation
+    - property: quote
+      value: HPV vaccine coverage
   properties:
   - name: id
     physicalType: BIGINT

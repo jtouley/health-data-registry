@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_lac
 name: "ArboNET La Crosse virus disease: human cases by state of residence and year, 2003-2025"
-version: 0.2.2
+version: 0.2.3
 status: draft
 domain: infectious_disease
 description:
@@ -95,6 +95,33 @@ schema:
         description: "Each cumulative row ('2003-2025') equals the sum of the same state's and type's yearly rows: checked for every state and type on 2026-12-11, but not a rule CDC states, so a warning. This check adds yearly rows only to compare them with CDC's own total; no answer is built from the sum."
         query: "SELECT COUNT(*) FROM (SELECT type, state, sum(CASE WHEN year LIKE '%-%' THEN reported_cases END) AS published_total, sum(CASE WHEN year NOT LIKE '%-%' THEN reported_cases END) AS yearly FROM {object} GROUP BY type, state) WHERE published_total IS NOT NULL AND (yearly IS NULL OR yearly <> published_total)"
         mustBe: 0
+    synonyms:
+    - synonym: LAC
+      status: active
+      source: https://www.cdc.gov/eastern-equine-encephalitis/php/surveillance-and-control-guidelines/
+      description: LAC is CDC's abbreviation for La Crosse encephalitis.
+      customProperties:
+      - property: kind
+        value: abbreviation
+      - property: quote
+        value: eastern equine encephalitis (EEE), La Crosse encephalitis (LAC)
+    - synonym: La Crosse virus
+      status: active
+      source: https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html
+      description: The figures count reported cases of disease in people caused by this virus, not every infection and not the virus in mosquitoes or other animals. Cases without neuroinvasive disease are more likely to be missed.
+      customProperties:
+      - property: kind
+        value: organism
+      - property: quote
+        value: La Crosse virus disease cases reported by state of residence
+    - synonym: La Crosse encephalitis
+      status: active
+      source: https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html (CDC's page path /la-crosse-encephalitis/ for the same data; read 2026-12-11)
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: publisher_codebook
     properties:
       - name: type
         physicalType: VARCHAR

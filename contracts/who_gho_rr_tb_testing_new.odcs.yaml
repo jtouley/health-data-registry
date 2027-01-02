@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_rr_tb_testing_new
 name: New cases tested for RR-/MDR-TB (%)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -114,6 +114,16 @@ schema:
       period: time_dim
       provisionalFlag: null
     description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  synonyms:
+  - synonym: TB
+    status: active
+    source: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/1366
+    description: TB is WHO's abbreviation for tuberculosis.
+    customProperties:
+    - property: kind
+      value: abbreviation
+    - property: quote
+      value: notified TB cases
   properties:
   - name: id
     physicalType: BIGINT

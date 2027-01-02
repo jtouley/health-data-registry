@@ -39,11 +39,3 @@ series:
   measure: cases
   location_dimension: place
   time_dimension: year
-condition_synonyms:
-- synonym: Hansen disease
-  labels:
-  - Number of new leprosy cases
-  kind: other_name
-  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/number-of-new-leprosy-cases
-  quote: Leprosy (Hansen disease)
-  note: WHO's indicator page links leprosy under this name.

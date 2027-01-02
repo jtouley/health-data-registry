@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_amr_ecoli_3gc
 name: Proportion of bloodstream infection due to Escherichia coli resistant to third-generation cephalosporins (%)
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
@@ -103,6 +103,16 @@ schema:
       period: time_dim
       provisionalFlag: null
     description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  synonyms:
+  - synonym: E. coli
+    status: active
+    source: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+    description: E. coli is how WHO's indicator definition writes Escherichia coli.
+    customProperties:
+    - property: kind
+      value: abbreviation
+    - property: quote
+      value: E. coli resistant to third-generation cephalosporins
   properties:
   - name: id
     physicalType: BIGINT

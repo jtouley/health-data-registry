@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_wnv
 name: "ArboNET West Nile virus human disease cases by state of residence and year, 1999-2025"
-version: 0.2.2
+version: 0.2.3
 status: draft
 domain: infectious_disease
 description:
@@ -95,6 +95,25 @@ schema:
         description: "Each cumulative row ('1999-2025') equals the sum of the same state's and type's yearly rows: checked for every state and type on 2026-12-11, but not a rule CDC states, so a warning. This check adds yearly rows only to compare them with CDC's own total; no answer is built from the sum."
         query: "SELECT COUNT(*) FROM (SELECT type, state, sum(CASE WHEN year LIKE '%-%' THEN reported_cases END) AS published_total, sum(CASE WHEN year NOT LIKE '%-%' THEN reported_cases END) AS yearly FROM {object} GROUP BY type, state) WHERE published_total IS NOT NULL AND (yearly IS NULL OR yearly <> published_total)"
         mustBe: 0
+    synonyms:
+    - synonym: West Nile virus
+      status: active
+      source: https://www.cdc.gov/west-nile-virus/data-maps/historic-data.html
+      description: The figures count reported cases of disease in people caused by this virus, not every infection and not the virus in mosquitoes or other animals. Cases without neuroinvasive disease are more likely to be missed.
+      customProperties:
+      - property: kind
+        value: organism
+      - property: quote
+        value: West Nile virus human disease cases reported by state of residence
+    - synonym: West Nile
+      status: active
+      source: https://www.cdc.gov/west-nile-virus/data-maps/current-year-data.html
+      description: The figures count reported West Nile virus disease cases in people, not every infection; cases without neuroinvasive disease are more likely to be missed.
+      customProperties:
+      - property: kind
+        value: other_name
+      - property: quote
+        value: View the data for West Nile
     properties:
       - name: type
         physicalType: VARCHAR

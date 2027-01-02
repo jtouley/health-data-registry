@@ -95,6 +95,7 @@ from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.product import product_files
 from health_data_registry.quality import condition_sql, fill_rate_rules, measure_sql, rules_for
 from health_data_registry.registry import (
+    CATALOG_ALIAS_KIND,
     Column,
     ConformedDimensions,
     Contract,
@@ -3553,9 +3554,6 @@ def _values_model(contract: Contract, rows: list[dict[str, str | None]], derived
     return "\n".join([f"with declared as (\n{source}\n)", f"select {out}", "from declared"])
 
 
-CATALOG_ALIAS_KIND = "catalog_alias"
-
-
 def dim_condition_rows(registry: Registry, contract: Contract) -> list[dict[str, str | None]]:
     """dim_condition's declared rows: each catalogued label (name_kind is the codeList's first code, the
     publisher's own label), then each declared synonym once per label it names, with the label's GBD pairing."""
@@ -3575,7 +3573,7 @@ def dim_condition_rows(registry: Registry, contract: Contract) -> list[dict[str,
                     + ", ".join(k for k in kinds if k not in (label_kind, CATALOG_ALIAS_KIND))
                 )
             named += [(syn.synonym, label, syn.kind, syn.source, syn.quote, syn.note) for label in syn.labels]
-        # The catalog's conditions.aliases (the older form, kept until they move to condition_synonyms): one row
+        # The older alias form (the catalog's conditions.aliases, or a contract synonym of that kind): one row
         # each, of the codeList's catalog_alias kind, with no quote or note; one a label or synonym already names
         # for the same label is not repeated.
         have = {(spelling_key(n), label) for n, label, *_ in named}
@@ -3602,7 +3600,7 @@ def dim_condition_sql(registry: Registry, contract: Contract | None = None) -> s
         "name_words": NAME_WORDS_SQL.format(col='"name"'),
     }
     return (
-        f"-- {HEADER.format(src='catalog/ (conditions, gbd) and semantic/ (condition_synonyms)')}\n"
+        f"-- {HEADER.format(src='catalog/ (conditions, gbd), semantic/ (condition_synonyms) and contracts/ (synonyms)')}\n"
         f"{_values_model(contract, dim_condition_rows(registry, contract), derived)}\n"
     )
 

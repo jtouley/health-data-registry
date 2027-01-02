@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_surveillance_report
 name: "HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024), by area of residence (NHSS Table 16)"
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -113,6 +113,15 @@ schema:
         description: "The rows printed after CDC's heading 'U.S. territories and freely associated states' and before the last Subtotal are exactly the seven areas the mart's place_level names as territories or freely associated states (American Samoa, Guam, Northern Mariana Islands, Puerto Rico, Republic of the Marshall Islands, Republic of Palau, U.S. Virgin Islands), and those names sit nowhere else (Table 16's layout, read 2026-12-11). A renamed or added area fails the build rather than being labelled a state."
         query: "SELECT COUNT(*) FROM {object} WHERE coalesce(sheet_row > (SELECT max(sheet_row) FROM {object} WHERE trim(area) = 'U.S. territories and freely associated states') AND sheet_row < (SELECT max(sheet_row) FROM {object} WHERE trim(area) = 'Subtotal'), false) <> regexp_full_match(trim(area), 'American Samoa|Guam|Northern Mariana Islands|Puerto Rico|Republic of the Marshall Islands|Republic of Palau|U\\.S\\. Virgin Islands')"
         mustBe: 0
+    synonyms:
+    - synonym: HIV infection
+      status: active
+      source: 'https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx (Technical Notes: ''a diagnosis of HIV infection regardless of stage of disease''; read 2026-12-05)'
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: publisher_codebook
     properties:
       - name: area
         physicalType: VARCHAR

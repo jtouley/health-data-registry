@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_rr_tb_testing_new.odcs.yaml
     contract_id: who_gho_rr_tb_testing_new
-    contract_version: 0.1.1
+    contract_version: 0.1.2
   data_tests:
   - odcs_check:
       name: who_gho_rr_tb_testing_new_has_rows

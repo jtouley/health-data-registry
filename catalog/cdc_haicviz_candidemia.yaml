@@ -54,11 +54,6 @@ conditions:
   source: "This source covers one condition only: candidemia (Candida bloodstream infection)."
   labels:
     - "Candidemia"
-  aliases:
-    - alias: "Candida bloodstream infection"
-      label: "Candidemia"
-      source: "https://www.cdc.gov/candidiasis/data-research/facts-stats/index.html (As part of CDC's Emerging Infections Program (EIP), the Candida Bloodstream Infections Activity monitors epidemiologic trends in candidemia; read 2026-12-11)"
-      review: publisher_codebook
 contract: contracts/cdc_haicviz_candidemia.odcs.yaml
 semantic_model: semantic/cdc_haicviz_candidemia.yaml
 status: draft

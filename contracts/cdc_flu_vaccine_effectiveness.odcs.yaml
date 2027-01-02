@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_flu_vaccine_effectiveness
 name: "Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26"
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -42,6 +42,15 @@ schema:
           period: season
           provisionalFlag: null
         description: "Influenza vaccination throughout (the 2009-10 row's cited study measured the 2009 pandemic vaccine). Period is the season. Preliminary seasons are marked by the footnote marks in the season label, declared in periodMarks."
+    synonyms:
+    - synonym: flu vaccine effectiveness
+      status: active
+      source: 'https://www.cdc.gov/flu-vaccines-work/php/effectiveness-studies/index.html (page title: CDC Seasonal Flu Vaccine Effectiveness Studies; read 2026-12-25)'
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: publisher_codebook
     properties:
       - name: season
         physicalType: VARCHAR

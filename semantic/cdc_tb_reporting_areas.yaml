@@ -44,13 +44,3 @@ series:
     measure: rate
     location_dimension: reporting_area
     time_dimension: year
-
-# Other names physicians use for the publisher's labels, each with the publisher's own page and words
-# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
-condition_synonyms:
-  - synonym: "TB"
-    labels: ["Tuberculosis"]
-    kind: abbreviation
-    source: "https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html"
-    quote: "This table describes the number of cases of tuberculosis (TB) disease"
-    note: "TB is CDC's abbreviation for tuberculosis."

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_rr_tb_incidence
 name: 'Tuberculosis: rifampicin-resistant TB incidence, number'
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -115,6 +115,34 @@ schema:
       period: time_dim
       provisionalFlag: null
     description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  synonyms:
+  - synonym: TB
+    status: active
+    source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+    description: TB is WHO's abbreviation for tuberculosis.
+    customProperties:
+    - property: kind
+      value: abbreviation
+    - property: quote
+      value: incident RR-TB cases
+  - synonym: RR-TB
+    status: active
+    source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+    description: RR-TB is WHO's abbreviation for rifampicin-resistant tuberculosis.
+    customProperties:
+    - property: kind
+      value: abbreviation
+    - property: quote
+      value: RR-TB
+  - synonym: rifampin-resistant tuberculosis
+    status: active
+    source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+    description: Rifampin is the US name for rifampicin.
+    customProperties:
+    - property: kind
+      value: other_name
+    - property: quote
+      value: rifampicin-resistant
   properties:
   - name: id
     physicalType: BIGINT

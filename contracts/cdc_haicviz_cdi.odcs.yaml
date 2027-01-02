@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_cdi
 name: HAICViz - CDI
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -68,6 +68,43 @@ schema:
         dimension: timeliness
         severity: warn
         description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update, which is not stored yet (see openQuestions); a warning, never a hold."
+    synonyms:
+    - synonym: CDI
+      status: active
+      source: https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/cdiff.html
+      description: CDI is CDC's abbreviation for Clostridioides difficile infection.
+      customProperties:
+      - property: kind
+        value: abbreviation
+      - property: quote
+        value: Clostridioides difficile Infection (CDI) Surveillance
+    - synonym: C. diff
+      status: active
+      source: https://www.cdc.gov/c-diff/about/index.html
+      description: C. diff is CDC's short name for the bacterium Clostridioides difficile; this source counts its infections.
+      customProperties:
+      - property: kind
+        value: organism
+      - property: quote
+        value: C. diff (Clostridioides difficile)
+    - synonym: C. difficile
+      status: active
+      source: https://www.cdc.gov/c-diff/about/index.html
+      description: C. difficile is CDC's short name for the bacterium Clostridioides difficile; this source counts its infections.
+      customProperties:
+      - property: kind
+        value: organism
+      - property: quote
+        value: Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff
+    - synonym: Clostridium difficile
+      status: active
+      source: https://www.cdc.gov/c-diff/about/index.html
+      description: Clostridium difficile is the bacterium's former name (now Clostridioides difficile); this source counts its infections.
+      customProperties:
+      - property: kind
+        value: organism
+      - property: quote
+        value: Clostridioides difficile ... also known as Clostridium difficile and often called C. difficile or C. diff
     properties:
       - name: yearname
         physicalType: BIGINT

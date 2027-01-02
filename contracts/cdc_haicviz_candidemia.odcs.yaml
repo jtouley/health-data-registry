@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_candidemia
 name: "HAICViz - Candidemia: Candida bloodstream infections, EIP sites, 2009-2019"
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -81,6 +81,15 @@ schema:
         description: "Structural fact of the table (2026-12-11): every row is one of CDC's four topics. A new topic means the layout changed and its unit is unknown."
         query: "SELECT COUNT(*) FROM {object} WHERE topic NOT IN ('Incidence', 'Mortality', 'Species', 'Drug resistance')"
         mustBe: 0
+    synonyms:
+    - synonym: Candida bloodstream infection
+      status: active
+      source: https://www.cdc.gov/candidiasis/data-research/facts-stats/index.html (As part of CDC's Emerging Infections Program (EIP), the Candida Bloodstream Infections Activity monitors epidemiologic trends in candidemia; read 2026-12-11)
+      customProperties:
+      - property: kind
+        value: catalog_alias
+      - property: review
+        value: publisher_codebook
     properties:
       - name: yearname
         primaryKey: true

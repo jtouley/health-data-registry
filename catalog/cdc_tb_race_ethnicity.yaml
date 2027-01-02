@@ -81,11 +81,6 @@ conditions:
   source: "This source covers one condition only: tuberculosis disease, as CDC names it in the table's caption."
   labels:
     - "Tuberculosis"
-  aliases:
-    - alias: "TB"
-      label: "Tuberculosis"
-      source: "https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html (CDC describes cases of TB disease by race and ethnicity; read 2026-12-12)"
-      review: publisher_codebook
 contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
 semantic_model: semantic/cdc_tb_race_ethnicity.yaml
 status: draft

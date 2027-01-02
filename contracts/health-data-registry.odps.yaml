@@ -212,7 +212,7 @@ outputPorts:
   - name: cdc_arbonet_eee
     description: Human Eastern equine encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_arbonet_eee
     customProperties:
     - property: hosted
@@ -220,7 +220,7 @@ outputPorts:
   - name: cdc_arbonet_jcv
     description: Human Jamestown Canyon virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2011-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_arbonet_jcv
     customProperties:
     - property: hosted
@@ -228,7 +228,7 @@ outputPorts:
   - name: cdc_arbonet_lac
     description: Human La Crosse virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_arbonet_lac
     customProperties:
     - property: hosted
@@ -236,7 +236,7 @@ outputPorts:
   - name: cdc_arbonet_pow
     description: Human Powassan virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2004-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_arbonet_pow
     customProperties:
     - property: hosted
@@ -244,7 +244,7 @@ outputPorts:
   - name: cdc_arbonet_sle
     description: Human St. Louis encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_arbonet_sle
     customProperties:
     - property: hosted
@@ -252,7 +252,7 @@ outputPorts:
   - name: cdc_arbonet_wnv
     description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_arbonet_wnv
     customProperties:
     - property: hosted
@@ -260,7 +260,7 @@ outputPorts:
   - name: cdc_arln_cauris
     description: AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arln_cauris
     customProperties:
     - property: hosted
@@ -276,7 +276,7 @@ outputPorts:
   - name: cdc_atlasplus_hiv_historic
     description: National HIV surveillance and Medical Monitoring Project indicators, 2014-2024, by gender identity, age group, race/ethnicity and transmission category, from CDC's AtlasPlus Historical Data Extract (as of January 20, 2025; no longer updated).
     type: tables
-    version: 0.4.1
+    version: 0.4.2
     contractId: cdc_atlasplus_hiv_historic
     customProperties:
     - property: hosted
@@ -332,7 +332,7 @@ outputPorts:
   - name: cdc_flu_vaccine_effectiveness
     description: CDC's season-by-season adjusted overall influenza vaccine effectiveness, with the study, its sites, number of patients and 95% confidence interval as printed.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_flu_vaccine_effectiveness
     customProperties:
     - property: hosted
@@ -348,7 +348,7 @@ outputPorts:
   - name: cdc_fluview_ilinet
     description: ILINet weekly outpatient visits for influenza-like illness (percent weighted and unweighted, visit counts by age group, providers and all visits), nation, HHS regions and states, 1997-98 onward (states from 2010-11), as FluView Interactive downloads it, with CDC's X kept.
     type: tables
-    version: 0.6.1
+    version: 0.6.2
     contractId: cdc_fluview_ilinet
     customProperties:
     - property: hosted
@@ -364,7 +364,7 @@ outputPorts:
   - name: cdc_hai_progress_clabsi
     description: CDC's 2024 state-by-state CLABSI standardized infection ratios for acute care hospitals, with observed and predicted infections, 95% interval, from the National and State HAI Progress Report.
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: cdc_hai_progress_clabsi
     customProperties:
     - property: hosted
@@ -372,7 +372,7 @@ outputPorts:
   - name: cdc_haicviz_candidemia
     description: HAICViz - Candidemia (candidemia incidence, deaths, Candida species and antifungal resistance, Emerging Infections Program).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_haicviz_candidemia
     customProperties:
     - property: hosted
@@ -380,7 +380,7 @@ outputPorts:
   - name: cdc_haicviz_cdi
     description: HAICViz - CDI (Clostridioides difficile infection, Emerging Infections Program).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_haicviz_cdi
     customProperties:
     - property: hosted
@@ -420,7 +420,7 @@ outputPorts:
   - name: cdc_hiv_diagnoses_characteristics
     description: HIV diagnoses in the United States, 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 1a).
     type: tables
-    version: 0.2.4
+    version: 0.2.5
     contractId: cdc_hiv_diagnoses_characteristics
     customProperties:
     - property: hosted
@@ -428,7 +428,7 @@ outputPorts:
   - name: cdc_hiv_prevalence_characteristics
     description: Persons living with diagnosed HIV in the United States at year-end 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 12a).
     type: tables
-    version: 0.2.4
+    version: 0.2.5
     contractId: cdc_hiv_prevalence_characteristics
     customProperties:
     - property: hosted
@@ -436,7 +436,7 @@ outputPorts:
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_hiv_surveillance_report
     customProperties:
     - property: hosted
@@ -780,7 +780,7 @@ outputPorts:
   - name: cdc_tb_age_group
     description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.4
+    version: 0.2.5
     contractId: cdc_tb_age_group
     customProperties:
     - property: hosted
@@ -788,7 +788,7 @@ outputPorts:
   - name: cdc_tb_race_ethnicity
     description: CDC tuberculosis cases, percentages and incidence rates by race and ethnicity, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_tb_race_ethnicity
     customProperties:
     - property: hosted
@@ -796,7 +796,7 @@ outputPorts:
   - name: cdc_tb_reporting_areas
     description: CDC tuberculosis cases and incidence rates by U.S. reporting area, 2023 and 2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_tb_reporting_areas
     customProperties:
     - property: hosted
@@ -804,7 +804,7 @@ outputPorts:
   - name: cdc_vsd_pregnancy_flu_vax
     description: Weekly cumulative percent of pregnant women 18-49 years in Vaccine Safety Datalink sites who had a flu shot, overall and by race and ethnicity, 2019-20 season on.
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: cdc_vsd_pregnancy_flu_vax
     customProperties:
     - property: hosted
@@ -948,7 +948,7 @@ outputPorts:
   - name: detroit_dhd_measles_vaccination
     description: MMR and childhood-series coverage in Detroit by age and year, and MMR 1-dose coverage by ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: detroit_dhd_measles_vaccination
     customProperties:
     - property: hosted
@@ -1148,7 +1148,7 @@ outputPorts:
   - name: who_gho_amr_ecoli_3gc
     description: 'WHO GLASS: share of E. coli bloodstream infections resistant to third-generation cephalosporins. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: who_gho_amr_ecoli_3gc
     customProperties:
     - property: hosted
@@ -1168,7 +1168,7 @@ outputPorts:
   - name: who_gho_art_coverage
     description: WHO estimated share of people with HIV receiving antiretroviral therapy. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: who_gho_art_coverage
     customProperties:
     - property: hosted
@@ -1178,7 +1178,7 @@ outputPorts:
   - name: who_gho_congenital_syphilis_cases
     description: Congenital syphilis cases that countries reported. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_congenital_syphilis_cases
     customProperties:
     - property: hosted
@@ -1218,7 +1218,7 @@ outputPorts:
   - name: who_gho_gonorrhoea_isolates_tested
     description: 'WHO GASP: number of gonococcal isolates tested, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: who_gho_gonorrhoea_isolates_tested
     customProperties:
     - property: hosted
@@ -1228,7 +1228,7 @@ outputPorts:
   - name: who_gho_gonorrhoea_resistance
     description: 'WHO GASP: share of gonococcal isolates resistant or less susceptible, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: who_gho_gonorrhoea_resistance
     customProperties:
     - property: hosted
@@ -1288,7 +1288,7 @@ outputPorts:
   - name: who_gho_hib3_coverage
     description: WHO/UNICEF estimates of HIB3 vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: who_gho_hib3_coverage
     customProperties:
     - property: hosted
@@ -1308,7 +1308,7 @@ outputPorts:
   - name: who_gho_hpv_coverage
     description: WHO/UNICEF estimates of HPV vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_hpv_coverage
     customProperties:
     - property: hosted
@@ -1318,7 +1318,7 @@ outputPorts:
   - name: who_gho_leprosy_new_cases
     description: New leprosy cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: who_gho_leprosy_new_cases
     customProperties:
     - property: hosted
@@ -1378,7 +1378,7 @@ outputPorts:
   - name: who_gho_pcv_coverage
     description: WHO/UNICEF estimates of PCV vaccine coverage. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: who_gho_pcv_coverage
     customProperties:
     - property: hosted
@@ -1388,7 +1388,7 @@ outputPorts:
   - name: who_gho_pertussis_cases
     description: Pertussis cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_pertussis_cases
     customProperties:
     - property: hosted
@@ -1408,7 +1408,7 @@ outputPorts:
   - name: who_gho_rr_tb_incidence
     description: WHO estimated number of people who developed rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_rr_tb_incidence
     customProperties:
     - property: hosted
@@ -1418,7 +1418,7 @@ outputPorts:
   - name: who_gho_rr_tb_testing_new
     description: Share of new TB cases tested for rifampicin resistance. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: who_gho_rr_tb_testing_new
     customProperties:
     - property: hosted
@@ -1428,7 +1428,7 @@ outputPorts:
   - name: who_gho_rr_tb_treatment_success
     description: Treatment success among people treated for rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: who_gho_rr_tb_treatment_success
     customProperties:
     - property: hosted
@@ -1438,7 +1438,7 @@ outputPorts:
   - name: who_gho_tb_deaths
     description: WHO estimated tuberculosis deaths among HIV-negative people per 100,000. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: who_gho_tb_deaths
     customProperties:
     - property: hosted
@@ -1458,7 +1458,7 @@ outputPorts:
   - name: who_gho_tb_treatment_coverage
     description: Share of estimated tuberculosis cases that were notified and treated. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: who_gho_tb_treatment_coverage
     customProperties:
     - property: hosted

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_vaccination
 name: MMR coverage in Detroit by age, year and ZIP code
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -75,6 +75,15 @@ schema:
       period: year
       provisionalFlag: null
     description: Every row is measles vaccination coverage. Only MMR by Year carries a year.
+  synonyms:
+  - synonym: MMR
+    status: active
+    source: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
+    customProperties:
+    - property: kind
+      value: catalog_alias
+    - property: review
+      value: pending_maintainer_review
   properties:
   - name: view
     physicalType: VARCHAR
