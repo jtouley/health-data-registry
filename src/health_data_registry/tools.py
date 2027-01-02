@@ -7011,10 +7011,23 @@ def not_read_live(ds: Dataset, locations: Sequence[str]) -> str | None:
     if ds.entry.tier not in ("live", "private") or not locations:
         return None
     cov = coverage.declared_coverage(ds)
-    held = [cov.holds(k) for loc in locations if (k := geo.key_for(loc)) is not None]
-    if not held or any(h is not False for h in held):
+    keys = [k for loc in locations for k in (geo.key_for(loc), geo.city_written_with_state(loc)) if k]
+    held = [cov.holds(k) for k in keys]
+    # A district written without its state may be inside the coverage, whatever the other places asked are.
+    unplaced = any(geo.is_district(loc) and geo.key_for(loc) is None for loc in locations)
+    if unplaced or not held or any(h is not False for h in held):
         return None
     return f"{ds.id} was not read for {_listed(list(locations), 'or')}: it covers {cov.place_words} only."
+
+
+def _covers_only(ds: Dataset, locations: Sequence[str]) -> str | None:
+    """What a live or private-store source covers, when a place asked is outside it."""
+    if ds.entry.tier not in ("live", "private"):
+        return None
+    cov = coverage.declared_coverage(ds)
+    if all(cov.holds(k) is not False for loc in locations if (k := geo.key_for(loc))):
+        return None
+    return f"{ds.id} covers {cov.place_words} only."
 
 
 def _reads_for(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
@@ -7409,6 +7422,7 @@ def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str
         [
             f"{ds.id} has no rows for: {', '.join(unmatched)}."
             + (f" It has {'; '.join(near)}." if near else ""),
+            *([said] if (said := _covers_only(ds, unmatched)) else []),
             *held_for(engine, [ds], unmatched),
             *(note for asked in unmatched for note in region_note(engine, ds, s, asked)),
         ]
@@ -7507,6 +7521,8 @@ def matched_nothing(
             elsewhere.append(
                 f"{ds.entry.publisher}: {ds.entry.source.landing_url} (this copy covers {_years(ds)} only)"
             )
+    # A source read for a district written without its state still says what it covers about a place outside it.
+    not_read = [*not_read, *(said for ds, _s, _u in ran if (said := _covers_only(ds, locations)))]
     # A county whose file wasn't read may still be a place the source holds, from another file.
     not_read = [
         *not_read,

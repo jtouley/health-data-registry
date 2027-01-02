@@ -68,6 +68,16 @@ def place(text: str) -> Place | None:
     return loaded.by_key.get(key)
 
 
+# A district named by its kind and number at the end of the words ("Senate District 23", "House District #12",
+# "HD 23"). Its number is the district's own, never a state's FIPS code (23 is also Maine's). "SD 23" is read as a
+# Senate district, never as South Dakota's or any state's code; "X County SD 46" stays South Dakota's.
+_DISTRICT_NUMBER = re.compile(
+    r"\b(?:(?:senate|house|legislative|congressional)\s+district|(?<!county )(?<!parish )[hs]d(?=[\s#\d]))"
+    r"\s*(?:(?:no\.?|number)\s*)?#?\s*\d+\W*$",
+    re.IGNORECASE,
+)
+
+
 def containing_state(text: str) -> Place | None:
     """The state a smaller place is written in ("Travis County, Texas", "Travis County TX"), or None.
 
@@ -80,12 +90,30 @@ def containing_state(text: str) -> Place | None:
     parts = [p.strip() for p in raw.split(",") if p.strip()]
     candidates = [parts[-1]] if len(parts) > 1 else []
     words = raw.replace(",", " ").split()
-    candidates += [" ".join(words[-n:]) for n in (3, 2, 1) if len(words) > n]
+    if district := _DISTRICT_NUMBER.search(raw):
+        words = _words_before_district(raw[: district.start()])
+        candidates += [" ".join(words[-n:]) for n in (3, 2, 1) if len(words) >= n]
+    else:
+        candidates += [" ".join(words[-n:]) for n in (3, 2, 1) if len(words) > n]
     for c in candidates:
         p = place(c)
         if p is not None and p.level == "state":
             return p
     return None
+
+
+def _words_before_district(text: str) -> list[str]:
+    """The words written before a district's name, where its state is ("Ohio's State Senate District 3"), without
+    a possessive or a closing "state"."""
+    words = re.sub(r"['\u2019]s\b", "", text).replace(",", " ").split()
+    while words and words[-1].lower() == "state":
+        words.pop()
+    return words
+
+
+def is_district(text: str) -> bool:
+    """Whether the words end in a district's number."""
+    return _DISTRICT_NUMBER.search(str(text).strip()) is not None
 
 
 class HhsMember(NamedTuple):
@@ -490,6 +518,14 @@ def _names_only(asked: str, state: Place) -> bool:
         {"washington"} if state.postal == "DC" else set()
     )
     return set(re.findall(r"[a-z]+", str(asked).lower().replace(".", ""))) <= own | _WHOLE_STATE_WORDS
+
+
+def city_written_with_state(text: str) -> str | None:
+    """The key of a city written with its own state ("Detroit, Michigan", "Detroit, MI"), or None. key_for reads
+    such words as the state, to say what holds them; this says they may also name the city itself."""
+    head, comma, tail = str(text).partition(",")
+    city, state = key_for(head), key_for(tail)
+    return city if comma and city and is_city(city) and state and within(state, city) else None
 
 
 def key_for(text: str) -> str | None:

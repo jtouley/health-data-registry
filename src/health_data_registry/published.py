@@ -264,7 +264,10 @@ def _other_places(s: Series, locations: Sequence[str], area: str | None) -> list
     """The places asked that a series with one figure for `area` is not the figure for."""
     if s.place_is is not None:
         return elsewhere(s, locations)
-    return [p for p in locations if geo.key_for(p) is not None and _place_key(p) != area]
+    # A district written without its state names no place this module knows, and is still not the area.
+    return [
+        p for p in locations if geo.is_district(p) or (geo.key_for(p) is not None and _place_key(p) != area)
+    ]
 
 
 def _no_rows_for(ds: Dataset, asked: str) -> str:
